@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Tên miền ví dụ dùng để làm gì?",
+    "description": "Dùng example.com trong hướng dẫn và chuẩn bị fixture HTTP riêng cho kiểm thử.",
+    "hashtags": ["#TenMien", "#TaiLieuKyThuat"]
+  },
+  "scenes": [
+    {
+      "id": "open",
+      "narration": "Tên miền ví dụ được dành riêng cho tài liệu.",
+      "layout": { "kind": "title", "heading": "Tên miền ví dụ" }
+    },
+    {
+      "id": "example",
+      "narration": "Khi viết hướng dẫn, bạn có thể dùng example chấm com để minh họa.",
+      "layout": { "kind": "image", "heading": "example.com", "assetId": "domain-card", "alt": "Thẻ minh họa tên miền example.com" }
+    },
+    {
+      "id": "practice",
+      "narration": "Nếu cần kiểm thử ổn định, hãy dùng máy chủ HTTP dành riêng cho bài kiểm thử.",
+      "layout": { "kind": "bullets", "heading": "Chọn đúng nguồn", "items": ["Tài liệu: example.com", "Kiểm thử: máy chủ fixture"] }
+    }
+  ]
+}

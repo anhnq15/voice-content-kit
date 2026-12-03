@@ -1,0 +1,8 @@
+{
+  "kind": "url",
+  "url": "https://example.com/",
+  "documentation": "https://www.iana.org/help/example-domains",
+  "title": "Example Domain",
+  "snapshot": "source.txt",
+  "snapshotKind": "authored Vietnamese summary"
+}

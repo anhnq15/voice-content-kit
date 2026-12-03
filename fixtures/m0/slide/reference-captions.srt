@@ -1,0 +1,11 @@
+1
+00:00:00,500 --> 00:00:02,500
+Tên miền ví dụ được dành riêng cho tài liệu.
+
+2
+00:00:02,700 --> 00:00:05,900
+Khi viết hướng dẫn, bạn có thể dùng example chấm com để minh họa.
+
+3
+00:00:06,100 --> 00:00:10,500
+Nếu cần kiểm thử ổn định, hãy dùng máy chủ HTTP dành riêng cho bài kiểm thử.

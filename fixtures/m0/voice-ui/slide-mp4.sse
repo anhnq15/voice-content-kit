@@ -1,0 +1,12 @@
+retry: 2000
+
+event: status
+data: {"running":{"config":0,"voice":0,"sub":0,"batch":0,"pipeline":1}}
+
+event: log
+data: {"section":"pipeline","line":"PIPELINE_RESULT {\"ok\":true,\"type\":\"slides\",\"slug\":\"slides/2026/12/03/m0-domain\",\"video\":\"out/m0-domain-vi.mp4\",\"studio\":null}"}
+
+event: done
+data: {"section":"pipeline","code":0,"tag":null,"left":0}
+
+: ka

@@ -1,0 +1,1 @@
+Tên miền ví dụ giúp người viết tài liệu minh họa một URL. IANA duy trì example.com và example.org cho mục đích này. Trang web đi kèm chỉ có tính minh họa, vì vậy phần mềm cần một fixture HTTP riêng để kiểm thử ổn định.

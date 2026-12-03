@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Tên miền ví dụ dùng để làm gì?",
+    "description": "Cách dùng tên miền ví dụ để minh họa URL và dùng fixture HTTP riêng để kiểm thử phần mềm ổn định.",
+    "hashtags": ["#TenMienViDu", "#KiemThuPhanMem"]
+  },
+  "scenes": [
+    {
+      "id": "mo-dau",
+      "narration": "Hãy nhớ một điều. Tên miền ví dụ giúp bạn minh họa một đường dẫn trong tài liệu.",
+      "layout": {
+        "kind": "title",
+        "heading": "Tên miền ví dụ giúp minh họa URL"
+      }
+    },
+    {
+      "id": "vi-du",
+      "narration": "Bạn có thể dùng example chấm com để minh họa một đường dẫn. IANA duy trì tên miền này và example chấm org cho mục đích đó.",
+      "layout": {
+        "kind": "image",
+        "heading": "example.com",
+        "assetId": "domain-card",
+        "alt": "Thẻ minh họa tên miền example.com"
+      }
+    },
+    {
+      "id": "ung-dung",
+      "narration": "Khi viết hướng dẫn, hãy dùng example chấm com làm ví dụ. Trang web đi kèm chỉ để minh họa. Khi kiểm thử phần mềm, hãy dùng một fixture HTTP riêng để bài kiểm thử chạy ổn định.",
+      "layout": {
+        "kind": "bullets",
+        "heading": "Cách áp dụng",
+        "items": [
+          "Dùng example.com để minh họa URL trong hướng dẫn",
+          "Dùng fixture HTTP riêng để kiểm thử ổn định"
+        ]
+      }
+    }
+  ]
+}

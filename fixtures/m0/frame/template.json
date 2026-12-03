@@ -1,0 +1,13 @@
+{
+  "id": "m0-domain-card",
+  "name": "Thẻ tên miền",
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": ["hero"],
+    "properties": { "hero": { "type": "string", "maxLength": 40 } }
+  },
+  "inputsExamples": [{ "hero": "example.com" }],
+  "vietnameseReady": true,
+  "resolution": { "width": 1080, "height": 1920 }
+}

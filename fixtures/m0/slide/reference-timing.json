@@ -1,0 +1,26 @@
+{
+  "sampleRate": 48000,
+  "totalSamples": 528000,
+  "fps": 30,
+  "introFrames": 15,
+  "gapFrames": 6,
+  "outroFrames": 15,
+  "totalFrames": 330,
+  "scenes": [
+    {
+      "sceneId": "open",
+      "startSample": 24000,
+      "endSample": 120000
+    },
+    {
+      "sceneId": "example",
+      "startSample": 129600,
+      "endSample": 283200
+    },
+    {
+      "sceneId": "practice",
+      "startSample": 292800,
+      "endSample": 504000
+    }
+  ]
+}

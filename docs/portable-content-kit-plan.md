@@ -41,6 +41,8 @@ Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch 
 
 ### M1. Tách core và giao thức
 
+[Kết quả nghiệm thu M1](./m1-core.md)
+
 1. Trong repo Git `voice-content-kit` đã khởi tạo, thêm package ESM, khóa dependency, `bin`, package exports và một build thử có allowlist `files`. Thiết lập CI chạy unit/contract test và smoke từ tarball. Tách các contract khỏi entry point, lắp service ở `src/app/` và tạo context riêng cho mỗi run. Không dùng `process.chdir()` để đổi root giữa hai job trong cùng server.
 2. Viết schema cho config, template pack V1, request, event và artifact. Cố định precedence, validation path/symlink và giới hạn kích thước. `doctor` kiểm tra quyền ghi, file ref, template, binary, browser và khả năng truy cập gateway. Dùng ngữ cảnh config riêng cho mỗi test. `templates check` chỉ đọc, báo lỗi tới đúng trường/file.
 3. Chuyển source resolver thành bước độc lập. Hỗ trợ text/topic/file và URL http(s) public. Giữ kiểm tra URL và redirect của reader, thêm test cho DNS, giới hạn tốc độ/kích thước/thời gian và fallback Firecrawl. URL dẫn tới repo, video hoặc trang có đăng nhập sẽ vào adapter tương ứng khi được hỗ trợ. Trong app local, chỉ mở file từ root được cấp hoặc file người dùng chọn trong cơ chế nhập liệu đã cấu hình.
@@ -49,6 +51,8 @@ Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch 
 6. Nối CLI `init`, `templates list/check`, `generate`, `status` và manifest lưu run. Đảm bảo `generate` chạy khi chưa cài TTS/Chromium. Thêm fixture template tự tạo đi từ text đến metadata, và URL tới cùng artifact. Gate kiểm tra CLI ở thư mục khác repo và cấu hình dùng path có dấu cách hoặc ký tự tiếng Việt.
 
 ### M2. Giọng, phụ đề, render headless và phục hồi
+
+[Kết quả nghiệm thu M2](./m2-video.md)
 
 1. Bọc VieNeu batch runner đang có. Nhận profile đã validate, sinh JSONL và đọc WAV theo từng đoạn. Tách thời gian đo, concat, loudness và cache hiện có ra khỏi file CLI. Model mặc định, preset và audio ref là ba đường riêng. Test ref không tồn tại, ref đổi nhưng tên file giữ nguyên, đổi engine/ngôn ngữ, audio im lặng và metadata timing sai. Lỗi ngôn ngữ chưa hỗ trợ xuất hiện ở preflight.
 2. Dùng `ffmpeg` và `ffprobe` đã resolve từ config/PATH. Thay cách tạo `temp` dùng chung bằng thư mục tạm theo run. Khi bật word captions, cài model aligner có phiên bản qua bước setup, ghi cache ngoài run. Với caption dịch hoặc phân bố theo đoạn, metadata đánh dấu timing xấp xỉ. Tắt captions vẫn phải giữ timing voice cho renderer.
@@ -60,12 +64,16 @@ Xác nhận lần lượt từng đoạn đường trong repo mới. Chạy `Sou
 
 ### M3. Đóng gói và hướng dẫn cài trên máy mới
 
+[Hướng dẫn cài](./install.md) · [Kết quả nghiệm thu M3](./m3-release.md)
+
 1. Tạo tarball Node bằng `npm pack` từ package đã build. Kiểm kê Python helper, template mẫu, schema, renderer entry point, font và asset runtime. Playwright, Whisper wrapper và font dùng khi chạy phải nằm trong package hoặc installer theo capability, kể cả khi hiện ở `devDependencies`. Xác nhận với package directory chỉ đọc, prefix và cache mới, ngoài checkout và không có manifest generated từ máy cũ.
 2. Dùng bản kit Python hiện có qua `kit.sh build`. Cố định bản phân phối wrapper và lockfile đã nghiệm thu. Bổ sung recipe wheel nếu deployment cần pip hoặc registry nội bộ. Wrapper riêng có CLI provider, auth và workspace của host gateway. Máy video cài venv media riêng cho VieNeu, FFmpeg/FFprobe và Chromium. Whisper và model là tùy chọn setup theo profile.
 3. Ghim phiên bản/nguồn cài theo capability `generate`, TTS, captions và render. Cài từ đúng hai artifact có checksum trên macOS Apple Silicon và Linux x86_64 CPU nếu công bố hỗ trợ cả hai. Windows qua WSL2 nghiệm thu riêng. Chạy `generate` trước khi cài media. Sau setup, tắt mạng rồi render fixture cục bộ. Ghi lệnh, log `doctor` và thông số MP4 cho từng máy.
 4. Viết và chạy recipe hai package cùng máy và gateway máy khác qua TLS proxy hoặc tunnel. Test đổi base URL có prefix, xác thực bằng workspace/model đã cấu hình và request từ máy video không có CLI provider. Chốt hết slot JSON/SSE và timeout client/proxy/provider. Máy gateway không có quyền đọc file nguồn local của máy video. Kiểm tra token chỉ ở server hoặc CLI.
 
 ### M4. Chuyển Voice UI và workflow đang chạy
+
+[Adapter, fixture và trạng thái nghiệm thu M4](./m4-legacy-integration.md)
 
 1. Bật adapter `/pipeline` theo workspace thử. Ghim engine lúc nhận job, để tắt cờ chỉ đổi đường đi của job mới. Replay A–Z, manual, batch và `/stop` qua fixture. Kiểm tra `/logs`, `PIPELINE_RESULT`, reconnect, lỗi từng stage, hai job đồng thời, kết quả trả Studio và đường tải/xem MP4 Slide. Chỉ bật mặc định khi có parity và xác minh rollback khi đang có job.
 2. Frame chuyển bằng manifest adapter, giữ dependency `assetTemplate`, layout/readability, audio mix và rule outro. Đóng gói hoặc cho phép rõ JS/asset đã khai báo, chạy offline với một Frame thường và một template có rule riêng. So hình ở mốc chuyển cảnh, đo tiếng/cue, kiểm dọn staging khi hủy và chỉ xuất sau khi media hợp lệ. Tour giữ pipeline HTML/camera và bbox. Ads giữ profile giọng và composition. Mixed/stickman/algo giữ schema riêng. Manim và batch chuyên biệt giữ entry point cũ tới khi fixture parity qua.
@@ -77,7 +85,11 @@ Xác nhận lần lượt từng đoạn đường trong repo mới. Chạy `Sou
 Ví dụ lệnh mục tiêu cho bản đóng gói, chạy từ thư mục dữ liệu của người dùng.
 
 ```bash
-npm install --global ./voice-content-kit-0.1.0.tgz
+shasum -a 256 -c SHA256SUMS
+mkdir ./contentkit-install
+tar -xzf voice-content-kit-0.1.0.tgz --strip-components=1 -C ./contentkit-install
+bash ./contentkit-install/runtime/install.sh
+export PATH="$PWD/contentkit-install/bin:$PATH"
 contentkit init --dir ./my-content
 contentkit doctor --config ./my-content/contentkit.yaml
 contentkit templates check --path ./my-content/templates/editorial-vertical
@@ -102,7 +114,7 @@ URL trong ví dụ là placeholder. Acceptance dùng một URL public do nhóm c
 ## Việc kiểm tra trong đợt điều tra
 
 - Đã đọc đường đi từ `POST /pipeline` qua `gen-pipeline.mjs`, các stage giọng/phụ đề và hai đường render. Đã kiểm tra cấu trúc kit tarball tại wrapper và chạy 11 bài kiểm thử hiện có của wrapper. Các bài đều qua, có một cảnh báo deprecation của Starlette TestClient.
-- Chưa đo workload prompt dài với provider thật, chưa đóng gói package video, chưa chạy nghiệm thu trên máy sạch. Đây là deliverable của M0–M3.
+- Kết quả triển khai sau đợt điều tra nằm trong [M0](./m0-baseline.md), [M1](./m1-core.md), [M2](./m2-video.md) và [M3](./m3-release.md).
 - Mốc đầu giả định bản phân phối dùng nội bộ, template mẫu V1 dùng layout đã đăng ký và tiếng Việt là cấu hình đầu tiên được nghiệm thu. Nếu cần cho người dùng tự tải HTML/JS hoặc cần tiếng Anh cùng ngày phát hành, đưa hai capability này vào spike M0 để định lượng trước khi khóa phạm vi M1–M2.
 
 ## Theo dõi phát hiện review

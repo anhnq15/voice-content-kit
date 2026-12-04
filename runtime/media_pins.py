@@ -1,0 +1,4 @@
+MODEL = "pnnbao-ump/VieNeu-TTS-v3-Turbo"
+REVISION = "61b85e3d937fbbacb387714180e8182823512523"
+CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
+CODEC_REVISION = "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae"

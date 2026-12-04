@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "state", "updatedAt", "sourceHash", "templateHash", "template", "ai", "generation", "attempts"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[0-9a-f-]{36}$" },
+    "state": { "enum": ["prepared", "dispatching", "dispatch_unknown", "failed", "completed"] },
+    "updatedAt": { "type": "string" },
+    "sourceHash": { "$ref": "#/definitions/hash" },
+    "templateHash": { "$ref": "#/definitions/hash" },
+    "template": { "type": "string" },
+    "ai": { "type": "object" },
+    "generation": { "type": "object" },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "state", "startedAt", "promptChars", "promptBytes", "omittedSourceChars"],
+        "properties": {
+          "id": { "type": "string" },
+          "startedAt": { "type": "string" },
+          "state": { "enum": ["dispatching", "dispatch_unknown", "failed", "completed"] },
+          "requestId": { "type": "string" },
+          "code": { "type": "string" },
+          "promptChars": { "type": "integer" },
+          "promptBytes": { "type": "integer" },
+          "omittedSourceChars": { "type": "integer" }
+        }
+      }
+    },
+    "video": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "settings"],
+      "properties": {
+        "state": { "enum": ["pending", "voice", "captions", "render", "export", "completed", "failed", "cancelled"] },
+        "settings": { "type": "object" },
+        "error": { "type": "string" },
+        "checkpoints": { "type": "object" },
+        "output": { "type": "string" },
+        "sha256": { "$ref": "#/definitions/hash" },
+        "media": { "type": "object" }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan.json", "script.md", "metadata.json"],
+      "properties": {
+        "plan.json": { "$ref": "#/definitions/hash" },
+        "script.md": { "$ref": "#/definitions/hash" },
+        "metadata.json": { "$ref": "#/definitions/hash" }
+      }
+    }
+  },
+  "definitions": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

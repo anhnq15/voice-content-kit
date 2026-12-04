@@ -1,0 +1,87 @@
+import { realpath } from 'node:fs/promises';
+import { dirname, resolve, sep } from 'node:path';
+import { parse } from 'yaml';
+import { validate } from '../contracts/index.mjs';
+import { readBounded } from '../services/files.mjs';
+
+export const defaultProfile = {
+  transport: 'ai-cli-wrapper',
+  baseUrl: 'http://127.0.0.1:8893',
+  workspaceId: 'demo',
+  provider: 'demo',
+  stream: false,
+};
+
+export function gatewayBase(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('ai.baseUrl must be an HTTP(S) URL');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('ai.baseUrl must be an HTTP(S) URL without credentials, query or fragment');
+  }
+  url.pathname = url.pathname.replace(/\/(?:v1\/(?:runs|chat\/completions)\/?)?$/, '').replace(/\/+$/, '');
+  return url.href.replace(/\/$/, '');
+}
+
+export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd(), env = process.env } = {}) {
+  const configPath = resolve(cwd, path);
+  const text = (await readBounded(await realpath(configPath), 128_000)).toString('utf8');
+  const raw = validate('config/v1', parse(text, { maxAliasCount: 0 }), configPath);
+  const root = dirname(configPath);
+  const paths = {};
+  for (const [key, fallback] of Object.entries({
+    inputDirs: ['inputs'], assetDirs: ['assets'], templateDirs: ['templates'],
+    runsDir: 'data/runs', cacheDir: 'data/cache', outputDir: 'exports',
+  })) {
+    const value = raw.paths?.[key] ?? fallback;
+    paths[key] = Array.isArray(value) ? value.map((item) => resolve(root, item)) : resolve(root, value);
+  }
+  const profiles = raw.ai?.profiles ?? { wrapper: defaultProfile };
+  const profileId = env.CONTENTKIT_AI_PROFILE ?? raw.ai?.active ?? 'wrapper';
+  if (!Object.hasOwn(profiles, profileId)) throw new Error(`ai.active selects unknown profile ${profileId}`);
+  const selected = profiles[profileId];
+  const tools = {};
+  for (const [key, fallback] of Object.entries({ ffmpegBin: 'ffmpeg', ffprobeBin: 'ffprobe', browserBin: null, whisperBin: 'whisper-cli' })) {
+    const value = raw.tools?.[key] ?? fallback;
+    tools[key] = value?.includes(sep) ? resolve(root, value) : value;
+  }
+  let tts;
+  if (raw.tts) {
+    const { defaultProfileByLanguage } = raw.tts;
+    for (const id of Object.values(defaultProfileByLanguage)) {
+      if (!Object.hasOwn(raw.tts.profiles, id)) throw new Error(`tts.defaultProfileByLanguage selects unknown profile ${id}`);
+    }
+    tts = {
+      defaultProfileByLanguage,
+      profiles: Object.fromEntries(Object.entries(raw.tts.profiles).map(([id, profile]) => [id, {
+        ...profile,
+        model: profile.model.startsWith('.') ? resolve(root, profile.model) : profile.model,
+        pythonBin: profile.pythonBin.includes(sep) ? resolve(root, profile.pythonBin) : profile.pythonBin,
+        voice: profile.voice.kind === 'reference'
+          ? { ...profile.voice, audioPath: resolve(root, profile.voice.audioPath) }
+          : profile.voice,
+      }])),
+    };
+  }
+  return {
+    root, cwd, paths, tools, tts, render: raw.render, captions: raw.captions && {
+      ...raw.captions,
+      ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
+    }, source: raw.source ?? {}, env,
+    generation: { maxPromptChars: 12000, repairAttempts: 0, ...raw.generation },
+    ai: {
+      timeoutSeconds: 120, stream: false, ...selected, profileId,
+      baseUrl: gatewayBase(env.CONTENTKIT_AI_BASE_URL ?? selected.baseUrl),
+    },
+  };
+}
+
+export function tokenFor(profile, env) {
+  if (!profile.tokenEnv) return undefined;
+  const token = Object.hasOwn(env, profile.tokenEnv) ? env[profile.tokenEnv] : undefined;
+  if (!token || !/^[\x21-\x7e]+$/.test(token)) throw new Error(`Missing or invalid environment variable ${profile.tokenEnv}`);
+  return token;
+}

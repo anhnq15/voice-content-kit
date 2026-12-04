@@ -1,0 +1,4 @@
+vieneu==3.2.3
+onnxruntime==1.24.4
+huggingface-hub==1.13.0
+soundfile==0.13.1

@@ -1,0 +1,12 @@
+{
+  "$id": "urn:contentkit:content:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "language", "metadata", "script"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "language": { "const": "vi" },
+    "metadata": { "$ref": "urn:contentkit:slide-plan:v1#/properties/metadata" },
+    "script": { "type": "string", "maxLength": 60000, "pattern": "\\S" }
+  }
+}

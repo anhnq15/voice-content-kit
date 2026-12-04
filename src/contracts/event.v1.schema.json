@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "runId", "state", "at"],
+  "properties": {
+    "type": { "const": "run.state" },
+    "runId": { "type": "string" },
+    "state": { "enum": ["prepared", "dispatching", "dispatch_unknown", "failed", "completed"] },
+    "at": { "type": "string" }
+  }
+}

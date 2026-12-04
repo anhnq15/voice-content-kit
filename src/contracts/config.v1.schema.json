@@ -1,0 +1,166 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inputDirs": { "$ref": "#/definitions/paths" },
+        "assetDirs": { "$ref": "#/definitions/paths" },
+        "templateDirs": { "$ref": "#/definitions/paths" },
+        "runsDir": { "$ref": "#/definitions/name" },
+        "outputDir": { "$ref": "#/definitions/name" },
+        "cacheDir": { "$ref": "#/definitions/name" }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ffmpegBin": { "$ref": "#/definitions/name" },
+        "ffprobeBin": { "$ref": "#/definitions/name" },
+        "browserBin": { "$ref": "#/definitions/name" },
+        "whisperBin": { "$ref": "#/definitions/name" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "firecrawl": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokenEnv"],
+          "properties": {
+            "tokenEnv": { "$ref": "#/definitions/env" }
+          }
+        }
+      }
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxPromptChars": { "type": "integer", "minimum": 1, "maximum": 12000 },
+        "repairAttempts": { "type": "integer", "minimum": 0, "maximum": 2 }
+      }
+    },
+    "tts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultProfileByLanguage", "profiles"],
+      "properties": {
+        "defaultProfileByLanguage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "vi": { "$ref": "#/definitions/id" } }
+        },
+        "profiles": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/id" },
+          "additionalProperties": { "$ref": "#/definitions/voiceProfile" }
+        }
+      }
+    },
+    "captions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "language"],
+      "properties": {
+        "mode": { "enum": ["word", "segment", "disabled"] },
+        "language": { "enum": ["vi", "en"] },
+        "modelPath": { "$ref": "#/definitions/name" }
+      }
+    },
+    "render": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      }
+    },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["active", "profiles"],
+      "properties": {
+        "active": { "$ref": "#/definitions/id" },
+        "profiles": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/definitions/id" },
+          "additionalProperties": { "$ref": "#/definitions/profile" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "name": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+    "env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+    "paths": { "type": "array", "items": { "$ref": "#/definitions/name" } },
+    "voiceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "language", "pythonBin", "model", "voice"],
+      "properties": {
+        "engine": { "const": "vieneu" },
+        "language": { "const": "vi" },
+        "pythonBin": { "$ref": "#/definitions/name" },
+        "model": { "$ref": "#/definitions/name" },
+        "modelRevision": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "tempo": { "type": "number", "minimum": 0.5, "maximum": 2 },
+        "backend": { "const": "onnx" },
+        "device": { "const": "cpu" },
+        "precision": { "const": "int8" },
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["model-default", "preset", "reference"] },
+            "name": { "$ref": "#/definitions/name" },
+            "audioPath": { "$ref": "#/definitions/name" }
+          },
+          "oneOf": [
+            { "properties": { "kind": { "const": "model-default" }, "name": false, "audioPath": false } },
+            { "required": ["name"], "properties": { "kind": { "const": "preset" }, "audioPath": false } },
+            { "required": ["audioPath"], "properties": { "kind": { "const": "reference" }, "name": false } }
+          ]
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transport", "baseUrl"],
+      "properties": {
+        "transport": { "enum": ["ai-cli-wrapper", "chat-completions"] },
+        "baseUrl": { "$ref": "#/definitions/name" },
+        "tokenEnv": { "$ref": "#/definitions/env" },
+        "workspaceId": { "$ref": "#/definitions/id" },
+        "provider": { "enum": ["demo", "codex", "claude", "antigravity"] },
+        "agent": { "$ref": "#/definitions/id" },
+        "model": { "$ref": "#/definitions/name" },
+        "projectRef": { "type": "string", "minLength": 1, "pattern": "^[ -~]+$" },
+        "stream": { "type": "boolean" },
+        "timeoutSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 },
+        "settleSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 },
+        "completeSettleSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 }
+      },
+      "if": { "properties": { "transport": { "const": "ai-cli-wrapper" } } },
+      "then": {
+        "required": ["workspaceId", "provider"],
+        "properties": { "model": false, "projectRef": false, "settleSeconds": false, "completeSettleSeconds": false }
+      },
+      "else": {
+        "required": ["model"],
+        "properties": { "workspaceId": false, "provider": false, "agent": false }
+      }
+    }
+  }
+}

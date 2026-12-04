@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const exec = promisify(execFile);
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const work = await mkdtemp(join(tmpdir(), 'contentkit đóng gói '));
+const fixtures = JSON.parse(await readFile(join(repo, 'fixtures/m0/slide/plan.json'), 'utf8'));
+let providerCalls = 0;
+const server = createServer(async (req, res) => {
+  if (req.url === '/fixture/health') {
+    res.end('{"status":"ok"}');
+    return;
+  }
+  if (req.url === '/fixture/v1/runs' && req.method === 'POST') {
+    for await (const _chunk of req) {
+      // Read the entire body before answering.
+    }
+    providerCalls++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ run_id: 'pack-smoke', provider: 'demo', text: JSON.stringify(fixtures) }));
+    return;
+  }
+  res.writeHead(404).end();
+});
+
+try {
+  const { stdout } = await exec(process.execPath, [join(repo, 'scripts/pack-release.mjs'), work], { cwd: work });
+  const [tarball] = JSON.parse(stdout);
+  const files = new Set(tarball.files.map(({ path }) => path));
+  for (const path of [
+    'src/app/cli.mjs', 'src/contracts/slide-plan.v1.schema.json', 'templates/editorial-vertical/assets/domain-card.png',
+    'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
+    'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
+    'runtime/media_pins.py', 'runtime/media-requirements.txt',
+  ]) {
+    assert.ok(files.has(path), `Tarball missing ${path}`);
+  }
+  assert.ok(![...files].some((path) => /^(fixtures|tests|\.scratch)\//.test(path)));
+  const installed = join(work, 'Bộ cài');
+  await mkdir(installed);
+  await exec('tar', ['-xzf', join(work, tarball.filename), '--strip-components=1', '-C', installed], { cwd: work });
+  await exec('bash', [join(installed, 'runtime', 'install.sh')], {
+    cwd: work, env: { ...process.env, npm_config_cache: join(work, 'npm-cache') },
+  });
+  const lock = JSON.parse(await readFile(join(installed, 'package-lock.json'), 'utf8'));
+  await exec(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { createRequire } from 'node:module';
+    const require = createRequire(import.meta.url);
+    const rendererRequire = createRequire(require.resolve('@remotion/renderer'));
+    assert.equal(rendererRequire('ws/package.json').version, process.argv[1]);
+  `, lock.packages['node_modules/ws'].version], { cwd: installed });
+  await exec('chmod', ['-R', 'a-w', installed]);
+  await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'bundle')], { cwd: work });
+  const cli = join(installed, 'bin', 'contentkit');
+  const run = async (args) => JSON.parse((await exec(cli, args, { cwd: work })).stdout);
+  const init = await run(['init', '--dir', 'Dự án thử']);
+  await appendFile(join(init.starter, 'script-prompt.md'), '\n');
+  const config = ['--config', init.config];
+  const check = await run(['templates', 'check', '--path', init.starter]);
+  assert.equal(check.id, 'my-editorial');
+  assert.equal((await run(['templates', 'list', ...config])).length, 2);
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const initial = await readFile(init.config, 'utf8');
+  await writeFile(init.config, initial.replace('http://127.0.0.1:8893', `http://127.0.0.1:${server.address().port}/fixture`));
+  assert.equal((await run(['doctor', ...config])).ok, true);
+  const generated = await run(['generate', ...config, '--template', check.id, '--topic', 'Tên miền ví dụ']);
+  assert.equal(generated.state, 'completed');
+  assert.equal((await run(['status', ...config, '--run-id', generated.id])).id, generated.id);
+  assert.equal((await run(['resume', ...config, '--run-id', generated.id])).state, 'completed');
+  assert.equal(providerCalls, 1);
+  console.log(`Installed tarball smoke passed (${tarball.filename}, ${files.size} files)`);
+} finally {
+  if (server.listening) await new Promise((resolve) => server.close(resolve));
+  try {
+    await exec('chmod', ['-R', 'u+w', work]);
+  } finally {
+    await rm(work, { force: true, recursive: true });
+  }
+}

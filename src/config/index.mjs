@@ -42,7 +42,23 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
   const profiles = raw.ai?.profiles ?? { wrapper: defaultProfile };
   const profileId = env.CONTENTKIT_AI_PROFILE ?? raw.ai?.active ?? 'wrapper';
   if (!Object.hasOwn(profiles, profileId)) throw new Error(`ai.active selects unknown profile ${profileId}`);
-  const selected = profiles[profileId];
+  const normalizeProfile = (id, profile) => ({
+    timeoutSeconds: 120, stream: false, ...profile, profileId: id,
+    baseUrl: gatewayBase(env.CONTENTKIT_AI_BASE_URL ?? profile.baseUrl),
+  });
+  const aiProfiles = Object.fromEntries(
+    Object.entries(profiles).map(([id, profile]) => [id, normalizeProfile(id, profile)]),
+  );
+  const orderIds = env.CONTENTKIT_AI_PROFILE
+    ? [profileId]
+    : (raw.ai?.order ?? [profileId]);
+  for (const id of orderIds) {
+    if (!Object.hasOwn(aiProfiles, id)) throw new Error(`ai.order selects unknown profile ${id}`);
+  }
+  const aiRouting = {
+    strategy: env.CONTENTKIT_AI_PROFILE ? 'fixed' : (raw.ai?.strategy ?? 'fixed'),
+    candidates: orderIds.map((id) => aiProfiles[id]),
+  };
   const tools = {};
   for (const [key, fallback] of Object.entries({ ffmpegBin: 'ffmpeg', ffprobeBin: 'ffprobe', browserBin: null, whisperBin: 'whisper-cli' })) {
     const value = raw.tools?.[key] ?? fallback;
@@ -72,10 +88,9 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
     }, source: raw.source ?? {}, env,
     generation: { maxPromptChars: 12000, repairAttempts: 0, ...raw.generation },
-    ai: {
-      timeoutSeconds: 120, stream: false, ...selected, profileId,
-      baseUrl: gatewayBase(env.CONTENTKIT_AI_BASE_URL ?? selected.baseUrl),
-    },
+    ai: aiProfiles[profileId],
+    aiProfiles,
+    aiRouting,
   };
 }
 

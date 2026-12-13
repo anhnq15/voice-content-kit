@@ -89,6 +89,13 @@
       "required": ["active", "profiles"],
       "properties": {
         "active": { "$ref": "#/definitions/id" },
+        "strategy": { "enum": ["fixed", "round-robin"] },
+        "order": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/id" }
+        },
         "profiles": {
           "type": "object",
           "minProperties": 1,

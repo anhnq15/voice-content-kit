@@ -24,6 +24,8 @@
           "state": { "enum": ["dispatching", "dispatch_unknown", "failed", "completed"] },
           "requestId": { "type": "string" },
           "code": { "type": "string" },
+          "profileId": { "type": "string" },
+          "provider": { "type": "string" },
           "promptChars": { "type": "integer" },
           "promptBytes": { "type": "integer" },
           "omittedSourceChars": { "type": "integer" }

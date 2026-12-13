@@ -11,7 +11,14 @@ const baseline = {
 
 export function mediaEnv(config, ai = config.ai) {
   const env = { ...config.env };
-  for (const key of [config.ai.tokenEnv, ai.tokenEnv, config.source.firecrawl?.tokenEnv]) {
+  const tokenKeys = [
+    config.ai.tokenEnv,
+    ai?.tokenEnv,
+    ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
+    ...Object.values(config.aiProfiles ?? {}).map((profile) => profile.tokenEnv),
+    config.source.firecrawl?.tokenEnv,
+  ];
+  for (const key of tokenKeys) {
     if (key) delete env[key];
   }
   return env;

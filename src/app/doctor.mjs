@@ -33,31 +33,51 @@ export async function doctor(config, fetchFn = fetch) {
     return `${entries.length} pack(s) validated`;
   });
   await check('gateway', true, async () => {
-    const token = tokenFor(config.ai, config.env);
-    const wrapper = config.ai.transport === 'ai-cli-wrapper';
-    const endpoint = wrapper && token ? '/v1/catalog' : wrapper ? '/health' : '/v1/models';
-    let response;
-    try {
-      response = await fetchFn(config.ai.baseUrl + endpoint, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        redirect: 'manual', signal: deadline(undefined, 5000),
-      });
-    } catch {
-      throw new Error('Gateway connection failed');
-    }
-    if (!response.ok) {
+    const candidates = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
+    async function probeProfile(profile) {
+      const token = tokenFor(profile, config.env);
+      const wrapper = profile.transport === 'ai-cli-wrapper';
+      const endpoint = wrapper && token ? '/v1/catalog' : wrapper ? '/health' : '/v1/models';
+      let response;
+      try {
+        response = await fetchFn(profile.baseUrl + endpoint, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          redirect: 'manual', signal: deadline(undefined, 5000),
+        });
+      } catch {
+        throw new Error('Gateway connection failed');
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`Gateway probe returned HTTP ${response.status}`);
+      }
+      if (wrapper && token) {
+        const { entries } = JSON.parse(await readResponse(response.body, 128_000));
+        const entry = Array.isArray(entries) && entries.find(({ workspace_id, provider }) =>
+          workspace_id === profile.workspaceId && provider === profile.provider);
+        if (!entry) throw new Error('Gateway token has no access to the configured workspace/provider');
+        if (!['ready', 'configured'].includes(entry.status)) throw new Error('Gateway provider setup is incomplete');
+        return `Workspace ${profile.workspaceId}, provider ${profile.provider}`;
+      }
       await response.body?.cancel();
-      throw new Error(`Gateway probe returned HTTP ${response.status}`);
+      return profile.profileId ?? profile.baseUrl;
     }
-    if (wrapper && token) {
-      const { entries } = JSON.parse(await readResponse(response.body, 128_000));
-      const entry = Array.isArray(entries) && entries.find(({ workspace_id, provider }) =>
-        workspace_id === config.ai.workspaceId && provider === config.ai.provider);
-      if (!entry) throw new Error('Gateway token has no access to the configured workspace/provider');
-      if (!['ready', 'configured'].includes(entry.status)) throw new Error('Gateway provider setup is incomplete');
-      return `Workspace ${config.ai.workspaceId}, provider ${config.ai.provider}`;
+    if (candidates.length === 1) return probeProfile(candidates[0]);
+    const results = [];
+    let okCount = 0;
+    for (const profile of candidates) {
+      const label = profile.profileId ?? profile.provider ?? 'profile';
+      try {
+        await probeProfile(profile);
+        okCount += 1;
+        results.push(`${label}: ok`);
+      } catch (error) {
+        results.push(`${label}: ${error.message}`);
+      }
     }
-    await response.body?.cancel();
+    if (okCount === 0) throw new Error(results.join('; '));
+    const strategy = config.aiRouting?.strategy ?? 'fixed';
+    return `${strategy} (${results.join(', ')})`;
   });
   for (const [key, binary] of Object.entries(config.tools)) {
     await check(key, false, () => binary ? resolveExecutable(binary, config.env) : findBrowser(config.env));

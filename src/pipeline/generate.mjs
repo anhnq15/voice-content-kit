@@ -1,11 +1,49 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { tokenFor } from '../config/index.mjs';
+import { atomicWrite, json, readBounded } from '../services/files.mjs';
+import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { selectTemplate } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { preflight } from '../services/media/settings.mjs';
 import { resumeVideo, videoState } from './video.mjs';
+
+async function selectAiCandidates(config, signal) {
+  const candidates = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
+  if (candidates.length <= 1 || config.aiRouting?.strategy !== 'round-robin') return candidates;
+  const cacheDir = config.paths?.cacheDir;
+  if (!cacheDir) return candidates;
+  await mkdir(cacheDir, { recursive: true, mode: 0o700 });
+  const stateFile = join(cacheDir, 'ai-round-robin.json');
+  return withRunLock(join(cacheDir, 'ai-round-robin.lock'), async () => {
+    let nextIndex = 0;
+    try {
+      const parsed = JSON.parse((await readBounded(stateFile, 4096)).toString('utf8'));
+      if (Number.isInteger(parsed?.nextIndex) && parsed.nextIndex >= 0) nextIndex = parsed.nextIndex;
+    } catch {
+      // Missing or unreadable pointer starts from index 0.
+    }
+    const start = nextIndex % candidates.length;
+    await atomicWrite(stateFile, json({ nextIndex: (start + 1) % candidates.length }));
+    return [...candidates.slice(start), ...candidates.slice(0, start)];
+  }, { wait: true, signal });
+}
+
+function validateAnyToken(candidates, env) {
+  let firstError;
+  for (const profile of candidates) {
+    try {
+      tokenFor(profile, env);
+      return;
+    } catch (error) {
+      firstError ??= error;
+    }
+  }
+  throw firstError;
+}
 
 export function createPipeline(config, { artifacts, source, gateway }) {
   async function runGeneration(run, { signal, onEvent, resendUnknown = false } = {}) {
@@ -35,44 +73,78 @@ export function createPipeline(config, { artifacts, source, gateway }) {
       throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
     }
     const { source: snapshot, template } = await artifacts.snapshots(run);
-    const token = tokenFor(run.ai, config.env);
+    const candidates = Array.isArray(run.ai.candidates) && run.ai.candidates.length ? run.ai.candidates : [run.ai];
+    validateAnyToken(candidates, config.env);
 
     for (let round = 0; round <= run.generation.repairAttempts; round++) {
-      signal?.throwIfAborted();
-      const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0);
-      const attempt = { id: randomUUID(), startedAt: new Date().toISOString(), ...size };
-      run.attempts.push(attempt);
-      await update('dispatching', attempt);
-
-      let result;
-      try {
-        result = await gateway({
-          prompt, profile: run.ai, token, signal,
-          onStarted: async (requestId) => {
-            attempt.requestId = requestId;
+      for (let index = 0; index < candidates.length; index++) {
+        signal?.throwIfAborted();
+        const profile = candidates[index];
+        const hasFallback = index + 1 < candidates.length;
+        const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0);
+        const attempt = {
+          id: randomUUID(), startedAt: new Date().toISOString(), ...size,
+          ...(profile.profileId ? { profileId: profile.profileId } : {}),
+          ...(profile.provider ? { provider: profile.provider } : {}),
+        };
+        let token;
+        try {
+          token = tokenFor(profile, config.env);
+        } catch (error) {
+          run.attempts.push(attempt);
+          if (hasFallback) {
+            Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
             await artifacts.save(run);
-          },
-        });
-      } catch (error) {
-        const knownFailure = error instanceof GatewayError && !error.uncertain;
-        await update(knownFailure ? 'failed' : 'dispatch_unknown', attempt, {
-          code: error instanceof GatewayError ? error.code : 'response_lost',
-          ...(error.requestId ? { requestId: error.requestId } : {}),
-        });
-        throw error;
-      }
+            continue;
+          }
+          await update('failed', attempt, { code: 'credential_missing' });
+          throw error;
+        }
+        run.attempts.push(attempt);
+        await update('dispatching', attempt);
 
-      let plan;
-      try {
-        plan = decodePlan(result.text, template);
-      } catch (error) {
-        await update('failed', attempt, { code: 'invalid_plan' });
-        if (round === run.generation.repairAttempts) throw error;
-        continue;
+        let result;
+        try {
+          result = await gateway({
+            prompt, profile, token, signal,
+            onStarted: async (requestId) => {
+              attempt.requestId = requestId;
+              await artifacts.save(run);
+            },
+          });
+        } catch (error) {
+          const knownFailure = error instanceof GatewayError && !error.uncertain;
+          const failureState = knownFailure ? 'failed' : 'dispatch_unknown';
+          const failureInfo = {
+            code: error instanceof GatewayError ? error.code : 'response_lost',
+            ...(error.requestId ? { requestId: error.requestId } : {}),
+          };
+          if (hasFallback && !signal?.aborted) {
+            Object.assign(attempt, failureInfo, { state: failureState });
+            await artifacts.save(run);
+            continue;
+          }
+          await update(failureState, attempt, failureInfo);
+          throw error;
+        }
+
+        let plan;
+        try {
+          plan = decodePlan(result.text, template);
+        } catch (error) {
+          if (hasFallback) {
+            Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+            await artifacts.save(run);
+            continue;
+          }
+          await update('failed', attempt, { code: 'invalid_plan' });
+          if (round === run.generation.repairAttempts) throw error;
+          break;
+        }
+        run.artifacts = await artifacts.commit(run, attempt, plan);
+        await update('completed', attempt);
+        return run;
       }
-      run.artifacts = await artifacts.commit(run, attempt, plan);
-      await update('completed', attempt);
-      return run;
     }
   }
 
@@ -95,11 +167,14 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     if (!template.manifest.inputs.includes(request.source.kind)) throw new Error('Template does not support the source kind');
     if (!template.manifest.languages.includes(request.language)) throw new Error('Template does not support the content language');
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
-    tokenFor(config.ai, config.env);
+    const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
+    validateAnyToken(configured, config.env);
+    const candidates = await selectAiCandidates(config, options.signal);
     const snapshot = await source(request.source, options);
-    const id = await artifacts.prepare(snapshot, template, config, media && (async (dir, run) => {
-      run.video = await videoState(media, dir);
-    }));
+    const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
+      if (candidates.length > 1) run.ai = { ...candidates[0], candidates };
+      if (media) run.video = await videoState(media, dir);
+    });
     options.onEvent?.(validate('event/v1', { type: 'run.state', state: 'prepared', runId: id, at: new Date().toISOString() }));
     return resume(id, options);
   }

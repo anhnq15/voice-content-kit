@@ -135,7 +135,10 @@ for (const [name, seen, expectedId] of [
   test(`dispatch_unknown ${name} blocks automatic replay`, async (t) => {
     const { config } = await project(t, { ai: wrap('ai-cli-wrapper', { stream: true }) });
     let gatewayCalls = 0;
-    const app = createApp(config, { fetch: async () => {
+    const app = createApp(config, { fetch: async (url, init) => {
+      if (init?.method === 'GET' && String(url).includes('/v1/attempts/')) {
+        return jsonResponse({ detail: 'Attempt not found.' }, 404);
+      }
       gatewayCalls++;
       if (gatewayCalls > 1) return chunkedSse(started + delta + completed);
       if (!seen) throw new Error('connection dropped');

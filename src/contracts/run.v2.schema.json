@@ -29,11 +29,31 @@
           "gatewayRunId": { "type": "string" },
           "correlationId": { "type": "string" },
           "code": { "type": "string" },
+          "gatewayState": { "type": "string" },
+          "reconciledAt": { "type": "string" },
+          "retryCount": { "type": "integer", "minimum": 0 },
+          "resentFromAttemptId": { "type": "string" },
           "profileId": { "type": "string" },
           "provider": { "type": "string" },
           "promptChars": { "type": "integer" },
           "promptBytes": { "type": "integer" },
           "omittedSourceChars": { "type": "integer" }
+        }
+      }
+    },
+    "operatorDecisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "previousAttemptId", "at"],
+        "properties": {
+          "action": { "enum": ["resend_unknown"] },
+          "previousAttemptId": { "type": "string" },
+          "at": { "type": "string" },
+          "previousState": { "type": "string" },
+          "previousCode": { "type": "string" },
+          "correlationId": { "type": "string" }
         }
       }
     },

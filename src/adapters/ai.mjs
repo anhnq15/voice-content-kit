@@ -2,8 +2,9 @@ import { deadline, readResponse, responseChunks } from './http.mjs';
 
 const MAX_WIRE_BYTES = 12_000_000;
 const MAX_TEXT_BYTES = 2_000_000;
-const SAFE_REJECTIONS = new Set([400, 401, 403, 422, 429]);
+const SAFE_REJECTIONS = new Set([400, 401, 403, 409, 422, 429]);
 const WRAPPER_FAILURES = {
+  409: ['attempt_conflict'],
   502: ['invalid_workspace', 'start_failed', 'output_limit', 'provider_failed', 'empty_output'],
   503: ['binary_missing', 'credential_missing', 'settings_missing'],
   504: ['timeout'],
@@ -11,12 +12,13 @@ const WRAPPER_FAILURES = {
 const WRAPPER_EVENT_FAILURES = new Set(['busy', ...Object.values(WRAPPER_FAILURES).flat()]);
 
 export class GatewayError extends Error {
-  constructor(code, message, { uncertain = false, requestId } = {}) {
+  constructor(code, message, { uncertain = false, requestId, httpStatus } = {}) {
     super(message);
     this.name = 'GatewayError';
     this.code = code;
     this.uncertain = uncertain;
     this.requestId = requestId;
+    if (httpStatus !== undefined) this.httpStatus = httpStatus;
   }
 }
 
@@ -74,8 +76,28 @@ function legacyComplete(text) {
   }
 }
 
+function normalizeGatewayAttempt(data, fallback = {}) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.state !== 'string' || !data.state) {
+    throw new Error('Gateway returned an invalid attempt payload');
+  }
+  const outputText = typeof data.text === 'string'
+    ? data.text
+    : (typeof data.output === 'string' ? data.output : undefined);
+  return {
+    runId: validId(data.run_id) ? data.run_id : fallback.runId,
+    attemptId: typeof data.attempt_id === 'string' ? data.attempt_id : fallback.attemptId,
+    workspaceId: typeof data.workspace_id === 'string' ? data.workspace_id : fallback.workspaceId,
+    provider: typeof data.provider === 'string' ? data.provider : fallback.provider,
+    state: data.state,
+    errorCode: typeof data.error_code === 'string' && data.error_code ? data.error_code : null,
+    outcomeConfirmed: Boolean(data.outcome_confirmed),
+    correlationId: typeof data.correlation_id === 'string' ? data.correlation_id : fallback.correlationId,
+    ...(outputText !== undefined ? { text: outputText } : {}),
+  };
+}
+
 export function createGateway(fetchFn = fetch) {
-  return async function generate({ prompt, profile, token, signal, onDelta, onStarted }) {
+  async function generate({ prompt, profile, token, signal, onDelta, onStarted, attemptId, correlationId }) {
     signal?.throwIfAborted();
     const wrapper = profile.transport === 'ai-cli-wrapper';
     const controller = new AbortController();
@@ -88,7 +110,12 @@ export function createGateway(fetchFn = fetch) {
       : { model: profile.model, messages: [{ role: 'user', content: prompt }], stream: profile.stream };
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (!wrapper && profile.projectRef) headers['X-Project'] = profile.projectRef;
+    if (wrapper) {
+      if (attemptId) headers['X-Attempt-Id'] = attemptId;
+      if (correlationId) headers['X-Correlation-Id'] = correlationId;
+    } else if (profile.projectRef) {
+      headers['X-Project'] = profile.projectRef;
+    }
 
     let requestId;
     let wrapperStarted = false;
@@ -147,7 +174,31 @@ export function createGateway(fetchFn = fetch) {
         }
         throw new GatewayError(code, `Gateway HTTP ${response.status}`, {
           uncertain: !rejected,
+          httpStatus: response.status,
         });
+      }
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (
+        wrapper
+        && (response.status === 200 || response.status === 202)
+        && response.headers.get('x-attempt-replay')?.toLowerCase() === 'true'
+        && contentType.includes('application/json')
+      ) {
+        const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
+        const attempt = normalizeGatewayAttempt(data, {
+          attemptId,
+          workspaceId: profile.workspaceId,
+          provider: profile.provider,
+          correlationId,
+        });
+        if (attempt.runId) await remember(attempt.runId);
+        return {
+          replay: true,
+          status: response.status,
+          requestId,
+          attempt,
+          ...(attempt.text !== undefined ? { text: attempt.text } : {}),
+        };
       }
       if (!profile.stream) {
         const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
@@ -214,5 +265,56 @@ export function createGateway(fetchFn = fetch) {
       clearTimeout(settleTimer);
       controller.abort();
     }
+  }
+
+  generate.lookupAttempt = async function lookupAttempt({ attemptId, profile, token, signal, timeoutSeconds = 5 }) {
+    signal?.throwIfAborted();
+    if (profile.transport !== 'ai-cli-wrapper') {
+      return { found: false, unsupported: true, code: 'lookup_unsupported' };
+    }
+    const controller = new AbortController();
+    const limitSeconds = Math.min(timeoutSeconds, profile.timeoutSeconds ?? timeoutSeconds);
+    const requestSignal = deadline(signal
+      ? AbortSignal.any([signal, controller.signal])
+      : controller.signal, Math.ceil(limitSeconds * 1000));
+    const headers = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const url = `${profile.baseUrl}/v1/attempts/${encodeURIComponent(attemptId)}?workspace_id=${encodeURIComponent(profile.workspaceId)}`;
+    try {
+      const response = await fetchFn(url, { method: 'GET', redirect: 'manual', headers, signal: requestSignal });
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => {});
+        return { found: false, status: 404, code: 'attempt_not_found' };
+      }
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (response.status === 200 && contentType.includes('application/json')) {
+        const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
+        const attempt = normalizeGatewayAttempt(data, {
+          attemptId,
+          workspaceId: profile.workspaceId,
+          provider: profile.provider,
+        });
+        return { found: true, status: 200, attempt };
+      }
+      await response.body?.cancel().catch(() => {});
+      return {
+        found: false,
+        status: response.status,
+        uncertain: true,
+        code: `http_${response.status}`,
+      };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const timedOut = requestSignal.reason?.name === 'TimeoutError';
+      return {
+        found: false,
+        uncertain: true,
+        code: timedOut ? 'lookup_timeout' : 'lookup_failed',
+      };
+    } finally {
+      controller.abort();
+    }
   };
+
+  return generate;
 }

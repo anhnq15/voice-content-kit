@@ -122,6 +122,14 @@ export function classifyError(error, redactionContext = {}) {
 
   if (error instanceof GatewayError) {
     const code = normalizeErrorCode(error.code, 'gateway_error');
+    if (code === 'reconcile_pending' || code === 'completed_payload_missing' || code === 'attempt_conflict') {
+      return {
+        exitCode: 3,
+        code,
+        message,
+        retryable: false,
+      };
+    }
     return {
       exitCode: 4,
       code,
@@ -223,6 +231,8 @@ export function formatRunStatusData(run, record = null) {
     ...(correlationId ? { correlationId } : {}),
     ...(attemptId ? { attemptId } : {}),
     ...(gatewayRunId ? { gatewayRunId } : {}),
+    ...(latestAttempt?.gatewayState ? { gatewayState: latestAttempt.gatewayState } : {}),
+    ...(state === 'dispatch_unknown' && latestAttempt?.code ? { reconcileCode: latestAttempt.code } : {}),
     ...(run?.updatedAt ?? record?.updatedAt ? { updatedAt: run?.updatedAt ?? record?.updatedAt } : {}),
     ...(run?.artifacts ? { artifacts: run.artifacts } : {}),
     ...(run?.video ? { video: run.video } : {}),

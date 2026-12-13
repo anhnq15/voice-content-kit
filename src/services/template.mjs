@@ -3,6 +3,7 @@ import { basename, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { validate, validatePlan } from '../contracts/index.mjs';
+import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
@@ -112,11 +113,93 @@ export async function listTemplates(config) {
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version));
 }
 
+export function assertTemplateCapability(template, config, { requireVideo = false } = {}) {
+  const capabilities = config?.capabilities ?? {};
+  const id = template.manifest.id;
+  const rendererKind = template.manifest.renderer?.kind ?? null;
+
+  if (Array.isArray(capabilities.disabledTemplates) && capabilities.disabledTemplates.includes(id)) {
+    throw new CliError('capability_unavailable', `Template ${id} is disabled`, {
+      exitCode: 3,
+      retryable: false,
+      details: { template: id, reason: 'template_disabled' },
+    });
+  }
+  if (Array.isArray(capabilities.enabledTemplates) && !capabilities.enabledTemplates.includes(id)) {
+    throw new CliError('capability_unavailable', `Template ${id} is not enabled`, {
+      exitCode: 3,
+      retryable: false,
+      details: { template: id, reason: 'template_disabled' },
+    });
+  }
+  if (requireVideo && !rendererKind) {
+    throw new CliError('capability_unavailable', 'Template does not support video', {
+      exitCode: 3,
+      retryable: false,
+      details: { template: id, reason: 'renderer_unavailable' },
+    });
+  }
+  if (rendererKind) {
+    if (Array.isArray(capabilities.disabledRenderers) && capabilities.disabledRenderers.includes(rendererKind)) {
+      throw new CliError('capability_unavailable', `Renderer ${rendererKind} is disabled for template ${id}`, {
+        exitCode: 3,
+        retryable: false,
+        details: { template: id, renderer: rendererKind, reason: 'renderer_disabled' },
+      });
+    }
+    if (Array.isArray(capabilities.enabledRenderers) && !capabilities.enabledRenderers.includes(rendererKind)) {
+      throw new CliError('capability_unavailable', `Renderer ${rendererKind} is not enabled for template ${id}`, {
+        exitCode: 3,
+        retryable: false,
+        details: { template: id, renderer: rendererKind, reason: 'renderer_disabled' },
+      });
+    }
+  }
+  return template;
+}
+
+export async function checkTemplateCapability(templateSpec, config, { requireVideo = false } = {}) {
+  if (!templateSpec || typeof templateSpec !== 'string') {
+    return { available: false, reason: 'template_not_specified', template: null, renderer: null };
+  }
+  try {
+    const template = await selectTemplate({ template: templateSpec }, config);
+    assertTemplateCapability(template, config, { requireVideo });
+    return {
+      available: true,
+      reason: null,
+      template: template.manifest.id,
+      version: template.manifest.version,
+      renderer: template.manifest.renderer?.kind ?? null,
+    };
+  } catch (error) {
+    return {
+      available: false,
+      reason: error?.details?.reason ?? 'capability_unavailable',
+      code: error?.code ?? 'capability_unavailable',
+      message: error?.message ?? 'Template capability unavailable',
+      template: templateSpec,
+      renderer: error?.details?.renderer ?? null,
+    };
+  }
+}
+
 export async function selectTemplate(request, config) {
-  if (request.templatePath) return resolveTemplate(resolve(config.cwd, request.templatePath));
-  const entries = await listTemplates(config);
-  const matches = entries.filter(({ id, version }) => request.template === id || request.template === `${id}@${version}`);
-  if (!matches.length) throw new Error(`Unknown template ${request.template}`);
-  if (matches.length > 1) throw new Error(`Select ${request.template}@version because multiple versions exist`);
-  return resolveTemplate(matches[0].path);
+  let template;
+  if (request.templatePath) {
+    template = await resolveTemplate(resolve(config.cwd, request.templatePath));
+  } else {
+    const entries = await listTemplates(config);
+    const matches = entries.filter(({ id, version }) => request.template === id || request.template === `${id}@${version}`);
+    if (!matches.length) {
+      throw new CliError('capability_unavailable', `Unknown template ${request.template}`, {
+        exitCode: 3,
+        retryable: false,
+        details: { template: request.template, reason: 'template_not_installed' },
+      });
+    }
+    if (matches.length > 1) throw new Error(`Select ${request.template}@version because multiple versions exist`);
+    template = await resolveTemplate(matches[0].path);
+  }
+  return assertTemplateCapability(template, config);
 }

@@ -25,7 +25,9 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending)
+          [--windows daily,weekly,monthly] [--language LANG] [--limit N]
+          [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--json] [--request-id ID] [--correlation-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
@@ -263,6 +265,14 @@ async function main([command, ...args], ctx) {
       url: string,
       'rss-url': string,
       'rss-file': string,
+      collector: string,
+      windows: string,
+      language: string,
+      limit: string,
+      'trending-base-url': string,
+      'readme-base-url': string,
+      template: string,
+      action: string,
       ...v1TrackedOptions,
     },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
@@ -359,53 +369,61 @@ async function main([command, ...args], ctx) {
 
   try {
     if (command === 'collect') {
-      const collectFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
+      const collectFlags = ['file', 'url', 'rss-url', 'rss-file', 'collector'].filter((key) => values[key] !== undefined);
       if (collectFlags.length !== 1) {
-        throw new CliError('invalid_arguments', 'Provide exactly one of --file, --url, --rss-url or --rss-file', {
+        throw new CliError('invalid_arguments', 'Provide exactly one of --file, --url, --rss-url, --rss-file or --collector', {
           exitCode: 2,
           retryable: false,
         });
       }
       const [flag] = collectFlags;
-      const input = { kind: flag, value: values[flag] };
-      const normalizedPayload = {
-        kind: flag,
-        value: (flag === 'file' || flag === 'rss-file') ? resolve(values[flag]) : values[flag],
-      };
-      const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
-
-      if (providedRequestId) {
-        return await app.requests.withRequest({
-          requestId: providedRequestId,
-          command: 'collect',
-          payload: normalizedPayload,
-          correlationId,
-          signal: abort.signal,
-          onReserved: () => emitProgress?.('request.reserved'),
-        }, async ({ record: rec, reused, updateState }) => {
-          if (reused && rec.state === 'completed' && Array.isArray(rec.snapshotIds)) {
-            const loaded = [];
-            let allValid = true;
-            for (const snapshotId of rec.snapshotIds) {
-              try {
-                const snap = await app.getSnapshot(snapshotId, { allowNeedsReview: true });
-                loaded.push(app.formatSnapshotItem(snap));
-              } catch {
-                allValid = false;
-                break;
-              }
-            }
-            if (allValid) {
-              emitProgress?.('request.reused');
-              return { items: loaded };
-            }
+      let input;
+      if (flag === 'collector') {
+        if (values.collector !== 'github-trending') {
+          throw new CliError('invalid_arguments', `Unsupported collector: ${values.collector}`, {
+            exitCode: 2,
+            retryable: false,
+          });
+        }
+        let parsedLimit;
+        if (values.limit !== undefined) {
+          if (!/^\d+$/.test(values.limit.trim())) {
+            throw new CliError('invalid_arguments', '--limit must be a positive integer', {
+              exitCode: 2,
+              retryable: false,
+            });
           }
-          const result = await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
-          await updateState('completed', { snapshotIds: result.items.map((item) => item.snapshotId) });
-          return result;
-        });
+          parsedLimit = Number.parseInt(values.limit.trim(), 10);
+        }
+        input = {
+          kind: 'github-trending',
+          ...(values.windows !== undefined ? { windows: values.windows } : {}),
+          ...(values.language !== undefined ? { language: values.language } : {}),
+          ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
+          ...(values['trending-base-url'] !== undefined ? { trendingBaseUrl: values['trending-base-url'] } : {}),
+          ...(values['readme-base-url'] !== undefined ? { readmeBaseUrl: values['readme-base-url'] } : {}),
+          ...(values.template !== undefined ? { template: values.template } : {}),
+          ...(values.action !== undefined ? { action: values.action } : {}),
+        };
+      } else {
+        const collectorOnlyFlags = ['windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action']
+          .filter((key) => values[key] !== undefined);
+        if (collectorOnlyFlags.length > 0) {
+          throw new CliError(
+            'invalid_arguments',
+            `Collector options (${collectorOnlyFlags.map((k) => `--${k}`).join(', ')}) require --collector`,
+            { exitCode: 2, retryable: false },
+          );
+        }
+        input = { kind: flag, value: values[flag] };
       }
-      return await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
+      const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
+      return await app.collect(input, {
+        requestId: providedRequestId,
+        correlationId,
+        signal: abort.signal,
+        onEvent: onCollectEvent,
+      });
     }
 
     if (command === 'resume') {

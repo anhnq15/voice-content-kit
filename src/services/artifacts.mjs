@@ -17,34 +17,53 @@ export function createArtifactService(root) {
     return join(root, id);
   }
 
+  function schemaFor(run) {
+    return run?.schemaVersion === 1 ? 'run/v1' : 'run/v2';
+  }
+
   async function save(run) {
     run.updatedAt = NOW();
-    validate('run/v1', run);
+    validate(schemaFor(run), run);
     await atomicWrite(join(runPath(run.id), 'run.json'), json(run));
   }
 
   async function load(id) {
     const file = join(runPath(id), 'run.json');
-    const run = validate('run/v1', JSON.parse(await readBounded(file, 2_000_000)), file);
+    const parsed = JSON.parse(await readBounded(file, 2_000_000));
+    const schema = parsed?.schemaVersion === 1 ? 'run/v1' : 'run/v2';
+    const run = validate(schema, parsed, file);
     if (run.id !== id) throw new Error('Run manifest ID mismatch');
     return run;
   }
 
-  async function prepare(source, template, config, setup) {
-    const id = randomUUID();
+  async function tryLoad(id) {
+    try {
+      return await load(id);
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  async function prepare(source, template, config, setup, options = {}) {
+    const id = options.id ?? randomUUID();
+    if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid run ID');
     const run = {
-      id, schemaVersion: 1, state: 'prepared', updatedAt: NOW(),
+      id, schemaVersion: 2, state: 'prepared', updatedAt: NOW(),
+      ...(options.commandRequestId ? { commandRequestId: options.commandRequestId } : {}),
+      ...(options.correlationId ? { correlationId: options.correlationId } : {}),
       sourceHash: sha256(json(source)), templateHash: template.hash,
       template: `${template.manifest.id}@${template.manifest.version}`,
       ai: config.ai, generation: config.generation, attempts: [],
     };
     await mkdir(root, { recursive: true, mode: 0o700 });
     const stage = join(root, `.${id}.prepare`);
+    await rm(stage, { recursive: true, force: true });
     await mkdir(stage, { mode: 0o700 });
     try {
       await writeFile(join(stage, 'source.json'), json(source), { mode: 0o600 });
       await setup?.(stage, run);
-      await writeFile(join(stage, 'run.json'), json(validate('run/v1', run)), { mode: 0o600 });
+      await writeFile(join(stage, 'run.json'), json(validate('run/v2', run)), { mode: 0o600 });
       for (const [name, data] of template.files) {
         const path = join(stage, 'template', name);
         await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -104,7 +123,7 @@ export function createArtifactService(root) {
   }
 
   return {
-    runPath, prepare, save, load, snapshots, commit, committed,
+    runPath, prepare, save, load, tryLoad, snapshots, commit, committed,
     lock: (id, work, options) => withRunLock(join(runPath(id), '.lock'), work, options),
   };
 }

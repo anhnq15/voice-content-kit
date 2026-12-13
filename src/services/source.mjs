@@ -3,11 +3,12 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { realpath } from 'node:fs/promises';
-import { basename, extname, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { load } from 'cheerio';
 import ipaddr from 'ipaddr.js';
 import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
+import { CliError } from './cli-v1.mjs';
 import { isWithin, readBounded, sha256 } from './files.mjs';
 
 const INPUT_LIMIT = 240_000;
@@ -202,6 +203,25 @@ export function createSourceService(config, dependencies = {}) {
     signal?.throwIfAborted();
     const provenance = { fetchedAt: new Date().toISOString() };
     let text = source.value;
+    if (source.kind === 'snapshot') {
+      if (!/^[a-zA-Z0-9_.:-]{1,128}$/.test(source.value)) {
+        throw new CliError('invalid_arguments', 'Invalid snapshot ID', { exitCode: 2, retryable: false });
+      }
+      const snapshotPath = join(dirname(config.paths.runsDir), 'snapshots', `${source.value}.json`);
+      let snapshot;
+      try {
+        snapshot = JSON.parse((await readBounded(snapshotPath, PAGE_LIMIT)).toString('utf8'));
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          throw new CliError('snapshot_not_found', `Snapshot ${source.value} not found`, { exitCode: 3, retryable: false });
+        }
+        throw error;
+      }
+      if (!snapshot || typeof snapshot.text !== 'string' || sha256(snapshot.text) !== snapshot.sha256) {
+        throw new CliError('snapshot_corrupt', `Snapshot ${source.value} hash mismatch`, { exitCode: 3, retryable: false });
+      }
+      return snapshot;
+    }
     if (source.kind === 'file') {
       const candidate = resolve(config.cwd, source.value);
       if (!['.txt', '.md'].includes(extname(candidate).toLowerCase())) throw new Error('Source file must be .txt or .md');

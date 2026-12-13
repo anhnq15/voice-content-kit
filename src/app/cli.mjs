@@ -3,30 +3,76 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, resolveTemplate } from './index.mjs';
+import { validate } from '../contracts/index.mjs';
+import {
+  CliError,
+  assertValidId,
+  classifyError,
+  collectSecretsFromConfig,
+  createProgressEmitter,
+  errorEnvelope,
+  formatRunStatusData,
+  generateRequestId,
+  isValidId,
+  successEnvelope,
+} from '../services/cli-v1.mjs';
 import { readBounded } from '../services/files.mjs';
 import { builtInTemplates } from '../services/template.mjs';
 
 const help = `contentkit <command>
 
-  init [--dir PATH]
-  doctor [--config PATH]
-  templates list [--config PATH]
-  templates check --path PATH
+  init [--dir PATH] [--json] [--request-id ID]
+  doctor [--config PATH] [--json] [--request-id ID]
+  templates list [--config PATH] [--json] [--request-id ID]
+  templates check --path PATH [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
-           (--text TEXT | --topic TOPIC | --file PATH | --url URL) [--language vi]
+           (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
+           [--language vi] [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH)
-      (--text TEXT | --topic TOPIC | --file PATH | --url URL) [--language vi]
-      [--voice-ref PATH] [--output PATH]
+      (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
+      [--language vi] [--voice-ref PATH] [--output PATH]
+      [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH))
-         [--voice-ref PATH] [--output PATH]
-  status [--config PATH] --run-id ID
-  resume [--config PATH] --run-id ID [--resend-unknown]
+         [--voice-ref PATH] [--output PATH] [--json] [--request-id ID] [--correlation-id ID]
+  status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
+  resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
 `;
+
 const string = { type: 'string' };
+const boolean = { type: 'boolean' };
+const v1CommonOptions = { json: boolean, 'request-id': string };
+const v1TrackedOptions = { ...v1CommonOptions, 'correlation-id': string };
 const configOption = { config: string };
 const templateOptions = { template: string, 'template-path': string };
-const sourceOptions = { ...templateOptions, text: string, topic: string, file: string, url: string, language: string };
+const sourceOptions = {
+  ...templateOptions,
+  text: string,
+  topic: string,
+  file: string,
+  url: string,
+  'snapshot-id': string,
+  language: string,
+};
 const mediaOptions = { 'voice-ref': string, output: string };
+
+function hasJsonFlag(argv) {
+  for (const arg of argv) {
+    if (arg === '--') break;
+    if (arg === '--json') return true;
+  }
+  return false;
+}
+
+function peekOption(argv, name) {
+  const prefix = `${name}=`;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--') break;
+    if (arg === name) return argv[i + 1];
+    if (arg.startsWith(prefix)) return arg.slice(prefix.length);
+  }
+  return undefined;
+}
 
 function options(args, definitions) {
   const { values, tokens } = parseArgs({ args, options: definitions, tokens: true });
@@ -82,82 +128,426 @@ renderer: {kind: remotion, composition: editorial-slides, width: 1080, height: 1
   return { config: resolve(root, 'contentkit.yaml'), starter };
 }
 
-async function main([command, ...args]) {
+function isRunCompleteForCommand(command, run) {
+  if (!run) return false;
+  if (command === 'generate') return run.state === 'completed';
+  if (command === 'run') return run.state === 'completed' && run.video?.state === 'completed';
+  if (command === 'render') return run.video?.state === 'completed';
+  if (command === 'resume') return run.state === 'completed' && (!run.video || run.video.state === 'completed');
+  return false;
+}
+
+async function main([command, ...args], ctx) {
   if (!command || command === '--help' || args.includes('--help')) {
+    if (ctx.jsonMode) {
+      if (!command) {
+        throw new CliError('invalid_arguments', 'Command is required', { exitCode: 2, retryable: false });
+      }
+      return { help };
+    }
     process.stdout.write(help);
     return;
   }
-  if (command === 'init') return init(options(args, { dir: string }));
+
+  if (command === 'init') {
+    const values = options(args, { dir: string, ...v1CommonOptions });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    return init(values);
+  }
 
   if (command === 'templates') {
     const [action, ...flags] = args;
     if (action === 'check') {
-      const template = await resolveTemplate(required(options(flags, { path: string }), 'path'));
+      const values = options(flags, { path: string, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const template = await resolveTemplate(required(values, 'path'));
       return { id: template.manifest.id, version: template.manifest.version, hash: template.hash, assets: template.assets };
     }
     if (action === 'list') {
-      const values = options(flags, configOption);
-      return createApp(await loadConfig(values.config)).listTemplates();
+      const values = options(flags, { ...configOption, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const config = await loadConfig(values.config);
+      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const list = await createApp(config).listTemplates();
+      return ctx.jsonMode ? { templates: list } : list;
     }
     throw new Error('Expected templates list or templates check');
   }
 
   const definitions = {
-    doctor: configOption,
-    generate: { ...configOption, ...sourceOptions },
-    run: { ...configOption, ...sourceOptions, ...mediaOptions },
-    render: { ...configOption, ...templateOptions, ...mediaOptions, 'run-id': string, plan: string },
-    status: { ...configOption, 'run-id': string },
-    resume: { ...configOption, 'run-id': string, 'resend-unknown': { type: 'boolean' } },
+    doctor: { ...configOption, ...v1CommonOptions },
+    generate: { ...configOption, ...sourceOptions, ...v1TrackedOptions },
+    run: { ...configOption, ...sourceOptions, ...mediaOptions, ...v1TrackedOptions },
+    render: { ...configOption, ...templateOptions, ...mediaOptions, 'run-id': string, plan: string, ...v1TrackedOptions },
+    status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
+    resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
   };
   if (!Object.hasOwn(definitions, command)) throw new Error(`Unknown command: ${command}`);
   const values = options(args, definitions[command]);
-  const app = createApp(await loadConfig(values.config));
+
+  const providedRequestId = values['request-id'] !== undefined
+    ? assertValidId('request-id', values['request-id'])
+    : undefined;
+  if (providedRequestId) ctx.requestId = providedRequestId;
+  const correlationId = values['correlation-id'] !== undefined
+    ? assertValidId('correlation-id', values['correlation-id'])
+    : undefined;
+
+  if (values.text !== undefined) ctx.redaction.sensitiveValues.push(values.text);
+
+  const emitProgress = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
+
+  const config = await loadConfig(values.config);
+  ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  const app = createApp(config);
+
   if (command === 'doctor') {
     const report = await app.doctor();
-    if (!report.ok) process.exitCode = 1;
+    if (!ctx.jsonMode && !report.ok) process.exitCode = 1;
     return report;
   }
-  if (command === 'status') return app.status(required(values, 'run-id'));
+
+  if (command === 'status') {
+    const lookupRequestId = values['lookup-request-id'];
+    const runId = values['run-id'];
+    if (lookupRequestId !== undefined && runId !== undefined) {
+      throw new CliError('invalid_arguments', '--lookup-request-id and --run-id are mutually exclusive', {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    if (lookupRequestId !== undefined) {
+      assertValidId('lookup-request-id', lookupRequestId);
+      const record = await app.requests.lookup(lookupRequestId);
+      if (!record) {
+        throw new CliError('not_found', `Request ${lookupRequestId} not found`, {
+          exitCode: 3,
+          retryable: false,
+        });
+      }
+      const run = await app.tryStatus(record.runId);
+      return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
+    }
+    if (runId === undefined) {
+      if (ctx.jsonMode) {
+        throw new CliError('invalid_arguments', 'Provide either --run-id or --lookup-request-id', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      required(values, 'run-id');
+    }
+    const run = await app.status(runId);
+    if (!ctx.jsonMode) return run;
+    const record = run.commandRequestId ? await app.requests.lookup(run.commandRequestId) : null;
+    return formatRunStatusData(run, record);
+  }
 
   const abort = new AbortController();
   const stop = () => abort.abort();
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  const onEvent = emitProgress
+    ? (event) => emitProgress(`run.${event.state}`, {
+      runId: event.runId,
+      at: event.at,
+      level: event.state === 'failed' || event.state === 'dispatch_unknown' ? 'warn' : 'info',
+    })
+    : undefined;
+
   try {
-    if (command === 'resume') return await app.resume(required(values, 'run-id'), {
-      signal: abort.signal, resendUnknown: values['resend-unknown'],
-    });
+    if (command === 'resume') {
+      const runId = required(values, 'run-id');
+      const executeResume = async (updateState) => {
+        try {
+          const run = await app.resume(runId, {
+            signal: abort.signal,
+            resendUnknown: values['resend-unknown'],
+            correlationId,
+            onEvent,
+          });
+          await updateState?.(run.state);
+          return run;
+        } catch (error) {
+          const current = await app.tryStatus(runId).catch(() => null);
+          await updateState?.(current?.state ?? 'failed');
+          throw error;
+        }
+      };
+
+      let run;
+      let record = null;
+      if (providedRequestId) {
+        const result = await app.requests.withRequest({
+          requestId: providedRequestId,
+          command: 'resume',
+          payload: { runId, resendUnknown: Boolean(values['resend-unknown']) },
+          correlationId,
+          fixedRunId: runId,
+          signal: abort.signal,
+          onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+        }, async ({ record: rec, reused, updateState }) => {
+          if (reused) {
+            emitProgress?.('request.reused', { runId: rec.runId });
+            const existing = await app.tryStatus(rec.runId);
+            if (isRunCompleteForCommand('resume', existing)) return { run: existing, record: rec };
+          }
+          const completed = await executeResume(updateState);
+          return { run: completed, record: { ...rec, state: completed.state } };
+        });
+        run = result.run;
+        record = result.record;
+      } else {
+        run = await executeResume();
+      }
+      return ctx.jsonMode ? formatRunStatusData(run, record) : run;
+    }
+
     const template = {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
-    const runOptions = { signal: abort.signal, voiceRef: values['voice-ref'], output: values.output };
+    const runOptions = {
+      signal: abort.signal,
+      voiceRef: values['voice-ref'],
+      output: values.output,
+      correlationId,
+      onEvent,
+    };
+
     if (command === 'render') {
       if (values['run-id'] && (values.plan !== undefined || Object.keys(template).length)) {
         throw new Error('Use --run-id or --plan with a template');
       }
-      if (values['run-id']) return await app.render(values['run-id'], runOptions);
+      if (values['run-id']) {
+        const runId = values['run-id'];
+        const executeRender = async (updateState) => {
+          try {
+            const run = await app.render(runId, runOptions);
+            await updateState?.(run.video?.state ?? run.state);
+            return run;
+          } catch (error) {
+            const current = await app.tryStatus(runId).catch(() => null);
+            await updateState?.(current?.video?.state ?? current?.state ?? 'failed');
+            throw error;
+          }
+        };
+        let run;
+        let record = null;
+        if (providedRequestId) {
+          const result = await app.requests.withRequest({
+            requestId: providedRequestId,
+            command: 'render',
+            payload: {
+              runId,
+              voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+              output: values.output ? resolve(values.output) : null,
+            },
+            correlationId,
+            fixedRunId: runId,
+            signal: abort.signal,
+            onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+          }, async ({ record: rec, reused, updateState }) => {
+            if (reused) {
+              emitProgress?.('request.reused', { runId: rec.runId });
+              const existing = await app.tryStatus(rec.runId);
+              if (isRunCompleteForCommand('render', existing)) return { run: existing, record: rec };
+            }
+            const completed = await executeRender(updateState);
+            return { run: completed, record: { ...rec, state: completed.video?.state ?? completed.state } };
+          });
+          run = result.run;
+          record = result.record;
+        } else {
+          run = await executeRender();
+        }
+        return ctx.jsonMode ? formatRunStatusData(run, record) : run;
+      }
+
       if (Object.keys(template).length !== 1) throw new Error('Provide exactly one template with --plan');
-      const plan = JSON.parse(await readBounded(resolve(required(values, 'plan')), 4_000_000));
-      return await app.renderPlan(plan, template, runOptions);
+      const planPath = resolve(required(values, 'plan'));
+      const plan = JSON.parse(await readBounded(planPath, 4_000_000));
+      let run;
+      let record = null;
+      if (providedRequestId) {
+        const result = await app.requests.withRequest({
+          requestId: providedRequestId,
+          command: 'render',
+          payload: {
+            plan: planPath,
+            template: values.template ?? null,
+            templatePath: values['template-path'] ? resolve(values['template-path']) : null,
+            voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+            output: values.output ? resolve(values.output) : null,
+          },
+          correlationId,
+          signal: abort.signal,
+          onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+        }, async ({ record: rec, reused, updateState }) => {
+          if (reused) {
+            emitProgress?.('request.reused', { runId: rec.runId });
+            const existing = await app.tryStatus(rec.runId);
+            if (existing) {
+              if (isRunCompleteForCommand('render', existing)) return { run: existing, record: rec };
+              const resumed = await app.resume(rec.runId, { signal: abort.signal, correlationId, onEvent });
+              await updateState(resumed.video?.state ?? resumed.state);
+              return { run: resumed, record: { ...rec, state: resumed.video?.state ?? resumed.state } };
+            }
+            emitProgress?.('request.resuming_prepare', { runId: rec.runId });
+          }
+          try {
+            const completed = await app.renderPlan(plan, template, {
+              ...runOptions,
+              runId: rec.runId,
+              commandRequestId: providedRequestId,
+              onPrepared: async () => {
+                await updateState('prepared');
+                emitProgress?.('request.prepared', { runId: rec.runId });
+              },
+            });
+            await updateState(completed.video?.state ?? completed.state);
+            return { run: completed, record: { ...rec, state: completed.video?.state ?? completed.state } };
+          } catch (error) {
+            const current = await app.tryStatus(rec.runId).catch(() => null);
+            if (current) await updateState(current.video?.state ?? current.state);
+            throw error;
+          }
+        });
+        run = result.run;
+        record = result.record;
+      } else {
+        run = await app.renderPlan(plan, template, runOptions);
+      }
+      return ctx.jsonMode ? formatRunStatusData(run, record) : run;
     }
-    const sources = ['text', 'topic', 'file', 'url'].filter((key) => values[key] !== undefined);
-    if (sources.length !== 1) throw new Error('Provide exactly one of --text, --topic, --file or --url');
-    const [kind] = sources;
-    return await app[command]({
-      source: { kind, value: values[kind] }, language: values.language ?? 'vi', ...template,
-    }, runOptions);
+
+    // generate / run
+    const sourceFlags = ['text', 'topic', 'file', 'url', 'snapshot-id'].filter((key) => values[key] !== undefined);
+    if (sourceFlags.length !== 1) {
+      if (!ctx.jsonMode && values['snapshot-id'] === undefined) {
+        throw new Error('Provide exactly one of --text, --topic, --file or --url');
+      }
+      throw new CliError('invalid_arguments', 'Provide exactly one of --text, --topic, --file, --url or --snapshot-id', {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    const [flag] = sourceFlags;
+    const kind = flag === 'snapshot-id' ? 'snapshot' : flag;
+    const requestPayload = {
+      source: { kind, value: values[flag] },
+      language: values.language ?? 'vi',
+      ...template,
+    };
+    // Validate request schema before reserving any request ID.
+    validate('request/v1', requestPayload, 'request');
+
+    const normalizedPayload = {
+      source: {
+        kind,
+        value: kind === 'file' ? resolve(values[flag]) : values[flag],
+      },
+      language: requestPayload.language,
+      template: values.template ?? null,
+      templatePath: values['template-path'] ? resolve(values['template-path']) : null,
+      ...(command === 'run' ? {
+        voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+        output: values.output ? resolve(values.output) : null,
+      } : {}),
+    };
+
+    let run;
+    let record = null;
+    if (providedRequestId) {
+      const result = await app.requests.withRequest({
+        requestId: providedRequestId,
+        command,
+        payload: normalizedPayload,
+        correlationId,
+        signal: abort.signal,
+        onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+      }, async ({ record: rec, reused, updateState }) => {
+        if (reused) {
+          emitProgress?.('request.reused', { runId: rec.runId });
+          const existing = await app.tryStatus(rec.runId);
+          if (existing) {
+            if (isRunCompleteForCommand(command, existing)) {
+              return { run: existing, record: rec };
+            }
+            try {
+              const resumed = await app.resume(rec.runId, {
+                signal: abort.signal,
+                correlationId,
+                onEvent,
+              });
+              await updateState(resumed.state);
+              return { run: resumed, record: { ...rec, state: resumed.state } };
+            } catch (error) {
+              const current = await app.tryStatus(rec.runId).catch(() => null);
+              if (current) await updateState(current.state);
+              throw error;
+            }
+          }
+          emitProgress?.('request.resuming_prepare', { runId: rec.runId });
+        }
+
+        try {
+          const completed = await app[command](requestPayload, {
+            ...runOptions,
+            runId: rec.runId,
+            commandRequestId: providedRequestId,
+            onPrepared: async () => {
+              await updateState('prepared');
+              emitProgress?.('request.prepared', { runId: rec.runId });
+            },
+          });
+          await updateState(completed.state);
+          return { run: completed, record: { ...rec, state: completed.state } };
+        } catch (error) {
+          const current = await app.tryStatus(rec.runId).catch(() => null);
+          if (current) await updateState(current.state);
+          throw error;
+        }
+      });
+      run = result.run;
+      record = result.record;
+    } else {
+      run = await app[command](requestPayload, runOptions);
+    }
+
+    return ctx.jsonMode ? formatRunStatusData(run, record) : run;
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);
   }
 }
 
+const rawArgs = process.argv.slice(2);
+const jsonMode = hasJsonFlag(rawArgs);
+const peekedRequestId = peekOption(rawArgs, '--request-id');
+const ctx = {
+  jsonMode,
+  requestId: isValidId(peekedRequestId) ? peekedRequestId : generateRequestId(),
+  redaction: { secrets: [], sensitiveValues: [], sensitivePaths: [] },
+};
+
 try {
-  const result = await main(process.argv.slice(2));
-  if (result !== undefined) process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+  const result = await main(rawArgs, ctx);
+  if (result !== undefined) {
+    if (ctx.jsonMode) {
+      process.stdout.write(JSON.stringify(successEnvelope(ctx.requestId, result)) + '\n');
+      process.exitCode = 0;
+    } else {
+      process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    }
+  }
 } catch (error) {
-  process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
-  process.exitCode = 1;
+  if (ctx.jsonMode) {
+    const classified = classifyError(error, ctx.redaction);
+    process.stdout.write(JSON.stringify(errorEnvelope(ctx.requestId, classified)) + '\n');
+    process.exitCode = classified.exitCode;
+  } else {
+    process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
+    process.exitCode = 1;
+  }
 }

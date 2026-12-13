@@ -55,6 +55,12 @@ function assertValidV1Envelope(stdout, exitCode) {
 async function createMockGateway(t, handler) {
   let calls = 0;
   const server = createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url?.startsWith('/v1/attempts/')) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ detail: 'Attempt not found.' }));
+      return;
+    }
     calls++;
     let body = '';
     for await (const chunk of req) body += chunk;

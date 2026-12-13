@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate, validatePlan } from '../contracts/index.mjs';
-import { tokenFor } from '../config/index.mjs';
+import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
 import { atomicWrite, json, readBounded } from '../services/files.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
@@ -10,6 +10,52 @@ import { selectTemplate } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { preflight } from '../services/media/settings.mjs';
 import { resumeVideo, videoState } from './video.mjs';
+
+const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
+  'binary_missing',
+  'settings_missing',
+  'credential_missing',
+  'start_failed',
+]);
+
+const CONFIG_STOP_ERRORS = new Set([
+  'http_400',
+  'http_401',
+  'http_403',
+  'http_422',
+  'attempt_conflict',
+  'invalid_workspace',
+]);
+
+async function sleep(ms, signal) {
+  if (!ms || ms <= 0) return;
+  signal?.throwIfAborted();
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    function onAbort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function findCandidateIndex(candidates, attempt) {
+  if (!attempt || !candidates.length) return 0;
+  if (attempt.profileId) {
+    const byProfile = candidates.findIndex((c) => c.profileId === attempt.profileId);
+    if (byProfile >= 0) return byProfile;
+  }
+  if (attempt.provider) {
+    const byProvider = candidates.findIndex((c) => c.provider === attempt.provider);
+    if (byProvider >= 0) return byProvider;
+  }
+  return 0;
+}
 
 async function selectAiCandidates(config, signal) {
   const candidates = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
@@ -49,6 +95,7 @@ export function createPipeline(config, { artifacts, source, gateway }) {
   async function runGeneration(run, { signal, onEvent, resendUnknown = false, correlationId } = {}) {
     const { id } = run;
     const effectiveCorrelationId = correlationId ?? run.correlationId;
+    const headerCorrelationId = effectiveCorrelationId ?? id;
     if (effectiveCorrelationId && !run.correlationId) {
       run.schemaVersion = 2;
       run.correlationId = effectiveCorrelationId;
@@ -56,6 +103,16 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     const emit = () => {
       const event = validate('event/v1', { type: 'run.state', state: run.state, runId: id, at: run.updatedAt });
       onEvent?.(event);
+    };
+    const ensureV2 = () => {
+      if (run.schemaVersion === 1) run.schemaVersion = 2;
+    };
+    const recordGatewayRunId = (attempt, gatewayRunId) => {
+      if (!gatewayRunId) return;
+      ensureV2();
+      attempt.requestId = gatewayRunId;
+      attempt.gatewayRunId = gatewayRunId;
+      run.gatewayRunId = gatewayRunId;
     };
     const update = async (state, attempt, info = {}) => {
       if (attempt) Object.assign(attempt, info, { state });
@@ -74,90 +131,468 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     if (run.state === 'dispatching') {
       await update('dispatch_unknown', run.attempts.at(-1), { code: 'interrupted' });
     }
-    if (run.state === 'dispatch_unknown' && !resendUnknown) {
-      throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
-    }
+
     const { source: snapshot, template } = await artifacts.snapshots(run);
     const candidates = Array.isArray(run.ai.candidates) && run.ai.candidates.length ? run.ai.candidates : [run.ai];
+    const allowlist = new Set(run.ai.failoverAllowlist ?? config.aiRouting?.failoverAllowlist ?? DEFAULT_FAILOVER_ALLOWLIST);
+    const maxFailovers = run.ai.maxFailovers ?? config.aiRouting?.maxFailovers ?? Math.max(0, candidates.length - 1);
+    const policy = {
+      ...DEFAULT_RECONCILE_POLICY,
+      ...(config.aiRouting?.reconcile ?? {}),
+      ...(run.ai.reconcile ?? {}),
+    };
+
+    const evaluateGatewayRecord = async (initialRecord, attempt, profile, token) => {
+      let record = initialRecord;
+      const syncRecord = (rec) => {
+        ensureV2();
+        if (rec.runId) recordGatewayRunId(attempt, rec.runId);
+        attempt.gatewayState = rec.state;
+        attempt.reconciledAt = new Date().toISOString();
+      };
+      syncRecord(record);
+
+      let polls = 0;
+      while ((record.state === 'accepted' || record.state === 'running') && polls < policy.lookupPollAttempts) {
+        if (typeof gateway.lookupAttempt !== 'function' || profile.transport !== 'ai-cli-wrapper') break;
+        if (signal?.aborted) break;
+        polls++;
+        if (polls > 1 || record === initialRecord) {
+          await sleep(policy.lookupPollIntervalMs, signal);
+        }
+        const lookup = await gateway.lookupAttempt({
+          attemptId: attempt.id,
+          profile,
+          token,
+          signal,
+          timeoutSeconds: policy.lookupTimeoutSeconds,
+        });
+        if (!lookup.found) {
+          ensureV2();
+          attempt.reconciledAt = new Date().toISOString();
+          return {
+            outcome: 'hold_unknown',
+            code: 'reconcile_pending',
+            message: `Run ${id} attempt ${attempt.id} is still ${record.state} on Gateway; reconciliation pending.`,
+          };
+        }
+        record = lookup.attempt;
+        syncRecord(record);
+      }
+
+      if (record.state === 'accepted' || record.state === 'running') {
+        return {
+          outcome: 'hold_unknown',
+          code: 'reconcile_pending',
+          message: `Run ${id} attempt ${attempt.id} is still ${record.state} on Gateway; reconciliation pending.`,
+        };
+      }
+      if (record.state === 'completed') {
+        if (typeof record.text === 'string' && record.text.length > 0) {
+          return { outcome: 'completed_text', text: record.text };
+        }
+        return {
+          outcome: 'hold_unknown',
+          code: 'completed_payload_missing',
+          message: `Run ${id} attempt ${attempt.id} completed on Gateway without readable payload. Use --resend-unknown to confirm a new attempt.`,
+        };
+      }
+      if (record.state === 'busy') {
+        return { outcome: 'busy', code: 'busy' };
+      }
+      if (record.state === 'not_dispatched') {
+        if (record.errorCode && PRE_DISPATCH_PROVIDER_ERRORS.has(record.errorCode) && allowlist.has(record.errorCode)) {
+          return { outcome: 'failover_eligible', code: record.errorCode };
+        }
+        return {
+          outcome: 'hold_unknown',
+          code: record.errorCode ?? 'not_dispatched',
+          message: `Run ${id} has dispatch_unknown status (${record.errorCode ?? 'not_dispatched'}). Use --resend-unknown to confirm a new attempt.`,
+        };
+      }
+      if (record.state === 'failed') {
+        const code = record.errorCode ?? 'provider_failed';
+        if (record.outcomeConfirmed && !CONFIG_STOP_ERRORS.has(code) && allowlist.has(code)) {
+          return { outcome: 'failover_eligible', code };
+        }
+        if (record.outcomeConfirmed) {
+          return { outcome: 'terminal_stop', code };
+        }
+        return {
+          outcome: 'hold_unknown',
+          code: record.errorCode ?? 'dispatch_unknown',
+          message: `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`,
+        };
+      }
+      if (record.state === 'timeout') {
+        return {
+          outcome: 'hold_unknown',
+          code: 'timeout',
+          message: `Run ${id} attempt ${attempt.id} timed out on Gateway; awaiting reconciliation.`,
+        };
+      }
+      return {
+        outcome: 'hold_unknown',
+        code: record.errorCode ?? 'dispatch_unknown',
+        message: `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`,
+      };
+    };
+
+    const lookupAndEvaluate = async (attempt, profile, token) => {
+      if (profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
+        return { outcome: 'lookup_unavailable' };
+      }
+      const lookup = await gateway.lookupAttempt({
+        attemptId: attempt.id,
+        profile,
+        token,
+        signal,
+        timeoutSeconds: policy.lookupTimeoutSeconds,
+      });
+      if (!lookup.found) {
+        ensureV2();
+        attempt.reconciledAt = new Date().toISOString();
+        return { outcome: 'lookup_not_found', code: lookup.code };
+      }
+      return evaluateGatewayRecord(lookup.attempt, attempt, profile, token);
+    };
+
+    const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan) => {
+      let plan;
+      try {
+        plan = decodePlan(text, template);
+      } catch (error) {
+        if (canFailoverInvalidPlan) {
+          Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+          await artifacts.save(run);
+          return { committed: false, failover: true, error };
+        }
+        await update('failed', attempt, { code: 'invalid_plan' });
+        return { committed: false, failover: false, error };
+      }
+      run.artifacts = await artifacts.commit(run, attempt, plan);
+      await update('completed', attempt);
+      return { committed: true, run };
+    };
+
+    let startIndex = 0;
+    let failoversUsed = 0;
+    let reuseAttempt = null;
+    let resentFromAttemptId;
+
+    if (run.state === 'dispatch_unknown') {
+      const lastAttempt = run.attempts.at(-1);
+      if (!resendUnknown) {
+        if (lastAttempt) {
+          const profileIndex = findCandidateIndex(candidates, lastAttempt);
+          const profile = candidates[profileIndex];
+          if (profile.transport === 'ai-cli-wrapper' && typeof gateway.lookupAttempt === 'function') {
+            let token;
+            try {
+              token = tokenFor(profile, config.env);
+            } catch {
+              throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
+            }
+            const decision = await lookupAndEvaluate(lastAttempt, profile, token);
+            if (decision.outcome === 'completed_text') {
+              const hasNext = profileIndex + 1 < candidates.length && failoversUsed < maxFailovers && allowlist.has('invalid_plan');
+              const outcome = await commitOrFailPlan(decision.text, lastAttempt, hasNext);
+              if (outcome.committed) return outcome.run;
+              if (outcome.failover) {
+                failoversUsed++;
+                startIndex = profileIndex + 1;
+              } else {
+                throw outcome.error;
+              }
+            } else if (decision.outcome === 'busy') {
+              startIndex = profileIndex;
+              reuseAttempt = lastAttempt;
+            } else if (decision.outcome === 'failover_eligible') {
+              if (profileIndex + 1 < candidates.length && failoversUsed < maxFailovers) {
+                Object.assign(lastAttempt, { state: 'failed', code: decision.code });
+                await artifacts.save(run);
+                failoversUsed++;
+                startIndex = profileIndex + 1;
+              } else {
+                await update('failed', lastAttempt, { code: decision.code });
+                throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                  uncertain: false,
+                  requestId: lastAttempt.gatewayRunId ?? lastAttempt.requestId,
+                });
+              }
+            } else if (decision.outcome === 'terminal_stop') {
+              await update('failed', lastAttempt, { code: decision.code });
+              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                uncertain: false,
+                requestId: lastAttempt.gatewayRunId ?? lastAttempt.requestId,
+              });
+            } else if (decision.outcome === 'hold_unknown') {
+              await update('dispatch_unknown', lastAttempt, { code: decision.code });
+              throw new GatewayError(decision.code, decision.message, {
+                uncertain: true,
+                requestId: lastAttempt.gatewayRunId ?? lastAttempt.requestId,
+              });
+            } else {
+              await artifacts.save(run);
+              throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
+            }
+          } else {
+            throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
+          }
+        } else {
+          throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
+        }
+      } else if (lastAttempt) {
+        ensureV2();
+        run.operatorDecisions ??= [];
+        run.operatorDecisions.push({
+          action: 'resend_unknown',
+          previousAttemptId: lastAttempt.id,
+          at: new Date().toISOString(),
+          previousState: run.state,
+          ...(lastAttempt.code ? { previousCode: lastAttempt.code } : {}),
+          ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
+        });
+        resentFromAttemptId = lastAttempt.id;
+        await artifacts.save(run);
+      }
+    } else if (run.state === 'failed') {
+      const lastAttempt = run.attempts.at(-1);
+      if (lastAttempt?.code === 'busy') {
+        const profileIndex = findCandidateIndex(candidates, lastAttempt);
+        const profile = candidates[profileIndex];
+        if (profile.transport === 'ai-cli-wrapper') {
+          startIndex = profileIndex;
+          reuseAttempt = lastAttempt;
+        }
+      }
+    }
+
     validateAnyToken(candidates, config.env);
 
     for (let round = 0; round <= run.generation.repairAttempts; round++) {
-      for (let index = 0; index < candidates.length; index++) {
+      const initialIndex = round === 0 ? startIndex : 0;
+      candidateLoop: for (let index = initialIndex; index < candidates.length; index++) {
         signal?.throwIfAborted();
         const profile = candidates[index];
         const hasFallback = index + 1 < candidates.length;
+        const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
         const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0);
-        const attempt = {
-          id: randomUUID(), startedAt: new Date().toISOString(), ...size,
-          ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
-          ...(profile.profileId ? { profileId: profile.profileId } : {}),
-          ...(profile.provider ? { provider: profile.provider } : {}),
-        };
-        if (effectiveCorrelationId && run.schemaVersion === 1) run.schemaVersion = 2;
+
         let token;
-        try {
+        let attempt;
+        if (reuseAttempt) {
+          attempt = reuseAttempt;
+          reuseAttempt = null;
+          ensureV2();
+          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
           token = tokenFor(profile, config.env);
-        } catch (error) {
-          run.attempts.push(attempt);
-          if (hasFallback) {
-            Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
-            await artifacts.save(run);
-            continue;
-          }
-          await update('failed', attempt, { code: 'credential_missing' });
-          throw error;
-        }
-        run.attempts.push(attempt);
-        await update('dispatching', attempt);
-
-        let result;
-        try {
-          result = await gateway({
-            prompt, profile, token, signal,
-            onStarted: async (gatewayRunId) => {
-              if (run.schemaVersion === 1) run.schemaVersion = 2;
-              attempt.requestId = gatewayRunId;
-              attempt.gatewayRunId = gatewayRunId;
-              run.gatewayRunId = gatewayRunId;
-              await artifacts.save(run);
-            },
-          });
-        } catch (error) {
-          const knownFailure = error instanceof GatewayError && !error.uncertain;
-          const failureState = knownFailure ? 'failed' : 'dispatch_unknown';
-          const failureInfo = {
-            code: error instanceof GatewayError ? error.code : 'response_lost',
-            ...(error.requestId ? { requestId: error.requestId, gatewayRunId: error.requestId } : {}),
+          await update('dispatching', attempt);
+        } else {
+          attempt = {
+            id: randomUUID(), startedAt: new Date().toISOString(), ...size,
+            ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
+            ...(resentFromAttemptId ? { resentFromAttemptId } : {}),
+            ...(profile.profileId ? { profileId: profile.profileId } : {}),
+            ...(profile.provider ? { provider: profile.provider } : {}),
           };
-          if (error.requestId) {
-            if (run.schemaVersion === 1) run.schemaVersion = 2;
-            run.gatewayRunId = error.requestId;
+          resentFromAttemptId = undefined;
+          if (effectiveCorrelationId || attempt.resentFromAttemptId) ensureV2();
+          try {
+            token = tokenFor(profile, config.env);
+          } catch (error) {
+            run.attempts.push(attempt);
+            if (canFailoverCode('credential_missing')) {
+              Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
+              await artifacts.save(run);
+              failoversUsed++;
+              continue;
+            }
+            await update('failed', attempt, { code: 'credential_missing' });
+            throw error;
           }
-          if (hasFallback && !signal?.aborted) {
-            Object.assign(attempt, failureInfo, { state: failureState });
-            await artifacts.save(run);
-            continue;
-          }
-          await update(failureState, attempt, failureInfo);
-          throw error;
+          run.attempts.push(attempt);
+          await update('dispatching', attempt);
         }
 
-        let plan;
-        try {
-          plan = decodePlan(result.text, template);
-        } catch (error) {
-          if (hasFallback) {
-            Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+        let busyRetriesUsed = 0;
+        while (true) {
+          let result;
+          try {
+            result = await gateway({
+              prompt,
+              profile,
+              token,
+              signal,
+              attemptId: attempt.id,
+              correlationId: headerCorrelationId,
+              onStarted: async (gatewayRunId) => {
+                recordGatewayRunId(attempt, gatewayRunId);
+                await artifacts.save(run);
+              },
+            });
+          } catch (error) {
+            if (error?.requestId) recordGatewayRunId(attempt, error.requestId);
+            const code = error instanceof GatewayError ? error.code : 'response_lost';
+            const knownFailure = error instanceof GatewayError && !error.uncertain;
+
+            if (knownFailure && code === 'busy') {
+              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                busyRetriesUsed++;
+                ensureV2();
+                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                attempt.gatewayState = 'busy';
+                await artifacts.save(run);
+                await sleep(policy.busyRetryDelayMs, signal);
+                continue;
+              }
+              await update('failed', attempt, { code: 'busy' });
+              throw error;
+            }
+
+            if (knownFailure && code === 'timeout') {
+              ensureV2();
+              attempt.gatewayState = 'timeout';
+              await update('dispatch_unknown', attempt, { code: 'timeout' });
+              throw error;
+            }
+
+            if (knownFailure) {
+              if (!CONFIG_STOP_ERRORS.has(code) && canFailoverCode(code) && !signal?.aborted) {
+                Object.assign(attempt, { state: 'failed', code });
+                await artifacts.save(run);
+                failoversUsed++;
+                continue candidateLoop;
+              }
+              await update('failed', attempt, { code });
+              throw error;
+            }
+
+            // Uncertain / lost response / client timeout -> persist dispatch_unknown first, never auto-failover.
+            await update('dispatch_unknown', attempt, { code });
+            if (signal?.aborted || profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
+              throw error;
+            }
+            const decision = await lookupAndEvaluate(attempt, profile, token);
+            if (decision.outcome === 'completed_text') {
+              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverCode('invalid_plan'));
+              if (outcome.committed) return outcome.run;
+              if (outcome.failover) {
+                failoversUsed++;
+                continue candidateLoop;
+              }
+              if (round === run.generation.repairAttempts) throw outcome.error;
+              break candidateLoop;
+            }
+            if (decision.outcome === 'busy') {
+              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                busyRetriesUsed++;
+                ensureV2();
+                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                await artifacts.save(run);
+                await sleep(policy.busyRetryDelayMs, signal);
+                continue;
+              }
+              await update('failed', attempt, { code: 'busy' });
+              throw new GatewayError('busy', 'Gateway busy', {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            if (decision.outcome === 'failover_eligible') {
+              if (canFailoverCode(decision.code) && !signal?.aborted) {
+                Object.assign(attempt, { state: 'failed', code: decision.code });
+                await artifacts.save(run);
+                failoversUsed++;
+                continue candidateLoop;
+              }
+              await update('failed', attempt, { code: decision.code });
+              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            if (decision.outcome === 'terminal_stop') {
+              await update('failed', attempt, { code: decision.code });
+              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            if (decision.outcome === 'hold_unknown' && (decision.code === 'reconcile_pending' || decision.code === 'completed_payload_missing')) {
+              await update('dispatch_unknown', attempt, { code: decision.code });
+              throw new GatewayError(decision.code, decision.message, {
+                uncertain: true,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
             await artifacts.save(run);
-            continue;
+            throw error;
           }
-          await update('failed', attempt, { code: 'invalid_plan' });
-          if (round === run.generation.repairAttempts) throw error;
-          break;
+
+          if (result.replay) {
+            const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
+            if (decision.outcome === 'completed_text') {
+              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverCode('invalid_plan'));
+              if (outcome.committed) return outcome.run;
+              if (outcome.failover) {
+                failoversUsed++;
+                continue candidateLoop;
+              }
+              if (round === run.generation.repairAttempts) throw outcome.error;
+              break candidateLoop;
+            }
+            if (decision.outcome === 'busy') {
+              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                busyRetriesUsed++;
+                ensureV2();
+                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                await artifacts.save(run);
+                await sleep(policy.busyRetryDelayMs, signal);
+                continue;
+              }
+              await update('failed', attempt, { code: 'busy' });
+              throw new GatewayError('busy', 'Gateway busy', {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            if (decision.outcome === 'failover_eligible') {
+              if (canFailoverCode(decision.code) && !signal?.aborted) {
+                Object.assign(attempt, { state: 'failed', code: decision.code });
+                await artifacts.save(run);
+                failoversUsed++;
+                continue candidateLoop;
+              }
+              await update('failed', attempt, { code: decision.code });
+              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            if (decision.outcome === 'terminal_stop') {
+              await update('failed', attempt, { code: decision.code });
+              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                uncertain: false,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            await update('dispatch_unknown', attempt, { code: decision.code });
+            throw new GatewayError(decision.code, decision.message, {
+              uncertain: true,
+              requestId: attempt.gatewayRunId ?? attempt.requestId,
+            });
+          }
+
+          const outcome = await commitOrFailPlan(result.text, attempt, canFailoverCode('invalid_plan'));
+          if (outcome.committed) return outcome.run;
+          if (outcome.failover) {
+            failoversUsed++;
+            continue candidateLoop;
+          }
+          if (round === run.generation.repairAttempts) throw outcome.error;
+          break candidateLoop;
         }
-        run.artifacts = await artifacts.commit(run, attempt, plan);
-        await update('completed', attempt);
-        return run;
       }
     }
   }
@@ -195,7 +630,13 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     const candidates = await selectAiCandidates(config, options.signal);
     snapshot ??= await source(request.source, options);
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
-      if (candidates.length > 1) run.ai = { ...candidates[0], candidates };
+      run.ai = {
+        ...candidates[0],
+        ...(candidates.length > 1 ? { candidates } : {}),
+        ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
+        ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
+        ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),
+      };
       if (media) run.video = await videoState(media, dir);
     }, {
       id: options.runId,

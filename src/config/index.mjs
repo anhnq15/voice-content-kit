@@ -12,6 +12,24 @@ export const defaultProfile = {
   stream: false,
 };
 
+export const DEFAULT_FAILOVER_ALLOWLIST = [
+  'binary_missing',
+  'settings_missing',
+  'credential_missing',
+  'start_failed',
+  'provider_failed',
+  'empty_output',
+  'invalid_plan',
+];
+
+export const DEFAULT_RECONCILE_POLICY = {
+  busyRetries: 0,
+  busyRetryDelayMs: 100,
+  lookupPollAttempts: 3,
+  lookupPollIntervalMs: 50,
+  lookupTimeoutSeconds: 5,
+};
+
 export function gatewayBase(value) {
   let url;
   try {
@@ -58,6 +76,12 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
   const aiRouting = {
     strategy: env.CONTENTKIT_AI_PROFILE ? 'fixed' : (raw.ai?.strategy ?? 'fixed'),
     candidates: orderIds.map((id) => aiProfiles[id]),
+    failoverAllowlist: raw.ai?.failoverAllowlist ?? [...DEFAULT_FAILOVER_ALLOWLIST],
+    ...(raw.ai?.maxFailovers !== undefined ? { maxFailovers: raw.ai.maxFailovers } : {}),
+    reconcile: {
+      ...DEFAULT_RECONCILE_POLICY,
+      ...(raw.ai?.reconcile ?? {}),
+    },
   };
   const tools = {};
   for (const [key, fallback] of Object.entries({ ffmpegBin: 'ffmpeg', ffprobeBin: 'ffprobe', browserBin: null, whisperBin: 'whisper-cli' })) {

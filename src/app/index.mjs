@@ -1,11 +1,19 @@
+import { resolve } from 'node:path';
 import { createGateway } from '../adapters/ai.mjs';
 import { loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
+import {
+  buildTrendingWindowUrl,
+  canonicalizeGitHubRepo,
+  normalizeGitHubTrendingInput,
+  normalizeWindows,
+  parseGitHubTrendingHtml,
+} from '../services/collectors/github-trending.mjs';
 import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
-import { listTemplates, resolveTemplate } from '../services/template.mjs';
+import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
 import { doctor } from './doctor.mjs';
 
 export { loadConfig, resolveTemplate };
@@ -31,6 +39,25 @@ export {
   CURRENT_SCHEMA_VERSION,
 } from '../services/history-store.mjs';
 
+export {
+  buildTrendingWindowUrl,
+  canonicalizeGitHubRepo,
+  normalizeGitHubTrendingInput,
+  normalizeWindows,
+  parseGitHubTrendingHtml,
+  checkTemplateCapability,
+};
+
+function normalizeCollectPayload(input, config) {
+  if (input?.kind === 'github-trending') {
+    return { kind: 'github-trending', ...normalizeGitHubTrendingInput(input, config) };
+  }
+  if (input?.kind === 'file' || input?.kind === 'rss-file') {
+    return { kind: input.kind, value: resolve(config.cwd, input.value) };
+  }
+  return { kind: input?.kind, value: input?.value };
+}
+
 export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);
   const requests = createRequestIndex(config.paths.runsDir);
@@ -42,12 +69,12 @@ export function createApp(config, dependencies = {}) {
     gateway: createGateway(dependencies.fetch),
     history,
   });
-  async function collectWithRequest(input, options = {}) {
+  async function collect(input, options = {}) {
     const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
     if (!requestId) {
       return source.collect(input, { signal, onEvent });
     }
-    const payload = payloadOverride ?? input;
+    const payload = payloadOverride ?? normalizeCollectPayload(input, config);
     return requests.withRequest({
       requestId,
       command: 'collect',
@@ -55,11 +82,11 @@ export function createApp(config, dependencies = {}) {
       correlationId,
       signal,
       onReserved: () => onEvent?.('request.reserved'),
-    }, async ({ record: rec, reused, updateState }) => {
-      if (reused && rec.state === 'completed' && Array.isArray(rec.snapshotIds)) {
+    }, async ({ record, reused, updateState }) => {
+      if (reused && record.state === 'completed' && Array.isArray(record.snapshotIds)) {
         const loaded = [];
         let allValid = true;
-        for (const snapshotId of rec.snapshotIds) {
+        for (const snapshotId of record.snapshotIds) {
           try {
             const snap = await source.getSnapshot(snapshotId, { allowNeedsReview: true });
             loaded.push(source.formatSnapshotItem(snap));
@@ -71,17 +98,16 @@ export function createApp(config, dependencies = {}) {
         if (allValid) {
           onEvent?.('request.reused');
           return {
-            ...(rec.collectorMeta ?? {}),
+            ...(record.collectionMeta ?? record.collectorMeta ?? {}),
             items: loaded,
           };
         }
       }
       const result = await source.collect(input, { signal, onEvent });
-      const { items, ...rest } = result;
-      const collectorMeta = Object.keys(rest).length ? rest : undefined;
+      const { items, ...collectionMeta } = result;
       await updateState('completed', {
         snapshotIds: items.map((item) => item.snapshotId),
-        ...(collectorMeta ? { collectorMeta } : {}),
+        ...(Object.keys(collectionMeta).length ? { collectionMeta } : {}),
       });
       return result;
     });
@@ -89,7 +115,7 @@ export function createApp(config, dependencies = {}) {
 
   return {
     ...pipeline,
-    collect: collectWithRequest,
+    collect,
     getSnapshot: source.getSnapshot,
     formatSnapshotItem: source.formatSnapshotItem,
     status: artifacts.load,

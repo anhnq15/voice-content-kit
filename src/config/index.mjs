@@ -120,7 +120,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     root, cwd, paths, dedup, tools, tts, render: raw.render, captions: raw.captions && {
       ...raw.captions,
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
-    }, source: raw.source ?? {}, env,
+    }, source: raw.source ?? {}, capabilities: raw.capabilities ?? {}, env,
     generation: { maxPromptChars: 12000, repairAttempts: 0, ...raw.generation },
     ai: aiProfiles[profileId],
     aiProfiles,

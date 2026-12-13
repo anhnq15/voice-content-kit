@@ -26,9 +26,11 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector weekly|tech24|cve)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
+          [--windows daily,weekly,monthly] [--language LANG] [--limit N]
+          [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
-          [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N] [--limit N]
+          [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
@@ -276,7 +278,13 @@ async function main([command, ...args], ctx) {
       'window-start': string,
       'window-end': string,
       'window-hours': string,
+      windows: string,
+      language: string,
       limit: string,
+      'trending-base-url': string,
+      'readme-base-url': string,
+      template: string,
+      action: string,
       ...v1TrackedOptions,
     },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
@@ -386,10 +394,44 @@ async function main([command, ...args], ctx) {
       let input;
       let normalizedPayload;
       if (isCollectorMode) {
-        const parsedCollector = await parseCollectorCliInput(values, config.cwd);
-        input = parsedCollector.input;
-        normalizedPayload = parsedCollector.normalizedPayload;
+        if (values.collector === 'github-trending') {
+          let parsedLimit;
+          if (values.limit !== undefined) {
+            if (!/^\d+$/.test(values.limit.trim())) {
+              throw new CliError('invalid_arguments', '--limit must be a positive integer', {
+                exitCode: 2,
+                retryable: false,
+              });
+            }
+            parsedLimit = Number.parseInt(values.limit.trim(), 10);
+          }
+          input = {
+            kind: 'github-trending',
+            ...(values.windows !== undefined ? { windows: values.windows } : {}),
+            ...(values.language !== undefined ? { language: values.language } : {}),
+            ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
+            ...(values['trending-base-url'] !== undefined ? { trendingBaseUrl: values['trending-base-url'] } : {}),
+            ...(values['readme-base-url'] !== undefined ? { readmeBaseUrl: values['readme-base-url'] } : {}),
+            ...(values.template !== undefined ? { template: values.template } : {}),
+            ...(values.action !== undefined ? { action: values.action } : {}),
+          };
+        } else {
+          const parsedCollector = await parseCollectorCliInput(values, config.cwd);
+          input = parsedCollector.input;
+          normalizedPayload = parsedCollector.normalizedPayload;
+        }
       } else {
+        const collectorOnlyFlags = [
+          'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
+          'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
+        ].filter((key) => values[key] !== undefined);
+        if (collectorOnlyFlags.length > 0) {
+          throw new CliError(
+            'invalid_arguments',
+            `Collector options (${collectorOnlyFlags.map((k) => `--${k}`).join(', ')}) require --collector`,
+            { exitCode: 2, retryable: false },
+          );
+        }
         const [flag] = directFlags;
         input = { kind: flag, value: values[flag] };
         normalizedPayload = {
@@ -401,7 +443,7 @@ async function main([command, ...args], ctx) {
       return await app.collect(input, {
         requestId: providedRequestId,
         correlationId,
-        payloadOverride: normalizedPayload,
+        ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
         signal: abort.signal,
         onEvent: onCollectEvent,
       });

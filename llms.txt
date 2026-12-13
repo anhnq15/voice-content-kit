@@ -1,0 +1,28 @@
+# Voice Content Kit
+
+> CLI và Node API để sinh nội dung từ một nguồn và render Slide có giọng đọc tiếng Việt.
+
+## Setup
+
+- [Chạy thử từ mã nguồn](docs/01-setup/getting-started.md): Cài dependency, tạo project và kiểm template mẫu.
+- [Biến môi trường](docs/01-setup/environment.md): Override gateway, bearer token và cache.
+- [Cài từ archive](docs/01-setup/install-release.md): Xác minh checksum và cài gói release.
+- [Cấu hình gateway](docs/01-setup/configure-gateway.md): Chọn transport, profile, xác thực và kết nối TLS.
+- [Chuẩn bị media](docs/01-setup/prepare-media.md): Cài dependency media và render từ plan.
+
+## Architecture
+
+- [Tổng quan](docs/02-architecture/overview.md): CLI, pipeline, media và artifact store.
+- [Tính năng](docs/02-architecture/features.md): Lệnh CLI đang có và API Node.
+- [Luồng dữ liệu](docs/02-architecture/data-flow.md): Từ nguồn tới plan, từ plan tới MP4.
+- [Giới hạn](docs/02-architecture/limits.md): Trần dữ liệu, prompt và thời gian gọi.
+
+## Troubleshooting
+
+- [Chẩn đoán](docs/05-troubleshooting/README.md): Phân loại config, media, nguồn và Gateway.
+- [Tra lỗi](docs/05-troubleshooting/error-codes.md): Thông báo, trạng thái và cách kiểm.
+
+## Optional
+
+- [Mục lục](docs/README.md): Ánh xạ trang, setup theo host, baseline và đặc tả tích hợp.
+- [Thuật ngữ](docs/glossary.md): Run, checkpoint, plan và artifact.

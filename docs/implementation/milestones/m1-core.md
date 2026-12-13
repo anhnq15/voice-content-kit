@@ -1,6 +1,6 @@
 # M1 · Core sinh nội dung
 
-CLI chạy với template tích hợp hoặc template do người dùng tạo. Cả hai transport dùng chung pipeline. Hai schema nội dung hỗ trợ trong M1 là `slide-plan/v1` và `content/v1`. [Cách cài và chạy CLI](../README.md)
+CLI chạy với template tích hợp hoặc template do người dùng tạo. Cả hai transport dùng chung pipeline. Hai schema nội dung hỗ trợ trong M1 là `slide-plan/v1` và `content/v1`. [Cách cài và chạy CLI](../../../README.md)
 
 | Gate | Kết quả |
 |---|---|

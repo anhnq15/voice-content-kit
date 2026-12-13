@@ -17,7 +17,7 @@ Nghiệm thu hai topology dùng provider fixture với bearer key sinh riêng. L
 
 ## Tái hiện
 
-1. Chạy `bash scripts/build-release.sh ../ai-cli-wrapper ./dist`. Kiểm checksum và theo [hướng dẫn cài](./install.md) để tách prefix cài đặt khỏi thư mục dữ liệu.
+1. Chạy `bash scripts/build-release.sh ../ai-cli-wrapper ./dist`. Kiểm checksum và theo [hướng dẫn cài](../../01-setup/install-release.md) để tách prefix cài đặt khỏi thư mục dữ liệu.
 2. Dùng Python từ wrapper đã cài để chạy `scripts/check-m1-wrapper.py --cli /path/to/contentkit-install/bin/contentkit --url https://example.com/`. Lệnh dùng wrapper thật với provider fixture và cổng loopback tạm.
 3. Để kiểm thử proxy, đặt `CONTENT_AI_TOKEN` bằng một key thử ở mỗi tiến trình fixture và chạy các lệnh dưới. Dùng Python của wrapper trên máy gateway. Cấu hình proxy và CA nội bộ theo hướng dẫn cài, sau đó chạy lệnh Node trên máy video. Tạo thư mục dữ liệu mới cho mỗi lần thử vì `init` tránh ghi đè.
 4. Chuẩn bị media trên máy video, ngắt mạng ngoài và giữ loopback. Từ CLI đã cài, render `examples/plan.json` của template đi kèm rồi lưu kết quả `ffprobe`. Có thể dùng một bản sao template chứa `domain-card.png` với nội dung màu khác để kiểm tra ảnh của hai run tại frame scene ảnh.

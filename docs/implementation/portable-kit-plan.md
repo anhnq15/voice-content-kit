@@ -1,6 +1,6 @@
 # Kế hoạch triển khai bộ sinh nội dung có thể cài độc lập
 
-[Thiết kế, skeleton, cấu hình và hợp đồng template](./portable-content-kit-design.md)
+[Thiết kế, skeleton, cấu hình và hợp đồng template](../specs/portable-kit-design.md)
 
 ## Thư mục làm việc
 
@@ -30,7 +30,7 @@ Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch 
 
 ### M0. Đo baseline và kiểm tra tính khả thi
 
-[Baseline M0 và lệnh tái hiện](./m0-baseline.md)
+[Baseline M0 và lệnh tái hiện](milestones/m0-baseline.md)
 
 1. Chốt snapshot của checkout video và wrapper làm baseline theo commit hoặc hash, có danh sách thay đổi đang làm dở. Ghi fixture đủ cho text, một URL public, một template Slide và một template Frame. Fixture không chứa credential, dữ liệu cá nhân hay giọng chưa có quyền phân phối.
 2. Ghi danh sách artifact và trường bắt buộc của từng mode. Chụp thứ tự stage, thời lượng audio, cue phụ đề, kích thước MP4, caption/hashtag, style và cách đặt tên. Chọn một fixture Slide để kiểm tra theo nội dung và thông số media. Hash video chỉ dùng trong môi trường cùng phiên bản renderer và font.
@@ -41,7 +41,7 @@ Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch 
 
 ### M1. Tách core và giao thức
 
-[Kết quả nghiệm thu M1](./m1-core.md)
+[Kết quả nghiệm thu M1](milestones/m1-core.md)
 
 1. Trong repo Git `voice-content-kit` đã khởi tạo, thêm package ESM, khóa dependency, `bin`, package exports và một build thử có allowlist `files`. Thiết lập CI chạy unit/contract test và smoke từ tarball. Tách các contract khỏi entry point, lắp service ở `src/app/` và tạo context riêng cho mỗi run. Không dùng `process.chdir()` để đổi root giữa hai job trong cùng server.
 2. Viết schema cho config, template pack V1, request, event và artifact. Cố định precedence, validation path/symlink và giới hạn kích thước. `doctor` kiểm tra quyền ghi, file ref, template, binary, browser và khả năng truy cập gateway. Dùng ngữ cảnh config riêng cho mỗi test. `templates check` chỉ đọc, báo lỗi tới đúng trường/file.
@@ -52,7 +52,7 @@ Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch 
 
 ### M2. Giọng, phụ đề, render headless và phục hồi
 
-[Kết quả nghiệm thu M2](./m2-video.md)
+[Kết quả nghiệm thu M2](milestones/m2-video.md)
 
 1. Bọc VieNeu batch runner đang có. Nhận profile đã validate, sinh JSONL và đọc WAV theo từng đoạn. Tách thời gian đo, concat, loudness và cache hiện có ra khỏi file CLI. Model mặc định, preset và audio ref là ba đường riêng. Test ref không tồn tại, ref đổi nhưng tên file giữ nguyên, đổi engine/ngôn ngữ, audio im lặng và metadata timing sai. Lỗi ngôn ngữ chưa hỗ trợ xuất hiện ở preflight.
 2. Dùng `ffmpeg` và `ffprobe` đã resolve từ config/PATH. Thay cách tạo `temp` dùng chung bằng thư mục tạm theo run. Khi bật word captions, cài model aligner có phiên bản qua bước setup, ghi cache ngoài run. Với caption dịch hoặc phân bố theo đoạn, metadata đánh dấu timing xấp xỉ. Tắt captions vẫn phải giữ timing voice cho renderer.
@@ -64,7 +64,7 @@ Xác nhận lần lượt từng đoạn đường trong repo mới. Chạy `Sou
 
 ### M3. Đóng gói và hướng dẫn cài trên máy mới
 
-[Hướng dẫn cài](./install.md) · [Kết quả nghiệm thu M3](./m3-release.md)
+[Hướng dẫn cài](../01-setup/install-release.md) · [Kết quả nghiệm thu M3](milestones/m3-release.md)
 
 1. Tạo tarball Node bằng `npm pack` từ package đã build. Kiểm kê Python helper, template mẫu, schema, renderer entry point, font và asset runtime. Playwright, Whisper wrapper và font dùng khi chạy phải nằm trong package hoặc installer theo capability, kể cả khi hiện ở `devDependencies`. Xác nhận với package directory chỉ đọc, prefix và cache mới, ngoài checkout và không có manifest generated từ máy cũ.
 2. Dùng bản kit Python hiện có qua `kit.sh build`. Cố định bản phân phối wrapper và lockfile đã nghiệm thu. Bổ sung recipe wheel nếu deployment cần pip hoặc registry nội bộ. Wrapper riêng có CLI provider, auth và workspace của host gateway. Máy video cài venv media riêng cho VieNeu, FFmpeg/FFprobe và Chromium. Whisper và model là tùy chọn setup theo profile.
@@ -73,7 +73,7 @@ Xác nhận lần lượt từng đoạn đường trong repo mới. Chạy `Sou
 
 ### M4. Chuyển Voice UI và workflow đang chạy
 
-[Adapter, fixture và trạng thái nghiệm thu M4](./m4-legacy-integration.md)
+[Adapter, fixture và trạng thái nghiệm thu M4](milestones/m4-legacy-integration.md)
 
 1. Bật adapter `/pipeline` theo workspace thử. Ghim engine lúc nhận job, để tắt cờ chỉ đổi đường đi của job mới. Replay A–Z, manual, batch và `/stop` qua fixture. Kiểm tra `/logs`, `PIPELINE_RESULT`, reconnect, lỗi từng stage, hai job đồng thời, kết quả trả Studio và đường tải/xem MP4 Slide. Chỉ bật mặc định khi có parity và xác minh rollback khi đang có job.
 2. Frame chuyển bằng manifest adapter, giữ dependency `assetTemplate`, layout/readability, audio mix và rule outro. Đóng gói hoặc cho phép rõ JS/asset đã khai báo, chạy offline với một Frame thường và một template có rule riêng. So hình ở mốc chuyển cảnh, đo tiếng/cue, kiểm dọn staging khi hủy và chỉ xuất sau khi media hợp lệ. Tour giữ pipeline HTML/camera và bbox. Ads giữ profile giọng và composition. Mixed/stickman/algo giữ schema riêng. Manim và batch chuyên biệt giữ entry point cũ tới khi fixture parity qua.
@@ -114,7 +114,7 @@ URL trong ví dụ là placeholder. Acceptance dùng một URL public do nhóm c
 ## Việc kiểm tra trong đợt điều tra
 
 - Đã đọc đường đi từ `POST /pipeline` qua `gen-pipeline.mjs`, các stage giọng/phụ đề và hai đường render. Đã kiểm tra cấu trúc kit tarball tại wrapper và chạy 11 bài kiểm thử hiện có của wrapper. Các bài đều qua, có một cảnh báo deprecation của Starlette TestClient.
-- Kết quả triển khai sau đợt điều tra nằm trong [M0](./m0-baseline.md), [M1](./m1-core.md), [M2](./m2-video.md) và [M3](./m3-release.md).
+- Kết quả triển khai sau đợt điều tra nằm trong [M0](milestones/m0-baseline.md), [M1](milestones/m1-core.md), [M2](milestones/m2-video.md) và [M3](milestones/m3-release.md).
 - Mốc đầu giả định bản phân phối dùng nội bộ, template mẫu V1 dùng layout đã đăng ký và tiếng Việt là cấu hình đầu tiên được nghiệm thu. Nếu cần cho người dùng tự tải HTML/JS hoặc cần tiếng Anh cùng ngày phát hành, đưa hai capability này vào spike M0 để định lượng trước khi khóa phạm vi M1–M2.
 
 ## Theo dõi phát hiện review
@@ -131,4 +131,4 @@ URL trong ví dụ là placeholder. Acceptance dùng một URL public do nhóm c
 | F08 · P1 | M4 kiểm tra Frame offline, parity media, hủy và staging |
 | F09 · P1 | M2 kiểm tra khóa qua process và cache, M4 kiểm tra khóa export ở scheduler |
 
-M0 có thể bắt đầu bằng fixture. Các mục trên là điều kiện nghiệm thu triển khai. [Review độc lập](./REVIEW_voice-content-kit.md)
+M0 có thể bắt đầu bằng fixture. Các mục trên là điều kiện nghiệm thu triển khai. [Review độc lập](../reviews/2026-12-03-portable-kit-design.md)

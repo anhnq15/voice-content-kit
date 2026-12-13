@@ -9,9 +9,9 @@
 
 Đọc theo thứ tự sau trước khi triển khai.
 
-1. [Thiết kế và skeleton](docs/portable-content-kit-design.md)
-2. [Kế hoạch và tiêu chí nghiệm thu](docs/portable-content-kit-plan.md)
-3. [Review độc lập](docs/REVIEW_voice-content-kit.md)
+1. [Thiết kế và skeleton](docs/specs/portable-kit-design.md)
+2. [Kế hoạch và tiêu chí nghiệm thu](docs/implementation/portable-kit-plan.md)
+3. [Review độc lập](docs/reviews/2026-12-03-portable-kit-design.md)
 
 Mốc đầu tiên là M0. Đối chiếu source của hai project, ghi lại phiên bản làm baseline và chuẩn bị fixture. Sau đó triển khai theo mốc người dùng giao. Đưa từng module vào repo mới và kiểm chứng module đó trước khi nối với các module kế tiếp.
 

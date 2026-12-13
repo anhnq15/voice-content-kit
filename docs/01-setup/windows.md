@@ -1,3 +1,15 @@
+---
+title: Đóng gói và chạy Voice Content Kit trên Windows
+type: how-to
+audience: [dev, ops]
+sources:
+  - runtime/install.ps1
+  - runtime/setup-media.ps1
+  - scripts/build-release.sh
+  - package.json
+last_verified: 2026-12-13
+---
+
 # Đóng gói và chạy Voice Content Kit trên Windows
 
 Bản video chạy trong PowerShell trên Windows x64. Máy Windows cần Node.js 24, npm, `uv`, FFmpeg/FFprobe và Chromium headless. Lệnh `run` cần thêm URL của một AI gateway mà máy Windows truy cập được.
@@ -22,7 +34,12 @@ Bản video chạy trong PowerShell trên Windows x64. Máy Windows cần Node.j
 
 ## Build và cài
 
-Đặt checkout vào `source`. Đưa thư mục chứa `node.exe`, `npm.cmd` và `uv.exe` vào `PATH` của PowerShell nếu dùng binary portable. FFmpeg và FFprobe có thể dùng qua đường dẫn tuyệt đối trong YAML. Nếu cần cài Chromium headless, chạy `npx.cmd --yes playwright@1.58.2 install chromium --only-shell` và lấy đường dẫn `chrome-headless-shell.exe` từ thư mục Playwright báo.
+Đặt checkout vào `source`. Đưa thư mục chứa `node.exe`, `npm.cmd` và `uv.exe` vào `PATH` của PowerShell nếu dùng binary portable. FFmpeg và FFprobe có thể dùng qua đường dẫn tuyệt đối trong YAML. Nếu cần Chromium headless, chạy lệnh sau trong PowerShell rồi lấy đường dẫn `chrome-headless-shell.exe` từ thư mục Playwright báo.
+
+```powershell
+$playwrightVersion = "1.58.2"
+npx.cmd --yes "playwright@$playwrightVersion" install chromium --only-shell
+```
 
 ```powershell
 $root = Join-Path $HOME 'voice-content-kit'
@@ -45,7 +62,7 @@ Nếu PowerShell chặn script cục bộ bằng execution policy, có thể g�
 
 ## Cấu hình project
 
-Trong `contentkit.yaml`, thay phần `ai` do `init` tạo và thêm phần media theo gateway và công cụ thực tế của bạn. Mẫu dưới đây dùng gateway tương thích Chat Completions. Nếu dùng `ai-cli-wrapper`, thay profile `ai` theo [mẫu YAML của wrapper](../README.md#chọn-gateway).
+Trong `contentkit.yaml`, thay phần `ai` do `init` tạo và thêm phần media theo gateway và công cụ thực tế của bạn. Mẫu dưới đây dùng gateway tương thích Chat Completions. Nếu dùng `ai-cli-wrapper`, thay profile `ai` theo [mẫu YAML của wrapper](configure-gateway.md#chọn-gateway).
 
 ```yaml
 schemaVersion: 1
@@ -75,7 +92,7 @@ tts:
 captions: {mode: segment, language: vi}
 ```
 
-Đặt URL gốc trước `/v1/chat/completions`. Cấp `CONTENT_AI_TOKEN` qua môi trường tiến trình nếu gateway yêu cầu bearer key. Có thể đặt `CONTENTKIT_AI_BASE_URL` để thử endpoint khác trong một phiên PowerShell. Nếu gateway trên Mac hoặc Linux chỉ nghe `127.0.0.1`, cấu hình HTTPS hoặc mở đường hầm tới gateway theo [hướng dẫn kết nối hai máy](install.md#gateway-qua-tls).
+Đặt URL gốc trước `/v1/chat/completions`. Cấp `CONTENT_AI_TOKEN` qua môi trường tiến trình nếu gateway yêu cầu bearer key. Có thể đặt `CONTENTKIT_AI_BASE_URL` để thử endpoint khác trong một phiên PowerShell. Nếu gateway trên Mac hoặc Linux chỉ nghe `127.0.0.1`, cấu hình HTTPS hoặc mở đường hầm tới gateway theo [hướng dẫn kết nối hai máy](configure-gateway.md#gateway-qua-tls).
 
 Template mới có kích thước 1080×1920 ở 30 fps. Trên máy 8 GB RAM, có thể thử một job mỗi lần với `width: 720`, `height: 1280`, `fps: 24` trong `templates\my-editorial\template.yaml`.
 

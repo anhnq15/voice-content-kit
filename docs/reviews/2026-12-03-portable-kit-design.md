@@ -14,14 +14,14 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ## 2. Tài liệu và phạm vi
 
-- [Thiết kế](./portable-content-kit-design.md) và [kế hoạch](./portable-content-kit-plan.md) được đối chiếu với source của hai project.
+- [Thiết kế](../specs/portable-kit-design.md) và [kế hoạch](../implementation/portable-kit-plan.md) được đối chiếu với source của hai project.
 - Phiên review gốc chỉ đọc source, kiểm kê tarball Python và đọc cấu hình automation Orca. Cài sạch, gọi provider, render và đặt lịch thật chưa được xác minh.
 
 ## 3. Phát hiện
 
 ### F01 | P0 | M1–M2 cần contract cho request AI mất phản hồi
 
-**Vị trí:** [Wrapper API](../../ai-cli-wrapper/src/ai_cli_wrapper/api.py:70), [kế hoạch resume](./portable-content-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
+**Vị trí:** [Wrapper API](../../../ai-cli-wrapper/src/ai_cli_wrapper/api.py#L70), [kế hoạch resume](../implementation/portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
 
 **Nhận xét:** JSON chỉ trả ID khi thành công. SSE cấp ID qua `run.started`. Wrapper chưa lưu kết quả theo ID và chưa có endpoint tra cứu hay khóa chống gửi lặp.
 
@@ -31,7 +31,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F02 | P0 | M4 cần bàn giao MP4 đúng phiên bản cho scheduler
 
-**Vị trí:** [Quét MP4 và sinh đề xuất](../../create-video-from-md/my-ai-news-video/voice-ui.mjs:1135), [nhận diện phiên bản](../../create-video-from-md/my-ai-news-video/src/voice/scheduler/native-schedule.mjs:26), [tìm title theo mtime](../../create-video-from-md/my-ai-news-video/src/voice/scheduler-publish-metadata.mjs:113), [lưu lịch và gọi publisher](../../create-video-from-md/my-ai-news-video/voice-ui.mjs:1341).
+**Vị trí:** [Quét MP4 và sinh đề xuất](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1135), [nhận diện phiên bản](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler/native-schedule.mjs#L26), [tìm title theo mtime](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler-publish-metadata.mjs#L113), [lưu lịch và gọi publisher](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1341).
 
 **Nhận xét:** Scheduler quét trực tiếp `out/`, nhận diện phiên bản bằng basename và mtime, rồi tìm `title*.md` theo loại, slug, ngôn ngữ và thời điểm render. `POST /schedule` có thể kích hoạt `runTick()` ngay với job native khi `postNow: false`.
 
@@ -41,7 +41,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F03 | P0 | M2–M3 cần contract asset và timing cho Remotion headless
 
-**Vị trí:** [Remotion Root](../../create-video-from-md/my-ai-news-video/src/Root.tsx:1), [Slide đọc timing và asset](../../create-video-from-md/my-ai-news-video/src/SlideVideo/index.tsx:134), [manifest renderer đề xuất](./portable-content-kit-design.md#template-do-người-dùng-cung-cấp).
+**Vị trí:** [Remotion Root](../../../create-video-from-md/my-ai-news-video/src/Root.tsx#L1), [Slide đọc timing và asset](../../../create-video-from-md/my-ai-news-video/src/SlideVideo/index.tsx#L134), [manifest renderer đề xuất](../specs/portable-kit-design.md#template-do-người-dùng-cung-cấp).
 
 **Nhận xét:** Entry point hiện import ba manifest generated. Slide tìm timing, cue và ảnh qua `staticFile()`, có thể rơi về timing preview và trả kích thước từ hằng số composition.
 
@@ -51,7 +51,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F04 | P1 | Đổi gateway cần kiểm chứng contract, capacity và kết nối hai máy
 
-**Vị trí:** [CLI wrapper](../../ai-cli-wrapper/src/ai_cli_wrapper/cli.py:26), [API wrapper](../../ai-cli-wrapper/src/ai_cli_wrapper/api.py:22), [giới hạn stdout](../../ai-cli-wrapper/src/ai_cli_wrapper/runner.py:173), [stream legacy](../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs:99).
+**Vị trí:** [CLI wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/cli.py#L26), [API wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/api.py#L22), [giới hạn stdout](../../../ai-cli-wrapper/src/ai_cli_wrapper/runner.py#L173), [stream legacy](../../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs#L99).
 
 **Nhận xét:** Wrapper bind loopback. `doctor` kiểm tra binary và credential cục bộ. Request giới hạn 12.000 ký tự prompt và runner giới hạn 2.000.000 byte stdout. Khi hết slot, JSON trả `429`, SSE trả `error: busy` qua HTTP 200. Gateway cũ có cơ chế chờ output ổn định đặc thù.
 
@@ -61,7 +61,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F05 | P1 | Cài sạch cần ma trận dependency theo capability
 
-**Vị trí:** [Kit shell](../../ai-cli-wrapper/kit.sh:7), [setup wrapper](../../ai-cli-wrapper/src/ai_cli_wrapper/kit.py:108), [dependency video](../../create-video-from-md/my-ai-news-video/package.json:24), [kế hoạch đóng gói](./portable-content-kit-plan.md#m3-đóng-gói-và-hướng-dẫn-cài-trên-máy-mới).
+**Vị trí:** [Kit shell](../../../ai-cli-wrapper/kit.sh#L7), [setup wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/kit.py#L108), [dependency video](../../../create-video-from-md/my-ai-news-video/package.json#L24), [kế hoạch đóng gói](../implementation/portable-kit-plan.md#m3-đóng-gói-và-hướng-dẫn-cài-trên-máy-mới).
 
 **Nhận xét:** Tarball wrapper đã có source, web assets và `uv.lock`. Host cần `uv`, binary provider và auth riêng. Baseline Node đặt Playwright, package Whisper và font trong `devDependencies`.
 
@@ -71,7 +71,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F06 | P1 | Service và template cần quy tắc sở hữu dữ liệu rõ ràng
 
-**Vị trí:** [Service và path đề xuất](./portable-content-kit-design.md#ranh-giới-module-service), [Template V1](./portable-content-kit-design.md#template-do-người-dùng-cung-cấp), [Frame asset fallback](../../create-video-from-md/my-ai-news-video/src/voice/frameTemplate.mjs:46).
+**Vị trí:** [Service và path đề xuất](../specs/portable-kit-design.md#ranh-giới-module-service), [Template V1](../specs/portable-kit-design.md#template-do-người-dùng-cung-cấp), [Frame asset fallback](../../../create-video-from-md/my-ai-news-video/src/voice/frameTemplate.mjs#L46).
 
 **Nhận xét:** Tài liệu chưa chốt schema `slide-plan/v1`, cách xử lý trùng template ID/version và cách lưu snapshot khi pack thay đổi. Frame legacy có `assetTemplate` trỏ sang pack khác.
 
@@ -81,7 +81,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F07 | P1 | VieNeu cần ba nhánh profile và caption cần đo theo WAV cuối
 
-**Vị trí:** [Nhánh ref hiện tại](../../create-video-from-md/my-ai-news-video/gen-voice.mjs:348), [VieNeu helper](../../create-video-from-md/my-ai-news-video/scripts/vieneu-infer-batch.py:68), [Whisper](../../create-video-from-md/my-ai-news-video/sub.mjs:52), [caption dịch](../../create-video-from-md/my-ai-news-video/sub.mjs:204).
+**Vị trí:** [Nhánh ref hiện tại](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L348), [VieNeu helper](../../../create-video-from-md/my-ai-news-video/scripts/vieneu-infer-batch.py#L68), [Whisper](../../../create-video-from-md/my-ai-news-video/sub.mjs#L52), [caption dịch](../../../create-video-from-md/my-ai-news-video/sub.mjs#L204).
 
 **Nhận xét:** Python helper hỗ trợ `model-default` khi thiếu preset và ref, nhưng Node buộc có ref nếu thiếu preset. VieNeu enroll audio trực tiếp. Phụ đề tiếng Việt có timestamp Whisper. Âm thanh tiếng Anh với caption Việt dùng timing xấp xỉ theo đoạn.
 
@@ -91,7 +91,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F08 | P1 | Frame headless còn phụ thuộc checkout và ghi vào đích xuất bản
 
-**Vị trí:** [Headless và readability](../../create-video-from-md/my-ai-news-video/render-frame.mjs:512), [asset và đích ghi](../../create-video-from-md/my-ai-news-video/render-frame.mjs:641).
+**Vị trí:** [Headless và readability](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L512), [asset và đích ghi](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L641).
 
 **Nhận xét:** Frame đã dùng Playwright headless. Renderer còn đọc template theo `cwd`, lấy nhạc, SFX và outro từ `public/`, và ghi đích cuối trong `out/`.
 
@@ -101,7 +101,7 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ### F09 | P1 | Lock theo run chưa bao phủ cache và đích export
 
-**Vị trí:** [Thư mục tạm phụ đề](../../create-video-from-md/my-ai-news-video/sub.mjs:97), [ghi cache voice](../../create-video-from-md/my-ai-news-video/gen-voice.mjs:723), [kế hoạch checkpoint](./portable-content-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
+**Vị trí:** [Thư mục tạm phụ đề](../../../create-video-from-md/my-ai-news-video/sub.mjs#L97), [ghi cache voice](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L723), [kế hoạch checkpoint](../implementation/portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
 
 **Nhận xét:** Baseline phụ đề dùng thư mục `cwd/temp` chung và có nhánh xóa cả thư mục. Voice ghi trực tiếp vào cache. Kế hoạch chưa chốt cơ chế lock qua process và khi process chết.
 
@@ -111,9 +111,9 @@ scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của 
 
 ## 4. Đối chiếu tài liệu
 
-- M2/M3 nghiệm thu Slide headless. Frame, Tour, Ads và các nhánh chuyên biệt chuyển ở M4 theo fixture riêng. [Phạm vi bản đầu](./portable-content-kit-design.md#ranh-giới-bản-cài-đầu), [bảng mốc](./portable-content-kit-plan.md#thứ-tự-và-điều-kiện-bàn-giao)
-- Adapter `/pipeline` bao phủ A–Z. Manual, batch và `/stop` vẫn cần parity riêng. UI đọc SSE `/logs` cùng `PIPELINE_RESULT`; Slide legacy trả link Studio, còn UI dùng `video` để mở `/frame-video`. Cần fixture cho cả hai kiểu kết quả trước khi đưa MP4 Slide vào UI. [Pipeline legacy](../../create-video-from-md/my-ai-news-video/gen-pipeline.mjs:364), [UI đọc SSE](../../create-video-from-md/my-ai-news-video/voice-ui.html:2849), [dừng theo section](../../create-video-from-md/my-ai-news-video/voice-ui.mjs:2072)
-- Cấu hình Orca được xác nhận trong phiên review. Automation **Lên lịch video theo giờ đề xuất** bật hằng ngày lúc **17:30 `Asia/Ho_Chi_Minh`**, trên checkout chính. Prompt gọi `scripts/schedule-suggested-videos.mjs` bằng Node theo đường dẫn tuyệt đối. Script dùng Voice UI loopback, đối chiếu lại giờ đề xuất rồi gửi lịch. [Script Orca gọi](../../create-video-from-md/my-ai-news-video/scripts/schedule-suggested-videos.mjs:3)
+- M2/M3 nghiệm thu Slide headless. Frame, Tour, Ads và các nhánh chuyên biệt chuyển ở M4 theo fixture riêng. [Phạm vi bản đầu](../specs/portable-kit-design.md#ranh-giới-bản-cài-đầu), [bảng mốc](../implementation/portable-kit-plan.md#thứ-tự-và-điều-kiện-bàn-giao)
+- Adapter `/pipeline` bao phủ A–Z. Manual, batch và `/stop` vẫn cần parity riêng. UI đọc SSE `/logs` cùng `PIPELINE_RESULT`; Slide legacy trả link Studio, còn UI dùng `video` để mở `/frame-video`. Cần fixture cho cả hai kiểu kết quả trước khi đưa MP4 Slide vào UI. [Pipeline legacy](../../../create-video-from-md/my-ai-news-video/gen-pipeline.mjs#L364), [UI đọc SSE](../../../create-video-from-md/my-ai-news-video/voice-ui.html#L2849), [dừng theo section](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L2072)
+- Cấu hình Orca được xác nhận trong phiên review. Automation **Lên lịch video theo giờ đề xuất** bật hằng ngày lúc **17:30 `Asia/Ho_Chi_Minh`**, trên checkout chính. Prompt gọi `scripts/schedule-suggested-videos.mjs` bằng Node theo đường dẫn tuyệt đối. Script dùng Voice UI loopback, đối chiếu lại giờ đề xuất rồi gửi lịch. [Script Orca gọi](../../../create-video-from-md/my-ai-news-video/scripts/schedule-suggested-videos.mjs#L3)
 
 ## 5. Đề xuất cải thiện
 

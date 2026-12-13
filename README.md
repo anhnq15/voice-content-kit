@@ -1,14 +1,25 @@
 # Voice Content Kit
 
+## 1. Giới thiệu
+
 CLI Node.js tạo kịch bản, metadata và video Slide có giọng đọc tiếng Việt từ chủ đề, văn bản, Markdown hoặc URL công khai. Kit hỗ trợ hai giao thức gateway, template riêng và phục hồi từ snapshot của từng run.
 
-[Hướng dẫn cài hai artifact, chuẩn bị media và cấu hình TLS](docs/install.md)
+```text
+src/        # CLI, pipeline, contract và tích hợp
+templates/  # Template pack mẫu
+runtime/    # Python media, Remotion và installer
+docs/       # Cài đặt, tài liệu kỹ thuật và đặc tả
+```
 
-[Đóng gói và chạy video trực tiếp trên Windows](docs/windows.md)
+## 2. Cài đặt và chạy lần đầu
 
-[Cài Ubuntu Server trực tiếp và chạy gateway cùng video](docs/ubuntu-server.md)
+Với checkout, dùng Node.js theo `engines` trong [package.json](package.json), chạy `npm ci`, rồi kiểm `init` và `templates check`. Ca này kiểm CLI và template mà chưa cần gateway hoặc media. [Chạy thử từ mã nguồn](docs/01-setup/getting-started.md)
 
-## Sinh nội dung
+Nếu đã có archive, kiểm checksum và gọi installer đi kèm. [Cài từ archive](docs/01-setup/install-release.md) · [Ubuntu](docs/01-setup/ubuntu-server.md) · [Windows](docs/01-setup/windows.md)
+
+## 3. Cách dùng
+
+### Sinh nội dung
 
 ```sh
 contentkit init --dir './Dự án nội dung'
@@ -29,70 +40,22 @@ Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đườ
 
 `paths.runsDir` mặc định là `data/runs` bên cạnh config. Mỗi run có `run.json`, `source.json`, snapshot template và thư mục `generation` chứa `plan.json`, `script.md`, `metadata.json` khi hoàn tất. Manifest ghi số ký tự/byte đã gửi và số ký tự nguồn được lược để giữ ngân sách prompt. Khi trạng thái là `dispatch_unknown`, chỉ dùng `resume --resend-unknown` sau khi quyết định gửi một lần mới.
 
-## Chọn gateway
+### Render Slide
 
-```yaml
-schemaVersion: 1
-ai:
-  active: wrapper
-  profiles:
-    wrapper:
-      transport: ai-cli-wrapper
-      baseUrl: http://127.0.0.1:8893
-      workspaceId: content-generation
-      provider: codex
-      tokenEnv: CONTENT_AI_TOKEN
-      timeoutSeconds: 120
-      stream: true
-    legacy:
-      transport: chat-completions
-      baseUrl: http://127.0.0.1:8889/gateway
-      model: codex
-      tokenEnv: LEGACY_AI_TOKEN
-      projectRef: content-generation
-generation:
-  maxPromptChars: 12000
-  repairAttempts: 1
-```
+`contentkit run` sinh nội dung rồi render. `contentkit render --run-id RUN_ID` dùng plan của run cũ. Các cấu hình YAML và ví dụ theo từng loại giọng nằm trong [hướng dẫn chuẩn bị media](docs/01-setup/prepare-media.md#xuất-video-slide). [Cấu hình gateway](docs/01-setup/configure-gateway.md#chọn-gateway) mô tả profile wrapper và transport tương thích.
 
-Đổi endpoint trong `baseUrl`. Đổi giao thức qua `ai.active`. Hai override hạ tầng là `CONTENTKIT_AI_BASE_URL` và `CONTENTKIT_AI_PROFILE`. Run giữ profile đã chọn và đọc token theo tên biến khi gửi. Có thể bật Firecrawl cho URL public bằng `source.firecrawl.tokenEnv`. Bộ đọc dùng HTML hoặc RSS khi Firecrawl gặp lỗi.
-
-## Xuất video Slide
-
-Cấu hình Python có VieNeu và ONNX Runtime, model và codec đã cài vào cache Hugging Face, FFmpeg/FFprobe và Chromium. Các phiên bản và model đã kiểm chứng được ghi trong [nghiệm thu M2](docs/m2-video.md). `generate` vẫn chỉ cần gateway.
-
-Thêm phần cấu hình media vào `contentkit.yaml` của project.
-
-```yaml
-tools:
-  ffmpegBin: ffmpeg
-  ffprobeBin: ffprobe
-  browserBin: /path/to/chromium
-tts:
-  defaultProfileByLanguage: {vi: narration}
-  profiles:
-    narration:
-      engine: vieneu
-      language: vi
-      pythonBin: ./.venv-media/bin/python
-      model: pnnbao-ump/VieNeu-TTS-v3-Turbo
-      voice: {kind: model-default}
-captions: {mode: segment, language: vi}
-```
-
-`voice` cũng nhận `{kind: preset, name: 'Phạm Tuyên'}` hoặc `{kind: reference, audioPath: ./voices/reference.wav}`. Dùng `--voice-ref PATH` để chọn audio tham chiếu riêng cho lần chạy. `captions.mode` mặc định là `segment` và ghi timing xấp xỉ theo đoạn. `word` dùng `tools.whisperBin` và `captions.modelPath` để lấy timestamp từng từ trên WAV cuối. `disabled` giữ WAV và timing của scene.
-
-```sh
-contentkit run --config ./contentkit.yaml --template my-editorial --url https://example.com/
-contentkit render --config ./contentkit.yaml --run-id RUN_ID --voice-ref 'Giọng mẫu.wav'
-contentkit render --config ./contentkit.yaml --template my-editorial --plan ./plan.json
-contentkit resume --config ./contentkit.yaml --run-id RUN_ID
-```
-
-Output mặc định nằm trong `paths.outputDir` (`exports`). Dùng `--output PATH.mp4` để chọn đích riêng. Manifest ghi kết quả video dưới `video`, gồm đường dẫn MP4, hash, thông số đã đo và các checkpoint WAV, timing, caption. `render --run-id` áp dụng cấu hình media hiện tại lên plan và template đã lưu. Đổi `render.background` hoặc `render.accent` để render lại với màu mới và dùng lại WAV, cue đã kiểm chứng. `resume` tiếp tục bằng cấu hình media cùng bản sao audio tham chiếu đã ghi cho lần chạy đó.
-
-## Kiểm thử
+### Kiểm thử
 
 `npm test` kiểm tra contract, timing, phục hồi và tranh chấp giữa các tiến trình. `npm run test:pack` dùng installer của tarball với npm cache mới. Bài kiểm thử chạy CLI ngoài repo, dùng package chỉ đọc và xác nhận chỉ gọi provider fixture một lần.
 
-[Thiết kế](docs/portable-content-kit-design.md) · [Kế hoạch](docs/portable-content-kit-plan.md) · [Baseline M0](docs/m0-baseline.md) · [Nghiệm thu M2](docs/m2-video.md)
+## 4. Cập nhật
+
+Với bản cài từ archive, dùng thư mục cài mới cho phiên bản mới rồi xác nhận `doctor` và fixture với cấu hình project đang dùng. Giữ config và dữ liệu ngoài thư mục package. [Cài hai artifact](docs/01-setup/install-release.md#hai-artifact)
+
+## 5. Tài liệu chi tiết
+
+Đọc [mục lục tài liệu](docs/README.md) để tra CLI, kiến trúc, giới hạn, lịch sử nghiệm thu và đặc tả Content Studio. Mục lục đầy đủ nằm trong checkout; gói npm chỉ kèm các trang cài đặt được liệt kê trong `package.json`.
+
+## 6. Khi gặp lỗi và hỗ trợ
+
+Kiểm `doctor` và `status` theo run ID, rồi đối chiếu [mã và thông báo lỗi](docs/05-troubleshooting/error-codes.md). Khi chuyển lỗi cho người khác, gửi phiên bản Node, commit hoặc phiên bản gói, câu lệnh, run ID và stderr đã lọc token, đường dẫn riêng và nội dung nguồn nhạy cảm.

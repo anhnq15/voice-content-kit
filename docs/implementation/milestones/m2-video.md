@@ -1,6 +1,6 @@
 # M2 · Video Slide headless
 
-`run` đi từ nguồn tới MP4. `render` dùng plan đã commit trong run hoặc nhập plan JSON từ file. `resume` dùng snapshot nguồn, template, cấu hình media và audio tham chiếu đã ghi trong run. Khi lần gọi AI có trạng thái `dispatch_unknown`, CLI cần `--resend-unknown` để thực hiện attempt mới. [Cách cấu hình CLI](../README.md)
+`run` đi từ nguồn tới MP4. `render` dùng plan đã commit trong run hoặc nhập plan JSON từ file. `resume` dùng snapshot nguồn, template, cấu hình media và audio tham chiếu đã ghi trong run. Khi lần gọi AI có trạng thái `dispatch_unknown`, CLI cần `--resend-unknown` để thực hiện attempt mới. [Cách cấu hình CLI](../../../README.md)
 
 ## Hợp đồng media
 

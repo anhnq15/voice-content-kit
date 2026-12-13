@@ -2,6 +2,7 @@ import { createGateway } from '../adapters/ai.mjs';
 import { loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
+import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
 import { listTemplates, resolveTemplate } from '../services/template.mjs';
 import { doctor } from './doctor.mjs';
@@ -15,6 +16,7 @@ export { createSourceService } from '../services/source.mjs';
 
 export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);
+  const requests = createRequestIndex(config.paths.runsDir);
   const pipeline = createPipeline(config, {
     artifacts,
     source: createSourceService(config, dependencies.source),
@@ -23,6 +25,8 @@ export function createApp(config, dependencies = {}) {
   return {
     ...pipeline,
     status: artifacts.load,
+    tryStatus: artifacts.tryLoad,
+    requests,
     listTemplates: () => listTemplates(config),
     doctor: () => doctor(config, dependencies.fetch),
   };

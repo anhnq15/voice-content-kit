@@ -3,10 +3,20 @@ import Ajv from 'ajv';
 
 const ajv = new Ajv({ allErrors: true, strictRequired: false });
 const schemas = new Map();
-for (const name of ['slide-plan', 'content', 'config', 'template', 'request', 'event', 'run']) {
-  const schema = JSON.parse(readFileSync(new URL(`./${name}.v1.schema.json`, import.meta.url), 'utf8'));
-  schemas.set(`${name}/v1`, schema);
-  ajv.addSchema(schema, name + '/v1');
+for (const [key, file] of [
+  ['slide-plan/v1', './slide-plan.v1.schema.json'],
+  ['content/v1', './content.v1.schema.json'],
+  ['config/v1', './config.v1.schema.json'],
+  ['template/v1', './template.v1.schema.json'],
+  ['request/v1', './request.v1.schema.json'],
+  ['event/v1', './event.v1.schema.json'],
+  ['run/v1', './run.v1.schema.json'],
+  ['run/v2', './run.v2.schema.json'],
+  ['command-result/v1', './command-result.v1.schema.json'],
+]) {
+  const schema = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  schemas.set(key, schema);
+  ajv.addSchema(schema, key);
 }
 
 export function validate(name, value, location = name) {

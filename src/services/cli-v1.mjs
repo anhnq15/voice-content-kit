@@ -1,0 +1,231 @@
+import { randomUUID } from 'node:crypto';
+import { GatewayError } from '../adapters/ai.mjs';
+import { validate } from '../contracts/index.mjs';
+
+export const REQUEST_ID_RE = /^\S{1,128}$/;
+const ERROR_CODE_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
+const RETRYABLE_GATEWAY_CODES = new Set([
+  'busy',
+  'timeout',
+  'http_502',
+  'http_503',
+  'http_504',
+  'response_lost',
+]);
+
+export class CliError extends Error {
+  constructor(code, message, { exitCode = 4, retryable = false, details, runId } = {}) {
+    super(message);
+    this.name = 'CliError';
+    this.code = code;
+    this.exitCode = exitCode;
+    this.retryable = retryable;
+    if (details !== undefined) this.details = details;
+    if (runId !== undefined) this.runId = runId;
+  }
+}
+
+export function generateRequestId() {
+  return `req-${randomUUID()}`;
+}
+
+export function isValidId(value) {
+  return typeof value === 'string' && REQUEST_ID_RE.test(value);
+}
+
+export function assertValidId(optionName, value) {
+  if (!isValidId(value)) {
+    throw new CliError('invalid_arguments', `--${optionName} must be 1-128 non-whitespace characters`, {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+  return value;
+}
+
+export function collectSecretsFromConfig(config) {
+  const secrets = [];
+  if (!config?.env) return secrets;
+  const candidates = [
+    ...(config.aiProfiles ? Object.values(config.aiProfiles) : []),
+    ...(config.ai ? [config.ai] : []),
+  ];
+  for (const profile of candidates) {
+    if (profile?.tokenEnv && typeof config.env[profile.tokenEnv] === 'string' && config.env[profile.tokenEnv].length >= 4) {
+      secrets.push(config.env[profile.tokenEnv]);
+    }
+  }
+  const firecrawlEnv = config.source?.firecrawl?.tokenEnv;
+  if (firecrawlEnv && typeof config.env[firecrawlEnv] === 'string' && config.env[firecrawlEnv].length >= 4) {
+    secrets.push(config.env[firecrawlEnv]);
+  }
+  return [...new Set(secrets)];
+}
+
+export function sanitizeMessage(raw, { secrets = [], sensitiveValues = [], sensitivePaths = [] } = {}) {
+  let text = typeof raw === 'string' ? raw : String(raw ?? 'Command failed');
+
+  // Redact explicit secret values and sensitive raw source/prompt values.
+  for (const secret of [...secrets, ...sensitiveValues]) {
+    if (typeof secret === 'string' && secret.length >= 4) {
+      text = text.split(secret).join('[REDACTED]');
+    }
+  }
+  for (const pathItem of sensitivePaths) {
+    if (typeof pathItem === 'string' && pathItem.length >= 4) {
+      text = text.split(pathItem).join('[REDACTED_PATH]');
+    }
+  }
+
+  // Redact bearer tokens, authorization headers, URL credentials, and sensitive profile paths.
+  text = text
+    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
+    .replace(/\bAuthorization\s*[:=]\s*[^\r\n,;]+/gi, 'Authorization: [REDACTED]')
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+    .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\\Users\\[^\\\s]+)(?:[/\\](?:\.ssh|\.aws|\.gnupg|\.config|Library\/Application Support|AppData|cookies|profiles?)[^\s"']*)/gi, '[REDACTED_PATH]')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
+    .trim();
+
+  if (!text || !/\S/.test(text)) return 'Command failed';
+  if (text.length > 2000) return `${text.slice(0, 1997)}...`;
+  return text;
+}
+
+function normalizeErrorCode(raw, fallback = 'execution_error') {
+  if (typeof raw === 'string') {
+    const lower = raw.toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').replace(/^[^a-z]+/, '');
+    if (ERROR_CODE_RE.test(lower)) return lower;
+  }
+  return fallback;
+}
+
+export function classifyError(error, redactionContext = {}) {
+  const message = sanitizeMessage(error?.message ?? String(error), redactionContext);
+
+  if (error instanceof CliError) {
+    return {
+      exitCode: error.exitCode,
+      code: normalizeErrorCode(error.code, 'execution_error'),
+      message,
+      retryable: Boolean(error.retryable),
+      ...(error.details ? { details: error.details } : {}),
+    };
+  }
+
+  if (typeof error?.code === 'string' && (error.code.startsWith('ERR_PARSE_ARGS') || error.code === 'ERR_INVALID_URL')) {
+    return { exitCode: 2, code: 'invalid_arguments', message, retryable: false };
+  }
+
+  if (error instanceof SyntaxError) {
+    return { exitCode: 2, code: 'invalid_json', message, retryable: false };
+  }
+
+  if (error instanceof GatewayError) {
+    const code = normalizeErrorCode(error.code, 'gateway_error');
+    return {
+      exitCode: 4,
+      code,
+      message,
+      retryable: RETRYABLE_GATEWAY_CODES.has(code),
+    };
+  }
+
+  if (error?.code === 'ENOENT') {
+    return { exitCode: 3, code: 'not_found', message, retryable: false };
+  }
+
+  const rawMsg = typeof error?.message === 'string' ? error.message : '';
+
+  if (/dispatch_unknown|resend-unknown/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'dispatch_unknown', message, retryable: false };
+  }
+  if (/active in another/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'run_active', message, retryable: true };
+  }
+  if (/requires a committed plan/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'precondition_failed', message, retryable: false };
+  }
+  if (/Duplicate template/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'conflict', message, retryable: false };
+  }
+  if (/Missing or invalid environment variable/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'credential_missing', message, retryable: false };
+  }
+  if (
+    /Invalid run ID|is required|was provided twice|Unknown command|Expected templates|Provide exactly one|Use --run-id or --plan|Template does not support|must be 1-128|mutually exclusive|Source file must be|Source file is outside|Source URL must|Source is empty/i.test(rawMsg)
+    || /^(?:request|config|plan|template)[/\s]/i.test(rawMsg)
+  ) {
+    return { exitCode: 2, code: 'invalid_arguments', message, retryable: false };
+  }
+
+  return { exitCode: 4, code: 'execution_error', message, retryable: false };
+}
+
+export function successEnvelope(requestId, data) {
+  const safeId = isValidId(requestId) ? requestId : generateRequestId();
+  const payload = data && typeof data === 'object' && !Array.isArray(data) ? data : { result: data };
+  return validate('command-result/v1', {
+    schemaVersion: 1,
+    requestId: safeId,
+    ok: true,
+    data: payload,
+  });
+}
+
+export function errorEnvelope(requestId, { code, message, retryable, details }) {
+  const safeId = isValidId(requestId) ? requestId : generateRequestId();
+  const error = {
+    code: normalizeErrorCode(code, 'execution_error'),
+    message: sanitizeMessage(message),
+    retryable: Boolean(retryable),
+    ...(details && typeof details === 'object' && !Array.isArray(details) ? { details } : {}),
+  };
+  return validate('command-result/v1', {
+    schemaVersion: 1,
+    requestId: safeId,
+    ok: false,
+    error,
+  });
+}
+
+export function createProgressEmitter(requestId, stream = process.stderr) {
+  const safeId = isValidId(requestId) ? requestId : generateRequestId();
+  return function emit(stage, { level = 'info', runId, at = new Date().toISOString() } = {}) {
+    const event = {
+      requestId: safeId,
+      stage: String(stage),
+      at,
+      level,
+      ...(runId ? { runId } : {}),
+    };
+    stream.write(JSON.stringify(event) + '\n');
+  };
+}
+
+export function formatRunStatusData(run, record = null) {
+  const latestAttempt = Array.isArray(run?.attempts) && run.attempts.length
+    ? run.attempts.at(-1)
+    : undefined;
+  const runId = run?.id ?? record?.runId;
+  const state = run?.state ?? record?.state ?? 'unknown';
+  const commandRequestId = run?.commandRequestId ?? record?.requestId;
+  const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
+  const attemptId = latestAttempt?.id;
+  const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
+
+  return {
+    runId,
+    state,
+    snapshotReady: Boolean(run),
+    needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
+    ...(record?.command ? { command: record.command } : {}),
+    ...(commandRequestId ? { commandRequestId } : {}),
+    ...(correlationId ? { correlationId } : {}),
+    ...(attemptId ? { attemptId } : {}),
+    ...(gatewayRunId ? { gatewayRunId } : {}),
+    ...(run?.updatedAt ?? record?.updatedAt ? { updatedAt: run?.updatedAt ?? record?.updatedAt } : {}),
+    ...(run?.artifacts ? { artifacts: run.artifacts } : {}),
+    ...(run?.video ? { video: run.video } : {}),
+    run: run ?? null,
+  };
+}

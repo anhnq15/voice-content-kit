@@ -46,8 +46,13 @@ function validateAnyToken(candidates, env) {
 }
 
 export function createPipeline(config, { artifacts, source, gateway }) {
-  async function runGeneration(run, { signal, onEvent, resendUnknown = false } = {}) {
+  async function runGeneration(run, { signal, onEvent, resendUnknown = false, correlationId } = {}) {
     const { id } = run;
+    const effectiveCorrelationId = correlationId ?? run.correlationId;
+    if (effectiveCorrelationId && !run.correlationId) {
+      run.schemaVersion = 2;
+      run.correlationId = effectiveCorrelationId;
+    }
     const emit = () => {
       const event = validate('event/v1', { type: 'run.state', state: run.state, runId: id, at: run.updatedAt });
       onEvent?.(event);
@@ -84,9 +89,11 @@ export function createPipeline(config, { artifacts, source, gateway }) {
         const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0);
         const attempt = {
           id: randomUUID(), startedAt: new Date().toISOString(), ...size,
+          ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
           ...(profile.profileId ? { profileId: profile.profileId } : {}),
           ...(profile.provider ? { provider: profile.provider } : {}),
         };
+        if (effectiveCorrelationId && run.schemaVersion === 1) run.schemaVersion = 2;
         let token;
         try {
           token = tokenFor(profile, config.env);
@@ -107,8 +114,11 @@ export function createPipeline(config, { artifacts, source, gateway }) {
         try {
           result = await gateway({
             prompt, profile, token, signal,
-            onStarted: async (requestId) => {
-              attempt.requestId = requestId;
+            onStarted: async (gatewayRunId) => {
+              if (run.schemaVersion === 1) run.schemaVersion = 2;
+              attempt.requestId = gatewayRunId;
+              attempt.gatewayRunId = gatewayRunId;
+              run.gatewayRunId = gatewayRunId;
               await artifacts.save(run);
             },
           });
@@ -117,8 +127,12 @@ export function createPipeline(config, { artifacts, source, gateway }) {
           const failureState = knownFailure ? 'failed' : 'dispatch_unknown';
           const failureInfo = {
             code: error instanceof GatewayError ? error.code : 'response_lost',
-            ...(error.requestId ? { requestId: error.requestId } : {}),
+            ...(error.requestId ? { requestId: error.requestId, gatewayRunId: error.requestId } : {}),
           };
+          if (error.requestId) {
+            if (run.schemaVersion === 1) run.schemaVersion = 2;
+            run.gatewayRunId = error.requestId;
+          }
           if (hasFallback && !signal?.aborted) {
             Object.assign(attempt, failureInfo, { state: failureState });
             await artifacts.save(run);
@@ -164,17 +178,27 @@ export function createPipeline(config, { artifacts, source, gateway }) {
   async function start(request, options, video) {
     validate('request/v1', request, 'request');
     const template = await selectTemplate(request, config);
-    if (!template.manifest.inputs.includes(request.source.kind)) throw new Error('Template does not support the source kind');
+    if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
+      throw new Error('Template does not support the source kind');
+    }
     if (!template.manifest.languages.includes(request.language)) throw new Error('Template does not support the content language');
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
     const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
     validateAnyToken(configured, config.env);
     const candidates = await selectAiCandidates(config, options.signal);
     const snapshot = await source(request.source, options);
+    if (request.source.kind === 'snapshot' && !template.manifest.inputs.includes(snapshot.kind)) {
+      throw new Error('Template does not support the source kind');
+    }
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       if (candidates.length > 1) run.ai = { ...candidates[0], candidates };
       if (media) run.video = await videoState(media, dir);
+    }, {
+      id: options.runId,
+      commandRequestId: options.commandRequestId,
+      correlationId: options.correlationId,
     });
+    await options.onPrepared?.(id);
     options.onEvent?.(validate('event/v1', { type: 'run.state', state: 'prepared', runId: id, at: new Date().toISOString() }));
     return resume(id, options);
   }
@@ -209,7 +233,12 @@ export function createPipeline(config, { artifacts, source, gateway }) {
       run.attempts.push(attempt);
       run.artifacts = await artifacts.commit(run, attempt, plan, dir);
       run.state = 'completed';
+    }, {
+      id: options.runId,
+      commandRequestId: options.commandRequestId,
+      correlationId: options.correlationId,
     });
+    await options.onPrepared?.(id);
     return resume(id, options);
   }
 

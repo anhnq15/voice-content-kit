@@ -8,7 +8,7 @@
       "additionalProperties": false,
       "required": ["kind", "value"],
       "properties": {
-        "kind": { "enum": ["text", "topic", "file", "url"] },
+        "kind": { "enum": ["text", "topic", "file", "url", "snapshot"] },
         "value": { "type": "string", "maxLength": 60000, "pattern": "\\S" }
       }
     },

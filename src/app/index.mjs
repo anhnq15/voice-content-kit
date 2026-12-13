@@ -16,6 +16,12 @@ export { createVoiceUiBridge } from '../adapters/legacy/voice-ui.mjs';
 export { createSourceService, canonicalizeUrl, isFirecrawlEnabled, normalizeSourceText, SourceSecurityError } from '../services/source.mjs';
 export { parseFeedXml } from '../services/rss.mjs';
 export {
+  SUPPORTED_COLLECTORS,
+  normalizeWeeklySourceKey,
+  normalizeCveId,
+  sanitizeDefensiveText,
+} from '../services/collectors/news-collectors.mjs';
+export {
   createHistoryStore,
   computeDedupKey,
   normalizeDedupPolicy,
@@ -36,9 +42,54 @@ export function createApp(config, dependencies = {}) {
     gateway: createGateway(dependencies.fetch),
     history,
   });
+  async function collectWithRequest(input, options = {}) {
+    const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
+    if (!requestId) {
+      return source.collect(input, { signal, onEvent });
+    }
+    const payload = payloadOverride ?? input;
+    return requests.withRequest({
+      requestId,
+      command: 'collect',
+      payload,
+      correlationId,
+      signal,
+      onReserved: () => onEvent?.('request.reserved'),
+    }, async ({ record: rec, reused, updateState }) => {
+      if (reused && rec.state === 'completed' && Array.isArray(rec.snapshotIds)) {
+        const loaded = [];
+        let allValid = true;
+        for (const snapshotId of rec.snapshotIds) {
+          try {
+            const snap = await source.getSnapshot(snapshotId, { allowNeedsReview: true });
+            loaded.push(source.formatSnapshotItem(snap));
+          } catch {
+            allValid = false;
+            break;
+          }
+        }
+        if (allValid) {
+          onEvent?.('request.reused');
+          return {
+            ...(rec.collectorMeta ?? {}),
+            items: loaded,
+          };
+        }
+      }
+      const result = await source.collect(input, { signal, onEvent });
+      const { items, ...rest } = result;
+      const collectorMeta = Object.keys(rest).length ? rest : undefined;
+      await updateState('completed', {
+        snapshotIds: items.map((item) => item.snapshotId),
+        ...(collectorMeta ? { collectorMeta } : {}),
+      });
+      return result;
+    });
+  }
+
   return {
     ...pipeline,
-    collect: source.collect,
+    collect: collectWithRequest,
     getSnapshot: source.getSnapshot,
     formatSnapshotItem: source.formatSnapshotItem,
     status: artifacts.load,

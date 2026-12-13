@@ -18,7 +18,11 @@ try {
   // npm excludes the root package-lock.json from pack. The installer restores it before npm ci.
   await cp(join(root, 'package-lock.json'), join(stage, 'runtime', 'release-lock.json'));
   await mkdir(output, { recursive: true });
-  const { stdout } = await exec('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', output], { cwd: stage });
+  const { stdout } = process.platform === 'win32'
+    ? await exec('cmd.exe', ['/d', '/c', 'npm pack --ignore-scripts --json'], { cwd: stage })
+    : await exec('npm', ['pack', '--ignore-scripts', '--json'], { cwd: stage });
+  const [{ filename }] = JSON.parse(stdout);
+  await cp(join(stage, filename), join(output, filename));
   process.stdout.write(stdout);
 } finally {
   await rm(stage, { recursive: true, force: true });

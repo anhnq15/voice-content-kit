@@ -17,7 +17,8 @@
     "src",
     "templates",
     "runtime",
-    "docs/install.md"
+    "docs/install.md",
+    "docs/windows.md"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",

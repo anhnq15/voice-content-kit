@@ -4,6 +4,8 @@ CLI Node.js tạo kịch bản, metadata và video Slide có giọng đọc ti�
 
 [Hướng dẫn cài hai artifact, chuẩn bị media và cấu hình TLS](docs/install.md)
 
+[Đóng gói và chạy video trực tiếp trên Windows](docs/windows.md)
+
 ## Sinh nội dung
 
 ```sh

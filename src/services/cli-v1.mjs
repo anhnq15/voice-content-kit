@@ -112,6 +112,15 @@ export function classifyError(error, redactionContext = {}) {
     };
   }
 
+  if (error?.sourceSecurity === true || error?.name === 'SourceSecurityError') {
+    return {
+      exitCode: 2,
+      code: normalizeErrorCode(error.code, 'unsafe_source'),
+      message,
+      retryable: false,
+    };
+  }
+
   if (typeof error?.code === 'string' && (error.code.startsWith('ERR_PARSE_ARGS') || error.code === 'ERR_INVALID_URL')) {
     return { exitCode: 2, code: 'invalid_arguments', message, retryable: false };
   }

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Một chuyến tham quan",
+    "description": "Hai điểm dừng trên trang mẫu.",
+    "hashtags": ["#htmltour"]
+  },
+  "camera": { "padding": 8, "transitionMs": 250, "kenBurns": true },
+  "scenes": [
+    {
+      "id": "first",
+      "narration": "Đây là điểm dừng đầu tiên.",
+      "caption": "Điểm dừng thứ nhất",
+      "group": "opening",
+      "page": "tour-grid",
+      "viewport": { "width": 360, "height": 320 },
+      "focus": { "selector": "#first", "x": 0, "y": 0, "width": 180, "height": 320 },
+      "motion": "still"
+    },
+    {
+      "id": "second",
+      "narration": "Tiếp theo là điểm dừng thứ hai.",
+      "group": "ending",
+      "page": "tour-grid",
+      "viewport": { "width": 360, "height": 320 },
+      "focus": { "selector": "#second", "x": 180, "y": 0, "width": 180, "height": 320 },
+      "motion": "still"
+    }
+  ]
+}

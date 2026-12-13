@@ -83,3 +83,50 @@ contentkit resume --config ./contentkit.yaml --run-id RUN_ID
 
 Output mặc định nằm trong `paths.outputDir` (`exports`). Dùng `--output PATH.mp4` để chọn đích riêng. Manifest ghi kết quả video dưới `video`, gồm đường dẫn MP4, hash, thông số đã đo và các checkpoint WAV, timing, caption. `render --run-id` áp dụng cấu hình media hiện tại lên plan và template đã lưu. Đổi `render.background` hoặc `render.accent` để render lại với màu mới và dùng lại WAV, cue đã kiểm chứng. `resume` tiếp tục bằng cấu hình media cùng bản sao audio tham chiếu đã ghi cho lần chạy đó.
 
+
+## Render HTML Tour từ snapshot
+
+Dùng pack `outputSchema: tour-plan/v1` với `renderer.kind: remotion` và
+`renderer.composition: html-tour`. Đặt HTML, CSS, ảnh và font trong
+`assetsDir`. Mỗi ID asset là tên file bỏ phần mở rộng và phải duy nhất trong
+pack. Timeline dùng thứ tự segment trong `scenes`. Mỗi segment chỉ định
+`page` bằng ID HTML, `viewport` tính bằng pixel và `focus` bằng bbox nằm
+trong viewport. Có thể thêm selector phải khớp duy nhất trong trang để che các
+vùng khác có selector đã khai báo. Camera giữ vùng theo mốc của WAV cuối,
+chuyển vùng tại mốc segment tiếp theo và dùng `transitionMs` cho hiệu ứng
+tối ở biên.
+
+```sh
+contentkit templates check --path ./pack-tour
+contentkit render --template-path ./pack-tour --plan ./tour-plan.json --json
+contentkit resume --run-id <run-id> --json
+```
+
+`contentkit run --template-path ./pack-tour --text ...` dùng cùng contract
+cho output AI. Một bản render với camera đã sửa cần một lượt gọi render mới.
+Resume đọc lại pack và plan đã chụp trong run, dùng lại checkpoint giọng và
+phụ đề đã kiểm hash. Có thể đặt `capabilities.disabledRenderers: [html-tour]`
+để dừng nhận Tour mới và tiếp tục các run đã chuẩn bị.
+
+Snapshot là HTML tĩnh với CSS cục bộ, bao gồm `@import` không có điều kiện và
+`url(...)` trỏ tới ảnh hoặc font trong pack. Remotion dựng trang đã xử lý
+trong iframe tắt script với CSP cấm tải tài nguyên ngoài; ảnh và font được
+nhúng từ snapshot. Chuẩn bị sẵn HTML và CSS của trang dùng Tailwind,
+JavaScript, SVG động, iframe hoặc tài nguyên mạng trước khi đóng pack.
+Ảnh tĩnh hỗ trợ PNG, JPEG, WebP và AVIF. Font hỗ trợ WOFF, WOFF2, TTF và OTF.
+
+Lệnh `render --plan` cũng nhận config legacy có `segments`; basename của
+trang legacy phải khớp ID HTML trong pack và fps phải khớp renderer nếu đã
+khai báo. Adapter `mapLegacyTourPlan` nhận thêm `pageMap` khi cần đổi tên
+trang. Adapter kiểm bbox, selector và các tính năng live trước khi mở browser.
+Chế độ giọng và caption của kit được áp dụng trên WAV do kit tạo. Các cue
+legacy lấy lời đọc đầy đủ từ `narration`; nội dung nhãn ngắn trên tile giữ
+trong HTML đã chụp. Plan Tour mới có thể đặt `scenes[].caption` để ghi đè
+nội dung cue ở chế độ phụ đề theo đoạn. Intro trình duyệt, avatar, outro, overlay repo, chú thích và con trỏ từ legacy
+chưa được ánh xạ trong Tour tĩnh.
+
+Fixture `fixtures/v1/html-tour` ghi lại mốc camera theo legacy `87f26b2`,
+màu ảnh tại bốn frame, dung sai màu mỗi kênh là 8 và dung sai mốc chuyển cảnh
+là một frame. Bài `tests/v10-html-tour.test.mjs` dùng Chromium, FFmpeg và WAV
+sin cố định thay cho model TTS để kiểm camera, caption, artifact V1 và
+cancel/resume. Mẫu này đối chiếu camera và cue của hai đoạn tĩnh.

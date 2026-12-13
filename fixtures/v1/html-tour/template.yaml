@@ -1,0 +1,11 @@
+schemaVersion: 1
+id: html-tour-fixture
+version: 1.0.0
+inputs: [text]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+examples: [plan.json]
+assetsDir: assets
+outputSchema: tour-plan/v1
+renderer: {kind: remotion, composition: html-tour, width: 180, height: 320, fps: 24}

@@ -1,0 +1,76 @@
+{
+  "legacyRef": "87f26b2",
+  "fixtureVersion": "1.0.0",
+  "fps": 24,
+  "transitionFrame": 27,
+  "frameTolerance": 1,
+  "sampleRate": 48000,
+  "audioSyncToleranceSeconds": 0.041666666666666664,
+  "pixelProbe": {
+    "x": 3,
+    "y": 10,
+    "channelTolerance": 8
+  },
+  "frames": [
+    {
+      "frame": 4,
+      "id": "first",
+      "rgb": [
+        176,
+        30,
+        51
+      ],
+      "transform": {
+        "scale": 1,
+        "tx": 0,
+        "ty": 0
+      },
+      "shutter": 0
+    },
+    {
+      "frame": 15,
+      "id": "first",
+      "rgb": [
+        176,
+        30,
+        51
+      ],
+      "transform": {
+        "scale": 1,
+        "tx": 0,
+        "ty": 0
+      },
+      "shutter": 0
+    },
+    {
+      "frame": 27,
+      "id": "second",
+      "rgb": [
+        0,
+        0,
+        0
+      ],
+      "transform": {
+        "scale": 1,
+        "tx": -180,
+        "ty": 0
+      },
+      "shutter": 1
+    },
+    {
+      "frame": 45,
+      "id": "second",
+      "rgb": [
+        12,
+        140,
+        184
+      ],
+      "transform": {
+        "scale": 1,
+        "tx": -180,
+        "ty": 0
+      },
+      "shutter": 0
+    }
+  ]
+}

@@ -12,14 +12,14 @@
     "prompt": { "type": "string", "minLength": 1 },
     "examples": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string", "minLength": 1 } },
     "assetsDir": { "type": "string", "minLength": 1 },
-    "outputSchema": { "enum": ["slide-plan/v1", "content/v1"] },
+    "outputSchema": { "enum": ["slide-plan/v1", "tour-plan/v1", "content/v1"] },
     "renderer": {
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "composition", "width", "height", "fps"],
       "properties": {
         "kind": { "const": "remotion" },
-        "composition": { "const": "editorial-slides" },
+        "composition": { "enum": ["editorial-slides", "html-tour"] },
         "width": { "type": "integer", "minimum": 2, "maximum": 3840, "multipleOf": 2 },
         "height": { "type": "integer", "minimum": 2, "maximum": 3840, "multipleOf": 2 },
         "fps": { "type": "integer", "minimum": 1, "maximum": 60 }

@@ -70,7 +70,7 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, output, publishMeta, language = 'vi', signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
   const profileId = voiceProfile ?? config.tts?.defaultProfileByLanguage?.[language];
   const profile = profileId ? config.tts?.profiles?.[profileId] : undefined;
@@ -86,7 +86,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, outp
   if (profile.engine !== 'vieneu' || profile.language !== language) {
     throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
   }
-  const captions = config.captions ?? { mode: 'segment', language };
+  const captions = captionsDisabled ? { mode: 'disabled', language } : (config.captions ?? { mode: 'segment', language });
   if (captions.mode !== 'disabled' && captions.language !== language) {
     throw new Error(`Caption language ${captions.language} is unavailable for narration language ${language}`);
   }

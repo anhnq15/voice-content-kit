@@ -6,6 +6,8 @@ CLI Node.js tạo kịch bản, metadata và video Slide có giọng đọc ti�
 
 [Đóng gói và chạy video trực tiếp trên Windows](docs/windows.md)
 
+[Cài Ubuntu Server trực tiếp và chạy gateway cùng video](docs/ubuntu-server.md)
+
 ## Sinh nội dung
 
 ```sh

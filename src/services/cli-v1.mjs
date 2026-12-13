@@ -273,9 +273,10 @@ export function formatRunStatusData(run, record = null) {
     : undefined;
   const runId = run?.id ?? record?.runId;
   const artifactId = run?.artifactId ?? run?.video?.artifactId;
-  const manifestPath = run?.video?.manifestPath;
-  const isRendered = run?.video?.state === 'completed' && Boolean(artifactId);
-  const state = isRendered ? 'rendered' : (run?.state ?? record?.state ?? 'unknown');
+  const isCleaned = run?.state === 'cleaned';
+  const manifestPath = isCleaned ? undefined : run?.video?.manifestPath;
+  const isRendered = !isCleaned && run?.video?.state === 'completed' && Boolean(artifactId);
+  const state = isCleaned ? 'cleaned' : (isRendered ? 'rendered' : (run?.state ?? record?.state ?? 'unknown'));
   const commandRequestId = run?.commandRequestId ?? record?.requestId;
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
@@ -302,6 +303,7 @@ export function formatRunStatusData(run, record = null) {
     ...(run?.updatedAt ?? record?.updatedAt ? { updatedAt: run?.updatedAt ?? record?.updatedAt } : {}),
     ...(run?.artifacts ? { artifacts: run.artifacts } : {}),
     ...(run?.video ? { video: run.video } : {}),
+    ...(run?.cleanup ? { cleanup: run.cleanup } : {}),
     run: run ?? null,
   };
 }

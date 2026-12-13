@@ -11,6 +11,17 @@ ajv2020.addFormat('date-time', {
     && !Number.isNaN(Date.parse(value))
   ),
 });
+ajv2020.addFormat('uri', {
+  type: 'string',
+  validate: (value) => {
+    try {
+      new URL(value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+});
 
 const schemas = new Map();
 for (const [key, file] of [
@@ -32,6 +43,7 @@ for (const [key, file] of [
 for (const [key, file] of [
   ['artifact-manifest/v1', './artifact-manifest.v1.schema.json'],
   ['publish-meta/v1', './publish-meta.v1.schema.json'],
+  ['handoff-receipt/v1', './handoff-receipt.v1.schema.json'],
 ]) {
   const schema = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
   schemas.set(key, schema);

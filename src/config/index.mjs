@@ -57,11 +57,34 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     const value = raw.paths?.[key] ?? fallback;
     paths[key] = Array.isArray(value) ? value.map((item) => resolve(root, item)) : resolve(root, value);
   }
+  const dataRoot = dirname(paths.runsDir);
   paths.historyDb = env.CONTENTKIT_HISTORY_DB
     ? resolve(cwd, env.CONTENTKIT_HISTORY_DB)
     : (raw.paths?.historyDb
       ? resolve(root, raw.paths.historyDb)
-      : resolve(dirname(paths.runsDir), 'state', 'history.db'));
+      : resolve(dataRoot, 'state', 'history.db'));
+  paths.receiptsDir = env.CONTENTKIT_RECEIPTS_DIR
+    ? resolve(cwd, env.CONTENTKIT_RECEIPTS_DIR)
+    : (raw.paths?.receiptsDir
+      ? resolve(root, raw.paths.receiptsDir)
+      : resolve(dataRoot, 'receipts'));
+  paths.pinsDir = env.CONTENTKIT_PINS_DIR
+    ? resolve(cwd, env.CONTENTKIT_PINS_DIR)
+    : (raw.paths?.pinsDir
+      ? resolve(root, raw.paths.pinsDir)
+      : resolve(dataRoot, 'pins'));
+  paths.cleanupDir = env.CONTENTKIT_CLEANUP_DIR
+    ? resolve(cwd, env.CONTENTKIT_CLEANUP_DIR)
+    : (raw.paths?.cleanupDir
+      ? resolve(root, raw.paths.cleanupDir)
+      : (raw.cleanup?.cleanupDir
+        ? resolve(root, raw.cleanup.cleanupDir)
+        : resolve(dataRoot, 'state', 'cleanup')));
+  const cleanup = {
+    orphanDays: raw.cleanup?.orphanDays ?? 7,
+    wavCacheDays: raw.cleanup?.wavCacheDays ?? 14,
+    cleanupDir: paths.cleanupDir,
+  };
   const dedup = {
     workflowScope: raw.dedup?.workflowScope ?? 'default',
     policy: raw.dedup?.policy === 'source_only' ? 'source_only' : 'default',
@@ -117,7 +140,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     };
   }
   return {
-    root, cwd, paths, dedup, tools, tts, render: raw.render, captions: raw.captions && {
+    root, cwd, paths, dedup, cleanup, tools, tts, render: raw.render, captions: raw.captions && {
       ...raw.captions,
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
     }, source: raw.source ?? {}, capabilities: raw.capabilities ?? {}, env,

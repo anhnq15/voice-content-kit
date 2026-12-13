@@ -52,6 +52,9 @@ const help = `contentkit <command>
   history [--config PATH] [--run-id ID] [--source-key KEY] [--template ID] [--status STATE]
           [--since ISO] [--limit N] [--workflow-scope SCOPE] [--json] [--request-id ID]
   history import [--config PATH] --request-id ID --file PATH [--dry-run] [--json] [--correlation-id ID]
+  cleanup [--config PATH] --run-id ID --receipt PATH [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
+  cleanup [--config PATH] --orphans [--now ISO] [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
+  cleanup-orphans [--config PATH] [--now ISO] [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
 `;
 
 const string = { type: 'string' };
@@ -303,6 +306,21 @@ async function main([command, ...args], ctx) {
     },
     status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
     resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
+    cleanup: {
+      ...configOption,
+      'run-id': string,
+      receipt: string,
+      'dry-run': boolean,
+      orphans: boolean,
+      now: string,
+      ...v1TrackedOptions,
+    },
+    'cleanup-orphans': {
+      ...configOption,
+      'dry-run': boolean,
+      now: string,
+      ...v1TrackedOptions,
+    },
   };
   if (!Object.hasOwn(definitions, command)) throw new Error(`Unknown command: ${command}`);
   const values = options(args, definitions[command]);
@@ -447,6 +465,86 @@ async function main([command, ...args], ctx) {
         ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
         signal: abort.signal,
         onEvent: onCollectEvent,
+      });
+    }
+
+    if (command === 'cleanup-orphans' || (command === 'cleanup' && values.orphans)) {
+      if (values['run-id'] !== undefined || values.receipt !== undefined) {
+        throw new CliError('invalid_arguments', '--orphans cannot be combined with --run-id or --receipt', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const onCleanupEvent = emitProgress ? (stage, meta) => emitProgress(stage, meta) : undefined;
+      return await app.cleanupOrphans({
+        now: values.now,
+        dryRun: Boolean(values['dry-run']),
+        signal: abort.signal,
+        onEvent: onCleanupEvent,
+      });
+    }
+
+    if (command === 'cleanup') {
+      if (values.now !== undefined) {
+        throw new CliError('invalid_arguments', '--now is only supported with --orphans or cleanup-orphans', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const runId = values['run-id'];
+      const receiptArg = values.receipt;
+      if (!runId) {
+        throw new CliError('invalid_arguments', '--run-id is required for cleanup', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      if (!receiptArg) {
+        throw new CliError('invalid_arguments', '--receipt is required for cleanup', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const dryRun = Boolean(values['dry-run']);
+      const onCleanupEvent = emitProgress ? (stage, meta) => emitProgress(stage, meta) : undefined;
+      if (dryRun || !providedRequestId) {
+        return await app.cleanup({
+          runId,
+          receiptPath: receiptArg,
+          dryRun,
+          signal: abort.signal,
+          onEvent: onCleanupEvent,
+        });
+      }
+      const resolvedReceipt = resolve(receiptArg);
+      return await app.requests.withRequest({
+        requestId: providedRequestId,
+        command: 'cleanup',
+        payload: { runId, receipt: resolvedReceipt },
+        correlationId,
+        fixedRunId: runId,
+        signal: abort.signal,
+        onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+      }, async ({ record: rec, reused, updateState }) => {
+        if (reused) emitProgress?.('request.reused', { runId: rec.runId });
+        try {
+          const result = await app.cleanup({
+            runId,
+            receiptPath: receiptArg,
+            dryRun: false,
+            signal: abort.signal,
+            onEvent: onCleanupEvent,
+          });
+          await updateState('cleaned', {
+            artifactId: result.artifactId,
+            handoffId: result.handoffId,
+          });
+          return result;
+        } catch (error) {
+          const current = await app.tryStatus(runId).catch(() => null);
+          await updateState(current?.state ?? 'failed');
+          throw error;
+        }
       });
     }
 
@@ -817,6 +915,9 @@ try {
     process.exitCode = classified.exitCode;
   } else {
     process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
-    process.exitCode = (error instanceof CliError && error.code?.startsWith('lock_')) ? error.exitCode : 1;
+    process.exitCode = (
+      error instanceof CliError
+      && (error.code?.startsWith('lock_') || ['cleanup', 'cleanup-orphans'].includes(rawArgs[0]))
+    ) ? error.exitCode : 1;
   }
 }

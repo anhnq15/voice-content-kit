@@ -4,6 +4,19 @@ import { loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
 import {
+  artifactPinLockPath,
+  extractArtifactHex,
+  isArtifactPinned,
+  tryAcquireArtifactPin,
+  withArtifactCleanupLock,
+} from '../services/artifact-pin.mjs';
+import {
+  canonicalizeTargets,
+  computeTargetDigest,
+  createCleanupService,
+  verifyHandoffReceiptFile,
+} from '../services/cleanup.mjs';
+import {
   buildTrendingWindowUrl,
   canonicalizeGitHubRepo,
   normalizeGitHubTrendingInput,
@@ -55,6 +68,17 @@ export {
   withMediaHostLock,
   queryLockAudit,
 } from '../services/host-lock.mjs';
+export {
+  artifactPinLockPath,
+  extractArtifactHex,
+  isArtifactPinned,
+  tryAcquireArtifactPin,
+  withArtifactCleanupLock,
+  canonicalizeTargets,
+  computeTargetDigest,
+  createCleanupService,
+  verifyHandoffReceiptFile,
+};
 
 export {
   buildTrendingWindowUrl,
@@ -80,6 +104,7 @@ export function createApp(config, dependencies = {}) {
   const requests = createRequestIndex(config.paths.runsDir);
   const history = createHistoryStore(config);
   const source = createSourceService(config, dependencies.source);
+  const cleanupService = createCleanupService(config, { artifacts, history });
   const pipeline = createPipeline(config, {
     artifacts,
     source,
@@ -137,6 +162,9 @@ export function createApp(config, dependencies = {}) {
     formatSnapshotItem: source.formatSnapshotItem,
     status: artifacts.load,
     tryStatus: artifacts.tryLoad,
+    cleanup: cleanupService.cleanup,
+    cleanupOrphans: cleanupService.cleanupOrphans,
+    cleanupService,
     requests,
     history,
     listTemplates: () => listTemplates(config),

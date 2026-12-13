@@ -844,12 +844,13 @@ export function createHistoryStore(configOrDbPath) {
     });
   }
 
-  function markCleaned(runId, { artifactId, cleanedAt = new Date().toISOString() } = {}) {
+  function markCleaned(runId, { artifactId, cleanedAt = new Date().toISOString(), ignoreMissing = false } = {}) {
     return withDatabase(dbPath, { createIfMissing: false }, (db) => {
       if (!db) return null;
       return withImmediateTransaction(db, () => {
         const existing = db.prepare('SELECT * FROM run_history WHERE run_id = ?').get(runId);
         if (!existing) {
+          if (ignoreMissing) return null;
           throw new CliError('not_found', `Run ${runId} not found in history`, {
             exitCode: 3,
             retryable: false,

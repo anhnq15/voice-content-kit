@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:handoff-receipt:v1",
+  "title": "Handoff Receipt V1",
+  "description": "Handoff receipt issued by social-publish-kit for an immutable artifact and target set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "handoffId",
+    "artifactId",
+    "artifactHashes",
+    "targetDigest",
+    "issuedAt",
+    "cleanupEligible",
+    "targets"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "handoffId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\S+$"
+    },
+    "artifactId": {
+      "$ref": "#/$defs/artifactId"
+    },
+    "artifactHashes": {
+      "$ref": "#/$defs/artifactHashes"
+    },
+    "targetDigest": {
+      "$ref": "#/$defs/sha256Hex"
+    },
+    "issuedAt": {
+      "$ref": "#/$defs/rfc3339Utc"
+    },
+    "cleanupEligible": {
+      "type": "boolean"
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/handoffTarget"
+      }
+    }
+  },
+  "$defs": {
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "artifactId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "rfc3339Utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "artifactHashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mp4", "metadata"],
+      "properties": {
+        "mp4": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "metadata": {
+          "$ref": "#/$defs/sha256Hex"
+        }
+      }
+    },
+    "remoteEvidence": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["remoteId", "remoteUrl", "confirmedAt"],
+      "properties": {
+        "remoteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "remoteUrl": {
+          "type": "string",
+          "format": "uri",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^https?://\\S+$"
+        },
+        "confirmedAt": {
+          "$ref": "#/$defs/rfc3339Utc"
+        }
+      }
+    },
+    "stagedLocalEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spoolId", "artifactHashes"],
+      "properties": {
+        "spoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^\\S+$"
+        },
+        "artifactHashes": {
+          "$ref": "#/$defs/artifactHashes"
+        }
+      }
+    },
+    "nonTerminalEvidence": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "handoffTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publishJobId",
+        "platform",
+        "accountId",
+        "state",
+        "verifiedAt",
+        "evidence"
+      ],
+      "properties": {
+        "publishJobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^\\S+$"
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^\\S+$"
+        },
+        "state": {
+          "enum": [
+            "native_scheduled",
+            "published",
+            "staged_local",
+            "uncertain",
+            "pending",
+            "uploading",
+            "needs_auth",
+            "failed",
+            "auth_expired"
+          ]
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/rfc3339Utc"
+        },
+        "evidence": {}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": ["native_scheduled", "published"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": {
+                "$ref": "#/$defs/remoteEvidence"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "staged_local"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": {
+                "$ref": "#/$defs/stagedLocalEvidence"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": ["uncertain", "pending", "uploading", "needs_auth", "failed", "auth_expired"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": {
+                "anyOf": [
+                  { "type": "null" },
+                  { "$ref": "#/$defs/nonTerminalEvidence" }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

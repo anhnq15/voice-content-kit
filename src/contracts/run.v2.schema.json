@@ -80,7 +80,7 @@
       "additionalProperties": false,
       "required": ["state", "settings"],
       "properties": {
-        "state": { "enum": ["pending", "voice", "captions", "render", "export", "completed", "failed", "cancelled"] },
+        "state": { "enum": ["pending", "voice", "captions", "render", "export", "completed", "failed", "cancelled", "cleaned"] },
         "settings": { "type": "object" },
         "error": { "type": "string" },
         "checkpoints": { "type": "object" },
@@ -91,6 +91,21 @@
         "manifestPath": { "type": "string", "minLength": 1 },
         "publishMetaPath": { "type": "string", "minLength": 1 },
         "publishMetaSha256": { "$ref": "#/definitions/hash" }
+      }
+    },
+    "cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "cleanedAt", "handoffId", "artifactId", "journalPath"],
+      "properties": {
+        "state": { "const": "cleaned" },
+        "cleanedAt": { "type": "string" },
+        "handoffId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "artifactId": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "receiptSha256": { "$ref": "#/definitions/hash" },
+        "journalPath": { "type": "string", "minLength": 1 },
+        "deletedCount": { "type": "integer", "minimum": 0 },
+        "keptCount": { "type": "integer", "minimum": 0 }
       }
     },
     "artifacts": {

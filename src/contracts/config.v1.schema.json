@@ -14,7 +14,19 @@
         "runsDir": { "$ref": "#/definitions/name" },
         "outputDir": { "$ref": "#/definitions/name" },
         "cacheDir": { "$ref": "#/definitions/name" },
-        "historyDb": { "$ref": "#/definitions/name" }
+        "historyDb": { "$ref": "#/definitions/name" },
+        "receiptsDir": { "$ref": "#/definitions/name" },
+        "pinsDir": { "$ref": "#/definitions/name" },
+        "cleanupDir": { "$ref": "#/definitions/name" }
+      }
+    },
+    "cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "orphanDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
+        "wavCacheDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
+        "cleanupDir": { "$ref": "#/definitions/name" }
       }
     },
     "dedup": {

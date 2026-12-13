@@ -24,6 +24,12 @@ export { createVoiceUiBridge } from '../adapters/legacy/voice-ui.mjs';
 export { createSourceService, canonicalizeUrl, isFirecrawlEnabled, normalizeSourceText, SourceSecurityError } from '../services/source.mjs';
 export { parseFeedXml } from '../services/rss.mjs';
 export {
+  SUPPORTED_COLLECTORS,
+  normalizeWeeklySourceKey,
+  normalizeCveId,
+  sanitizeDefensiveText,
+} from '../services/collectors/news-collectors.mjs';
+export {
   createHistoryStore,
   computeDedupKey,
   normalizeDedupPolicy,
@@ -63,13 +69,12 @@ export function createApp(config, dependencies = {}) {
     gateway: createGateway(dependencies.fetch),
     history,
   });
-
   async function collect(input, options = {}) {
-    const { requestId, correlationId, signal, onEvent } = options;
+    const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
     if (!requestId) {
       return source.collect(input, { signal, onEvent });
     }
-    const payload = normalizeCollectPayload(input, config);
+    const payload = payloadOverride ?? normalizeCollectPayload(input, config);
     return requests.withRequest({
       requestId,
       command: 'collect',
@@ -93,7 +98,7 @@ export function createApp(config, dependencies = {}) {
         if (allValid) {
           onEvent?.('request.reused');
           return {
-            ...(record.collectionMeta ?? {}),
+            ...(record.collectionMeta ?? record.collectorMeta ?? {}),
             items: loaded,
           };
         }

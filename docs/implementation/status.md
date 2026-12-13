@@ -22,5 +22,6 @@ Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường ch�
 | `V03` | đã nghiệm thu | `2d53471` | `0d48188` | macOS, Node v25.9.0 (`npm test`) | 46/46 pass (`V03-A01`–`V03-A05` / `VCK-A01` HTTP/RSS), [tests/v03-collect.test.mjs](../../tests/v03-collect.test.mjs) |
 | `V04` | đã nghiệm thu | `2d53471` | `f082f73` | macOS, Node v25.9.0 (`npm test`) | 60/60 pass (`V04-A01`–`V04-A05` / `VCK-A02` + hồi quy), [tests/v04-dedup-history.test.mjs](../../tests/v04-dedup-history.test.mjs) |
 | `V05` | đã nghiệm thu | `2d53471` | `eaf04f7` | macOS, Node v25.9.0 (`npm test`, Remotion + `ffmpeg`/`ffprobe` + `flock`) | 77/77 pass (`V05-A01`–`V05-A05` / `VCK-A04` + hồi quy), [tests/v05-render-artifact.test.mjs](../../tests/v05-render-artifact.test.mjs) |
+| `V06` | đã nghiệm thu | `2d53471` | `6c61ec5` | macOS, Node v25.9.0 (`npm test`) | 83/83 pass (`V06-A01`–`V06-A05` / `VCK-A05` + hồi quy), [tests/v06-cleanup.test.mjs](../../tests/v06-cleanup.test.mjs) |
 | `V08` | đã nghiệm thu | `2d53471` | `7fedddc` | macOS, Node v25.9.0 (`npm test`) | 65/65 pass (`V08-A01`–`V08-A04` + hồi quy), [tests/v08-github-trending.test.mjs](../../tests/v08-github-trending.test.mjs) |
 | `V09` | đã nghiệm thu | `2d53471` | `4c79cb1` | macOS, Node v25.9.0 (`npm test`) | 71/71 pass (`V09-A01`–`V09-A04` + hồi quy), [tests/v09-news-collectors.test.mjs](../../tests/v09-news-collectors.test.mjs) |

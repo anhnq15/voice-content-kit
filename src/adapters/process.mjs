@@ -3,6 +3,7 @@ import { access, realpath, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { delimiter, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registerMediaSubprocess } from '../services/host-lock.mjs';
 
 const guard = fileURLToPath(new URL('../../runtime/exec-guard.mjs', import.meta.url));
 
@@ -46,6 +47,14 @@ export function runProcess(bin, args, { cwd, env, signal, timeout = 600_000, lab
       killTimer = setTimeout(() => kill('SIGKILL'), 2000);
       killTimer.unref();
     };
+    let resolveDone;
+    const done = new Promise((res) => { resolveDone = res; });
+    const unregister = registerMediaSubprocess({
+      pid: child.pid,
+      pgid: process.platform !== 'win32' ? child.pid : null,
+      kill,
+      done,
+    });
     stopSignal.addEventListener('abort', abort, { once: true });
     child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout = (stdout + chunk).slice(-256_000); });
     child.stderr.setEncoding('utf8').on('data', (chunk) => {
@@ -56,6 +65,15 @@ export function runProcess(bin, args, { cwd, env, signal, timeout = 600_000, lab
     child.once('close', (code, sig) => {
       clearTimeout(killTimer);
       stopSignal.removeEventListener('abort', abort);
+      if (process.platform !== 'win32' && child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // Process group already stopped.
+        }
+      }
+      unregister();
+      resolveDone();
       if (stopSignal.aborted) {
         kill('SIGKILL');
         reject(stopSignal.reason);

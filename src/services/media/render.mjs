@@ -35,27 +35,41 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
 }
 
 export async function probeVideo(file, renderer, timing, tools, { env, signal }) {
-  const { stdout } = await runProcess(tools.ffprobeBin, ['-v', 'error', '-show_streams', '-of', 'json', file],
+  const { stdout } = await runProcess(tools.ffprobeBin, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file],
     { env, signal, label: 'Probe final MP4' });
-  const { streams } = JSON.parse(stdout);
+  const parsed = JSON.parse(stdout);
+  const streams = parsed.streams ?? [];
   const video = streams.find(({ codec_type }) => codec_type === 'video');
   const audio = streams.find(({ codec_type }) => codec_type === 'audio');
   const duration = timing.totalFrames / renderer.fps;
   const frame = 1 / renderer.fps;
   const [rate, scale] = (video?.avg_frame_rate ?? '').split('/').map(Number);
-  const actualDuration = Number(video?.duration);
-  const audioDuration = Number(audio?.duration);
+  const observedFps = scale ? rate / scale : Number.NaN;
+  const actualDuration = Number(video?.duration ?? parsed.format?.duration);
+  const audioDuration = Number(audio?.duration ?? parsed.format?.duration);
   const encoderPadding = 1024 / timing.sampleRate;
   if (streams.length !== 2 || video?.codec_name !== 'h264' || audio?.codec_name !== 'aac'
-    || video.width !== renderer.width || video.height !== renderer.height || rate / scale !== renderer.fps
+    || video.width !== renderer.width || video.height !== renderer.height
+    || !Number.isFinite(observedFps) || Math.abs(observedFps - renderer.fps) > 0.01
     || Number(video.nb_frames) !== timing.totalFrames || Number(audio.sample_rate) !== timing.sampleRate
     || !Number.isFinite(actualDuration) || Math.abs(actualDuration - duration) > frame
     || !Number.isFinite(audioDuration) || Math.abs(audioDuration - duration) > frame + encoderPadding
     || Math.abs(Number(audio.start_time ?? 0) - Number(video.start_time ?? 0)) > frame) {
     throw new Error('Final MP4 does not match the required tracks, dimensions or measured timeline');
   }
-  return { width: video.width, height: video.height, fps: renderer.fps, frames: timing.totalFrames,
-    videoSeconds: actualDuration, audioSeconds: audioDuration, sampleRate: timing.sampleRate };
+  return {
+    width: video.width,
+    height: video.height,
+    fps: renderer.fps,
+    frames: timing.totalFrames,
+    durationSeconds: actualDuration,
+    videoSeconds: actualDuration,
+    audioSeconds: audioDuration,
+    sampleRate: timing.sampleRate,
+    videoCodec: video.codec_name,
+    audioCodec: audio.codec_name,
+    hasAudio: Boolean(audio),
+  };
 }
 
 export async function renderVersion() {

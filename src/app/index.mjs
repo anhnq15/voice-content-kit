@@ -24,6 +24,23 @@ export {
   resolveSourceHash,
   CURRENT_SCHEMA_VERSION,
 } from '../services/history-store.mjs';
+export {
+  ARTIFACT_ID_NAMESPACE,
+  computeArtifactId,
+  buildPublishMeta,
+  publishArtifactV1,
+  validatePublishedArtifact,
+  listCommittedManifests,
+} from '../services/media/artifact-v1.mjs';
+export {
+  ENV_LOCK_FILE,
+  ENV_LOCK_STATE_DIR,
+  ENV_LOCK_TOKEN,
+  resolveHostLockConfig,
+  acquireMediaHostLock,
+  withMediaHostLock,
+  queryLockAudit,
+} from '../services/host-lock.mjs';
 
 export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);

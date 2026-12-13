@@ -86,7 +86,11 @@
         "checkpoints": { "type": "object" },
         "output": { "type": "string" },
         "sha256": { "$ref": "#/definitions/hash" },
-        "media": { "type": "object" }
+        "media": { "type": "object" },
+        "artifactId": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "manifestPath": { "type": "string", "minLength": 1 },
+        "publishMetaPath": { "type": "string", "minLength": 1 },
+        "publishMetaSha256": { "$ref": "#/definitions/hash" }
       }
     },
     "artifacts": {

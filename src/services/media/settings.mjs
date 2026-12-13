@@ -1,13 +1,58 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { regularFile, resolveExecutable, runProcess } from '../../adapters/process.mjs';
+import { CliError } from '../cli-v1.mjs';
+import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 
-const baseline = {
+export const baseline = {
   model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo',
   revision: '61b85e3d937fbbacb387714180e8182823512523',
 };
+
+export function resolveModelRevision(profile) {
+  return profile?.modelRevision ?? (profile?.model === baseline.model ? baseline.revision : undefined);
+}
+
+const PUBLISH_META_KEYS = new Set([
+  'schemaVersion',
+  'title',
+  'description',
+  'hashtags',
+  'coverTimeSeconds',
+  'byPlatform',
+]);
+
+function normalizePublishMetaOverrides(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new CliError('invalid_arguments', 'publishMeta must be a JSON object', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+  const clean = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!PUBLISH_META_KEYS.has(key)) {
+      throw new CliError('invalid_arguments', `Unknown publishMeta property: ${key}`, {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    if (key === 'schemaVersion') {
+      if (value !== 1) {
+        throw new CliError('invalid_arguments', 'publishMeta.schemaVersion must be 1', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      continue;
+    }
+    if (value !== undefined) clean[key] = value;
+  }
+  return Object.keys(clean).length ? clean : undefined;
+}
 
 export function mediaEnv(config, ai = config.ai) {
   const env = { ...config.env };
@@ -17,6 +62,7 @@ export function mediaEnv(config, ai = config.ai) {
     ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
     ...Object.values(config.aiProfiles ?? {}).map((profile) => profile.tokenEnv),
     config.source.firecrawl?.tokenEnv,
+    ENV_LOCK_TOKEN,
   ];
   for (const key of tokenKeys) {
     if (key) delete env[key];
@@ -24,11 +70,20 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceRef, output, language = 'vi', signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, output, publishMeta, language = 'vi', signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
-  const profileId = config.tts?.defaultProfileByLanguage[language];
-  const profile = config.tts?.profiles[profileId];
-  if (!profile || profile.engine !== 'vieneu' || profile.language !== language) {
+  const profileId = voiceProfile ?? config.tts?.defaultProfileByLanguage?.[language];
+  const profile = profileId ? config.tts?.profiles?.[profileId] : undefined;
+  if (!profile) {
+    if (voiceProfile) {
+      throw new CliError('invalid_arguments', `Unknown voice profile: ${voiceProfile}`, {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
+  }
+  if (profile.engine !== 'vieneu' || profile.language !== language) {
     throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
   }
   const captions = config.captions ?? { mode: 'segment', language };
@@ -36,11 +91,14 @@ export async function preflight(config, template, { voiceRef, output, language =
     throw new Error(`Caption language ${captions.language} is unavailable for narration language ${language}`);
   }
   if (captions.mode === 'word' && !captions.modelPath) throw new Error('captions.modelPath is required for word captions');
+  const publishMetaOverrides = normalizePublishMetaOverrides(publishMeta);
 
   const env = mediaEnv(config);
+  // Precedence: --voice-ref overrides the selected profile's voice mode for this run.
   const voice = voiceRef ? { kind: 'reference', audioPath: resolve(config.cwd, voiceRef) } : profile.voice;
+  // Missing reference audio only fails preflight when the effective voice mode requires a reference file.
   const reference = voice.kind === 'reference' ? await regularFile(voice.audioPath) : undefined;
-  const modelRevision = profile.modelRevision ?? (profile.model === baseline.model ? baseline.revision : undefined);
+  const modelRevision = resolveModelRevision(profile);
   if (!modelRevision) throw new Error('tts modelRevision is required for a custom VieNeu model');
   const tools = {};
   for (const key of ['ffmpegBin', 'ffprobeBin', 'browserBin', 'whisperBin']) {
@@ -57,9 +115,13 @@ export async function preflight(config, template, { voiceRef, output, language =
   }
 
   const pythonBin = await resolveExecutable(profile.pythonBin, env);
-  const selected = { backend: 'onnx', device: 'cpu', precision: 'int8', ...profile,
+  const selected = {
+    backend: 'onnx', device: 'cpu', precision: 'int8', ...profile,
+    profileId,
     voice: voice.kind === 'reference' ? { kind: 'reference' } : voice,
-    pythonBin, modelRevision, tempo: profile.tempo ?? 1 };
+    ...(voiceRef ? { voiceRefOverride: true } : {}),
+    pythonBin, modelRevision, tempo: profile.tempo ?? 1,
+  };
   selected.engineVersion = await voiceRuntime(selected, env, signal);
   const destination = output === undefined ? undefined : resolve(config.cwd, output);
   if (destination && !destination.toLowerCase().endsWith('.mp4')) throw new Error('--output must be an MP4 path');
@@ -74,6 +136,7 @@ export async function preflight(config, template, { voiceRef, output, language =
       style: { background: '#163453', accent: '#89ead1', ...config.render },
       tools, ffmpegHash, cacheDir: config.paths.cacheDir, outputDir: config.paths.outputDir,
       ...(destination && { destination }),
+      ...(publishMetaOverrides && { publishMeta: publishMetaOverrides }),
     },
   };
 }

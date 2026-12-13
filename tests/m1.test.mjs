@@ -201,7 +201,10 @@ test('wrapper timeout and oversized response never commit a plan', async (t) => 
   const oversized = createApp(config, {
     fetch: async () => jsonResponse({ run_id: 'large', provider: 'codex', text: 'é'.repeat(1_000_001) }),
   });
-  await assert.rejects(oversized.generate(request), { code: 'output_limit', uncertain: true });
+  await assert.rejects(
+    oversized.generate({ ...request, source: { kind: 'text', value: 'Nội dung thử nghiệm oversized' } }),
+    { code: 'output_limit', uncertain: true },
+  );
 });
 
 test('legacy JSON and SSE use configured prefix, model, project, and terminal behavior', async (t) => {
@@ -378,7 +381,10 @@ test('wrapper terminal timeout is distinguished from an intermediary timeout', a
   const wrapper = createApp(config, { fetch: async () => jsonResponse({ detail: { code: 'timeout', message: 'timed out' } }, 504) });
   await assert.rejects(wrapper.generate(request), { code: 'timeout', uncertain: false });
   const intermediary = createApp(config, { fetch: async () => new Response('<h1>Gateway timeout</h1>', { status: 504 }) });
-  await assert.rejects(intermediary.generate(request), { code: 'http_504', uncertain: true });
+  await assert.rejects(
+    intermediary.generate({ ...request, source: { kind: 'text', value: 'Nội dung thử nghiệm intermediary' } }),
+    { code: 'http_504', uncertain: true },
+  );
 });
 
 test('doctor checks wrapper workspace rights and reports optional media diagnostics', async (t) => {

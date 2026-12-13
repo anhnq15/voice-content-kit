@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createApp, loadConfig, resolveTemplate } from './index.mjs';
+import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
 import {
   CliError,
@@ -29,15 +29,23 @@ const help = `contentkit <command>
           [--json] [--request-id ID] [--correlation-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--json] [--request-id ID] [--correlation-id ID]
+           [--language vi] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
+           [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH)
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-ref PATH] [--output PATH]
+      [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+      [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH))
-         [--voice-ref PATH] [--output PATH] [--json] [--request-id ID] [--correlation-id ID]
+         [--voice-ref PATH] [--output PATH] [--rerender [--rerender-reason TEXT]]
+         [--json] [--request-id ID] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
   resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
+  history [--config PATH] [--run-id ID] [--source-key KEY] [--template ID] [--status STATE]
+          [--since ISO] [--limit N] [--workflow-scope SCOPE] [--json] [--request-id ID]
+  history import [--config PATH] --request-id ID --file PATH [--dry-run] [--json] [--correlation-id ID]
 `;
 
 const string = { type: 'string' };
@@ -56,6 +64,15 @@ const sourceOptions = {
   language: string,
 };
 const mediaOptions = { 'voice-ref': string, output: string };
+const dedupOptions = {
+  'workflow-scope': string,
+  'dedup-policy': string,
+  'source-key': string,
+  rerender: boolean,
+  'force-rerender': boolean,
+  'rerender-reason': string,
+  'parent-run-id': string,
+};
 
 function hasJsonFlag(argv) {
   for (const arg of argv) {
@@ -176,6 +193,68 @@ async function main([command, ...args], ctx) {
     throw new Error('Expected templates list or templates check');
   }
 
+  if (command === 'history') {
+    if (args[0] === 'import') {
+      const values = options(args.slice(1), {
+        ...configOption,
+        file: string,
+        'dry-run': boolean,
+        ...v1TrackedOptions,
+      });
+      const providedRequestId = values['request-id'] !== undefined
+        ? assertValidId('request-id', values['request-id'])
+        : undefined;
+      if (!providedRequestId) {
+        throw new CliError('invalid_arguments', '--request-id is required for history import', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      ctx.requestId = providedRequestId;
+      if (values['correlation-id'] !== undefined) assertValidId('correlation-id', values['correlation-id']);
+      if (!values.file) {
+        throw new CliError('invalid_arguments', '--file is required for history import', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const config = await loadConfig(values.config);
+      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const app = createApp(config);
+      const manifestPath = resolve(values.file);
+      const manifest = JSON.parse((await readBounded(manifestPath, 16_000_000)).toString('utf8'));
+      return app.history.importManifest(manifest, {
+        requestId: providedRequestId,
+        dryRun: Boolean(values['dry-run']),
+      });
+    }
+
+    const values = options(args, {
+      ...configOption,
+      'run-id': string,
+      'source-key': string,
+      template: string,
+      status: string,
+      since: string,
+      limit: string,
+      'workflow-scope': string,
+      ...v1CommonOptions,
+    });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    const config = await loadConfig(values.config);
+    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const app = createApp(config);
+    return app.history.query({
+      runId: values['run-id'],
+      sourceKey: values['source-key'],
+      template: values.template,
+      status: values.status,
+      since: values.since,
+      ...(values.limit !== undefined ? { limit: values.limit } : {}),
+      workflowScope: values['workflow-scope'],
+    });
+  }
+
   const definitions = {
     doctor: { ...configOption, ...v1CommonOptions },
     collect: {
@@ -186,9 +265,19 @@ async function main([command, ...args], ctx) {
       'rss-file': string,
       ...v1TrackedOptions,
     },
-    generate: { ...configOption, ...sourceOptions, ...v1TrackedOptions },
-    run: { ...configOption, ...sourceOptions, ...mediaOptions, ...v1TrackedOptions },
-    render: { ...configOption, ...templateOptions, ...mediaOptions, 'run-id': string, plan: string, ...v1TrackedOptions },
+    generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
+    run: { ...configOption, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions },
+    render: {
+      ...configOption,
+      ...templateOptions,
+      ...mediaOptions,
+      'run-id': string,
+      plan: string,
+      rerender: boolean,
+      'force-rerender': boolean,
+      'rerender-reason': string,
+      ...v1TrackedOptions,
+    },
     status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
     resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
   };
@@ -234,6 +323,9 @@ async function main([command, ...args], ctx) {
           exitCode: 3,
           retryable: false,
         });
+      }
+      if (record.state === 'skipped') {
+        return ctx.jsonMode ? formatRunStatusData(null, record) : record;
       }
       const run = await app.tryStatus(record.runId);
       return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
@@ -363,6 +455,23 @@ async function main([command, ...args], ctx) {
       return ctx.jsonMode ? formatRunStatusData(run, record) : run;
     }
 
+    const rerenderRequested = Boolean(values.rerender || values['force-rerender']);
+    if ((values['rerender-reason'] !== undefined || values['parent-run-id'] !== undefined) && !rerenderRequested) {
+      throw new CliError('invalid_arguments', '--rerender-reason and --parent-run-id require --rerender', {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    const validatedWorkflowScope = values['workflow-scope'] !== undefined
+      ? normalizeWorkflowScope(values['workflow-scope'])
+      : undefined;
+    const validatedDedupPolicy = values['dedup-policy'] !== undefined
+      ? normalizeDedupPolicy(values['dedup-policy'])
+      : undefined;
+    const validatedParentRunId = values['parent-run-id'] !== undefined
+      ? assertValidId('parent-run-id', values['parent-run-id'])
+      : undefined;
+
     const template = {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
@@ -373,6 +482,12 @@ async function main([command, ...args], ctx) {
       output: values.output,
       correlationId,
       onEvent,
+      ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
+      ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),
+      ...(values['source-key'] !== undefined ? { sourceKey: values['source-key'] } : {}),
+      ...(rerenderRequested ? { rerender: true } : {}),
+      ...(values['rerender-reason'] !== undefined ? { rerenderReason: values['rerender-reason'] } : {}),
+      ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
     };
 
     if (command === 'render') {
@@ -514,6 +629,12 @@ async function main([command, ...args], ctx) {
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
         output: values.output ? resolve(values.output) : null,
       } : {}),
+      ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
+      ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),
+      ...(values['source-key'] !== undefined ? { sourceKey: values['source-key'] } : {}),
+      ...(rerenderRequested ? { rerender: true } : {}),
+      ...(values['rerender-reason'] !== undefined ? { rerenderReason: values['rerender-reason'] } : {}),
+      ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
     };
 
     let run;
@@ -528,7 +649,10 @@ async function main([command, ...args], ctx) {
         onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
       }, async ({ record: rec, reused, updateState }) => {
         if (reused) {
-          emitProgress?.('request.reused', { runId: rec.runId });
+          emitProgress?.('request.reused', { runId: rec.holdingRunId ?? rec.runId });
+          if (rec.state === 'skipped') {
+            return { run: null, record: rec };
+          }
           const existing = await app.tryStatus(rec.runId);
           if (existing) {
             if (isRunCompleteForCommand(command, existing)) {
@@ -561,6 +685,24 @@ async function main([command, ...args], ctx) {
               emitProgress?.('request.prepared', { runId: rec.runId });
             },
           });
+          if (completed?.state === 'skipped') {
+            const updatedRec = await updateState('skipped', {
+              runId: completed.holdingRunId,
+              holdingRunId: completed.holdingRunId,
+              holdingStatus: completed.holdingStatus,
+              dedupReason: completed.reason,
+              workflowScope: completed.workflowScope,
+              dedupPolicy: completed.dedupPolicy,
+              sourceKey: completed.sourceKey,
+              sourceHash: completed.sourceHash,
+              templateId: completed.templateId,
+              templateVersion: completed.templateVersion,
+              language: completed.language,
+              ...(completed.artifactId ? { artifactId: completed.artifactId } : {}),
+            });
+            emitProgress?.('run.skipped', { runId: completed.holdingRunId });
+            return { run: completed, record: updatedRec };
+          }
           await updateState(completed.state);
           return { run: completed, record: { ...rec, state: completed.state } };
         } catch (error) {
@@ -573,9 +715,12 @@ async function main([command, ...args], ctx) {
       record = result.record;
     } else {
       run = await app[command](requestPayload, runOptions);
+      if (run?.state === 'skipped') {
+        emitProgress?.('run.skipped', { runId: run.holdingRunId });
+      }
     }
 
-    return ctx.jsonMode ? formatRunStatusData(run, record) : run;
+    return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

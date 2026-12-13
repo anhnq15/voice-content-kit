@@ -793,7 +793,11 @@ export function createSourceService(config, dependencies = {}) {
     text = normalizeSourceText(text);
     if (!text) throw new Error('Source is empty');
     if (Buffer.byteLength(text) > PAGE_LIMIT) throw new Error('Normalized source exceeds byte limit');
-    return { kind: source.kind, provenance, text, sha256: sha256(text) };
+    const sourceHash = sha256(text);
+    const sourceKey = source.kind === 'url'
+      ? canonicalizeUrl(provenance.finalUrl ?? provenance.url)
+      : sourceHash;
+    return { kind: source.kind, sourceKey, sourceHash, provenance, text, sha256: sourceHash };
   }
 
   resolveSource.collect = collect;

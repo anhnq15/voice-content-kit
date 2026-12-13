@@ -9,6 +9,12 @@ import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { selectTemplate } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { preflight } from '../services/media/settings.mjs';
+import {
+  normalizeDedupPolicy,
+  normalizeWorkflowScope,
+  resolveSourceHash,
+  resolveSourceKey,
+} from '../services/history-store.mjs';
 import { resumeVideo, videoState } from './video.mjs';
 
 const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
@@ -91,8 +97,18 @@ function validateAnyToken(candidates, env) {
   throw firstError;
 }
 
-export function createPipeline(config, { artifacts, source, gateway }) {
-  async function runGeneration(run, { signal, onEvent, resendUnknown = false, correlationId } = {}) {
+export function createPipeline(config, { artifacts, source, gateway, history } = {}) {
+  function syncHistory(run, opts = {}) {
+    if (!history || !run) return;
+    history.syncRun(run, {
+      releaseOnVerifiedPreEffectFailure: Boolean(
+        opts.releaseOnVerifiedPreEffectFailure ?? config.dedup?.releaseOnVerifiedPreEffectFailure,
+      ),
+      ignoreUnsupportedSchema: true,
+    });
+  }
+
+  async function runGeneration(run, { signal, onEvent, resendUnknown = false, correlationId, releaseOnVerifiedPreEffectFailure } = {}) {
     const { id } = run;
     const effectiveCorrelationId = correlationId ?? run.correlationId;
     const headerCorrelationId = effectiveCorrelationId ?? id;
@@ -118,6 +134,7 @@ export function createPipeline(config, { artifacts, source, gateway }) {
       if (attempt) Object.assign(attempt, info, { state });
       run.state = state;
       await artifacts.save(run);
+      syncHistory(run, { releaseOnVerifiedPreEffectFailure });
       emit();
     };
     const existing = await artifacts.committed(run);
@@ -602,7 +619,9 @@ export function createPipeline(config, { artifacts, source, gateway }) {
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
         const run = await runGeneration(await artifacts.load(id), options);
-        return run.video ? resumeVideo(run, artifacts, config, options) : run;
+        const finalRun = run.video ? await resumeVideo(run, artifacts, config, options) : run;
+        syncHistory(finalRun, options);
+        return finalRun;
       }, { signal: options.signal });
     } catch (error) {
       error.runId = id;
@@ -610,7 +629,7 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     }
   }
 
-  async function start(request, options, video) {
+  async function start(request, options = {}, video) {
     validate('request/v1', request, 'request');
     const template = await selectTemplate(request, config);
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
@@ -627,22 +646,97 @@ export function createPipeline(config, { artifacts, source, gateway }) {
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
     const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
     validateAnyToken(configured, config.env);
-    const candidates = await selectAiCandidates(config, options.signal);
     snapshot ??= await source(request.source, options);
-    const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
-      run.ai = {
-        ...candidates[0],
-        ...(candidates.length > 1 ? { candidates } : {}),
-        ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
-        ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
-        ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),
-      };
-      if (media) run.video = await videoState(media, dir);
-    }, {
-      id: options.runId,
-      commandRequestId: options.commandRequestId,
-      correlationId: options.correlationId,
-    });
+
+    const workflowScope = normalizeWorkflowScope(options.workflowScope ?? config.dedup?.workflowScope);
+    const dedupPolicy = normalizeDedupPolicy(options.dedupPolicy ?? config.dedup?.policy);
+    const sourceKey = resolveSourceKey(snapshot, options.sourceKey);
+    const sourceHash = resolveSourceHash(snapshot);
+    const runId = options.runId ?? randomUUID();
+
+    let lineage = null;
+    if (history) {
+      const reservation = history.reserve({
+        runId,
+        requestId: options.commandRequestId ?? null,
+        correlationId: options.correlationId ?? null,
+        workflowScope,
+        dedupPolicy,
+        sourceKey,
+        sourceHash,
+        templateId: template.manifest.id,
+        templateVersion: template.manifest.version,
+        language: request.language,
+        rerender: Boolean(options.rerender),
+        rerenderReason: options.rerenderReason ?? null,
+        parentRunId: options.parentRunId ?? null,
+      });
+
+      if (reservation.skipped) {
+        return {
+          skipped: true,
+          state: 'skipped',
+          reason: reservation.reason,
+          dedupReason: reservation.reason,
+          runId: reservation.holdingRun.runId,
+          holdingRunId: reservation.holdingRun.runId,
+          holdingStatus: reservation.holdingRun.status,
+          workflowScope,
+          dedupPolicy,
+          sourceKey,
+          sourceHash,
+          templateId: template.manifest.id,
+          templateVersion: template.manifest.version,
+          language: request.language,
+          ...(reservation.holdingRun.artifactId ? { artifactId: reservation.holdingRun.artifactId } : {}),
+        };
+      }
+
+      if (reservation.sameRequest) {
+        const existingRun = await artifacts.tryLoad(reservation.holdingRun.runId);
+        if (existingRun) {
+          if (existingRun.state === 'completed' && (!video || existingRun.video?.state === 'completed')) {
+            return existingRun;
+          }
+          return resume(existingRun.id, options);
+        }
+      }
+
+      lineage = reservation.lineage ?? null;
+    }
+
+    const candidates = await selectAiCandidates(config, options.signal);
+    let id;
+    try {
+      id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
+        run.ai = {
+          ...candidates[0],
+          ...(candidates.length > 1 ? { candidates } : {}),
+          ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
+          ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
+          ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),
+        };
+        if (media) run.video = await videoState(media, dir);
+      }, {
+        id: runId,
+        commandRequestId: options.commandRequestId,
+        correlationId: options.correlationId,
+        sourceKey,
+        workflowScope,
+        dedupPolicy,
+        lineage,
+      });
+    } catch (error) {
+      history?.updateStatus(runId, 'failed', {
+        releaseReservation: Boolean(
+          options.releaseOnVerifiedPreEffectFailure ?? config.dedup?.releaseOnVerifiedPreEffectFailure,
+        ),
+        releaseReason: 'prepare_failed',
+        ignoreUnsupportedSchema: true,
+      });
+      throw error;
+    }
+    history?.updateStatus(id, 'prepared', { ignoreUnsupportedSchema: true });
     await options.onPrepared?.(id);
     options.onEvent?.(validate('event/v1', { type: 'run.state', state: 'prepared', runId: id, at: new Date().toISOString() }));
     return resume(id, options);
@@ -656,9 +750,31 @@ export function createPipeline(config, { artifacts, source, gateway }) {
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template } = await artifacts.snapshots(run);
         const media = await preflight(config, template, options);
+        if (options.rerender) {
+          if (run.schemaVersion === 1) run.schemaVersion = 2;
+          const now = new Date().toISOString();
+          run.operatorDecisions ??= [];
+          run.operatorDecisions.push({
+            action: 'rerender',
+            parentRunId: id,
+            reason: options.rerenderReason ?? 'checkpoint_rerender',
+            at: now,
+            previousState: run.video?.state ?? run.state,
+            ...(options.correlationId ? { correlationId: options.correlationId } : {}),
+          });
+          run.lineage = {
+            parentRunId: run.lineage?.parentRunId ?? id,
+            workflowScope: run.workflowScope ?? normalizeWorkflowScope(config.dedup?.workflowScope),
+            decision: 'checkpoint_rerender',
+            reason: options.rerenderReason ?? 'checkpoint_rerender',
+            decidedAt: now,
+          };
+        }
         run.video = await videoState(media, artifacts.runPath(id));
         await artifacts.save(run);
-        return resumeVideo(run, artifacts, config, options);
+        const finalRun = await resumeVideo(run, artifacts, config, options);
+        syncHistory(finalRun, options);
+        return finalRun;
       }, { signal: options.signal });
     } catch (error) {
       error.runId = id;

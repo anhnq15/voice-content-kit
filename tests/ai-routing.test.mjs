@@ -70,12 +70,16 @@ test('round-robin rotates providers across consecutive runs and fails over on pr
       },
     });
 
-    const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Nội dung mẫu để thử xoay vòng provider.' } };
+    const makeRequest = (n) => ({
+      template: 'editorial-vertical',
+      language: 'vi',
+      source: { kind: 'text', value: `Nội dung mẫu số ${n} để thử xoay vòng provider.` },
+    });
 
     // Run 1 -> codex, Run 2 -> antigravity, Run 3 -> codex
-    const r1 = await app.generate(request);
-    const r2 = await app.generate(request);
-    const r3 = await app.generate(request);
+    const r1 = await app.generate(makeRequest(1));
+    const r2 = await app.generate(makeRequest(2));
+    const r3 = await app.generate(makeRequest(3));
     assert.deepEqual(seen, ['codex', 'antigravity', 'codex']);
     assert.equal(r1.attempts.at(-1).provider, 'codex');
     assert.equal(r2.attempts.at(-1).provider, 'antigravity');
@@ -84,7 +88,7 @@ test('round-robin rotates providers across consecutive runs and fails over on pr
     // Run 4 starts with antigravity; simulate antigravity failing -> auto failover to codex
     seen.length = 0;
     failProvider = 'antigravity';
-    const r4 = await app.generate(request);
+    const r4 = await app.generate(makeRequest(4));
     assert.deepEqual(seen, ['antigravity', 'codex']);
     assert.equal(r4.state, 'completed');
     assert.equal(r4.attempts.length, 2);

@@ -57,6 +57,16 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     const value = raw.paths?.[key] ?? fallback;
     paths[key] = Array.isArray(value) ? value.map((item) => resolve(root, item)) : resolve(root, value);
   }
+  paths.historyDb = env.CONTENTKIT_HISTORY_DB
+    ? resolve(cwd, env.CONTENTKIT_HISTORY_DB)
+    : (raw.paths?.historyDb
+      ? resolve(root, raw.paths.historyDb)
+      : resolve(dirname(paths.runsDir), 'state', 'history.db'));
+  const dedup = {
+    workflowScope: raw.dedup?.workflowScope ?? 'default',
+    policy: raw.dedup?.policy === 'source_only' ? 'source_only' : 'default',
+    releaseOnVerifiedPreEffectFailure: Boolean(raw.dedup?.releaseOnVerifiedPreEffectFailure),
+  };
   const profiles = raw.ai?.profiles ?? { wrapper: defaultProfile };
   const profileId = env.CONTENTKIT_AI_PROFILE ?? raw.ai?.active ?? 'wrapper';
   if (!Object.hasOwn(profiles, profileId)) throw new Error(`ai.active selects unknown profile ${profileId}`);
@@ -107,7 +117,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     };
   }
   return {
-    root, cwd, paths, tools, tts, render: raw.render, captions: raw.captions && {
+    root, cwd, paths, dedup, tools, tts, render: raw.render, captions: raw.captions && {
       ...raw.captions,
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
     }, source: raw.source ?? {}, env,

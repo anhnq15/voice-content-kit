@@ -220,6 +220,51 @@ export function createProgressEmitter(requestId, stream = process.stderr) {
 }
 
 export function formatRunStatusData(run, record = null) {
+  if (run?.state === 'skipped') {
+    return {
+      runId: run.holdingRunId ?? run.runId,
+      state: 'skipped',
+      skipped: true,
+      reason: run.reason ?? run.dedupReason ?? 'dedup_reserved',
+      dedupReason: run.dedupReason ?? run.reason ?? 'dedup_reserved',
+      holdingRunId: run.holdingRunId ?? run.runId,
+      holdingStatus: run.holdingStatus ?? null,
+      workflowScope: run.workflowScope,
+      dedupPolicy: run.dedupPolicy,
+      sourceKey: run.sourceKey,
+      sourceHash: run.sourceHash,
+      templateId: run.templateId,
+      templateVersion: run.templateVersion ?? null,
+      language: run.language,
+      ...(run.artifactId ? { artifactId: run.artifactId } : {}),
+      ...(record?.command ? { command: record.command } : {}),
+      ...(record?.requestId ? { commandRequestId: record.requestId } : {}),
+      ...(record?.correlationId ? { correlationId: record.correlationId } : {}),
+    };
+  }
+  if (!run && record?.state === 'skipped') {
+    return {
+      runId: record.holdingRunId ?? record.runId,
+      state: 'skipped',
+      skipped: true,
+      reason: record.dedupReason ?? 'dedup_reserved',
+      dedupReason: record.dedupReason ?? 'dedup_reserved',
+      holdingRunId: record.holdingRunId ?? record.runId,
+      holdingStatus: record.holdingStatus ?? null,
+      ...(record.workflowScope ? { workflowScope: record.workflowScope } : {}),
+      ...(record.dedupPolicy ? { dedupPolicy: record.dedupPolicy } : {}),
+      ...(record.sourceKey ? { sourceKey: record.sourceKey } : {}),
+      ...(record.sourceHash ? { sourceHash: record.sourceHash } : {}),
+      ...(record.templateId ? { templateId: record.templateId } : {}),
+      ...(record.templateVersion !== undefined ? { templateVersion: record.templateVersion } : {}),
+      ...(record.language ? { language: record.language } : {}),
+      ...(record.artifactId ? { artifactId: record.artifactId } : {}),
+      ...(record.command ? { command: record.command } : {}),
+      ...(record.requestId ? { commandRequestId: record.requestId } : {}),
+      ...(record.correlationId ? { correlationId: record.correlationId } : {}),
+      ...(record.updatedAt ? { updatedAt: record.updatedAt } : {}),
+    };
+  }
   const latestAttempt = Array.isArray(run?.attempts) && run.attempts.length
     ? run.attempts.at(-1)
     : undefined;
@@ -240,6 +285,11 @@ export function formatRunStatusData(run, record = null) {
     ...(correlationId ? { correlationId } : {}),
     ...(attemptId ? { attemptId } : {}),
     ...(gatewayRunId ? { gatewayRunId } : {}),
+    ...(run?.sourceKey ? { sourceKey: run.sourceKey } : {}),
+    ...(run?.workflowScope ? { workflowScope: run.workflowScope } : {}),
+    ...(run?.dedupPolicy ? { dedupPolicy: run.dedupPolicy } : {}),
+    ...(run?.artifactId ? { artifactId: run.artifactId } : {}),
+    ...(run?.lineage ? { lineage: run.lineage } : {}),
     ...(latestAttempt?.gatewayState ? { gatewayState: latestAttempt.gatewayState } : {}),
     ...(state === 'dispatch_unknown' && latestAttempt?.code ? { reconcileCode: latestAttempt.code } : {}),
     ...(run?.updatedAt ?? record?.updatedAt ? { updatedAt: run?.updatedAt ?? record?.updatedAt } : {}),

@@ -8,7 +8,23 @@
     "commandRequestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^\\S+$" },
     "correlationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^\\S+$" },
     "gatewayRunId": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "state": { "enum": ["prepared", "dispatching", "dispatch_unknown", "failed", "completed"] },
+    "sourceKey": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "workflowScope": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^\\S+$" },
+    "dedupPolicy": { "enum": ["default", "source_only"] },
+    "artifactId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workflowScope", "decision", "decidedAt"],
+      "properties": {
+        "parentRunId": { "type": ["string", "null"] },
+        "workflowScope": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "decision": { "enum": ["intentional_rerender", "checkpoint_rerender"] },
+        "reason": { "type": ["string", "null"] },
+        "decidedAt": { "type": "string" }
+      }
+    },
+    "state": { "enum": ["prepared", "dispatching", "dispatch_unknown", "failed", "completed", "cleaned"] },
     "updatedAt": { "type": "string" },
     "sourceHash": { "$ref": "#/definitions/hash" },
     "templateHash": { "$ref": "#/definitions/hash" },
@@ -46,10 +62,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["action", "previousAttemptId", "at"],
+        "required": ["action", "at"],
         "properties": {
-          "action": { "enum": ["resend_unknown"] },
+          "action": { "enum": ["resend_unknown", "rerender"] },
           "previousAttemptId": { "type": "string" },
+          "parentRunId": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
           "at": { "type": "string" },
           "previousState": { "type": "string" },
           "previousCode": { "type": "string" },

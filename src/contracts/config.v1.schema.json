@@ -13,7 +13,17 @@
         "templateDirs": { "$ref": "#/definitions/paths" },
         "runsDir": { "$ref": "#/definitions/name" },
         "outputDir": { "$ref": "#/definitions/name" },
-        "cacheDir": { "$ref": "#/definitions/name" }
+        "cacheDir": { "$ref": "#/definitions/name" },
+        "historyDb": { "$ref": "#/definitions/name" }
+      }
+    },
+    "dedup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workflowScope": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^\\S+$" },
+        "policy": { "enum": ["default", "source_template_language", "source_only"] },
+        "releaseOnVerifiedPreEffectFailure": { "type": "boolean" }
       }
     },
     "tools": {

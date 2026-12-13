@@ -18,6 +18,7 @@ import {
 } from '../services/cli-v1.mjs';
 import { readBounded } from '../services/files.mjs';
 import { builtInTemplates } from '../services/template.mjs';
+import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 
 const help = `contentkit <command>
 
@@ -25,7 +26,11 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
+          [--windows daily,weekly,monthly] [--language LANG] [--limit N]
+          [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
+          [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
+          [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
@@ -264,6 +269,23 @@ async function main([command, ...args], ctx) {
       url: string,
       'rss-url': string,
       'rss-file': string,
+      collector: string,
+      'collector-config': string,
+      feeds: string,
+      period: string,
+      'topic-group': string,
+      now: string,
+      clock: string,
+      'window-start': string,
+      'window-end': string,
+      'window-hours': string,
+      windows: string,
+      language: string,
+      limit: string,
+      'trending-base-url': string,
+      'readme-base-url': string,
+      template: string,
+      action: string,
       ...v1TrackedOptions,
     },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
@@ -360,53 +382,72 @@ async function main([command, ...args], ctx) {
 
   try {
     if (command === 'collect') {
-      const collectFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
-      if (collectFlags.length !== 1) {
-        throw new CliError('invalid_arguments', 'Provide exactly one of --file, --url, --rss-url or --rss-file', {
-          exitCode: 2,
-          retryable: false,
-        });
+      const directFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
+      const isCollectorMode = values.collector !== undefined || values['collector-config'] !== undefined;
+      const modeCount = directFlags.length + (isCollectorMode ? 1 : 0);
+      if (modeCount !== 1) {
+        throw new CliError(
+          'invalid_arguments',
+          'Provide exactly one of --file, --url, --rss-url, --rss-file or --collector',
+          { exitCode: 2, retryable: false },
+        );
       }
-      const [flag] = collectFlags;
-      const input = { kind: flag, value: values[flag] };
-      const normalizedPayload = {
-        kind: flag,
-        value: (flag === 'file' || flag === 'rss-file') ? resolve(values[flag]) : values[flag],
-      };
-      const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
-
-      if (providedRequestId) {
-        return await app.requests.withRequest({
-          requestId: providedRequestId,
-          command: 'collect',
-          payload: normalizedPayload,
-          correlationId,
-          signal: abort.signal,
-          onReserved: () => emitProgress?.('request.reserved'),
-        }, async ({ record: rec, reused, updateState }) => {
-          if (reused && rec.state === 'completed' && Array.isArray(rec.snapshotIds)) {
-            const loaded = [];
-            let allValid = true;
-            for (const snapshotId of rec.snapshotIds) {
-              try {
-                const snap = await app.getSnapshot(snapshotId, { allowNeedsReview: true });
-                loaded.push(app.formatSnapshotItem(snap));
-              } catch {
-                allValid = false;
-                break;
-              }
+      let input;
+      let normalizedPayload;
+      if (isCollectorMode) {
+        if (values.collector === 'github-trending') {
+          let parsedLimit;
+          if (values.limit !== undefined) {
+            if (!/^\d+$/.test(values.limit.trim())) {
+              throw new CliError('invalid_arguments', '--limit must be a positive integer', {
+                exitCode: 2,
+                retryable: false,
+              });
             }
-            if (allValid) {
-              emitProgress?.('request.reused');
-              return { items: loaded };
-            }
+            parsedLimit = Number.parseInt(values.limit.trim(), 10);
           }
-          const result = await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
-          await updateState('completed', { snapshotIds: result.items.map((item) => item.snapshotId) });
-          return result;
-        });
+          input = {
+            kind: 'github-trending',
+            ...(values.windows !== undefined ? { windows: values.windows } : {}),
+            ...(values.language !== undefined ? { language: values.language } : {}),
+            ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
+            ...(values['trending-base-url'] !== undefined ? { trendingBaseUrl: values['trending-base-url'] } : {}),
+            ...(values['readme-base-url'] !== undefined ? { readmeBaseUrl: values['readme-base-url'] } : {}),
+            ...(values.template !== undefined ? { template: values.template } : {}),
+            ...(values.action !== undefined ? { action: values.action } : {}),
+          };
+        } else {
+          const parsedCollector = await parseCollectorCliInput(values, config.cwd);
+          input = parsedCollector.input;
+          normalizedPayload = parsedCollector.normalizedPayload;
+        }
+      } else {
+        const collectorOnlyFlags = [
+          'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
+          'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
+        ].filter((key) => values[key] !== undefined);
+        if (collectorOnlyFlags.length > 0) {
+          throw new CliError(
+            'invalid_arguments',
+            `Collector options (${collectorOnlyFlags.map((k) => `--${k}`).join(', ')}) require --collector`,
+            { exitCode: 2, retryable: false },
+          );
+        }
+        const [flag] = directFlags;
+        input = { kind: flag, value: values[flag] };
+        normalizedPayload = {
+          kind: flag,
+          value: (flag === 'file' || flag === 'rss-file') ? resolve(values[flag]) : values[flag],
+        };
       }
-      return await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
+      const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
+      return await app.collect(input, {
+        requestId: providedRequestId,
+        correlationId,
+        ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
+        signal: abort.signal,
+        onEvent: onCollectEvent,
+      });
     }
 
     if (command === 'resume') {

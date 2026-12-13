@@ -1,0 +1,561 @@
+import { randomUUID } from 'node:crypto';
+import { load } from 'cheerio';
+import { CliError } from '../cli-v1.mjs';
+import { sha256 } from '../files.mjs';
+import { checkTemplateCapability } from '../template.mjs';
+
+export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
+export const DEFAULT_README_BASE_URL = 'https://raw.githubusercontent.com';
+export const DEFAULT_WINDOWS = Object.freeze(['daily', 'weekly', 'monthly']);
+export const DEFAULT_LIMIT = 5;
+export const DEFAULT_MIN_READABLE_CHARS = 80;
+export const DEFAULT_MIN_DESCRIPTION_CHARS = 80;
+export const DEFAULT_README_PATHS = Object.freeze([
+  'HEAD/README.md',
+  'main/README.md',
+  'master/README.md',
+]);
+
+const OWNER_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,38})$/;
+const REPO_RE = /^[a-zA-Z0-9._-]{1,100}$/;
+const WINDOW_SPEC_RE = /^(daily|weekly|monthly)(?::([a-zA-Z0-9+#._-]{1,40}))?$/i;
+const RESERVED_OWNERS = new Set([
+  'trending', 'sponsors', 'features', 'topics', 'explore', 'marketplace',
+  'login', 'signup', 'settings', 'organizations', 'orgs', 'users',
+  'search', 'notifications', 'pulls', 'issues', 'about', 'pricing',
+]);
+
+function normalizeText(text) {
+  return String(text ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .normalize('NFC')
+    .trim();
+}
+
+export function canonicalizeGitHubRepo(input) {
+  let rawOwner;
+  let rawRepo;
+
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    rawOwner = typeof input.owner === 'string' ? input.owner.trim() : '';
+    rawRepo = typeof input.repo === 'string' ? input.repo.trim() : '';
+  } else if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+
+    let pathname = trimmed;
+    if (/^https?:\/\//i.test(trimmed)) {
+      let parsed;
+      try {
+        parsed = new URL(trimmed);
+      } catch {
+        return null;
+      }
+      pathname = parsed.pathname;
+    } else {
+      pathname = trimmed.split(/[?#]/, 1)[0];
+    }
+
+    const cleaned = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
+    const parts = cleaned.split('/').filter(Boolean);
+    if (parts.length !== 2) return null;
+    [rawOwner, rawRepo] = parts;
+  } else {
+    return null;
+  }
+
+  rawRepo = rawRepo.replace(/\.git$/i, '');
+  if (!OWNER_RE.test(rawOwner) || !REPO_RE.test(rawRepo)) return null;
+
+  const owner = rawOwner.toLowerCase();
+  const repo = rawRepo.toLowerCase();
+  if (RESERVED_OWNERS.has(owner)) return null;
+
+  return {
+    owner,
+    repo,
+    displayOwner: rawOwner,
+    displayRepo: rawRepo,
+    displayName: `${rawOwner}/${rawRepo}`,
+    sourceKey: `github:${owner}/${repo}`,
+    canonicalUrl: `https://github.com/${owner}/${repo}`,
+  };
+}
+
+export function normalizeWindows(windowsInput, defaultLanguage = null) {
+  const normalizedLang = typeof defaultLanguage === 'string' && defaultLanguage.trim() && defaultLanguage.trim().toLowerCase() !== 'all'
+    ? defaultLanguage.trim().toLowerCase()
+    : null;
+
+  let rawList;
+  if (windowsInput === undefined || windowsInput === null || windowsInput === '') {
+    rawList = [...DEFAULT_WINDOWS];
+  } else if (typeof windowsInput === 'string') {
+    rawList = windowsInput.split(',').map((item) => item.trim()).filter(Boolean);
+  } else if (Array.isArray(windowsInput)) {
+    rawList = windowsInput.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+  } else {
+    throw new CliError('invalid_arguments', 'GitHub Trending windows must be a comma-separated string or array', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+
+  if (!rawList.length) {
+    throw new CliError('invalid_arguments', 'At least one GitHub Trending window is required', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+
+  const out = [];
+  const seen = new Set();
+  for (const raw of rawList) {
+    const match = raw.match(WINDOW_SPEC_RE);
+    if (!match) {
+      throw new CliError(
+        'invalid_arguments',
+        `Unsupported GitHub Trending window: ${raw}. Expected daily, weekly, monthly, or <since>:<language>`,
+        { exitCode: 2, retryable: false },
+      );
+    }
+    const since = match[1].toLowerCase();
+    const language = match[2] ? match[2].toLowerCase() : normalizedLang;
+    const windowLabel = match[2] ? `${since}:${language}` : since;
+    const dedupKey = `${since}:${language ?? '*'}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    out.push({ window: windowLabel, since, language });
+  }
+  return out;
+}
+
+function assertHttpBaseUrl(value, label) {
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new CliError('invalid_arguments', `${label} must be a valid HTTP(S) URL`, {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+    throw new CliError('invalid_arguments', `${label} must be HTTP(S) without credentials`, {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+  return parsed;
+}
+
+export function buildTrendingWindowUrl(baseUrl, { since, language = null }) {
+  const url = assertHttpBaseUrl(baseUrl, 'trendingBaseUrl');
+  const trimmedPath = url.pathname.replace(/\/+$/, '');
+  if (language && language !== 'all') {
+    url.pathname = `${trimmedPath}/${encodeURIComponent(language.toLowerCase())}`;
+  } else {
+    url.pathname = trimmedPath || '/';
+  }
+  url.searchParams.set('since', since);
+  url.hash = '';
+  return url.href;
+}
+
+export function buildReadmeCandidateUrls(readmeBaseUrl, { owner, repo, readmePaths = DEFAULT_README_PATHS }) {
+  const url = assertHttpBaseUrl(readmeBaseUrl, 'readmeBaseUrl');
+  const basePath = url.pathname.replace(/\/+$/, '');
+  const prefix = `${url.origin}${basePath}`;
+  return readmePaths.map((relPath) => `${prefix}/${owner}/${repo}/${relPath}`);
+}
+
+export function parseGitHubTrendingHtml(html) {
+  const $ = load(String(html ?? ''));
+  const items = [];
+  $('article.Box-row').each((index, element) => {
+    const row = $(element);
+    const href = row.find('h2 a').first().attr('href') || '';
+    const canonical = canonicalizeGitHubRepo(href);
+    if (!canonical) return;
+
+    const description = normalizeText(row.find('p').first().text()).replace(/\s+/g, ' ').trim();
+    const language = normalizeText(row.find('[itemprop="programmingLanguage"]').first().text()) || null;
+    const starsRaw = row.find('a[href$="/stargazers"]').first().text().replace(/[^0-9]/g, '');
+    const stars = starsRaw ? Number.parseInt(starsRaw, 10) : 0;
+
+    items.push({
+      ...canonical,
+      rank: index + 1,
+      description,
+      language,
+      stars,
+      rawHref: href.trim(),
+    });
+  });
+  return items;
+}
+
+export function normalizeGitHubTrendingInput(input = {}, config = {}) {
+  const cfg = config?.source?.githubTrending ?? {};
+  const rawLimit = input.limit ?? cfg.limit ?? DEFAULT_LIMIT;
+  const limit = typeof rawLimit === 'string' && /^\d+$/.test(rawLimit.trim())
+    ? Number.parseInt(rawLimit.trim(), 10)
+    : rawLimit;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new CliError('invalid_arguments', 'GitHub Trending limit must be an integer between 1 and 50', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+
+  const rawLanguage = input.language !== undefined ? input.language : cfg.language;
+  const language = typeof rawLanguage === 'string' && rawLanguage.trim() && rawLanguage.trim().toLowerCase() !== 'all'
+    ? rawLanguage.trim().toLowerCase()
+    : null;
+
+  const windows = normalizeWindows(input.windows !== undefined ? input.windows : cfg.windows, language);
+  const trendingBaseUrl = assertHttpBaseUrl(
+    input.trendingBaseUrl ?? cfg.trendingBaseUrl ?? DEFAULT_TRENDING_BASE_URL,
+    'trendingBaseUrl',
+  ).href.replace(/\/+$/, '');
+  const readmeBaseUrl = assertHttpBaseUrl(
+    input.readmeBaseUrl ?? cfg.readmeBaseUrl ?? DEFAULT_README_BASE_URL,
+    'readmeBaseUrl',
+  ).href.replace(/\/+$/, '');
+
+  const minReadableChars = Number.isInteger(input.minReadableChars)
+    ? input.minReadableChars
+    : (Number.isInteger(cfg.minReadableChars) ? cfg.minReadableChars : DEFAULT_MIN_READABLE_CHARS);
+  const minDescriptionChars = Number.isInteger(input.minDescriptionChars)
+    ? input.minDescriptionChars
+    : (Number.isInteger(cfg.minDescriptionChars) ? cfg.minDescriptionChars : DEFAULT_MIN_DESCRIPTION_CHARS);
+
+  const readmePaths = Array.isArray(input.readmePaths) && input.readmePaths.length
+    ? input.readmePaths.map((p) => String(p).replace(/^\/+/, ''))
+    : [...DEFAULT_README_PATHS];
+
+  const template = typeof input.template === 'string' && input.template.trim() ? input.template.trim() : null;
+  const action = typeof input.action === 'string' && input.action.trim() ? input.action.trim() : null;
+
+  return {
+    windows,
+    language,
+    limit,
+    trendingBaseUrl,
+    readmeBaseUrl,
+    minReadableChars,
+    minDescriptionChars,
+    readmePaths,
+    template,
+    action,
+  };
+}
+
+async function fetchRepoReadme(candidate, normalized, ctx) {
+  const { readPageSafe, extractHtml, classifyHttpError, canonicalizeUrl, signal } = ctx;
+  const urls = buildReadmeCandidateUrls(normalized.readmeBaseUrl, {
+    owner: candidate.owner,
+    repo: candidate.repo,
+    readmePaths: normalized.readmePaths,
+  });
+
+  const attempts = [];
+  let readmeText = null;
+  let readmeUrl = null;
+  let partialReadme = '';
+  let failureReason = null;
+
+  for (const candidateUrl of urls) {
+    signal?.throwIfAborted();
+    try {
+      const page = await readPageSafe(candidateUrl, signal);
+      const finalUrl = canonicalizeUrl(page.finalUrl ?? candidateUrl);
+      let extracted = '';
+      if (!page.type || page.type === 'text/plain' || page.type === 'text/markdown' || page.type === 'text/x-markdown') {
+        extracted = normalizeText(page.body);
+      } else if (page.type === 'text/html' || page.type === 'application/xhtml+xml') {
+        extracted = normalizeText(extractHtml(page.body).text);
+      } else {
+        failureReason = 'unsupported_content_type';
+        attempts.push({ url: candidateUrl, ok: false, reason: failureReason });
+        break;
+      }
+
+      if (!extracted) {
+        failureReason = 'empty_readme';
+        attempts.push({ url: candidateUrl, ok: false, reason: failureReason });
+        break;
+      }
+      if (extracted.length < normalized.minReadableChars) {
+        partialReadme = extracted;
+        failureReason = 'thin_readme';
+        attempts.push({ url: candidateUrl, ok: false, reason: failureReason });
+        break;
+      }
+
+      readmeText = extracted;
+      readmeUrl = finalUrl;
+      attempts.push({ url: candidateUrl, ok: true, finalUrl });
+      break;
+    } catch (error) {
+      if (error?.sourceSecurity === true || error?.name === 'SourceSecurityError') {
+        throw error;
+      }
+      signal?.throwIfAborted();
+      const reason = classifyHttpError(error);
+      failureReason = reason;
+      attempts.push({ url: candidateUrl, ok: false, reason });
+      if (reason === 'http_404') continue;
+      break;
+    }
+  }
+
+  return { readmeText, readmeUrl, partialReadme, failureReason, attempts };
+}
+
+export async function collectGitHubTrending(input, ctx) {
+  const {
+    config,
+    snapshotsDir,
+    readPageSafe,
+    classifyHttpError,
+    canonicalizeUrl,
+    writeVerifiedSnapshot,
+    formatSnapshotItem,
+    buildExcerpt,
+    pageLimit,
+    signal,
+  } = ctx;
+
+  signal?.throwIfAborted();
+  const normalized = normalizeGitHubTrendingInput(input, config);
+  const collectionFetchedAt = new Date().toISOString();
+
+  let selection = null;
+  if (normalized.template || normalized.action) {
+    const capability = normalized.template
+      ? await checkTemplateCapability(normalized.template, config, { requireVideo: normalized.action === 'run' })
+      : null;
+    selection = {
+      template: normalized.template,
+      action: normalized.action,
+      ...(capability ? { capability } : {}),
+    };
+  }
+
+  const seen = new Set();
+  const items = [];
+  const windowsProvenance = [];
+  let readyCount = 0;
+
+  for (const spec of normalized.windows) {
+    signal?.throwIfAborted();
+    if (readyCount >= normalized.limit) break;
+
+    const windowUrl = buildTrendingWindowUrl(normalized.trendingBaseUrl, spec);
+    const windowFetchedAt = new Date().toISOString();
+    let page;
+    try {
+      page = await readPageSafe(windowUrl, signal);
+    } catch (error) {
+      if (error?.sourceSecurity === true || error?.name === 'SourceSecurityError') {
+        throw error;
+      }
+      signal?.throwIfAborted();
+      windowsProvenance.push({
+        window: spec.window,
+        since: spec.since,
+        language: spec.language,
+        url: windowUrl,
+        finalUrl: null,
+        fetchedAt: windowFetchedAt,
+        status: 'error',
+        candidatesFound: 0,
+        newCandidatesAdded: 0,
+        duplicatesSkipped: 0,
+        errorCode: classifyHttpError(error),
+        error: error.message,
+      });
+      continue;
+    }
+
+    const resolvedWindowUrl = canonicalizeUrl(page.finalUrl ?? windowUrl);
+    const parsed = parseGitHubTrendingHtml(page.body);
+    const windowEntry = {
+      window: spec.window,
+      since: spec.since,
+      language: spec.language,
+      url: windowUrl,
+      finalUrl: resolvedWindowUrl,
+      fetchedAt: windowFetchedAt,
+      status: 'ok',
+      candidatesFound: parsed.length,
+      newCandidatesAdded: 0,
+      duplicatesSkipped: 0,
+    };
+    windowsProvenance.push(windowEntry);
+
+    for (const candidate of parsed) {
+      signal?.throwIfAborted();
+      if (readyCount >= normalized.limit) break;
+      if (seen.has(candidate.sourceKey)) {
+        windowEntry.duplicatesSkipped += 1;
+        continue;
+      }
+      seen.add(candidate.sourceKey);
+      windowEntry.newCandidatesAdded += 1;
+
+      const itemFetchedAt = new Date().toISOString();
+      const readme = await fetchRepoReadme(candidate, normalized, ctx);
+
+      let state;
+      let reader;
+      let text;
+      let fallbackReason = null;
+      let reasonCode = null;
+
+      if (readme.readmeText) {
+        state = 'ready';
+        reader = 'github-readme';
+        text = readme.readmeText;
+      } else if (candidate.description.length >= normalized.minDescriptionChars) {
+        state = 'ready';
+        reader = 'github-description';
+        text = candidate.description;
+        fallbackReason = readme.failureReason ?? 'http_404';
+      } else {
+        state = 'needs_review';
+        reader = 'none';
+        text = normalizeText(readme.partialReadme || candidate.description || '');
+        fallbackReason = readme.failureReason ?? 'http_404';
+        reasonCode = ['http_404', 'empty_readme', 'thin_readme'].includes(fallbackReason)
+          ? 'readme_missing_insufficient_description'
+          : 'readme_unreadable_insufficient_description';
+      }
+
+      if (Buffer.byteLength(text, 'utf8') > pageLimit) {
+        throw new Error('Normalized source exceeds byte limit');
+      }
+
+      const sourceHash = sha256(text);
+      const textBytes = Buffer.byteLength(text, 'utf8');
+      const excerpt = buildExcerpt(text || candidate.description);
+
+      const citations = [
+        {
+          url: candidate.canonicalUrl,
+          role: 'repo',
+          ...(candidate.displayName ? { title: candidate.displayName } : {}),
+          ...(excerpt ? { excerpt } : {}),
+        },
+      ];
+      if (readme.readmeUrl) {
+        citations.push({
+          url: readme.readmeUrl,
+          role: 'readme',
+          ...(excerpt ? { excerpt } : {}),
+        });
+      }
+      citations.push({
+        url: resolvedWindowUrl,
+        role: 'trending-feed',
+        window: spec.window,
+      });
+
+      const snapshot = {
+        schemaVersion: 1,
+        snapshotId: `snap-${randomUUID()}`,
+        sourceKey: candidate.sourceKey,
+        kind: 'url',
+        collector: 'github-trending',
+        state,
+        sourceHash,
+        sha256: sourceHash,
+        textBytes,
+        fetchedAt: itemFetchedAt,
+        reader,
+        provenance: {
+          collector: 'github-trending',
+          fetchedAt: itemFetchedAt,
+          reader,
+          originalUrl: candidate.canonicalUrl,
+          finalUrl: readme.readmeUrl ?? candidate.canonicalUrl,
+          repoUrl: candidate.canonicalUrl,
+          readmeUrl: readme.readmeUrl ?? null,
+          readmeHash: readme.readmeUrl ? sourceHash : null,
+          repo: {
+            owner: candidate.owner,
+            repo: candidate.repo,
+            displayName: candidate.displayName,
+            url: candidate.canonicalUrl,
+            language: candidate.language,
+            stars: candidate.stars,
+            description: candidate.description,
+          },
+          window: spec.window,
+          windowSince: spec.since,
+          windowLanguage: spec.language,
+          windowUrl: resolvedWindowUrl,
+          windowFetchedAt,
+          windowRank: candidate.rank,
+          excerpt,
+          citations,
+          fallbackReason,
+          reasonCode,
+          attempts: readme.attempts,
+        },
+        text,
+      };
+
+      await writeVerifiedSnapshot(snapshotsDir, snapshot);
+      items.push(formatSnapshotItem(snapshot));
+      if (state === 'ready') readyCount += 1;
+    }
+  }
+
+  if (windowsProvenance.length > 0 && windowsProvenance.every((entry) => entry.status === 'error')) {
+    throw new CliError('collector_fetch_failed', 'All configured GitHub Trending windows failed to fetch', {
+      exitCode: 4,
+      retryable: true,
+      details: {
+        collector: 'github-trending',
+        windows: windowsProvenance,
+      },
+    });
+  }
+
+  const needsReviewCount = items.filter((item) => item.state === 'needs_review').length;
+  const failedWindows = windowsProvenance.filter((entry) => entry.status === 'error').map((entry) => entry.window);
+  let shortfall = null;
+  if (readyCount < normalized.limit) {
+    const reason = failedWindows.length > 0
+      ? 'fallback_window_error'
+      : (needsReviewCount > 0 ? 'insufficient_valid_items' : 'sources_exhausted');
+    shortfall = {
+      requested: normalized.limit,
+      ready: readyCount,
+      collected: items.length,
+      needsReview: needsReviewCount,
+      reason,
+      ...(failedWindows.length > 0 ? { failedWindows } : {}),
+    };
+  }
+
+  return {
+    collector: 'github-trending',
+    items,
+    provenance: {
+      collector: 'github-trending',
+      fetchedAt: collectionFetchedAt,
+      requestedLimit: normalized.limit,
+      readyCount,
+      collectedCount: items.length,
+      needsReviewCount,
+      configuredWindows: normalized.windows.map((entry) => entry.window),
+      windows: windowsProvenance,
+      shortfall,
+    },
+    ...(selection ? { selection } : {}),
+  };
+}

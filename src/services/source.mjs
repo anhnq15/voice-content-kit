@@ -12,6 +12,8 @@ import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
 import { matchRssItem, parseFeedXml } from './rss.mjs';
+import { runNewsCollector } from './collectors/news-collectors.mjs';
+import { collectGitHubTrending } from './collectors/github-trending.mjs';
 
 const INPUT_LIMIT = 240_000;
 const PAGE_LIMIT = 2_000_000;
@@ -99,7 +101,7 @@ function pinnedRequest(url, address, signal) {
         else callback(null, address.address, address.family);
       },
       headers: {
-        Accept: 'text/html,application/xhtml+xml,text/plain,application/rss+xml,application/atom+xml,application/xml',
+        Accept: 'text/html,application/xhtml+xml,text/plain,text/markdown,application/rss+xml,application/atom+xml,application/xml,application/json;q=0.9',
         'Accept-Encoding': 'identity',
         'User-Agent': 'voice-content-kit/0.1',
       },
@@ -381,6 +383,7 @@ export function formatSnapshotItem(snapshot) {
     snapshotId: snapshot.snapshotId,
     sourceKey: snapshot.sourceKey,
     kind: snapshot.kind,
+    ...(snapshot.collector ? { collector: snapshot.collector } : {}),
     sourceHash: snapshot.sourceHash ?? snapshot.sha256,
     textBytes: snapshot.textBytes ?? Buffer.byteLength(snapshot.text ?? '', 'utf8'),
     state: snapshot.state ?? 'ready',
@@ -426,7 +429,7 @@ export function createSourceService(config, dependencies = {}) {
     }
   }
 
-  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal } = {}) {
+  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true } = {}) {
     signal?.throwIfAborted();
     const fetchedAt = new Date().toISOString();
     const { url } = await publicAddress(rawUrl, lookupFn, deadline(signal, timeoutMs));
@@ -628,6 +631,7 @@ export function createSourceService(config, dependencies = {}) {
       text,
     };
 
+    if (!persist) return snapshot;
     await writeVerifiedSnapshot(snapshotsDir, snapshot);
     return formatSnapshotItem(snapshot);
   }
@@ -747,6 +751,60 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectRssFeedItems(parsed, {
         feedFile: basename(candidate),
         signal,
+      });
+    } else if (input.kind === 'collector') {
+      result = await runNewsCollector(input, {
+        config,
+        snapshotsDir,
+        signal,
+        fetchPage: (url, opts = {}) => withUrlBudget(() => readPage(url, {
+          lookupFn,
+          request,
+          signal: deadline(opts.signal ?? signal, opts.timeoutMs ?? timeoutMs),
+        })),
+        readArticle: async (url, opts = {}) => {
+          const snap = await collectUrlItem({
+            url,
+            rssItem: opts.rssItem ?? null,
+            rssFeed: opts.rssFeed ?? null,
+            signal: opts.signal ?? signal,
+            persist: false,
+          });
+          return {
+            text: snap.text,
+            title: snap.provenance?.title ?? '',
+            finalUrl: snap.provenance?.finalUrl ?? snap.provenance?.originalUrl ?? url,
+            reader: snap.reader,
+            fallbackReason: snap.provenance?.fallbackReason ?? null,
+            reasonCode: snap.provenance?.reasonCode ?? null,
+            attempts: snap.provenance?.attempts ?? [],
+            state: snap.state,
+          };
+        },
+        readLocalFile: (fileValue, allowedExts, label) => readLocalInputFile(config, fileValue, allowedExts, label),
+        writeSnapshot: (snapshot) => writeVerifiedSnapshot(snapshotsDir, snapshot),
+        formatSnapshotItem,
+        classifyHttpError,
+      });
+    } else if (input.kind === 'github-trending') {
+      result = await collectGitHubTrending(input, {
+        config,
+        snapshotsDir,
+        readPageSafe: (targetUrl, reqSignal) => withUrlBudget(() => readPage(targetUrl, {
+          lookupFn,
+          request,
+          signal: deadline(reqSignal, timeoutMs),
+        })),
+        extractHtml,
+        classifyHttpError,
+        canonicalizeUrl,
+        writeVerifiedSnapshot,
+        formatSnapshotItem,
+        buildExcerpt,
+        pageLimit: PAGE_LIMIT,
+        minReadableChars: MIN_READABLE_CHARS,
+        signal,
+        onEvent,
       });
     } else {
       throw new CliError('invalid_arguments', `Unsupported collect source kind: ${input.kind}`, {

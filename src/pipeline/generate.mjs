@@ -7,7 +7,7 @@ import { atomicWrite, json, readBounded } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
-import { selectTemplate } from '../services/template.mjs';
+import { assertTemplateCapability, selectTemplate } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { preflight } from '../services/media/settings.mjs';
@@ -634,6 +634,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   async function start(request, options = {}, video) {
     validate('request/v1', request, 'request');
     const template = await selectTemplate(request, config);
+    if (video) assertTemplateCapability(template, config, { requireVideo: true });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }

@@ -1,11 +1,19 @@
+import { resolve } from 'node:path';
 import { createGateway } from '../adapters/ai.mjs';
 import { loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
+import {
+  buildTrendingWindowUrl,
+  canonicalizeGitHubRepo,
+  normalizeGitHubTrendingInput,
+  normalizeWindows,
+  parseGitHubTrendingHtml,
+} from '../services/collectors/github-trending.mjs';
 import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
-import { listTemplates, resolveTemplate } from '../services/template.mjs';
+import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
 import { doctor } from './doctor.mjs';
 
 export { loadConfig, resolveTemplate };
@@ -15,6 +23,12 @@ export { createSchedulerExporter } from '../adapters/legacy/scheduler-export.mjs
 export { createVoiceUiBridge } from '../adapters/legacy/voice-ui.mjs';
 export { createSourceService, canonicalizeUrl, isFirecrawlEnabled, normalizeSourceText, SourceSecurityError } from '../services/source.mjs';
 export { parseFeedXml } from '../services/rss.mjs';
+export {
+  SUPPORTED_COLLECTORS,
+  normalizeWeeklySourceKey,
+  normalizeCveId,
+  sanitizeDefensiveText,
+} from '../services/collectors/news-collectors.mjs';
 export {
   createHistoryStore,
   computeDedupKey,
@@ -42,6 +56,25 @@ export {
   queryLockAudit,
 } from '../services/host-lock.mjs';
 
+export {
+  buildTrendingWindowUrl,
+  canonicalizeGitHubRepo,
+  normalizeGitHubTrendingInput,
+  normalizeWindows,
+  parseGitHubTrendingHtml,
+  checkTemplateCapability,
+};
+
+function normalizeCollectPayload(input, config) {
+  if (input?.kind === 'github-trending') {
+    return { kind: 'github-trending', ...normalizeGitHubTrendingInput(input, config) };
+  }
+  if (input?.kind === 'file' || input?.kind === 'rss-file') {
+    return { kind: input.kind, value: resolve(config.cwd, input.value) };
+  }
+  return { kind: input?.kind, value: input?.value };
+}
+
 export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);
   const requests = createRequestIndex(config.paths.runsDir);
@@ -53,9 +86,53 @@ export function createApp(config, dependencies = {}) {
     gateway: createGateway(dependencies.fetch),
     history,
   });
+  async function collect(input, options = {}) {
+    const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
+    if (!requestId) {
+      return source.collect(input, { signal, onEvent });
+    }
+    const payload = payloadOverride ?? normalizeCollectPayload(input, config);
+    return requests.withRequest({
+      requestId,
+      command: 'collect',
+      payload,
+      correlationId,
+      signal,
+      onReserved: () => onEvent?.('request.reserved'),
+    }, async ({ record, reused, updateState }) => {
+      if (reused && record.state === 'completed' && Array.isArray(record.snapshotIds)) {
+        const loaded = [];
+        let allValid = true;
+        for (const snapshotId of record.snapshotIds) {
+          try {
+            const snap = await source.getSnapshot(snapshotId, { allowNeedsReview: true });
+            loaded.push(source.formatSnapshotItem(snap));
+          } catch {
+            allValid = false;
+            break;
+          }
+        }
+        if (allValid) {
+          onEvent?.('request.reused');
+          return {
+            ...(record.collectionMeta ?? record.collectorMeta ?? {}),
+            items: loaded,
+          };
+        }
+      }
+      const result = await source.collect(input, { signal, onEvent });
+      const { items, ...collectionMeta } = result;
+      await updateState('completed', {
+        snapshotIds: items.map((item) => item.snapshotId),
+        ...(Object.keys(collectionMeta).length ? { collectionMeta } : {}),
+      });
+      return result;
+    });
+  }
+
   return {
     ...pipeline,
-    collect: source.collect,
+    collect,
     getSnapshot: source.getSnapshot,
     formatSnapshotItem: source.formatSnapshotItem,
     status: artifacts.load,

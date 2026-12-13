@@ -119,8 +119,10 @@ Lệnh `render --plan` cũng nhận config legacy có `segments`; basename của
 trang legacy phải khớp ID HTML trong pack và fps phải khớp renderer nếu đã
 khai báo. Adapter `mapLegacyTourPlan` nhận thêm `pageMap` khi cần đổi tên
 trang. Adapter kiểm bbox, selector và các tính năng live trước khi mở browser.
-Chế độ giọng và caption của kit được áp dụng trên WAV do kit tạo. Intro
-trình duyệt, avatar, outro, overlay repo, chú thích và con trỏ từ legacy
+Chế độ giọng và caption của kit được áp dụng trên WAV do kit tạo. Các cue
+legacy lấy lời đọc đầy đủ từ `narration`; nội dung nhãn ngắn trên tile giữ
+trong HTML đã chụp. Plan Tour mới có thể đặt `scenes[].caption` để ghi đè
+nội dung cue ở chế độ phụ đề theo đoạn. Intro trình duyệt, avatar, outro, overlay repo, chú thích và con trỏ từ legacy
 chưa được ánh xạ trong Tour tĩnh.
 
 Fixture `fixtures/v1/html-tour` ghi lại mốc camera theo legacy `87f26b2`,

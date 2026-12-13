@@ -24,6 +24,7 @@ const fixture = fileURLToPath(new URL('../fixtures/v1/html-tour', import.meta.ur
 const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
 const plan = JSON.parse(await readFile(join(fixture, 'plan.json'), 'utf8'));
 const baseline = JSON.parse(await readFile(join(fixture, 'baseline.json'), 'utf8'));
+const legacyMapped = { ...plan, scenes: plan.scenes.map(({ caption, ...scene }) => scene) };
 
 const fixtureSpeech = `#!/usr/bin/env node
 const { readFileSync, appendFileSync } = require('node:fs');
@@ -131,12 +132,12 @@ test('V10 validates assets, focus, viewport and legacy mapping before opening Ch
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /data:image\/png;base64/);
   assert.match(html, /data:font\/woff2;base64/);
-  assert.deepEqual(mapLegacyTourPlan(legacyPlan(), template), plan);
+  assert.deepEqual(mapLegacyTourPlan(legacyPlan(), template), legacyMapped);
   const brokenLegacy = legacyPlan();
   brokenLegacy.segments[0].focus.selector = '#absent';
   assert.throws(() => mapLegacyTourPlan(brokenLegacy, template), /must match one snapshot element/);
   brokenLegacy.segments[0].focus.fallbackSelector = '#first';
-  assert.deepEqual(mapLegacyTourPlan(brokenLegacy, template), plan);
+  assert.deepEqual(mapLegacyTourPlan(brokenLegacy, template), legacyMapped);
   brokenLegacy.htmlPage = 'https://example.invalid/tour-grid.html';
   assert.throws(() => mapLegacyTourPlan(brokenLegacy, template), /local HTML page/);
   const css = join(p.pack, 'assets/css/tour-theme.css');
@@ -190,7 +191,7 @@ test('V10 renders the legacy camera and caption timeline with local HTML, font, 
   assert.equal(await audioSamples(join(voice.dir, 'audio.wav')), timing.totalSamples);
   const cueData = await jsonFile(join(captions.dir, 'captions.json'));
   assert.deepEqual(cueData.cues, timing.scenes.map((interval, i) => ({
-    ...interval, text: plan.scenes[i].caption ?? plan.scenes[i].narration,
+    ...interval, text: plan.scenes[i].narration,
   })));
   const windows = tourWindows(plan.scenes, timing);
   const boundary = windows[1].startFrame;
@@ -293,7 +294,9 @@ exec ${shQuote(browser)} "$@"
   assert.equal((await readFile(p.audit, 'utf8')).trim(), 'synthesized');
   const state = await jsonFile(join(runDir, 'run.json'));
   assert.ok(before.includes('voice-' + state.video.checkpoints.voice.key));
-  assert.ok(before.includes('captions-' + state.video.checkpoints.captions.key));
+  const captions = state.video.checkpoints.captions;
+  assert.ok(before.includes('captions-' + captions.key));
+  assert.equal((await jsonFile(join(captions.dir, 'captions.json'))).cues[0].text, plan.scenes[0].caption);
   assert.equal((await listCommittedManifests(p.exports)).length, 1);
   await succeeded(p.start(['resume', '--run-id', runId]).result);
   assert.equal((await listCommittedManifests(p.exports)).length, 1);

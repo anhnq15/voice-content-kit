@@ -12,3 +12,9 @@
 | Content Studio V1 | Kế hoạch | [Đặc tả V1](../specs/voice-kit-v1.md) và [lộ trình](roadmap.md) quy định collect, dedup, failover, receipt và cleanup. |
 
 Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.
+
+## Nhật ký task
+
+| `taskId` | Trạng thái | Spec SHA | Merge SHA | Môi trường kiểm | Bằng chứng |
+|---|---|---|---|---|---|
+| `V01` | đã nghiệm thu | `2d53471` | `5bda30e` | macOS, Node v25.9.0 (`npm test`) | 40/40 pass (`V01-A01`–`V01-A04` + hồi quy), [tests/v01-cli-contract.test.mjs](../../tests/v01-cli-contract.test.mjs) |

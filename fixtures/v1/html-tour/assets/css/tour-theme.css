@@ -1,0 +1,10 @@
+@import "tour-layout.css";
+@font-face {
+  font-family: "Tour Fixture";
+  src: url("../fonts/tour-font.woff2") format("woff2");
+  font-weight: 700;
+}
+h1 { font: 700 22px "Tour Fixture", sans-serif; color: white; margin: 70px 15px 0; }
+img { width: 36px; height: 24px; object-fit: cover; margin: 12px 15px; }
+#first { background-color: rgb(176, 30, 51); }
+#second { background-color: rgb(12, 140, 184); }

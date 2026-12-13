@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { stringify } from 'yaml';
+import {
+  acquireMediaHostLock, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, listCommittedManifests, mapLegacyTourPlan,
+  resolveTemplate, validatePublishedArtifact,
+} from '../src/app/index.mjs';
+import { validate } from '../src/contracts/index.mjs';
+import { findBrowser } from '../src/services/media/settings.mjs';
+import { audioSamples } from '../src/services/media/voice.mjs';
+import { tourCameraAtFrame, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
+
+const exec = promisify(execFile);
+const fixture = fileURLToPath(new URL('../fixtures/v1/html-tour', import.meta.url));
+const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
+const plan = JSON.parse(await readFile(join(fixture, 'plan.json'), 'utf8'));
+const baseline = JSON.parse(await readFile(join(fixture, 'baseline.json'), 'utf8'));
+
+const fixtureSpeech = `#!/usr/bin/env node
+const { readFileSync, appendFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { join } = require('node:path');
+const args = process.argv.slice(3);
+const value = (flag) => args[args.indexOf(flag) + 1];
+if (args.includes('--check')) {
+  console.log('vieneu-tour-fixture');
+} else {
+  const jobs = readFileSync(value('--test_list'), 'utf8').trim().split('\\n').map(JSON.parse);
+  appendFileSync(process.env.TOUR_VOICE_LOG, 'synthesized\\n');
+  for (const [index, { id }] of jobs.entries()) {
+    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+      'sine=frequency=' + (480 + 200 * index) + ':sample_rate=24000',
+      '-t', index === 0 ? '0.4' : '0.5', join(value('--res_dir'), id + '.wav')]);
+  }
+}
+`;
+
+const shQuote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
+const jsonFile = async (file) => JSON.parse(await readFile(file, 'utf8'));
+
+async function project(t, { gateway, browser } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'contentkit-tour-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pack = join(root, 'pack');
+  await cp(fixture, pack, { recursive: true });
+  const pythonBin = join(root, 'voice.cjs');
+  await writeFile(pythonBin, fixtureSpeech, { mode: 0o700 });
+  const audit = join(root, 'synthesis.log');
+  const env = {
+    ...process.env, TOUR_VOICE_LOG: audit,
+    [ENV_LOCK_FILE]: join(root, 'host.lock'), [ENV_LOCK_STATE_DIR]: join(root, 'lock-state'),
+  };
+  await writeFile(join(root, 'contentkit.yaml'), stringify({
+    schemaVersion: 1,
+    ...(gateway && { ai: { active: 'wrapper', profiles: { wrapper: {
+      transport: 'ai-cli-wrapper', baseUrl: gateway, provider: 'codex', workspaceId: 'tour-fixture',
+    } } } }),
+    ...(browser && { tools: { browserBin: browser } }),
+    captions: { mode: 'segment', language: 'vi' },
+    tts: { defaultProfileByLanguage: { vi: 'fixture' }, profiles: { fixture: {
+      engine: 'vieneu', language: 'vi', pythonBin, model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo',
+      voice: { kind: 'model-default' },
+    } } },
+  }));
+  function start(args) {
+    const child = spawn(process.execPath, [cli, ...args, '--json'], {
+      cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    const result = once(child, 'close').then(([code]) => {
+      assert.ok(stdout.trim(), stderr);
+      const output = validate('command-result/v1', JSON.parse(stdout));
+      return { code, output, stderr };
+    });
+    return { child, result };
+  }
+  return { root, pack, start, audit, env, exports: join(root, 'exports'), runs: join(root, 'data/runs') };
+}
+
+async function succeeded(result) {
+  const { code, output, stderr } = await result;
+  assert.equal(code, 0, JSON.stringify(output) + '\n' + stderr);
+  assert.equal(output.ok, true);
+  return output.data;
+}
+
+async function gateway(t, responsePlan) {
+  const server = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/v1/catalog') {
+      res.end(JSON.stringify({ entries: [{ workspace_id: 'tour-fixture', provider: 'codex', status: 'ready' }] }));
+    } else {
+      for await (const chunk of req) assert.ok(chunk.length);
+      res.end(JSON.stringify({ run_id: 'tour-fixture', provider: 'codex', text: JSON.stringify(responsePlan) }));
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+function legacyPlan() {
+  return {
+    lang: 'vi', fps: 24, title: plan.metadata.title, htmlPage: 'contents/tour-grid.html',
+    viewport: plan.scenes[0].viewport, fitPadding: 8, transitionMs: 250, kenBurns: true,
+    tiktokMetadata: plan.metadata,
+    segments: plan.scenes.map(({ id, narration, caption, group, motion, focus }) => ({
+      id, narration, caption, scene: group, motion,
+      focus: { selector: focus.selector, bbox: { x: focus.x, y: focus.y, w: focus.width, h: focus.height } },
+    })),
+  };
+}
+
+test('V10 validates assets, focus, viewport and legacy mapping before opening Chromium', async (t) => {
+  const p = await project(t, { browser: join(tmpdir(), 'missing-tour-browser') });
+  const template = await resolveTemplate(p.pack);
+  const html = template.tourPages.get('tour-grid');
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /data:image\/png;base64/);
+  assert.match(html, /data:font\/woff2;base64/);
+  assert.deepEqual(mapLegacyTourPlan(legacyPlan(), template), plan);
+  const brokenLegacy = legacyPlan();
+  brokenLegacy.segments[0].focus.selector = '#absent';
+  assert.throws(() => mapLegacyTourPlan(brokenLegacy, template), /must match one snapshot element/);
+  brokenLegacy.segments[0].focus.fallbackSelector = '#first';
+  assert.deepEqual(mapLegacyTourPlan(brokenLegacy, template), plan);
+  brokenLegacy.htmlPage = 'https://example.invalid/tour-grid.html';
+  assert.throws(() => mapLegacyTourPlan(brokenLegacy, template), /local HTML page/);
+  const css = join(p.pack, 'assets/css/tour-theme.css');
+  const initial = await readFile(css, 'utf8');
+  await writeFile(css, initial + '\nmain { background: url("https://example.invalid/remote.png"); }\n');
+  await assert.rejects(resolveTemplate(p.pack), /expected a relative snapshot asset/);
+  await writeFile(css, initial);
+  await rm(join(p.pack, 'assets/images/tour-mark.png'));
+  const { code, output } = await p.start(['render', '--plan', 'pack/plan.json', '--template-path', 'pack']).result;
+  assert.notEqual(code, 0);
+  assert.match(output.error.message, /missing snapshot asset: images\/tour-mark.png/);
+  assert.deepEqual(await listCommittedManifests(p.exports), []);
+});
+
+async function captureFrame(path, frame) {
+  const { stdout } = await exec('ffmpeg', ['-nostdin', '-v', 'error', '-i', path, '-vf', `select=eq(n\\,${frame})`,
+    '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-c:v', 'rawvideo', '-threads', '1', '-'],
+  { encoding: 'buffer' });
+  assert.equal(stdout.length, 180 * 320 * 3);
+  return stdout;
+}
+
+function rgbAt(frame, x, y) {
+  const start = (y * 180 + x) * 3;
+  return Array.from(frame.subarray(start, start + 3));
+}
+
+function closeRgb(observed, expected, tolerance = 8) {
+  assert.ok(observed.every((channel, index) => Math.abs(channel - expected[index]) <= tolerance),
+    `expected RGB ${expected}, got ${observed}`);
+}
+
+test('V10 renders the legacy camera and caption timeline with local HTML, font, image and WAV', { timeout: 120_000 }, async (t) => {
+  const p = await project(t);
+  const legacyPath = join(p.root, 'legacy.json');
+  await writeFile(legacyPath, JSON.stringify(legacyPlan()));
+  const run = await succeeded(p.start(['render', '--plan', legacyPath, '--template-path', 'pack']).result);
+  const state = await jsonFile(join(p.runs, run.runId, 'run.json'));
+  const { voice, captions } = state.video.checkpoints;
+  const manifest = await validatePublishedArtifact({ exportRoot: p.exports, manifestPath: state.video.manifestPath });
+  assert.equal(manifest.manifest.runId, run.runId);
+  assert.equal(manifest.publishMeta.title, plan.metadata.title);
+  assert.equal(manifest.manifest.media.fps, baseline.fps);
+  assert.equal(state.video.media.width, 180);
+  assert.equal(state.video.media.height, 320);
+  assert.equal(state.video.media.videoCodec, 'h264');
+  assert.equal(state.video.media.audioCodec, 'aac');
+  assert.ok(Math.abs(state.video.media.audioSeconds - state.video.media.videoSeconds) <= baseline.audioSyncToleranceSeconds);
+  assert.equal(state.video.media.sampleRate, baseline.sampleRate);
+  const timing = await jsonFile(join(voice.dir, 'timing.json'));
+  assert.equal(await audioSamples(join(voice.dir, 'audio.wav')), timing.totalSamples);
+  const cueData = await jsonFile(join(captions.dir, 'captions.json'));
+  assert.deepEqual(cueData.cues, timing.scenes.map((interval, i) => ({
+    ...interval, text: plan.scenes[i].caption ?? plan.scenes[i].narration,
+  })));
+  const windows = tourWindows(plan.scenes, timing);
+  const boundary = windows[1].startFrame;
+  assert.ok(Math.abs(boundary - baseline.transitionFrame) <= baseline.frameTolerance);
+  const frames = new Map();
+  for (const expected of baseline.frames) {
+    const frame = expected.frame === baseline.transitionFrame ? boundary : expected.frame;
+    const { scene, scale, x: tx, y: ty } = tourCameraAtFrame(frame, windows, plan.camera, { width: 180, height: 320 });
+    assert.equal(scene.id, expected.id);
+    assert.deepEqual({ scale, tx, ty }, expected.transform);
+    assert.equal(tourShutterAtFrame(frame, windows, plan.camera.transitionMs, baseline.fps), expected.shutter);
+    const image = await captureFrame(state.video.output, frame);
+    frames.set(expected.frame, image);
+    const { x, y, channelTolerance } = baseline.pixelProbe;
+    closeRgb(rgbAt(image, x, y), expected.rgb, channelTolerance);
+  }
+  const captionBand = (image) => image.subarray(280 * 180 * 3, 305 * 180 * 3);
+  assert.notDeepEqual(captionBand(frames.get(4)), captionBand(frames.get(15)));
+
+});
+
+async function waitForMarker(path, result) {
+  const finished = new AbortController();
+  const exited = result.then(({ output, stderr }) => {
+    throw new Error(`Render exited before Chromium start: ${JSON.stringify(output)}\n${stderr}`);
+  }).finally(() => finished.abort());
+  try {
+    return await Promise.race([exited, (async () => {
+      for (let i = 0; i < 800; i += 1) {
+        try {
+          const pid = (await readFile(path, 'utf8')).trim();
+          if (pid) return pid;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+        await delay(50, undefined, { signal: finished.signal });
+      }
+      throw new Error('Timed out waiting for Chromium start');
+    })()]);
+  } finally {
+    finished.abort();
+  }
+}
+
+test('V10 cancels Chromium, releases the host lock and resumes with committed voice and captions', { timeout: 120_000 }, async (t) => {
+  const baseUrl = await gateway(t, plan);
+  const markerRoot = await mkdtemp(join(tmpdir(), 'contentkit-tour-browser-'));
+  t.after(() => rm(markerRoot, { recursive: true, force: true }));
+  const marker = join(markerRoot, 'browser.pid');
+  const onceMarker = join(markerRoot, 'once');
+  const browser = await findBrowser(process.env);
+  const wrapper = join(markerRoot, 'browser');
+  await writeFile(wrapper, `#!/bin/sh
+case " $* " in
+  *--remote-debugging-port*)
+    if [ ! -f ${shQuote(onceMarker)} ]; then
+      : > ${shQuote(onceMarker)}
+      ${shQuote(browser)} "$@" &
+      chrome_pid=$!
+      profile=''
+      for argument in "$@"; do
+        case "$argument" in
+          --user-data-dir=*) profile=${'${argument#--user-data-dir=}'} ;;
+        esac
+      done
+      while [ -n "$profile" ] && [ ! -s "$profile/DevToolsActivePort" ]; do
+        kill -0 "$chrome_pid" || exit 1
+        sleep 0.05
+      done
+      echo "$chrome_pid" > ${shQuote(marker)}
+      wait "$chrome_pid"
+      exit $?
+    fi
+    ;;
+esac
+exec ${shQuote(browser)} "$@"
+`, { mode: 0o700 });
+  const p = await project(t, { gateway: baseUrl, browser: wrapper });
+  const { child, result } = p.start(['run', '--text', 'Chuyến tham quan HTML', '--template-path', 'pack']);
+  t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); });
+  const pid = Number(await waitForMarker(marker, result));
+  assert.ok(pid > 0);
+  const [runId] = (await readdir(p.runs)).filter((name) => /^[a-f0-9-]{36}$/.test(name));
+  const runDir = join(p.runs, runId);
+  assert.equal((await jsonFile(join(runDir, 'run.json'))).video.state, 'render');
+  child.kill('SIGTERM');
+  const interrupted = await result;
+  assert.notEqual(interrupted.code, 0);
+  assert.equal((await jsonFile(join(runDir, 'run.json'))).video.state, 'cancelled');
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  const before = (await readdir(join(runDir, 'media'))).sort();
+  assert.equal(before.filter((name) => /^voice-/.test(name)).length, 1);
+  assert.equal(before.filter((name) => /^captions-/.test(name)).length, 1);
+  assert.ok(before.every((name) => !name.endsWith('.staging')));
+  assert.deepEqual(await listCommittedManifests(p.exports), []);
+  const lease = await acquireMediaHostLock({ jobId: 'fixture-competitor', ownerKind: 'render', env: p.env });
+  await lease.release();
+  await rm(p.pack, { recursive: true });
+  await succeeded(p.start(['resume', '--run-id', runId]).result);
+  assert.equal((await readFile(p.audit, 'utf8')).trim(), 'synthesized');
+  const state = await jsonFile(join(runDir, 'run.json'));
+  assert.ok(before.includes('voice-' + state.video.checkpoints.voice.key));
+  assert.ok(before.includes('captions-' + state.video.checkpoints.captions.key));
+  assert.equal((await listCommittedManifests(p.exports)).length, 1);
+  await succeeded(p.start(['resume', '--run-id', runId]).result);
+  assert.equal((await listCommittedManifests(p.exports)).length, 1);
+});

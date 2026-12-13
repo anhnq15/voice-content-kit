@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { atomicWrite, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
+import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
 import { buildCaptions } from '../services/media/captions.mjs';
 import { buildRender, renderVersion } from '../services/media/render.mjs';
@@ -53,8 +54,9 @@ export async function resumeVideo(
 
     try {
       const { template } = await artifacts.snapshots(run);
-      const plan = await readJson(join(dir, 'generation', 'plan.json'));
-      const fps = template.manifest.renderer.fps;
+      const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
+      const { fps, composition } = template.manifest.renderer;
+      const captionProfile = plan.captions === false ? { mode: 'disabled', language: plan.language } : settings.captions;
       const reference = settings.reference && join(dir, 'references', settings.reference.name);
       if (reference && await hashFile(reference) !== settings.reference.hash) {
         throw new Error('Run reference snapshot hash mismatch');
@@ -83,27 +85,29 @@ export async function resumeVideo(
       const timing = verifyTimeline(plan, await readJson(join(voice.dir, 'timing.json')), fps, await audioSamples(wav));
 
       await stage('captions');
-      const captionKey = keyFor([1, voiceKey, voice.hashes, settings.captions]);
-      const captionFiles = ['captions.json', ...(settings.captions.mode === 'disabled' ? [] : ['captions.srt'])];
+      const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
+        ...(template.tourPages && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
+      const captionFiles = ['captions.json', ...(captionProfile.mode === 'disabled' ? [] : ['captions.srt'])];
       const caption = await checkpoint(join(dir, 'media'), 'captions', captionKey, captionFiles,
         (work) => withCapacity(cacheDir, 'captions', async () => {
-          if (settings.captions.mode === 'word'
-            && (await hashFile(settings.captions.modelPath, activeSignal) !== settings.captions.modelHash
-             || await hashFile(tools.whisperBin, activeSignal) !== settings.captions.alignerHash)) {
+          if (captionProfile.mode === 'word'
+            && (await hashFile(captionProfile.modelPath, activeSignal) !== captionProfile.modelHash
+             || await hashFile(tools.whisperBin, activeSignal) !== captionProfile.alignerHash)) {
             throw new Error('Pinned Whisper model or binary changed. Start an explicit render with the new configuration.');
           }
-          if (settings.captions.mode === 'word') await checkFFmpeg();
-          await buildCaptions({ plan, wav, timing, profile: settings.captions, tools, work, env, signal: activeSignal });
+          if (captionProfile.mode === 'word') await checkFFmpeg();
+          await buildCaptions({ plan, wav, timing, profile: captionProfile, tools, work, env, signal: activeSignal });
         }, activeSignal), activeSignal);
       const captions = await readJson(join(caption.dir, 'captions.json'));
 
       await stage('render');
-      const version = await renderVersion();
+      const version = await renderVersion(composition);
       const renderKey = keyFor([version, template.hash, run.artifacts['plan.json'], captionKey, caption.hashes, settings.style]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
-          await buildRender({ plan, template, wav, timing, captions, settings, work, env, signal: activeSignal, version });
+          await buildRender({ plan, template, wav, timing, captions, settings: { ...settings, captions: captionProfile },
+            work, env, signal: activeSignal, version });
         }, activeSignal), activeSignal);
 
       await stage('export');

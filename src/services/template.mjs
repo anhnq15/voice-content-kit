@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
+import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -16,8 +17,10 @@ async function manifestAt(path) {
   const raw = (await readBounded(file, 128_000)).toString('utf8');
   const manifest = validate('template/v1', parse(raw, { maxAliasCount: 0 }), file);
   const hasVideo = manifest.outputs.includes('video');
+  const rendererSchema = { 'editorial-slides': 'slide-plan/v1', 'html-tour': 'tour-plan/v1' };
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
-      || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== 'slide-plan/v1')) {
+      || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== rendererSchema[manifest.renderer.composition])
+      || (manifest.outputSchema === 'tour-plan/v1' && (!hasVideo || !manifest.assetsDir))) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
   return { root, manifest, raw };
@@ -69,18 +72,25 @@ export async function resolveTemplate(path) {
   if (manifest.assetsDir) await visit(manifest.assetsDir);
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
-  const examples = [];
+  const tourPages = manifest.outputSchema === 'tour-plan/v1' ? prepareTourPack(assets, files) : undefined;
+  const template = { manifest, prompt, examples: [], assets, assetIds, files, ...(tourPages && { tourPages }) };
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
     try {
-      examples.push(validatePlan(manifest.outputSchema, JSON.parse(rawExample), assetIds, `${path}/${example}`));
+      template.examples.push(validateTemplatePlan(template, JSON.parse(rawExample), `${path}/${example}`));
     } catch (error) {
       throw new Error(`${example}: ${error.message}`);
     }
   }
   const hashes = Object.fromEntries([...files.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([name, data]) => [name, sha256(data)]));
-  return { manifest, prompt, examples, assets, assetIds, files, hashes, hash: sha256(JSON.stringify(hashes)) };
+  return { ...template, hashes, hash: sha256(JSON.stringify(hashes)) };
+}
+
+export function validateTemplatePlan(template, plan, location) {
+  validatePlan(template.manifest.outputSchema, plan, template.assetIds, location);
+  if (template.tourPages) resolveTourScenes(plan, template, location);
+  return plan;
 }
 
 export async function listTemplates(config) {
@@ -117,6 +127,7 @@ export function assertTemplateCapability(template, config, { requireVideo = fals
   const capabilities = config?.capabilities ?? {};
   const id = template.manifest.id;
   const rendererKind = template.manifest.renderer?.kind ?? null;
+  const composition = template.manifest.renderer?.composition;
 
   if (Array.isArray(capabilities.disabledTemplates) && capabilities.disabledTemplates.includes(id)) {
     throw new CliError('capability_unavailable', `Template ${id} is disabled`, {
@@ -140,14 +151,16 @@ export function assertTemplateCapability(template, config, { requireVideo = fals
     });
   }
   if (rendererKind) {
-    if (Array.isArray(capabilities.disabledRenderers) && capabilities.disabledRenderers.includes(rendererKind)) {
+    if (Array.isArray(capabilities.disabledRenderers)
+        && (capabilities.disabledRenderers.includes(rendererKind) || capabilities.disabledRenderers.includes(composition))) {
       throw new CliError('capability_unavailable', `Renderer ${rendererKind} is disabled for template ${id}`, {
         exitCode: 3,
         retryable: false,
         details: { template: id, renderer: rendererKind, reason: 'renderer_disabled' },
       });
     }
-    if (Array.isArray(capabilities.enabledRenderers) && !capabilities.enabledRenderers.includes(rendererKind)) {
+    if (Array.isArray(capabilities.enabledRenderers)
+        && !capabilities.enabledRenderers.includes(rendererKind) && !capabilities.enabledRenderers.includes(composition)) {
       throw new CliError('capability_unavailable', `Renderer ${rendererKind} is not enabled for template ${id}`, {
         exitCode: 3,
         retryable: false,

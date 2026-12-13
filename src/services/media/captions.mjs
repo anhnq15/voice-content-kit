@@ -41,7 +41,8 @@ export async function buildCaptions({ plan, wav, timing, profile, tools, work, e
   for (const [index, interval] of timing.scenes.entries()) {
     if (profile.mode === 'disabled') break;
     if (profile.mode === 'segment') {
-      captions.cues.push({ ...interval, text: translations ? translations[interval.sceneId] : plan.scenes[index].narration });
+      const { caption, narration } = plan.scenes[index];
+      captions.cues.push({ ...interval, text: translations ? translations[interval.sceneId] : (caption ?? narration) });
       continue;
     }
     const path = join(work, interval.sceneId);

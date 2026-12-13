@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { validate, validatePlan } from '../contracts/index.mjs';
+import { validate } from '../contracts/index.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
 import { atomicWrite, json, readBounded } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
-import { assertTemplateCapability, selectTemplate } from '../services/template.mjs';
+import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
+import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { preflight } from '../services/media/settings.mjs';
 import {
@@ -756,6 +757,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const media = await preflight(config, template, {
           ...options,
           language: plan.narration?.language ?? 'vi',
+          captionsDisabled: plan.captions === false,
         });
         if (media.settings.publishMeta) {
           buildPublishMeta(plan, media.settings.publishMeta);
@@ -801,10 +803,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
-  async function renderPlan(plan, templateRequest, options = {}) {
+  async function renderPlan(input, templateRequest, options = {}) {
     const template = await selectTemplate(templateRequest, config);
-    validatePlan('slide-plan/v1', plan, template.assetIds, 'plan');
-    const media = await preflight(config, template, { ...options, language: plan.narration.language });
+    assertTemplateCapability(template, config, { requireVideo: true });
+    const plan = template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
+      ? mapLegacyTourPlan(input, template) : validateTemplatePlan(template, input, 'plan');
+    const media = await preflight(config, template, {
+      ...options, language: plan.narration.language, captionsDisabled: plan.captions === false,
+    });
     if (media.settings.publishMeta) {
       buildPublishMeta(plan, media.settings.publishMeta);
     }

@@ -1,28 +1,34 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validatePlan } from '../../contracts/index.mjs';
+import { validateTemplatePlan } from '../template.mjs';
+import { resolveTourScenes } from './tour-pack.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { checkpoint, hashFile, hashTree, keyFor } from './store.mjs';
 import { audioSamples, verifyTimeline } from './voice.mjs';
 
-const entry = fileURLToPath(new URL('../../../runtime/editorial-slides.jsx', import.meta.url));
+const entries = {
+  'editorial-slides': new URL('../../../runtime/editorial-slides.jsx', import.meta.url),
+  'html-tour': new URL('../../../runtime/html-tour.jsx', import.meta.url),
+};
+const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
 
 export async function renderInputs(plan, template, wav, timing, captions, profile) {
   const renderer = template.manifest.renderer;
-  if (renderer?.kind !== 'remotion' || renderer.composition !== 'editorial-slides'
+  if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
     || !Number.isInteger(renderer.fps) || renderer.fps < 1 || renderer.fps > 60) {
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
-  validatePlan('slide-plan/v1', plan, template.assetIds, 'render plan');
+  validateTemplatePlan(template, plan, 'render plan');
+  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const assets = {};
-  for (const { layout } of plan.scenes) {
+  for (const { layout } of tour ? [] : plan.scenes) {
     if (layout.kind !== 'image') continue;
     const file = template.assets[layout.assetId];
     const extension = file && extname(file).toLowerCase();
@@ -31,7 +37,8 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
-  return { renderer, assets, timing: measured, scenes: plan.scenes, cues: captions.cues };
+  return { renderer, assets, timing: measured, scenes: plan.scenes, cues: captions.cues,
+    ...(tour && { ...tour, camera: plan.camera }) };
 }
 
 export async function probeVideo(file, renderer, timing, tools, { env, signal }) {
@@ -72,16 +79,17 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
   };
 }
 
-export async function renderVersion() {
-  return keyFor([rendererVersion, await hashFile(entry), await hashFile(worker)]);
+export async function renderVersion(composition = 'editorial-slides') {
+  const sources = [entries[composition], ...(composition === 'html-tour' ? tourSources : [])];
+  return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 
 export async function buildRender({ plan, template, wav, timing, captions, settings, work, env, signal, version }) {
-  const props = await renderInputs(plan, template, wav, timing, captions, settings.captions);
+  const { files, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions);
   const key = keyFor([1, version, template.hash]);
   const bundle = await checkpoint(join(settings.cacheDir, 'remotion'), 'bundle', key,
     ['bundle.json'], async (stage) => {
-      await runProcess(process.execPath, [worker, 'bundle', join(stage, 'bundle')], {
+      await runProcess(process.execPath, [worker, 'bundle', join(stage, 'bundle'), props.renderer.composition], {
         cwd: stage, env, signal, label: 'Remotion bundle',
       });
       await writeFile(join(stage, 'bundle.json'), json(await hashTree(join(stage, 'bundle'))));
@@ -96,6 +104,12 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
     const data = template.files.get(template.assets[id]);
     if (sha256(data) !== template.hashes[template.assets[id]]) throw new Error(`Template asset changed: ${id}`);
     await writeFile(join(serve, 'public', file), data);
+  }
+
+  if (files) {
+    const tourDir = join(serve, 'public', 'kit-tour');
+    await mkdir(tourDir, { recursive: true });
+    for (const [id, html] of files) await writeFile(join(tourDir, id + '.html'), html);
   }
 
   const input = join(work, 'props.json');

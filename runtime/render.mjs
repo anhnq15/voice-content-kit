@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 const [action, bundleDir, inputFile, outputLocation, browserExecutable] = process.argv.slice(2);
 if (action === 'bundle') {
   const { bundle } = await import('@remotion/bundler');
-  const entryPoint = fileURLToPath(new URL('./editorial-slides.jsx', import.meta.url));
+  const composition = inputFile ?? 'editorial-slides';
+  if (!['editorial-slides', 'html-tour'].includes(composition)) throw new Error('Unknown composition');
+  const entryPoint = fileURLToPath(new URL(`./${composition}.jsx`, import.meta.url));
   await bundle({
     entryPoint, outDir: bundleDir, enableCaching: false, publicDir: null,
     webpackOverride(config) {

@@ -5,16 +5,21 @@ import { deadline, readResponse } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { listTemplates, resolveTemplate } from '../services/template.mjs';
 import { resolveExecutable, regularFile } from '../adapters/process.mjs';
-import { findBrowser } from '../services/media/settings.mjs';
+import { findBrowser, mediaEnv, resolveModelRevision } from '../services/media/settings.mjs';
+import { voiceRuntime } from '../services/media/voice.mjs';
 
 export async function doctor(config, fetchFn = fetch) {
   const checks = [];
   async function check(name, required, operation) {
     try {
       const detail = await operation();
-      checks.push({ name, state: 'ok', required, ...(detail && { detail }) });
+      const entry = { name, state: 'ok', required, ...(detail && { detail }) };
+      checks.push(entry);
+      return entry;
     } catch (error) {
-      checks.push({ name, state: 'unavailable', required, detail: error.message });
+      const entry = { name, state: 'unavailable', required, detail: error.message };
+      checks.push(entry);
+      return entry;
     }
   }
 
@@ -79,24 +84,118 @@ export async function doctor(config, fetchFn = fetch) {
     const strategy = config.aiRouting?.strategy ?? 'fixed';
     return `${strategy} (${results.join(', ')})`;
   });
+
+  const toolResults = {};
   for (const [key, binary] of Object.entries(config.tools)) {
-    await check(key, false, () => binary ? resolveExecutable(binary, config.env) : findBrowser(config.env));
+    toolResults[key] = await check(key, false, () => binary ? resolveExecutable(binary, config.env) : findBrowser(config.env));
   }
-  if (config.captions?.mode === 'word') {
-    await check('captions.modelPath', false, () => {
+
+  const captionsMode = config.captions?.mode ?? 'segment';
+  const captionsLanguage = config.captions?.language ?? 'vi';
+  let captionsModelCheck = null;
+  if (captionsMode === 'word') {
+    captionsModelCheck = await check('captions.modelPath', false, () => {
       if (!config.captions.modelPath) throw new Error('Configure a Whisper model for word captions');
       return regularFile(config.captions.modelPath);
     });
   }
+
+  const envForMedia = mediaEnv(config);
+  const voiceProfiles = {};
+  const voiceModes = {
+    'model-default': { configured: false, ready: false, profiles: [] },
+    preset: { configured: false, ready: false, profiles: [] },
+    reference: { configured: false, ready: false, profiles: [] },
+  };
+
   for (const [id, profile] of Object.entries(config.tts?.profiles ?? {})) {
-    await check(`tts.${id}.pythonBin`, false, () => resolveExecutable(profile.pythonBin, config.env));
-    if (profile.voice.kind === 'reference') {
-      await check(`tts.${id}.voice.audioPath`, false, async () => {
+    const mode = profile.voice.kind;
+    const pythonCheck = await check(`tts.${id}.pythonBin`, false, () => resolveExecutable(profile.pythonBin, config.env));
+    let referenceCheck = null;
+    if (mode === 'reference') {
+      referenceCheck = await check(`tts.${id}.voice.audioPath`, false, async () => {
         const path = profile.voice.audioPath;
         if (!(await stat(path)).isFile()) throw new Error(`Expected a reference audio file: ${path}`);
         await access(path, constants.R_OK);
+        return path;
       });
     }
+    const modelRevision = resolveModelRevision(profile);
+    const runtimeCheck = await check(`tts.${id}.runtime`, false, async () => {
+      if (pythonCheck.state !== 'ok') throw new Error('pythonBin unavailable');
+      if (!modelRevision) throw new Error('tts modelRevision is required for a custom VieNeu model');
+      return voiceRuntime({ ...profile, pythonBin: pythonCheck.detail, modelRevision }, envForMedia, undefined, 15_000);
+    });
+
+    const profileReady = pythonCheck.state === 'ok'
+      && runtimeCheck.state === 'ok'
+      && (mode !== 'reference' || referenceCheck?.state === 'ok');
+
+    voiceProfiles[id] = {
+      id,
+      engine: profile.engine,
+      language: profile.language,
+      mode,
+      requiresReference: mode === 'reference',
+      ready: profileReady,
+      pythonBin: { state: pythonCheck.state, ...(pythonCheck.detail && { detail: pythonCheck.detail }) },
+      runtime: {
+        state: runtimeCheck.state,
+        ...(runtimeCheck.state === 'ok' ? { version: runtimeCheck.detail } : {}),
+        ...(runtimeCheck.detail && { detail: runtimeCheck.detail }),
+      },
+      ...(mode === 'reference' && referenceCheck ? {
+        reference: { state: referenceCheck.state, ...(referenceCheck.detail && { detail: referenceCheck.detail }) },
+      } : {}),
+      ...(mode === 'preset' ? { presetName: profile.voice.name } : {}),
+    };
+
+    if (voiceModes[mode]) {
+      voiceModes[mode].configured = true;
+      voiceModes[mode].profiles.push(id);
+      if (profileReady) voiceModes[mode].ready = true;
+    }
   }
-  return { ok: checks.every((check) => !check.required || check.state === 'ok'), checks };
+
+  const ffmpegCheck = toolResults.ffmpegBin ?? { state: 'unavailable', detail: 'ffmpegBin not configured' };
+  const ffprobeCheck = toolResults.ffprobeBin ?? { state: 'unavailable', detail: 'ffprobeBin not configured' };
+  const browserCheck = toolResults.browserBin ?? { state: 'unavailable', detail: 'browserBin not configured' };
+  const whisperCheck = toolResults.whisperBin ?? { state: 'unavailable', detail: 'whisperBin not configured' };
+
+  const capabilities = {
+    voice: {
+      ready: Object.values(voiceProfiles).some((item) => item.ready),
+      defaultProfiles: { ...(config.tts?.defaultProfileByLanguage ?? {}) },
+      profiles: voiceProfiles,
+      modes: voiceModes,
+    },
+    ffmpeg: {
+      ready: ffmpegCheck.state === 'ok' && ffprobeCheck.state === 'ok',
+      ffmpeg: { state: ffmpegCheck.state, ...(ffmpegCheck.detail && { detail: ffmpegCheck.detail }) },
+      ffprobe: { state: ffprobeCheck.state, ...(ffprobeCheck.detail && { detail: ffprobeCheck.detail }) },
+    },
+    browser: {
+      ready: browserCheck.state === 'ok',
+      state: browserCheck.state,
+      ...(browserCheck.detail && { detail: browserCheck.detail }),
+    },
+    captions: {
+      ready: captionsMode !== 'word' || (whisperCheck.state === 'ok' && captionsModelCheck?.state === 'ok'),
+      mode: captionsMode,
+      language: captionsLanguage,
+      ...(captionsMode === 'word' ? {
+        whisper: { state: whisperCheck.state, ...(whisperCheck.detail && { detail: whisperCheck.detail }) },
+        model: {
+          state: captionsModelCheck?.state ?? 'unavailable',
+          ...(captionsModelCheck?.detail && { detail: captionsModelCheck.detail }),
+        },
+      } : {}),
+    },
+  };
+
+  return {
+    ok: checks.every((item) => !item.required || item.state === 'ok'),
+    checks,
+    capabilities,
+  };
 }

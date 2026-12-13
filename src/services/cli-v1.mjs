@@ -168,9 +168,12 @@ export function classifyError(error, redactionContext = {}) {
   if (/Missing or invalid environment variable/i.test(rawMsg)) {
     return { exitCode: 3, code: 'credential_missing', message, retryable: false };
   }
+  if (/Configure a VieNeu voice profile|Voice reference|captions\.modelPath|Caption language|Executable unavailable|Configure tools\.browserBin|tts modelRevision is required/i.test(rawMsg)) {
+    return { exitCode: 3, code: 'preflight_failed', message, retryable: false };
+  }
   if (
-    /Invalid run ID|is required|was provided twice|Unknown command|Expected templates|Provide exactly one|Use --run-id or --plan|Template does not support|must be 1-128|mutually exclusive|Source file must be|Source file is outside|Source URL must|Source is empty/i.test(rawMsg)
-    || /^(?:request|config|plan|template)[/\s]/i.test(rawMsg)
+    /Invalid run ID|is required|was provided twice|Unknown command|Unknown voice profile|Expected templates|Provide exactly one|Use --run-id or --plan|Template does not support|must be 1-128|mutually exclusive|Source file must be|Source file is outside|Source URL must|Source is empty|--output must be/i.test(rawMsg)
+    || /^(?:request|config|plan|template|publish-meta|artifact-manifest)[/\s]/i.test(rawMsg)
   ) {
     return { exitCode: 2, code: 'invalid_arguments', message, retryable: false };
   }
@@ -269,7 +272,10 @@ export function formatRunStatusData(run, record = null) {
     ? run.attempts.at(-1)
     : undefined;
   const runId = run?.id ?? record?.runId;
-  const state = run?.state ?? record?.state ?? 'unknown';
+  const artifactId = run?.artifactId ?? run?.video?.artifactId;
+  const manifestPath = run?.video?.manifestPath;
+  const isRendered = run?.video?.state === 'completed' && Boolean(artifactId);
+  const state = isRendered ? 'rendered' : (run?.state ?? record?.state ?? 'unknown');
   const commandRequestId = run?.commandRequestId ?? record?.requestId;
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
@@ -288,7 +294,8 @@ export function formatRunStatusData(run, record = null) {
     ...(run?.sourceKey ? { sourceKey: run.sourceKey } : {}),
     ...(run?.workflowScope ? { workflowScope: run.workflowScope } : {}),
     ...(run?.dedupPolicy ? { dedupPolicy: run.dedupPolicy } : {}),
-    ...(run?.artifactId ? { artifactId: run.artifactId } : {}),
+    ...(artifactId ? { artifactId } : {}),
+    ...(manifestPath ? { manifestPath } : {}),
     ...(run?.lineage ? { lineage: run.lineage } : {}),
     ...(latestAttempt?.gatewayState ? { gatewayState: latestAttempt.gatewayState } : {}),
     ...(state === 'dispatch_unknown' && latestAttempt?.code ? { reconcileCode: latestAttempt.code } : {}),

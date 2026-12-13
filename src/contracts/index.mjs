@@ -1,7 +1,17 @@
 import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 
 const ajv = new Ajv({ allErrors: true, strictRequired: false });
+const ajv2020 = new Ajv2020({ allErrors: true, strictRequired: false });
+ajv2020.addFormat('date-time', {
+  type: 'string',
+  validate: (value) => (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.test(value)
+    && !Number.isNaN(Date.parse(value))
+  ),
+});
+
 const schemas = new Map();
 for (const [key, file] of [
   ['slide-plan/v1', './slide-plan.v1.schema.json'],
@@ -19,8 +29,17 @@ for (const [key, file] of [
   ajv.addSchema(schema, key);
 }
 
+for (const [key, file] of [
+  ['artifact-manifest/v1', './artifact-manifest.v1.schema.json'],
+  ['publish-meta/v1', './publish-meta.v1.schema.json'],
+]) {
+  const schema = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  schemas.set(key, schema);
+  ajv2020.addSchema(schema, key);
+}
+
 export function validate(name, value, location = name) {
-  const check = ajv.getSchema(name);
+  const check = ajv.getSchema(name) ?? ajv2020.getSchema(name);
   if (!check) throw new Error(`Unknown schema ${name}`);
   if (!check(value)) {
     const errors = check.errors.map(({ instancePath, params, message }) => {

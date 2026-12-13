@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
 import { atomicWrite, json, readBounded } from '../services/files.mjs';
+import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { assertTemplateCapability, selectTemplate } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
+import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
@@ -750,32 +752,48 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const run = await artifacts.load(id);
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template } = await artifacts.snapshots(run);
-        const media = await preflight(config, template, options);
-        if (options.rerender) {
-          if (run.schemaVersion === 1) run.schemaVersion = 2;
-          const now = new Date().toISOString();
-          run.operatorDecisions ??= [];
-          run.operatorDecisions.push({
-            action: 'rerender',
-            parentRunId: id,
-            reason: options.rerenderReason ?? 'checkpoint_rerender',
-            at: now,
-            previousState: run.video?.state ?? run.state,
-            ...(options.correlationId ? { correlationId: options.correlationId } : {}),
-          });
-          run.lineage = {
-            parentRunId: run.lineage?.parentRunId ?? id,
-            workflowScope: run.workflowScope ?? normalizeWorkflowScope(config.dedup?.workflowScope),
-            decision: 'checkpoint_rerender',
-            reason: options.rerenderReason ?? 'checkpoint_rerender',
-            decidedAt: now,
-          };
+        const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
+        const media = await preflight(config, template, {
+          ...options,
+          language: plan.narration?.language ?? 'vi',
+        });
+        if (media.settings.publishMeta) {
+          buildPublishMeta(plan, media.settings.publishMeta);
         }
-        run.video = await videoState(media, artifacts.runPath(id));
-        await artifacts.save(run);
-        const finalRun = await resumeVideo(run, artifacts, config, options);
-        syncHistory(finalRun, options);
-        return finalRun;
+        return withMediaHostLock(
+          { jobId: id, ownerKind: 'render', env: config.env, signal: options.signal },
+          async (_lease, lockedSignal) => {
+            if (options.rerender) {
+              if (run.schemaVersion === 1) run.schemaVersion = 2;
+              const now = new Date().toISOString();
+              run.operatorDecisions ??= [];
+              run.operatorDecisions.push({
+                action: 'rerender',
+                parentRunId: id,
+                reason: options.rerenderReason ?? 'checkpoint_rerender',
+                at: now,
+                previousState: run.video?.state ?? run.state,
+                ...(options.correlationId ? { correlationId: options.correlationId } : {}),
+              });
+              run.lineage = {
+                parentRunId: run.lineage?.parentRunId ?? id,
+                workflowScope: run.workflowScope ?? normalizeWorkflowScope(config.dedup?.workflowScope),
+                decision: 'checkpoint_rerender',
+                reason: options.rerenderReason ?? 'checkpoint_rerender',
+                decidedAt: now,
+              };
+            }
+            run.video = await videoState(media, artifacts.runPath(id));
+            await artifacts.save(run);
+            const finalRun = await resumeVideo(run, artifacts, config, {
+              ...options,
+              signal: lockedSignal,
+              _hostLockHeld: true,
+            });
+            syncHistory(finalRun, options);
+            return finalRun;
+          },
+        );
       }, { signal: options.signal });
     } catch (error) {
       error.runId = id;
@@ -787,6 +805,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const template = await selectTemplate(templateRequest, config);
     validatePlan('slide-plan/v1', plan, template.assetIds, 'plan');
     const media = await preflight(config, template, { ...options, language: plan.narration.language });
+    if (media.settings.publishMeta) {
+      buildPublishMeta(plan, media.settings.publishMeta);
+    }
     const snapshot = await source({ kind: 'text', value: plan.metadata.title }, options);
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       run.video = await videoState(media, dir);

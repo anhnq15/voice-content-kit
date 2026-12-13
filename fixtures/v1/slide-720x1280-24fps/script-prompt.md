@@ -1,0 +1,1 @@
+Viết kịch bản tiếng Việt giải thích cho người mới. Mở bằng một ý dễ nhớ, đưa ví dụ có trong nguồn rồi kết thúc bằng cách ứng dụng. Dùng câu ngắn để đọc thành tiếng. Chỉ lấy dữ kiện từ nguồn. Trả đúng một JSON theo slide-plan/v1, với scene ID duy nhất và asset ID có trong catalog. Với fixture này, catalog có ảnh domain-card.

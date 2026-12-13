@@ -39,12 +39,13 @@ const help = `contentkit <command>
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH)
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-      [--language vi] [--voice-ref PATH] [--output PATH]
+      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH))
-         [--voice-ref PATH] [--output PATH] [--rerender [--rerender-reason TEXT]]
+         [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
+         [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
   resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
@@ -68,7 +69,7 @@ const sourceOptions = {
   'snapshot-id': string,
   language: string,
 };
-const mediaOptions = { 'voice-ref': string, output: string };
+const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'publish-meta': string, output: string };
 const dedupOptions = {
   'workflow-scope': string,
   'dedup-policy': string,
@@ -451,6 +452,9 @@ async function main([command, ...args], ctx) {
 
     if (command === 'resume') {
       const runId = required(values, 'run-id');
+      const onVideoStage = emitProgress
+        ? (stage) => emitProgress(`video.${stage}`, { runId })
+        : undefined;
       const executeResume = async (updateState) => {
         try {
           const run = await app.resume(runId, {
@@ -458,8 +462,9 @@ async function main([command, ...args], ctx) {
             resendUnknown: values['resend-unknown'],
             correlationId,
             onEvent,
+            onVideoStage,
           });
-          await updateState?.(run.state);
+          await updateState?.(run.video?.state === 'completed' && run.artifactId ? 'rendered' : run.state);
           return run;
         } catch (error) {
           const current = await app.tryStatus(runId).catch(() => null);
@@ -513,16 +518,24 @@ async function main([command, ...args], ctx) {
       ? assertValidId('parent-run-id', values['parent-run-id'])
       : undefined;
 
+    const publishMetaPath = values['publish-meta'] !== undefined ? resolve(values['publish-meta']) : undefined;
+    const publishMeta = publishMetaPath !== undefined
+      ? JSON.parse((await readBounded(publishMetaPath, 1_000_000)).toString('utf8'))
+      : undefined;
+
     const template = {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
     const runOptions = {
       signal: abort.signal,
+      voiceProfile: values['voice-profile'],
       voiceRef: values['voice-ref'],
+      publishMeta,
       output: values.output,
       correlationId,
       onEvent,
+      ...(emitProgress ? { onVideoStage: (stage) => emitProgress(`video.${stage}`) } : {}),
       ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
       ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),
       ...(values['source-key'] !== undefined ? { sourceKey: values['source-key'] } : {}),
@@ -537,10 +550,14 @@ async function main([command, ...args], ctx) {
       }
       if (values['run-id']) {
         const runId = values['run-id'];
+        const renderOptions = {
+          ...runOptions,
+          ...(emitProgress ? { onVideoStage: (stage) => emitProgress(`video.${stage}`, { runId }) } : {}),
+        };
         const executeRender = async (updateState) => {
           try {
-            const run = await app.render(runId, runOptions);
-            await updateState?.(run.video?.state ?? run.state);
+            const run = await app.render(runId, renderOptions);
+            await updateState?.(run.video?.state === 'completed' && run.artifactId ? 'rendered' : (run.video?.state ?? run.state));
             return run;
           } catch (error) {
             const current = await app.tryStatus(runId).catch(() => null);
@@ -556,7 +573,9 @@ async function main([command, ...args], ctx) {
             command: 'render',
             payload: {
               runId,
+              ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+              ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
               output: values.output ? resolve(values.output) : null,
             },
             correlationId,
@@ -593,7 +612,9 @@ async function main([command, ...args], ctx) {
             plan: planPath,
             template: values.template ?? null,
             templatePath: values['template-path'] ? resolve(values['template-path']) : null,
+            ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+            ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
             output: values.output ? resolve(values.output) : null,
           },
           correlationId,
@@ -667,7 +688,9 @@ async function main([command, ...args], ctx) {
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
       ...(command === 'run' ? {
+        ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+        ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
         output: values.output ? resolve(values.output) : null,
       } : {}),
       ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
@@ -794,6 +817,6 @@ try {
     process.exitCode = classified.exitCode;
   } else {
     process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
-    process.exitCode = 1;
+    process.exitCode = (error instanceof CliError && error.code?.startsWith('lock_')) ? error.exitCode : 1;
   }
 }

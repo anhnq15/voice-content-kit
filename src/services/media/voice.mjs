@@ -93,10 +93,10 @@ export function assertAudible(pcm, sceneId) {
   throw new Error(`Silent WAV for scene ${sceneId}`);
 }
 
-export async function voiceRuntime(profile, env, signal) {
+export async function voiceRuntime(profile, env, signal, timeout) {
   const { stdout } = await runProcess(profile.pythonBin, [batchHelper, '--check',
     '--model', profile.model, '--revision', profile.modelRevision],
-  { env: { ...env, HF_HUB_OFFLINE: '1' }, signal, label: 'VieNeu runtime check' });
+  { env: { ...env, HF_HUB_OFFLINE: '1' }, signal, ...(timeout !== undefined ? { timeout } : {}), label: 'VieNeu runtime check' });
   return stdout.trim().split('\n').at(-1);
 }
 

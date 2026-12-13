@@ -35,6 +35,7 @@
           "additionalProperties": false,
           "required": ["tokenEnv"],
           "properties": {
+            "enabled": { "type": "boolean" },
             "tokenEnv": { "$ref": "#/definitions/env" }
           }
         }

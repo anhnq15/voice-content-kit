@@ -182,14 +182,18 @@ export function createPipeline(config, { artifacts, source, gateway }) {
       throw new Error('Template does not support the source kind');
     }
     if (!template.manifest.languages.includes(request.language)) throw new Error('Template does not support the content language');
+    let snapshot;
+    if (request.source.kind === 'snapshot') {
+      snapshot = await source(request.source, options);
+      if (!template.manifest.inputs.includes(snapshot.kind)) {
+        throw new Error('Template does not support the source kind');
+      }
+    }
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
     const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
     validateAnyToken(configured, config.env);
     const candidates = await selectAiCandidates(config, options.signal);
-    const snapshot = await source(request.source, options);
-    if (request.source.kind === 'snapshot' && !template.manifest.inputs.includes(snapshot.kind)) {
-      throw new Error('Template does not support the source kind');
-    }
+    snapshot ??= await source(request.source, options);
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       if (candidates.length > 1) run.ai = { ...candidates[0], candidates };
       if (media) run.video = await videoState(media, dir);

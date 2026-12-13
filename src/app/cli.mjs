@@ -25,6 +25,8 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH)
+          [--json] [--request-id ID] [--correlation-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
            [--language vi] [--json] [--request-id ID] [--correlation-id ID]
@@ -176,6 +178,14 @@ async function main([command, ...args], ctx) {
 
   const definitions = {
     doctor: { ...configOption, ...v1CommonOptions },
+    collect: {
+      ...configOption,
+      file: string,
+      url: string,
+      'rss-url': string,
+      'rss-file': string,
+      ...v1TrackedOptions,
+    },
     generate: { ...configOption, ...sourceOptions, ...v1TrackedOptions },
     run: { ...configOption, ...sourceOptions, ...mediaOptions, ...v1TrackedOptions },
     render: { ...configOption, ...templateOptions, ...mediaOptions, 'run-id': string, plan: string, ...v1TrackedOptions },
@@ -256,6 +266,56 @@ async function main([command, ...args], ctx) {
     : undefined;
 
   try {
+    if (command === 'collect') {
+      const collectFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
+      if (collectFlags.length !== 1) {
+        throw new CliError('invalid_arguments', 'Provide exactly one of --file, --url, --rss-url or --rss-file', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const [flag] = collectFlags;
+      const input = { kind: flag, value: values[flag] };
+      const normalizedPayload = {
+        kind: flag,
+        value: (flag === 'file' || flag === 'rss-file') ? resolve(values[flag]) : values[flag],
+      };
+      const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
+
+      if (providedRequestId) {
+        return await app.requests.withRequest({
+          requestId: providedRequestId,
+          command: 'collect',
+          payload: normalizedPayload,
+          correlationId,
+          signal: abort.signal,
+          onReserved: () => emitProgress?.('request.reserved'),
+        }, async ({ record: rec, reused, updateState }) => {
+          if (reused && rec.state === 'completed' && Array.isArray(rec.snapshotIds)) {
+            const loaded = [];
+            let allValid = true;
+            for (const snapshotId of rec.snapshotIds) {
+              try {
+                const snap = await app.getSnapshot(snapshotId, { allowNeedsReview: true });
+                loaded.push(app.formatSnapshotItem(snap));
+              } catch {
+                allValid = false;
+                break;
+              }
+            }
+            if (allValid) {
+              emitProgress?.('request.reused');
+              return { items: loaded };
+            }
+          }
+          const result = await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
+          await updateState('completed', { snapshotIds: result.items.map((item) => item.snapshotId) });
+          return result;
+        });
+      }
+      return await app.collect(input, { signal: abort.signal, onEvent: onCollectEvent });
+    }
+
     if (command === 'resume') {
       const runId = required(values, 'run-id');
       const executeResume = async (updateState) => {

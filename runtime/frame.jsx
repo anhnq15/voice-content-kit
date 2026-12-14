@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
@@ -88,6 +88,54 @@ function FramePage({ page, designWidth, designHeight, scale, highlightTargetId, 
         border: 0,
         transformOrigin: '0 0',
         transform: `scale(${scale})`,
+      }}
+    />
+  );
+}
+
+function LibraryPage({ page, seconds, designWidth, designHeight, scale }) {
+  const ref = useRef(null);
+  const loaded = useRef(false);
+  const identity = useId();
+  const { cancelRender, continueRender, delayRender } = useDelayRender();
+  const [pending, setPending] = useState(() => delayRender(`Load Frame library page ${page}`));
+  const seek = useCallback(() => {
+    ref.current?.contentWindow?.postMessage({ type: 'contentkit.frame.seek', id: identity, seconds }, '*');
+  }, [identity, seconds]);
+
+  useLayoutEffect(() => {
+    const handle = pending ?? delayRender(`Seek Frame library page ${page}`);
+    const acknowledge = (event) => {
+      if (event.source !== ref.current?.contentWindow
+        || event.data?.type !== 'contentkit.frame.ready' || event.data.id !== identity
+        || event.data.seconds !== seconds) return;
+      if (event.data.error) cancelRender(new Error(`${page}: ${event.data.error}`));
+      else continueRender(handle);
+      window.removeEventListener('message', acknowledge);
+    };
+    window.addEventListener('message', acknowledge);
+    if (loaded.current) seek();
+    return () => {
+      window.removeEventListener('message', acknowledge);
+      continueRender(handle);
+    };
+  }, [seconds, seek, identity, page]);
+
+  return (
+    <iframe
+      ref={ref}
+      title={`Frame ${page}`}
+      sandbox="allow-scripts"
+      src={staticFile(`kit-frame/${page}.html`)}
+      onError={() => cancelRender(new Error(`Could not load Frame library page ${page}`))}
+      onLoad={() => {
+        loaded.current = true;
+        setPending(null);
+        seek();
+      }}
+      style={{
+        width: designWidth, height: designHeight, display: 'block', border: 0,
+        transformOrigin: '0 0', transform: `scale(${scale})`,
       }}
     />
   );
@@ -220,6 +268,9 @@ function CaptionOverlay({ cue, options, scale }) {
         textAlign: 'center',
         textTransform: styles.textTransform,
         overflowWrap: 'anywhere',
+        ...(options.maxLines && {
+          display: '-webkit-box', WebkitLineClamp: options.maxLines, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        }),
         pointerEvents: 'none',
       }}
     >
@@ -356,7 +407,7 @@ function FrameChibiOverlay({
   );
 }
 
-function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style }) {
+function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style, library }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const scale = width / 1080;
@@ -370,7 +421,10 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
-  const captionOpts = captionStyleFor(window, frameConfig?.captions);
+  const captions = captionStyleFor(window, frameConfig?.captions);
+  const captionOpts = library?.captionBottom
+    ? { ...captions, bottomPx: library.captionBottom, maxLines: 2 }
+    : captions;
   const brandingEnabled = window.overlay?.branding ?? frameConfig?.branding?.enabled ?? false;
   const branding = {
     ...frameConfig?.branding,
@@ -394,7 +448,17 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
 
   return (
     <AbsoluteFill style={{ background: hasChibi ? effectiveStyle.background : '#08090d', overflow: 'hidden', pointerEvents: 'none' }}>
-      <FramePage
+      {library ? (
+        <LibraryPage
+          key={window.id}
+          page={window.id}
+          seconds={Math.min(library.seconds - 0.0001,
+            localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds)}
+          designWidth={designWidth}
+          designHeight={designHeight}
+          scale={scale}
+        />
+      ) : <FramePage
         key={window.page}
         page={window.page}
         designWidth={designWidth}
@@ -403,7 +467,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         highlightTargetId={chibiState?.highlight?.targetId ?? null}
         style={hasChibi ? effectiveStyle : null}
         onMeasuredBoxes={hasChibi ? handleMeasuredBoxes : null}
-      />
+      />}
       {transition.active && (
         <AbsoluteFill
           style={{

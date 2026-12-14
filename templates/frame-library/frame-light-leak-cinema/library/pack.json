@@ -1,0 +1,38 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 6,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Cinematic headline / quote",
+        "minLength": 1
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Director / location / date",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      "h1": "title",
+      "p.display": "subtitle"
+    }
+  }
+}

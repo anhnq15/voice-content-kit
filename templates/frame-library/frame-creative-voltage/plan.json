@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Creative Voltage",
+    "description": "Electric-blue / dark offset split with a hand-drawn script accent — panels slide in offset, a display title rises with one electric outlined word, and a handwritten script strokes itself in over a swept underline. Energetic, retro-modern, playful. Distilled from the frontend-slides \"Creative Voltage\" preset.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "meta": "// CHẾ ĐỘ SÁNG TẠO · BẬT",
+        "display_lines": [
+          "Dựng",
+          "mọi",
+          "video."
+        ],
+        "script": "để nó chuyển động",
+        "caption": "html-video · creative voltage"
+      }
+    }
+  ]
+}

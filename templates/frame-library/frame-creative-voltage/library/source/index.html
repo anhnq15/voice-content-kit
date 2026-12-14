@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Creative Voltage · Electric Split + Script</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Space+Mono:wght@400;700&family=Dancing+Script:wght@600&display=swap" rel="stylesheet" />
+<style>
+  /*
+   * frame-creative-voltage — electric-blue / dark split with a hand-drawn script accent.
+   * Visual style distilled from the frontend-slides "Creative Voltage" preset (MIT, © Zara Zhang).
+   * Rebuilt as a self-contained CSS/SVG @keyframes timeline for html-video / Hyperframes.
+   * Timeline (4.5s @ 60fps): blue + dark panels slide in offset -> display title rises ->
+   * handwritten script strokes itself in -> mono meta ticks fade -> underline dash sweeps.
+   * Type: Bricolage Grotesque (display) + Dancing Script (script), both Vietnamese-capable.
+   * Laid out 1080x1920 portrait (TikTok): blue panel on top, dark panel below,
+   * panels slide in vertically; bottom ~280px kept free for captions.
+   */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1080px; height: 1920px; overflow: hidden;
+    background: #0d0d14; color: #fff;
+    font-family: 'Bricolage Grotesque', sans-serif; position: relative;
+  }
+
+  /* offset split panels (top blue / bottom dark in portrait) */
+  .panel-l { position: absolute; left: 0; right: 0; top: 0; height: 47%; background: #2f4bff;
+    transform: translateY(-100%); animation: slideL 0.85s cubic-bezier(0.16,1,0.3,1) 0.1s forwards; }
+  .panel-r { position: absolute; left: 0; right: 0; bottom: 0; height: 53%; background: #0d0d14;
+    transform: translateY(100%); animation: slideR 0.85s cubic-bezier(0.16,1,0.3,1) 0.25s forwards; }
+  @keyframes slideL { to { transform: translateY(0); } }
+  @keyframes slideR { to { transform: translateY(0); } }
+
+  /* electric noise glow on blue panel */
+  .glow { position: absolute; left: 0; right: 0; top: 0; height: 47%; z-index: 1; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.16) 0%, transparent 55%); opacity: 0;
+    animation: fade 1.2s ease-out 0.9s forwards; }
+  @keyframes fade { to { opacity: 1; } }
+
+  /* display title (dark bottom panel) */
+  .display { position: absolute; right: 80px; top: 1010px; width: 920px; text-align: right; z-index: 4;
+    font-weight: 800; font-size: 128px; line-height: 1.04; letter-spacing: -3px; }
+  .display .ln { display: block; opacity: 0; transform: translateY(34px);
+    animation: up 0.7s cubic-bezier(0.16,1,0.3,1) forwards; }
+  .display .volt { color: #2f4bff; -webkit-text-stroke: 2px #6f86ff; }
+  @keyframes up { to { opacity: 1; transform: translateY(0); } }
+
+  /* handwritten script accent (blue panel) */
+  .script { position: absolute; left: 80px; top: 400px; z-index: 4; font-family: 'Dancing Script', cursive;
+    font-size: 108px; color: #fff; opacity: 0; transform: rotate(-7deg);
+    animation: scriptIn 0.8s ease-out 1.4s forwards; }
+  @keyframes scriptIn { 0%{opacity:0;transform:rotate(-7deg) translateY(20px) scale(0.9)}
+                        100%{opacity:1;transform:rotate(-7deg) translateY(0) scale(1)} }
+  .script-underline { position: absolute; left: 80px; top: 580px; z-index: 4; }
+  .script-underline path { stroke: #fff; stroke-width: 5; fill: none; stroke-linecap: round;
+    stroke-dasharray: 600; stroke-dashoffset: 600; animation: draw 0.9s ease-out 1.9s forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* mono meta line (top-left, on blue) */
+  .meta { position: absolute; left: 80px; top: 96px; z-index: 4; font-family: 'Space Mono', monospace;
+    font-size: 18px; font-weight: 700; letter-spacing: 3px; color: rgba(255,255,255,0.85);
+    opacity: 0; animation: fade 0.6s ease-out 1.0s forwards; }
+
+  /* mono caption bottom-right (on dark), above the caption-safe band */
+  .caption { position: absolute; right: 80px; bottom: 320px; z-index: 4; font-family: 'Space Mono', monospace;
+    font-size: 18px; font-weight: 400; letter-spacing: 2px; color: rgba(255,255,255,0.55);
+    opacity: 0; animation: fade 0.6s ease-out 2.2s forwards; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; }
+    .panel-l,.panel-r{transform:translateY(0)}.glow,.meta,.caption{opacity:1}
+    .display .ln{opacity:1;transform:none}
+    .script{opacity:1;transform:rotate(-7deg)}.script-underline path{stroke-dashoffset:0}
+  }
+</style>
+</head>
+<body>
+  <div class="panel-l"></div>
+  <div class="panel-r"></div>
+  <div class="glow"></div>
+
+  <div class="meta">// CHẾ ĐỘ SÁNG TẠO · BẬT</div>
+
+  <div class="display">
+    <span class="ln" style="animation-delay:1.0s">Dựng</span>
+    <span class="ln volt" style="animation-delay:1.18s">mọi</span>
+    <span class="ln" style="animation-delay:1.36s">video.</span>
+  </div>
+
+  <div class="script">để nó chuyển động</div>
+  <svg class="script-underline" width="520" height="60" viewBox="0 0 520 60" fill="none">
+    <path d="M8 40 C 140 12, 360 12, 512 34"/>
+  </svg>
+
+  <div class="caption">html-video · creative voltage</div>
+</body>
+</html>

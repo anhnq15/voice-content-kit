@@ -1,0 +1,62 @@
+{
+  "id": "frame-pentagram-stat",
+  "name": "Pentagram Stat",
+  "description": "Swiss-grid statistic anchor — a giant number bleeds off the edge while grid rules sweep in, a bar chart grows, and a black data bar slides up. Rational, editorial, high-contrast. Distilled from the huashu-design \"Pentagram\" design philosophy.\n",
+  "tags": [
+    "stat",
+    "swiss-grid",
+    "editorial",
+    "data",
+    "pentagram",
+    "number",
+    "benchmark"
+  ],
+  "entry": "source/index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "label": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Small red eyebrow label (uppercase)"
+      },
+      "headline": {
+        "type": "string",
+        "maxLength": 12,
+        "description": "The giant stat / number anchor"
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Supporting line under the stat"
+      },
+      "anchor": {
+        "type": "string",
+        "maxLength": 4,
+        "description": "Faint oversized number that bleeds off the right edge"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 6,
+        "default": 4
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "label": "Điểm chuẩn · Lập trình",
+      "headline": "95,7",
+      "subtitle": "Điểm AIME — chuẩn mực mới cho các mô hình lập trình mã nguồn mở",
+      "anchor": "95"
+    }
+  ],
+  "vietnameseReady": true
+}

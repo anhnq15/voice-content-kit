@@ -1,0 +1,20 @@
+{
+  "id": "frame-play-mode",
+  "name": "Play Mode",
+  "description": "Playful elastic animations\n",
+  "tags": [
+    "playful",
+    "elastic",
+    "fun",
+    "bouncy",
+    "social"
+  ],
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "resolution": {"width": 1080, "height": 1920},
+  "vietnameseReady": true
+}

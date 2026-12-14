@@ -1,0 +1,52 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 4,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "label": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Small red eyebrow label (uppercase)",
+        "minLength": 1
+      },
+      "headline": {
+        "type": "string",
+        "maxLength": 12,
+        "description": "The giant stat / number anchor",
+        "minLength": 1
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Supporting line under the stat",
+        "minLength": 1
+      },
+      "anchor": {
+        "type": "string",
+        "maxLength": 4,
+        "description": "Faint oversized number that bleeds off the right edge",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".label": "label",
+      ".headline": "headline",
+      ".subtitle": "subtitle",
+      ".type-anchor": "anchor"
+    }
+  }
+}

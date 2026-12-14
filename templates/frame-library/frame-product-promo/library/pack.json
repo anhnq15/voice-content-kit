@@ -1,0 +1,60 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 20,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "product",
+      "intro",
+      "benefits",
+      "cta"
+    ],
+    "properties": {
+      "product": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "intro": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "benefits": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        }
+      },
+      "cta": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {},
+    "compositions/scene2-4-canvas.html": {
+      ".hero-heading": "intro",
+      ".asset-text": "benefits",
+      ".cta-button": "cta"
+    },
+    "compositions/scene5-logo-outro.html": {
+      ".tagline": "cta",
+      ".url-text": "product"
+    }
+  }
+}

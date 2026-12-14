@@ -1,0 +1,87 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 30,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "product",
+      "problem",
+      "benefits",
+      "cta"
+    ],
+    "properties": {
+      "product": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "problem": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "benefits": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        }
+      },
+      "cta": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {},
+    "compositions/01-problem-type.html": {
+      ".w1, .w2, .w3, .w4": "problem"
+    },
+    "compositions/03-brand-reveal.html": {
+      ".wordmark": "product"
+    },
+    "compositions/04-benefits-flowchart.html": {
+      ".benefit": "benefits"
+    },
+    "compositions/05-product-surfaces.html": {
+      ".headline": "benefits"
+    },
+    "compositions/06-wheel-pillars.html": {
+      ".pname": "benefits"
+    },
+    "compositions/08-cta-outro.html": {
+      ".o-wordmark": "product",
+      ".o-cta": "cta"
+    }
+  },
+  "soundEffects": [
+    {
+      "assetId": "sfx-whoosh-1",
+      "at": 3.8,
+      "volume": 0.2
+    },
+    {
+      "assetId": "sfx-whoosh-2",
+      "at": 6,
+      "volume": 0.2
+    },
+    {
+      "assetId": "sfx-twinkle",
+      "at": 8.3,
+      "volume": 0.2
+    }
+  ]
+}

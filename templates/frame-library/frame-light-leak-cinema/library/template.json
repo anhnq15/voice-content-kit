@@ -1,0 +1,50 @@
+{
+  "id": "frame-light-leak-cinema",
+  "name": "Light Leak Cinema",
+  "description": "Cinematic light leak frame — film grain, lens flare, and editorial 35mm warmth over a hero shot.\n",
+  "tags": [
+    "cinema",
+    "light-leak",
+    "film",
+    "35mm",
+    "grain",
+    "lens-flare"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Cinematic headline / quote"
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Director / location / date"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 4,
+        "maximum": 10,
+        "default": 6
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "title": "Khung hình đầu tiên là tất cả",
+      "subtitle": "— đạo diễn bởi html-video, 2026",
+      "duration_sec": 6
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

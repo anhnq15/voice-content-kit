@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Glitch Title",
+    "description": "Cyberpunk-style glitch title with RGB shift, scanline, and chromatic aberration effects.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "HỆ THỐNG TRỰC TUYẾN",
+        "subtitle": "v2.6.0 — đã khởi tạo"
+      }
+    }
+  ]
+}

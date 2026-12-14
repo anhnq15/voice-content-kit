@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Bold Poster",
+    "description": "A 1970s European editorial poster, in motion. A red rule draws across under a mono kicker, a giant Bungee figure rotates and drops in, a three-line headline rises line-by-line each on its own tilt, an italic serif standfirst fades up, and an ink footer rule draws in. Loud, confident, unmistakably print. Distilled from the frontend-slides \"Bold Poster\" template.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "kicker": "Tuyên ngôn",
+        "date": "Số 04 · 2026",
+        "figure": "03",
+        "headline": [
+          "Hãy làm",
+          "vang dội.",
+          "Và bền lâu."
+        ],
+        "standfirst": "Mỗi khung hình phải chạm tới người xem như một trang in — chữ đậm chắc, một điểm nhấn đỏ duy nhất, kẻ dòng bằng mực.",
+        "footer_left": "Bold Poster",
+        "footer_right": "html-video"
+      }
+    }
+  ]
+}

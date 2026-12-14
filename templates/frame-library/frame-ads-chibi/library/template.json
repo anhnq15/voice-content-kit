@@ -1,0 +1,112 @@
+{
+  "id": "frame-ads-chibi",
+  "name": "Quảng cáo Chibi nữ",
+  "description": "Video quảng cáo dọc với ba nữ presenter chibi dành cho thời trang, mỹ phẩm và công nghệ.",
+  "family": "ads-chibi",
+  "theme": "category-adaptive",
+  "voiceProfile": "female-ads",
+  "branding": {
+    "endVideo": false
+  },
+  "adsChibiRenderContract": {
+    "presenterSafeGapPx": 14,
+    "productThumbnailMinWidthPx": 210,
+    "productThumbnailMinHeightPx": 240,
+    "productHeroMinHeightPx": 340,
+    "finalBuyLabel": "Mua",
+    "finalBuyPosition": "bottom-left",
+    "finalBuyPointer": "👈"
+  },
+  "tags": [
+    "advertising",
+    "product",
+    "chibi",
+    "fashion",
+    "beauty",
+    "technology",
+    "vertical"
+  ],
+  "entry": "index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "required": ["persona", "presenterPosition", "eyebrow", "headline", "product", "description", "benefits"],
+    "properties": {
+      "persona": {
+        "type": "string",
+        "enum": ["fashion", "beauty", "tech"],
+        "description": "Chọn đúng presenter và palette theo ngành hàng."
+      },
+      "presenterPosition": {
+        "type": "string",
+        "enum": ["left", "center", "right"],
+        "description": "Vị trí presenter để nhường vùng nội dung; không biểu thị lựa chọn hay so sánh A/B."
+      },
+      "eyebrow": { "type": "string", "description": "Nhãn ngắn phía trên hook." },
+      "headline": { "type": "string", "description": "Hook chính tối đa 7 từ." },
+      "product": { "type": "string", "description": "Tên sản phẩm hoặc dòng sản phẩm." },
+      "description": { "type": "string", "description": "Một câu mô tả giá trị tối đa 16 từ." },
+      "benefits": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": { "type": "string" },
+        "description": "Đúng ba lợi ích ngắn, dễ đọc khi không bật tiếng."
+      },
+      "duration_sec": { "type": "number", "minimum": 4, "maximum": 15, "default": 8 }
+    }
+  },
+  "inputsExamples": [
+    {
+      "persona": "fashion",
+      "presenterPosition": "right",
+      "eyebrow": "THỜI TRANG · NEW DROP",
+      "headline": "MẶC ĐẸP THEO CHẤT RIÊNG",
+      "product": "BỘ SƯU TẬP MỚI",
+      "description": "Phom hiện đại, dễ phối và thoải mái suốt ngày dài.",
+      "benefits": ["Chất liệu mềm", "Dễ phối đồ", "Phom thoải mái"]
+    },
+    {
+      "persona": "beauty",
+      "presenterPosition": "center",
+      "eyebrow": "MỸ PHẨM · GLOW UP",
+      "headline": "RẠNG RỠ TỪ LÀN DA",
+      "product": "SERUM DƯỠNG SÁNG",
+      "description": "Kết cấu nhẹ, cấp ẩm và cho làn da tươi sáng tự nhiên.",
+      "benefits": ["Cấp ẩm sâu", "Thấm nhanh", "Dịu nhẹ mỗi ngày"]
+    },
+    {
+      "persona": "tech",
+      "presenterPosition": "left",
+      "eyebrow": "CÔNG NGHỆ · SMART LIFE",
+      "headline": "NHANH HƠN MỖI NGÀY",
+      "product": "SMARTPHONE THẾ HỆ MỚI",
+      "description": "Hiệu năng mượt, pin bền và camera sẵn sàng mọi khoảnh khắc.",
+      "benefits": ["Pin cả ngày", "Camera sắc nét", "Hiệu năng mượt"]
+    }
+  ],
+  "generationNotes": [
+    "Persona chọn nhân vật; presenterPosition chỉ chọn left/center/right để bố trí nội dung, tuyệt đối không diễn giải thành so sánh A/B.",
+    "Chỉ hiện một presenter khớp với persona; giữ cả ba nguồn ảnh trong HTML để renderer copy đủ asset.",
+    "Chỉ truyền tải sản phẩm, công dụng và tính năng; cấm giá, giá gốc, giảm giá, ưu đãi, khuyến mãi, mã giảm giá và CTA do AI tự viết. Renderer tự thêm nhãn Mua cùng icon ngón tay ở 2 giây cuối.",
+    "Khi AVAILABLE MEDIA ASSETS có ảnh sản phẩm thật, mỗi frame phải dùng ít nhất một ảnh trong media; không thay ảnh sản phẩm bằng hình minh hoạ tự dựng. Ảnh thumbnail tối thiểu 210x240px hoặc hero cao tối thiểu 340px.",
+    "Presenter và card sản phẩm phải nằm ở hai vùng riêng, chừa ít nhất 14px; không dùng z-index để che lỗi giao nhau và không để text, card hoặc ảnh sản phẩm che mặt/thân chibi.",
+    "Dùng GSAP timeline paused và đăng ký window.__timelines.main; không dùng CSS animation hoặc transition.",
+    "Hook xuất hiện trong 2 giây đầu và sản phẩm hoặc nhóm tính năng xuất hiện trước giây thứ 4.",
+    "Không thêm claim y tế hoặc hiệu quả tuyệt đối."
+  ],
+  "requiredAssetSources": [
+    "assets/presenter-fashion.png",
+    "assets/presenter-beauty.png",
+    "assets/presenter-tech.png"
+  ],
+  "requiredElementIds": [
+    "presenter-fashion",
+    "presenter-beauty",
+    "presenter-tech"
+  ],
+  "vietnameseReady": true
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Warm Grain",
+    "description": "Cream aesthetic with grain texture\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "Một buổi sáng trong vườn",
+        "highlights": [
+          "Ánh sáng",
+          "Không khí",
+          "Mầm non"
+        ],
+        "figures": [
+          "01",
+          "02"
+        ]
+      }
+    }
+  ]
+}

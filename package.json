@@ -25,7 +25,8 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:pack": "node scripts/smoke-package.mjs"
+    "test:pack": "node scripts/smoke-package.mjs",
+    "test:frame-library": "node --test tests/frame-library-media.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.2.8",
@@ -33,6 +34,7 @@
     "@remotion/renderer": "4.0.548",
     "ajv": "8.20.0",
     "cheerio": "1.2.0",
+    "gsap": "3.14.2",
     "ipaddr.js": "2.3.0",
     "postcss": "8.5.34",
     "postcss-value-parser": "4.2.0",

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Pentagram Stat",
+    "description": "Swiss-grid statistic anchor — a giant number bleeds off the edge while grid rules sweep in, a bar chart grows, and a black data bar slides up. Rational, editorial, high-contrast. Distilled from the huashu-design \"Pentagram\" design philosophy.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "label": "Điểm chuẩn · Lập trình",
+        "headline": "95,7",
+        "subtitle": "Điểm AIME — chuẩn mực mới cho các mô hình lập trình mã nguồn mở",
+        "anchor": "95"
+      }
+    }
+  ]
+}

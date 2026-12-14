@@ -1,0 +1,23 @@
+{
+  "id": "frame-kinetic-type",
+  "name": "Kinetic Type",
+  "description": "Bold kinetic typography promo\n",
+  "tags": [
+    "kinetic",
+    "typography",
+    "promo",
+    "bold",
+    "motion-text"
+  ],
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

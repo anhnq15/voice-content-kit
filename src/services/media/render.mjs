@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
 import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
+import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { runProcess } from '../../adapters/process.mjs';
@@ -23,6 +24,8 @@ const frameSources = [
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
+  new URL('./frame-library.mjs', import.meta.url),
+  new URL('../../../runtime/frame-library-clock.js', import.meta.url),
 ];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
@@ -59,8 +62,11 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
+  const planAudio = template.frameLibrary && frame
+    ? frameLibrarySound(template.frameLibrary, frame.scenes, measured, plan.audio)
+    : plan.audio;
   const audioPlan = frame
-    ? buildFrameAudioPlan({ scenes: frame.scenes, timing: measured, frameConfig: frame.frameConfig, planAudio: plan.audio })
+    ? buildFrameAudioPlan({ scenes: frame.scenes, timing: measured, frameConfig: frame.frameConfig, planAudio })
     : null;
   return {
     renderer,
@@ -70,7 +76,8 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     cues: captions.cues,
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: plan.camera }),
-    ...(frame && { ...frame, audioPlan }),
+    ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
+    ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues)),
     ...(ads && { ads: ads.ads }),
   };
 }
@@ -154,7 +161,7 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
     }
   }
 
-  const key = keyFor([1, version, template.hash]);
+  const key = keyFor([1, version, ...(template.frameLibrary ? [] : [template.hash])]);
   const bundle = await checkpoint(join(settings.cacheDir, 'remotion'), 'bundle', key,
     ['bundle.json'], async (stage) => {
       await runProcess(process.execPath, [worker, 'bundle', join(stage, 'bundle'), props.renderer.composition], {

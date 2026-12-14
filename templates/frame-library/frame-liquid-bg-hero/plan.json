@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Liquid Background Hero",
+    "description": "Hero card over a flowing liquid mesh-gradient background — magazine-style cover with editorial typography.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "headline": "Thiết kế tự tiến hoá",
+        "subheadline": "Tác nhân thiết kế tự tiến hoá đầu tiên trên thế giới",
+        "cta": "Dùng thử ngay"
+      }
+    }
+  ]
+}

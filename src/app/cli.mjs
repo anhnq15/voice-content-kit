@@ -32,18 +32,18 @@ const help = `contentkit <command>
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
-  generate [--config PATH] (--template ID[@VERSION] | --template-path PATH)
+  generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
            [--language vi] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
-  run [--config PATH] (--template ID[@VERSION] | --template-path PATH)
+  run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
-  render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH))
+  render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
@@ -62,7 +62,7 @@ const boolean = { type: 'boolean' };
 const v1CommonOptions = { json: boolean, 'request-id': string };
 const v1TrackedOptions = { ...v1CommonOptions, 'correlation-id': string };
 const configOption = { config: string };
-const templateOptions = { template: string, 'template-path': string };
+const templateOptions = { template: string, 'template-path': string, chibi: string };
 const sourceOptions = {
   ...templateOptions,
   text: string,
@@ -621,7 +621,14 @@ async function main([command, ...args], ctx) {
       ? JSON.parse((await readBounded(publishMetaPath, 1_000_000)).toString('utf8'))
       : undefined;
 
+    if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
+      throw new CliError('invalid_arguments', '--chibi must be true or false', {
+        exitCode: 2, retryable: false,
+      });
+    }
+    const presentation = values.chibi === undefined ? {} : { presentation: { chibi: values.chibi === 'true' } };
     const template = {
+      ...presentation,
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
@@ -697,7 +704,7 @@ async function main([command, ...args], ctx) {
         return ctx.jsonMode ? formatRunStatusData(run, record) : run;
       }
 
-      if (Object.keys(template).length !== 1) throw new Error('Provide exactly one template with --plan');
+      if (Boolean(template.template) === Boolean(template.templatePath)) throw new Error('Provide exactly one template with --plan');
       const planPath = resolve(required(values, 'plan'));
       const plan = JSON.parse(await readBounded(planPath, 4_000_000));
       let run;
@@ -710,6 +717,7 @@ async function main([command, ...args], ctx) {
             plan: planPath,
             template: values.template ?? null,
             templatePath: values['template-path'] ? resolve(values['template-path']) : null,
+            ...presentation,
             ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
             ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
@@ -785,6 +793,7 @@ async function main([command, ...args], ctx) {
       language: requestPayload.language,
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
+      ...presentation,
       ...(command === 'run' ? {
         ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,

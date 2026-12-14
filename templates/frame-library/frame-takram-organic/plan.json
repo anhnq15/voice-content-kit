@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Takram Organic",
+    "description": "Soft-tech radial node graph as art — a frosted rounded card holds the message while curved links draw and eight nodes pop outward around an evolving core, then everything gently floats. Warm, natural, organic. Distilled from the huashu-design \"Takram\" philosophy.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "eyebrow": "Ngữ Cảnh · Ký Ức · Tiến Hóa",
+        "title": "Trợ lý thiết kế biết ghi nhớ.",
+        "caption": "Tám nút ngữ cảnh nuôi một lõi tiến hóa — mỗi dự án làm dự án kế sắc nét hơn."
+      }
+    }
+  ]
+}

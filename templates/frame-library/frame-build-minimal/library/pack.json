@@ -1,0 +1,45 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 5,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hero"
+    ],
+    "properties": {
+      "eyebrow": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Tiny uppercase eyebrow above the hero word",
+        "minLength": 1
+      },
+      "hero": {
+        "type": "string",
+        "maxLength": 16,
+        "description": "The single hero word, revealed letter by letter",
+        "minLength": 1
+      },
+      "desc": {
+        "type": "string",
+        "maxLength": 140,
+        "description": "Two short centered lines under the gold rule",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".eyebrow": "eyebrow",
+      ".hero": "hero",
+      ".desc": "desc"
+    }
+  }
+}

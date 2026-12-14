@@ -12,18 +12,22 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'contentkit đóng gói '));
 const fixtures = JSON.parse(await readFile(join(repo, 'fixtures/m0/slide/plan.json'), 'utf8'));
 let providerCalls = 0;
+let framePlan;
 const server = createServer(async (req, res) => {
   if (req.url === '/fixture/health') {
     res.end('{"status":"ok"}');
     return;
   }
   if (req.url === '/fixture/v1/runs' && req.method === 'POST') {
-    for await (const _chunk of req) {
-      // Read the entire body before answering.
-    }
+    let body = '';
+    for await (const chunk of req) body += chunk.toString('utf8');
     providerCalls++;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ run_id: 'pack-smoke', provider: 'demo', text: JSON.stringify(fixtures) }));
+    res.end(JSON.stringify({
+      run_id: `pack-smoke-${providerCalls}`,
+      provider: 'demo',
+      text: JSON.stringify(body.includes('sideA') ? framePlan : fixtures),
+    }));
     return;
   }
   res.writeHead(404).end();
@@ -52,6 +56,9 @@ try {
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
+    'templates/frame-library/frame-compare-a-b/library/pack.json',
+    'templates/frame-library/frame-decision-tree/library/compositions/decision_tree.html',
+    'templates/frame-library/LICENSE-Apache-2.0', 'runtime/frame-library-clock.js',
     'runtime/frame.jsx', 'runtime/frame-timeline.mjs', 'src/contracts/frame-plan.v1.schema.json',
     'runtime/ads-video.jsx', 'runtime/ads-layout.mjs', 'src/contracts/ads-plan.v1.schema.json',
     'src/services/media/ads-pack.mjs', 'src/adapters/legacy/ads-plan.mjs',
@@ -89,8 +96,19 @@ try {
   const check = await run(['templates', 'check', '--path', init.starter]);
   assert.equal(check.id, 'my-editorial');
   const templates = await run(['templates', 'list', ...config]);
-  assert.deepEqual(templates.map(({ id }) => id),
-    ['ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', check.id]);
+  const libraryIds = [...files].flatMap((path) => {
+    const match = /^templates\/frame-library\/([^/]+)\/template\.yaml$/.exec(path);
+    return match ? [match[1]] : [];
+  });
+  assert.equal(libraryIds.length, 28);
+  assert.deepEqual(templates.map(({ id }) => id), [
+    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', check.id,
+    ...libraryIds,
+  ].sort((a, b) => a.localeCompare(b)));
+  const compare = join(installed, 'templates', 'frame-library', 'frame-compare-a-b');
+  assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
+  framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
+  delete framePlan.scenes[0].chibi;
   for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'html-tour-chibi']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);
@@ -107,7 +125,10 @@ try {
   assert.equal(generated.state, 'completed');
   assert.equal((await run(['status', ...config, '--run-id', generated.id])).id, generated.id);
   assert.equal((await run(['resume', ...config, '--run-id', generated.id])).state, 'completed');
-  assert.equal(providerCalls, 1);
+  const frame = await run(['generate', ...config, '--template', 'frame-compare-a-b', '--chibi', 'false', '--topic', 'So sánh A và B']);
+  assert.equal(frame.state, 'completed');
+  assert.equal((await run(['status', ...config, '--run-id', frame.id])).presentation.chibi, false);
+  assert.equal(providerCalls, 2);
   console.log(`Installed tarball smoke passed (${tarball.filename}, ${files.size} files)`);
 } finally {
   if (server.listening) await new Promise((resolve) => server.close(resolve));

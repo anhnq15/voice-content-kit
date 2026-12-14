@@ -1,0 +1,23 @@
+{
+  "id": "frame-decision-tree",
+  "name": "Decision Tree",
+  "description": "Animated flowchart with branching paths\n",
+  "tags": [
+    "explainer",
+    "flowchart",
+    "decision",
+    "branching",
+    "diagram"
+  ],
+  "entry": "index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "vietnameseReady": true
+}

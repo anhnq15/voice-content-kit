@@ -1,0 +1,38 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 5,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "text"
+    ],
+    "properties": {
+      "text": {
+        "type": "string",
+        "maxLength": 240,
+        "description": "Text to type out",
+        "minLength": 1
+      },
+      "speed_cps": {
+        "type": "number",
+        "minimum": 5,
+        "maximum": 40,
+        "default": 15,
+        "description": "Characters per second"
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".typing-copy": "text"
+    }
+  }
+}

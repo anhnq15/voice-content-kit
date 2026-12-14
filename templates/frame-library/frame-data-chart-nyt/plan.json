@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "NYT Data Chart",
+    "description": "New York Times-style animated data chart with counter animation and editorial typography.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "Thư viện plugin OD",
+        "subtitle": "theo danh mục, 05-2026",
+        "data": [
+          {
+            "label": "Mẫu giao diện",
+            "value": 231
+          },
+          {
+            "label": "Kỹ năng",
+            "value": 15
+          },
+          {
+            "label": "Hệ thống",
+            "value": 150
+          },
+          {
+            "label": "Thủ công",
+            "value": 11
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 13.5,
+  "presentation": {
+    "default": true,
+    "modes": [
+      false,
+      true
+    ]
+  },
+  "presenter": "compare",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "sideA",
+      "sideB",
+      "explainer"
+    ],
+    "properties": {
+      "sideA": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "title",
+          "subtitle",
+          "body",
+          "metric"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 28
+          },
+          "subtitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 46
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 70
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 18
+          }
+        }
+      },
+      "sideB": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "title",
+          "subtitle",
+          "body",
+          "metric"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 28
+          },
+          "subtitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 46
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 70
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 18
+          }
+        }
+      },
+      "terminal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "left",
+          "right"
+        ],
+        "properties": {
+          "left": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 38
+          },
+          "right": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 38
+          }
+        }
+      },
+      "explainer": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 115
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {
+      "#card-a .choice-label": "sideA.label",
+      "#card-a .choice-title": "sideA.title",
+      "#card-a .choice-subtitle": "sideA.subtitle",
+      "#card-a .choice-body": "sideA.body",
+      "#card-a .metric": "sideA.metric",
+      "#card-b .choice-label": "sideB.label",
+      "#card-b .choice-title": "sideB.title",
+      "#card-b .choice-subtitle": "sideB.subtitle",
+      "#card-b .choice-body": "sideB.body",
+      "#card-b .metric": "sideB.metric",
+      ".terminal-cell.a": "terminal.left",
+      ".terminal-cell.b": "terminal.right",
+      "#explainer": "explainer"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: frame-glitch-title
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+examples: [plan.json]
+outputSchema: frame-plan/v1
+frameLibrary: library
+renderer:
+  kind: remotion
+  composition: frame
+  width: 1080
+  height: 1920
+  fps: 30

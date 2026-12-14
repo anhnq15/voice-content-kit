@@ -1,0 +1,78 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 5,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "kicker": {
+        "type": "string",
+        "maxLength": 24,
+        "description": "Small uppercase mono label, top-left (e.g. Manifesto)",
+        "minLength": 1
+      },
+      "date": {
+        "type": "string",
+        "maxLength": 24,
+        "description": "Top-right mono metadata (e.g. Vol. 04 · 2026)",
+        "minLength": 1
+      },
+      "figure": {
+        "type": "string",
+        "maxLength": 4,
+        "description": "Giant red display figure (e.g. a number or 1-2 chars)",
+        "minLength": 1
+      },
+      "headline": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        },
+        "maxItems": 3,
+        "description": "Up to 3 headline lines; line 2 renders in red",
+        "minItems": 1
+      },
+      "standfirst": {
+        "type": "string",
+        "maxLength": 160,
+        "description": "Italic serif sub-line under the headline",
+        "minLength": 1
+      },
+      "footer_left": {
+        "type": "string",
+        "maxLength": 32,
+        "description": "Footer left metadata",
+        "minLength": 1
+      },
+      "footer_right": {
+        "type": "string",
+        "maxLength": 32,
+        "description": "Footer right metadata (renders in red)",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".label": "kicker",
+      ".date": "date",
+      ".figure": "figure",
+      ".headline .ln, .ln": "headline",
+      ".standfirst": "standfirst",
+      ".footer span:first-child": "footer_left",
+      ".footer span:last-child": "footer_right"
+    }
+  }
+}

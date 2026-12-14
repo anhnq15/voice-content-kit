@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Decision Tree",
+    "description": "Animated flowchart with branching paths\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "question": "Nên học qua dự án nào?",
+        "yes": "Biết mục tiêu",
+        "maybe": "Cần thử trước",
+        "options": [
+          "Viết công cụ nhỏ",
+          "Thử no-code",
+          "Làm trang cá nhân",
+          "Học khóa miễn phí"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 4,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "section": {
+        "type": "string",
+        "maxLength": 8,
+        "description": "Section number, e.g. 01/04",
+        "minLength": 1
+      },
+      "nav": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        },
+        "description": "Breadcrumb items; first is active",
+        "minItems": 1,
+        "maxItems": 4
+      },
+      "card_label": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Small uppercase label on the orange card",
+        "minLength": 1
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 48,
+        "description": "Big card title (1-2 lines)",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".section-no": "section",
+      "nav span, .nav span": "nav",
+      ".card-label": "card_label",
+      ".card-title": "title"
+    }
+  }
+}

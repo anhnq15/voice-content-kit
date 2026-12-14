@@ -11,6 +11,7 @@
     "outputs": { "type": "array", "uniqueItems": true, "minItems": 2, "items": { "enum": ["script", "metadata", "video"] } },
     "prompt": { "type": "string", "minLength": 1 },
     "examples": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string", "minLength": 1 } },
+    "frameLibrary": { "type": "string", "minLength": 1 },
     "assetsDir": { "type": "string", "minLength": 1 },
     "assetTemplate": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
     "assetTemplates": {

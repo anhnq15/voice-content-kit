@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Kinetic Type",
+    "description": "Bold kinetic typography promo\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "headline": "Làm việc với dữ liệu",
+        "emphasis": "Mỗi bước đều có thể kiểm tra"
+      }
+    }
+  ]
+}

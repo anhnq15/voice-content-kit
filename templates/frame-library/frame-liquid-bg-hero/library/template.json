@@ -1,0 +1,56 @@
+{
+  "id": "frame-liquid-bg-hero",
+  "name": "Liquid Background Hero",
+  "description": "Hero card over a flowing liquid mesh-gradient background — magazine-style cover with editorial typography.\n",
+  "tags": [
+    "hero",
+    "liquid",
+    "gradient",
+    "mesh",
+    "editorial",
+    "cover"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "headline": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Main headline"
+      },
+      "subheadline": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Supporting subheadline"
+      },
+      "cta": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Call to action label"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 4,
+        "maximum": 12,
+        "default": 6
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "headline": "Thiết kế tự tiến hoá",
+      "subheadline": "Tác nhân thiết kế tự tiến hoá đầu tiên trên thế giới",
+      "cta": "Dùng thử ngay",
+      "duration_sec": 6
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

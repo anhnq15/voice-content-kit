@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "So sánh A/B · Cobalt Minimal",
+    "description": "Tối giản đơn sắc cobalt, đường viền trắng và typography sắc nét.",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "sideA": {
+          "label": "A",
+          "title": "REACT",
+          "subtitle": "Virtual DOM",
+          "body": "Linh hoạt · hệ sinh thái lớn",
+          "metric": "42 kB"
+        },
+        "sideB": {
+          "label": "B",
+          "title": "SVELTE",
+          "subtitle": "Compile-time",
+          "body": "Nhẹ · ít boilerplate",
+          "metric": "18 kB"
+        },
+        "terminal": {
+          "left": "React  42 kB",
+          "right": "Svelte  18 kB"
+        },
+        "explainer": "Cùng giải một bài toán — khác cách tối ưu."
+      },
+      "chibi": {
+        "segments": [
+          {
+            "pose": "neutral",
+            "text": "Bạn có thể thử"
+          },
+          {
+            "pose": "point-left",
+            "text": "cách này với"
+          },
+          {
+            "pose": "point-right",
+            "text": "một ví dụ nhỏ."
+          }
+        ]
+      }
+    }
+  ]
+}

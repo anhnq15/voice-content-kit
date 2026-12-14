@@ -1,0 +1,45 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 6,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "headline": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Main headline",
+        "minLength": 1
+      },
+      "subheadline": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Supporting subheadline",
+        "minLength": 1
+      },
+      "cta": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Call to action label",
+        "minLength": 1
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      "h1": "headline",
+      "h1 + p": "subheadline",
+      ".chip": "cta"
+    }
+  }
+}

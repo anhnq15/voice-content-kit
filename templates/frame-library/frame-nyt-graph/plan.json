@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "NYT Graph",
+    "description": "Animated data chart in print editorial style\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "Lượt học theo tháng",
+        "subtitle": "Bốn tháng đầu năm",
+        "labels": [
+          "Tháng 1",
+          "Tháng 2",
+          "Tháng 3",
+          "Tháng 4"
+        ],
+        "values": [
+          45,
+          60,
+          52,
+          77
+        ],
+        "barLabel": "Lượt học",
+        "lineLabel": "Tỷ lệ hoàn thành",
+        "rates": [
+          35,
+          44,
+          65,
+          72
+        ]
+      }
+    }
+  ]
+}

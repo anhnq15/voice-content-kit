@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Electric Studio",
+    "description": "Two-panel vertical split with a quote as the hero — white top and electric-blue bottom panels open from the center, a black accent bar grows on the seam, and the quote reveals line by line across the divide. Clean, professional, high contrast. Distilled from the frontend-slides \"Electric Studio\" preset.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "quote_lines": [
+          "Một agent.",
+          "Cân mọi engine",
+          "video HTML."
+        ],
+        "name": "html-video",
+        "role": "Tầng meta cho coding agent",
+        "brand": "nexu.io"
+      }
+    }
+  ]
+}

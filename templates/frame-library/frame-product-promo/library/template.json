@@ -1,0 +1,20 @@
+{
+  "id": "frame-product-promo",
+  "name": "Product Promo",
+  "description": "Multi-scene product showcase with SVG assets\n",
+  "tags": [
+    "product",
+    "promo",
+    "multi-scene",
+    "showcase",
+    "svg"
+  ],
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "resolution": {"width": 1080, "height": 1920},
+  "vietnameseReady": true
+}

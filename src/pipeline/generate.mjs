@@ -674,6 +674,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         templateId: template.manifest.id,
         templateVersion: template.manifest.version,
         language: request.language,
+        presentation: template.frameLibrary?.presentation.modes.length > 1 ? template.presentation : undefined,
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,
@@ -811,7 +812,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     assertTemplateCapability(template, config, { requireVideo: true });
     const plan = template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
       ? mapLegacyTourPlan(input, template)
-      : template.framePack && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
+      : template.framePack && !template.frameLibrary && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
         ? mapLegacyFramePlan(input, template)
         : template.adsPack && isLegacyAdsConfig(input)
           ? mapLegacyAdsPlan(input, template)

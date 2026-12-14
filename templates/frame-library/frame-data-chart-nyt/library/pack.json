@@ -1,0 +1,59 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 8,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title",
+      "data"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 100,
+        "description": "Chart headline",
+        "minLength": 1
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Secondary line / source",
+        "minLength": 1
+      },
+      "data": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "required": [
+            "label",
+            "value"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      "h1": "title",
+      ".kicker:first-child": "subtitle"
+    }
+  }
+}

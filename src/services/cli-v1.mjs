@@ -286,6 +286,7 @@ export function formatRunStatusData(run, record = null) {
     runId,
     state,
     snapshotReady: Boolean(run),
+    ...(run?.presentation && { presentation: run.presentation }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

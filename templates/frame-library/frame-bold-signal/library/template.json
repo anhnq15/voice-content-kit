@@ -1,0 +1,69 @@
+{
+  "id": "frame-bold-signal",
+  "name": "Bold Signal",
+  "description": "Bold colored card on a dark gradient — a big section number rolls in, a nav breadcrumb fades, a vibrant orange card slides in from the right and the title rises. Confident, high-impact, modern. Distilled from the frontend-slides \"Bold Signal\" preset.\n",
+  "tags": [
+    "bold",
+    "card",
+    "dark",
+    "orange",
+    "section",
+    "signal",
+    "high-impact"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "section": {
+        "type": "string",
+        "maxLength": 8,
+        "description": "Section number, e.g. 01/04"
+      },
+      "nav": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Breadcrumb items; first is active"
+      },
+      "card_label": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Small uppercase label on the orange card"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 48,
+        "description": "Big card title (1-2 lines)"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 6,
+        "default": 4
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "section": "01/04",
+      "nav": [
+        "Tín hiệu",
+        "Xây dựng",
+        "Phát hành",
+        "Mở rộng"
+      ],
+      "card_label": "Ra mắt · 2026",
+      "title": "Mang theo agent của riêng bạn."
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

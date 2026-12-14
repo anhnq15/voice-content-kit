@@ -1,0 +1,55 @@
+{
+  "id": "frame-logo-outro",
+  "name": "Logo Outro Frame",
+  "description": "Segmented logo assembly + glow bloom + tagline reveal — perfect for video outros and brand closing frames.\n",
+  "tags": [
+    "logo",
+    "outro",
+    "branding",
+    "end-card",
+    "frame",
+    "glow"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "brand_name"
+    ],
+    "properties": {
+      "brand_name": {
+        "type": "string",
+        "maxLength": 60,
+        "description": "Brand or product name displayed below the logo"
+      },
+      "tagline": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Tagline shown beneath the brand name"
+      },
+      "primary_url": {
+        "type": "string",
+        "description": "Footer URL or CTA link"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 10,
+        "default": 5
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "brand_name": "Open Design",
+      "tagline": "Thiết kế tự tiến hoá",
+      "primary_url": "open-design.ai",
+      "duration_sec": 5
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

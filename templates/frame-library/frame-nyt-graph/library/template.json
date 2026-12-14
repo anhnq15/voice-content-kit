@@ -1,0 +1,23 @@
+{
+  "id": "frame-nyt-graph",
+  "name": "NYT Graph",
+  "description": "Animated data chart in print editorial style\n",
+  "tags": [
+    "data",
+    "chart",
+    "editorial",
+    "nyt",
+    "line-graph"
+  ],
+  "entry": "index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "vietnameseReady": true
+}

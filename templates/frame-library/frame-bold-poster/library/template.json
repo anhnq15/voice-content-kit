@@ -1,0 +1,89 @@
+{
+  "id": "frame-bold-poster",
+  "name": "Bold Poster",
+  "description": "A 1970s European editorial poster, in motion. A red rule draws across under a mono kicker, a giant Bungee figure rotates and drops in, a three-line headline rises line-by-line each on its own tilt, an italic serif standfirst fades up, and an ink footer rule draws in. Loud, confident, unmistakably print. Distilled from the frontend-slides \"Bold Poster\" template.\n",
+  "tags": [
+    "poster",
+    "editorial",
+    "bold",
+    "serif",
+    "red",
+    "print",
+    "manifesto",
+    "tilted",
+    "high-impact"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "headline"
+    ],
+    "properties": {
+      "kicker": {
+        "type": "string",
+        "maxLength": 24,
+        "description": "Small uppercase mono label, top-left (e.g. Manifesto)"
+      },
+      "date": {
+        "type": "string",
+        "maxLength": 24,
+        "description": "Top-right mono metadata (e.g. Vol. 04 · 2026)"
+      },
+      "figure": {
+        "type": "string",
+        "maxLength": 4,
+        "description": "Giant red display figure (e.g. a number or 1-2 chars)"
+      },
+      "headline": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "description": "Up to 3 headline lines; line 2 renders in red"
+      },
+      "standfirst": {
+        "type": "string",
+        "maxLength": 160,
+        "description": "Italic serif sub-line under the headline"
+      },
+      "footer_left": {
+        "type": "string",
+        "maxLength": 32,
+        "description": "Footer left metadata"
+      },
+      "footer_right": {
+        "type": "string",
+        "maxLength": 32,
+        "description": "Footer right metadata (renders in red)"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 4,
+        "maximum": 6,
+        "default": 5
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "kicker": "Tuyên ngôn",
+      "date": "Số 04 · 2026",
+      "figure": "03",
+      "headline": [
+        "Hãy làm",
+        "vang dội.",
+        "Và bền lâu."
+      ],
+      "standfirst": "Mỗi khung hình phải chạm tới người xem như một trang in — chữ đậm chắc, một điểm nhấn đỏ duy nhất, kẻ dòng bằng mực.",
+      "footer_left": "Bold Poster",
+      "footer_right": "html-video"
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

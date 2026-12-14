@@ -1,0 +1,52 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 5,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "eyebrow": {
+        "type": "string",
+        "maxLength": 48,
+        "description": "Green uppercase eyebrow on the card",
+        "minLength": 1
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 60,
+        "description": "Card headline; wrap one accent word in warm terracotta",
+        "minLength": 1
+      },
+      "caption": {
+        "type": "string",
+        "maxLength": 160,
+        "description": "Supporting paragraph under the title",
+        "minLength": 1
+      },
+      "node_count": {
+        "type": "number",
+        "minimum": 4,
+        "maximum": 8,
+        "default": 8,
+        "description": "Number of radial nodes around the core"
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".eyebrow": "eyebrow",
+      ".title": "title",
+      ".caption": "caption"
+    }
+  }
+}

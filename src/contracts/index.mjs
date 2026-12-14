@@ -66,7 +66,7 @@ export function validate(name, value, location = name) {
   return value;
 }
 
-export function promptSchema(name, { chibi = false } = {}) {
+export function promptSchema(name, { chibi = false, frameLibrary = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
@@ -91,6 +91,7 @@ export function promptSchema(name, { chibi = false } = {}) {
     delete prompt.definitions.box;
   }
   if (name === 'frame-plan/v1') {
+    if (!frameLibrary) delete prompt.properties.scenes.items.properties.data;
     if (chibi) {
       if (!prompt.properties.scenes.items.required.includes('chibi')) {
         prompt.properties.scenes.items.required.push('chibi');

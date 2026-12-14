@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { scriptFor } from './generation.mjs';
-import { resolveTemplate } from './template.mjs';
+import { resolveTemplate, selectPresentation } from './template.mjs';
 import { atomicWrite, json, readBounded, sha256 } from './files.mjs';
 import { withRunLock } from './lock.mjs';
 
@@ -57,6 +57,7 @@ export function createArtifactService(root) {
       ...(options.dedupPolicy ? { dedupPolicy: options.dedupPolicy } : {}),
       ...(options.lineage ? { lineage: options.lineage } : {}),
       sourceHash: sha256(json(source)), templateHash: template.hash,
+      ...(template.presentation && { presentation: template.presentation }),
       template: `${template.manifest.id}@${template.manifest.version}`,
       ai: config.ai, generation: config.generation, attempts: [],
     };
@@ -83,7 +84,8 @@ export function createArtifactService(root) {
   async function snapshots(run) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
-    const template = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });
+    const pack = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });
+    const template = selectPresentation(pack, run.presentation);
     if (sha256(json(source)) !== run.sourceHash || sha256(source.text) !== source.sha256 || template.hash !== run.templateHash) {
       throw new Error('Run source or template snapshot hash mismatch');
     }

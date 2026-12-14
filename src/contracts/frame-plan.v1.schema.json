@@ -90,6 +90,7 @@
               { "$ref": "#/definitions/captionOptions" }
             ]
           },
+          "data": { "type": "object" },
           "page": { "$ref": "#/definitions/id" },
           "transition": { "$ref": "#/definitions/transition" },
           "sfx": {

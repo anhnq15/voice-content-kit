@@ -1,0 +1,86 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 15,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title",
+      "subtitle",
+      "labels",
+      "values",
+      "barLabel",
+      "lineLabel",
+      "rates"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "subtitle": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "labels": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        }
+      },
+      "values": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "barLabel": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 56
+      },
+      "lineLabel": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 56
+      },
+      "rates": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {},
+    "compositions/nyt-chart.html": {
+      ".headline": "title",
+      ".subtitle": "subtitle",
+      ".key-text:first-of-type": "barLabel",
+      ".key-item:last-child .key-text": "lineLabel",
+      ".key-item:first-child .key-text": "barLabel"
+    }
+  }
+}

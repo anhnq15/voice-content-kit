@@ -1,0 +1,270 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { posix as path } from 'node:path';
+import Ajv from 'ajv';
+import { load } from 'cheerio';
+import { frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
+
+const require = createRequire(import.meta.url);
+const gsap = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
+const clock = readFileSync(new URL('../../../runtime/frame-library-clock.js', import.meta.url), 'utf8');
+const types = {
+  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+};
+const ajv = new Ajv({ allErrors: true });
+
+export function prepareFrameLibrary(manifest, files) {
+  const prefix = manifest.frameLibrary + '/';
+  const read = (file) => {
+    const bytes = files.get(prefix + file);
+    if (!bytes) throw new Error(`Missing Frame library resource: ${file}`);
+    return bytes;
+  };
+  const pack = JSON.parse(read('pack.json'));
+  const { modes, default: selected } = pack.presentation ?? {};
+  if (!Array.isArray(modes) || !modes.every((mode) => typeof mode === 'boolean') || !modes.includes(selected)
+      || !Number.isFinite(pack.seconds) || pack.seconds <= 0) {
+    throw new Error(`Invalid Frame library configuration: ${manifest.id}`);
+  }
+  const check = ajv.compile(pack.schema);
+  ajv.removeSchema(pack.schema);
+  const library = { ...pack, read, has: (file) => files.has(prefix + file), check,
+    html: read(pack.entry).toString('utf8') };
+  if (modes.includes(true)) {
+    const poses = {
+      compare: ['neutral', 'a', 'b'],
+      ads: ['fashion', 'beauty', 'tech'],
+    }[pack.presenter];
+    const $ = load(library.html);
+    if (!poses || $('.presenter-stage').length !== 1) throw new Error(`Missing Chibi layout: ${manifest.id}`);
+    for (const pose of poses) {
+      const images = $(`.presenter-stage img#presenter-${pose}`);
+      const src = images.attr('src');
+      if (images.length !== 1 || !src || !['.png', '.webp'].includes(path.extname(src))
+          || !resolveAssetFile(library, library.entry, src).bytes.length) {
+        throw new Error(`Missing Chibi pose ${pose}: ${manifest.id}`);
+      }
+    }
+  }
+  return library;
+}
+
+export function validateFrameLibraryPlan(template, plan, location) {
+  const { frameLibrary: pack, presentation } = template;
+  for (const [i, scene] of plan.scenes.entries()) {
+    const field = `${location}/scenes/${i}`;
+    if (!pack.check(scene.data)) {
+      throw new Error(`${field}/data ${ajv.errorsText(pack.check.errors)}`);
+    }
+    if (presentation.chibi && pack.presenter === 'compare') {
+      const segments = scene.chibi?.segments;
+      if (!segments || scene.chibi.pose || scene.chibi.highlight
+          || segments.some(({ at, highlight }) => at !== undefined || highlight)
+          || segments.map(({ text }) => text.trim()).join(' ').replace(/\s+/g, ' ') !== scene.narration.trim().replace(/\s+/g, ' ')) {
+        throw new Error(`${field}/chibi/segments must partition the narration in order and contain only pose and text`);
+      }
+    } else if (scene.chibi) {
+      throw new Error(`${field}/chibi is unavailable in this template presentation`);
+    }
+  }
+}
+
+function scriptJSON(value) {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
+function scriptText(source) {
+  return source.replace(/<\/script/gi, '<\\/script');
+}
+
+function resolveAssetFile(pack, owner, value) {
+  const local = path.normalize(path.join(path.dirname(owner), value));
+  const file = pack.has(local) ? local : value.replace(/^\.\.\//, '');
+  const type = types[path.extname(file)];
+  if (!type || /^(?:[./]|\w+:)/.test(value) && !value.startsWith('../') && !value.startsWith('./')) {
+    throw new Error(`Unsupported Frame library resource: ${value}`);
+  }
+  return { type, bytes: pack.read(file) };
+}
+
+function assetURL(pack, owner, value) {
+  if (value.startsWith('#') || value.startsWith('data:')) return value;
+  const { type, bytes } = resolveAssetFile(pack, owner, value);
+  return `data:${type};base64,${bytes.toString('base64')}`;
+}
+
+function cssAssets(pack, owner, css) {
+  return css
+    .replace(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;/gi, '')
+    .replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (_match, _quote, value) => {
+      if (value === 'https://www.transparenttextures.com/patterns/natural-paper.png') {
+        return 'repeating-linear-gradient(128deg, transparent 0 2px, #7a5e471e 2px 3px)';
+      }
+      return `url("${assetURL(pack, owner, value)}")`;
+    });
+}
+
+function setCopy($, selector, value = '') {
+  const targets = $(selector);
+  targets.each((i, element) => {
+    const target = $(element);
+    if (Array.isArray(value) && targets.length === 1) {
+      target.empty();
+      value.forEach((line, index) => {
+        if (index) target.append('<br>');
+        target.append($('<span>').text(String(line)));
+      });
+      return;
+    }
+    const copy = Array.isArray(value) ? value[i] ?? '' : value;
+    target.text(String(copy));
+    if (target.attr('data-text') !== undefined) target.attr('data-text', String(copy));
+  });
+}
+
+function bindFields($, pack, owner, data) {
+  for (const [selector, key] of Object.entries(pack.bindings[owner] ?? {})) {
+    const value = key.split('.').reduce((object, part) => object?.[part], data);
+    setCopy($, selector, value);
+  }
+  if (owner === pack.entry && data.data && Array.isArray(data.data)) {
+    const chart = $('svg').filter((_, element) => $(element).find('text').length > 4).first();
+    if (chart.length && data.data.length) {
+      const max = Math.max(1, ...data.data.map(({ value }) => Math.abs(value)));
+      chart.empty().attr('viewBox', '0 0 950 580');
+      data.data.forEach(({ label, value }, i) => {
+        const y = 16 + i * (535 / data.data.length);
+        const row = $('<g>');
+        row.append($('<text>').attr({ x: 15, y: y + 25, fill: '#1a1511', 'font-size': 25 }).text(label));
+        row.append($('<rect>').attr({ x: 260, y, height: 30, width: Math.abs(value) / max * 565, fill: '#b7192b' }));
+        row.append($('<text>').attr({ x: 270 + Math.abs(value) / max * 565, y: y + 25, fill: '#1a1511', 'font-size': 24 }).text(String(value)));
+        chart.append(row);
+      });
+    }
+  }
+}
+
+function prepareMarkup($, owner, pack, data, depth = 0) {
+  if (depth > 8) throw new Error('Frame library composition nesting exceeds limit');
+  bindFields($, pack, owner, data);
+  // Sound belongs to the pipeline mixer. Source-video placeholders are decorative backdrops.
+  $('audio, iframe, base, object, embed, [data-composition-src$="/captions.html"]').remove();
+  $('video').each((_, element) => {
+    const { id, class: className, style, ...attributes } = element.attribs;
+    const backdrop = $('<div>').attr('aria-hidden', 'true');
+    for (const [name, value] of Object.entries({ id, class: className, style })) {
+      if (value !== undefined) backdrop.attr(name, value);
+    }
+    for (const [name, value] of Object.entries(attributes)) {
+      if (name.startsWith('data-')) backdrop.attr(name, value);
+    }
+    $(element).replaceWith(backdrop);
+  });
+  $('link, meta[http-equiv]').remove();
+  $('script[src]').each((_, element) => {
+    const script = $(element);
+    const src = script.attr('src');
+    if (!/^https:\/\/(?:cdn\.jsdelivr\.net\/npm\/gsap@3\.14\.2\/dist\/gsap\.min\.js|cdn\.tailwindcss\.com)\/?$/.test(src)) {
+      throw new Error(`Unsupported Frame library script: ${src}`);
+    }
+    script.remove();
+  });
+  $('script').each((_, element) => {
+    const script = $(element);
+    if (script.attr('type') && script.attr('type') !== 'text/javascript') return;
+    script.html(`(() => {\n${script.html()}\n})();`);
+  });
+  $('[src]').each((_, element) => {
+    const node = $(element);
+    node.attr('src', assetURL(pack, owner, node.attr('src')));
+  });
+  $('svg use[href], svg image[href], svg use[xlink\\:href], svg image[xlink\\:href]').each((_, element) => {
+    const node = $(element);
+    for (const attribute of ['href', 'xlink:href']) {
+      if (node.attr(attribute)) node.attr(attribute, assetURL(pack, owner, node.attr(attribute)));
+    }
+  });
+  $('style').each((_, element) => $(element).html(cssAssets(pack, owner, $(element).html())));
+  $('[style]').each((_, element) => $(element).attr('style', cssAssets(pack, owner, $(element).attr('style'))));
+  for (const suffix of ['-fonts.css', '-utilities.css']) {
+    const css = owner.replace(/\.html$/, suffix);
+    if (pack.has(css)) {
+      const style = $('<style>').html(cssAssets(pack, owner, pack.read(css).toString('utf8')));
+      if ($('head').length) $('head').prepend(style);
+      else $.root().prepend(style);
+    }
+  }
+  $('[data-composition-src]').each((_, element) => {
+    const node = $(element);
+    const file = path.normalize(path.join(path.dirname(owner), node.attr('data-composition-src')));
+    const fragment = load(pack.read(file).toString('utf8').replaceAll('__VIDEO_DURATION__', String(pack.seconds)), {}, false);
+    const body = load(fragment('template').first().html() ?? fragment.html(), {}, false);
+    prepareMarkup(body, file, pack, data, depth + 1);
+    node.attr('data-kit-composition', '').removeAttr('data-composition-src').append(body.html());
+  });
+}
+
+function preparePage(template, window, timing, cues) {
+  const { frameLibrary: pack, presentation } = template;
+  const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
+  const segments = pack.presenter === 'compare' && presentation.chibi
+    ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
+      at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
+      state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
+    }))
+    : [];
+  // Remove disabled pose sources before materializing HTML resources.
+  if (pack.presenter === 'compare') {
+    if (!presentation.chibi) $('.presenter-stage img').removeAttr('src');
+    setCopy($, '#card-a .tech-mark', [...window.data.sideA.title][0]);
+    setCopy($, '#card-b .tech-mark', [...window.data.sideB.title][0]);
+    $('.comparison-board').attr('aria-label', `${window.data.sideA.title} và ${window.data.sideB.title}`);
+  }
+  const data = window.data;
+  prepareMarkup($, pack.entry, pack, data);
+  const scripts = `window.__kitInput = ${scriptJSON(data)}; window.__kitPresenter = ${scriptJSON(segments)};
+    window.__hvPlayed = true; window.__timelines = {};
+    window.addEventListener('error', (event) => { window.__kitError = event.message; });`;
+  $('head').prepend(
+    $('<meta>').attr({
+      'http-equiv': 'Content-Security-Policy',
+      content: "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
+    }),
+    $('<script>').html(scriptText(scripts)),
+    $('<script>').html(scriptText(gsap)),
+  );
+  $('body').append($('<script>').html(scriptText(clock)));
+  if (pack.presenter === 'compare' && !presentation.chibi) {
+    $('head').append($('<style>').html('.presenter-stage { display: none !important }'));
+  }
+  return $.html();
+}
+
+export function renderFrameLibrary(template, scenes, timing, cues) {
+  const files = new Map();
+  const windows = frameWindows(scenes, timing);
+  for (const window of windows) {
+    files.set(window.id, preparePage(template, window, timing, cues));
+  }
+  return {
+    files,
+    library: {
+      seconds: template.frameLibrary.seconds,
+      ...(template.presentation.chibi && template.frameLibrary.presenter === 'compare' && { captionBottom: 105 }),
+    },
+  };
+}
+
+export function frameLibrarySound(pack, scenes, timing, audio) {
+  if (!pack.soundEffects?.length || audio?.sfx?.cues || audio?.sfx?.enabled === false) return audio;
+  const cues = frameWindows(scenes, timing).flatMap((window) => (
+    pack.soundEffects.map(({ assetId, at, volume }) => ({
+      frameId: window.id,
+      assetId,
+      volume,
+      offsetMs: Math.floor(at / pack.seconds * (window.endMs - window.startMs)),
+    }))
+  ));
+  return { ...audio, sfx: { ...audio?.sfx, cues } };
+}

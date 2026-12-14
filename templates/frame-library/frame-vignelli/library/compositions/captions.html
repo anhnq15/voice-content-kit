@@ -1,0 +1,188 @@
+<template id="captions-template">
+  <div
+    data-composition-id="captions"
+    data-width="1080"
+    data-height="1920"
+    data-duration="__VIDEO_DURATION__"
+  >
+    <div id="captions-container"></div>
+
+    <style>
+      [data-composition-id="captions"] {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1080px;
+        height: 1920px;
+        font-family: "Helvetica", "Helvetica Neue", Arial, sans-serif;
+        font-weight: 900; /* Helvetica Black/Bold */
+        text-transform: uppercase;
+        pointer-events: none;
+      }
+
+      [data-composition-id="captions"] #captions-container {
+        position: absolute;
+        inset: 0;
+      }
+
+      [data-composition-id="captions"] .caption-group {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        width: auto;
+        max-width: 920px; /* 1080 - 2*80 */
+        bottom: 672px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        opacity: 0;
+        z-index: 10;
+      }
+
+      [data-composition-id="captions"] .caption-text {
+        font-size: 64px;
+        line-height: 1.1;
+        color: #000000;
+        background-color: #ffffff;
+        padding: 15px 30px;
+        border-top: 8px solid #cc0000; /* Vignelli Red top border accent */
+        display: inline-block;
+        letter-spacing: -0.02em; /* Tight Helvetica spacing */
+        white-space: nowrap; /* Prevent wrapping at the element level */
+        max-width: 900px;
+        overflow: hidden;
+      }
+    </style>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script>
+      (function () {
+        const TRANSCRIPT = [
+          { text: "Chúng", start: 0.14, end: 0.239 },
+          { text: "tôi", start: 0.28, end: 0.459 },
+          { text: "hỏi", start: 0.5, end: 0.619 },
+          { text: "bạn", start: 0.659, end: 0.779 },
+          { text: "cần gì.", start: 0.8, end: 1.179 },
+          { text: "Bốn", start: 1.199, end: 1.619 },
+          { text: "mươi bảy", start: 1.699, end: 1.96 },
+          { text: "phần", start: 1.979, end: 2.059 },
+          { text: "trăm", start: 2.099, end: 2.299 },
+          { text: "nói", start: 2.319, end: 2.499 },
+          { text: "cần đồ họa", start: 2.559, end: 2.839 },
+          { text: "chuyển động,", start: 2.899, end: 3.759 },
+          { text: "sáu", start: 3.799, end: 4.159 },
+          { text: "mươi hai", start: 4.239, end: 4.559 },
+          { text: "phần", start: 4.639, end: 4.799 },
+          { text: "trăm", start: 4.859, end: 5.199 },
+          { text: "nói", start: 5.239, end: 5.639 },
+          { text: "nội", start: 5.679, end: 5.779 },
+          { text: "dung", start: 5.859, end: 6.219 },
+          { text: "tĩnh", start: 6.259, end: 6.339 },
+          { text: "làm mất chú ý,", start: 6.379, end: 7.299 },
+          { text: "và", start: 7.319, end: 7.439 },
+          { text: "ba", start: 7.48, end: 7.599 },
+          { text: "trong", start: 7.679, end: 7.779 },
+          { text: "bốn", start: 7.799, end: 7.879 },
+          { text: "người", start: 7.94, end: 8.139 },
+          { text: "nói", start: 8.279, end: 8.46 },
+          { text: "biết", start: 8.519, end: 8.6 },
+          { text: "giao", start: 8.619, end: 8.739 },
+          { text: "diện", start: 8.8, end: 8.88 },
+          { text: "muốn", start: 8.92, end: 9.079 },
+          { text: "nhưng", start: 9.119, end: 9.259 },
+          { text: "thiếu", start: 9.279, end: 9.619 },
+          { text: "kỹ", start: 9.779, end: 9.88 },
+          { text: "năng", start: 9.92, end: 10.1 },
+          { text: "chỉnh", start: 10.159, end: 10.3 },
+          { text: "sửa.", start: 10.3, end: 10.42 },
+          { text: "Vì", start: 10.5, end: 10.779 },
+          { text: "vậy", start: 10.86, end: 11.139 },
+          { text: "chúng", start: 11.159, end: 11.239 },
+          { text: "tôi", start: 11.279, end: 11.439 },
+          { text: "đã xây", start: 11.46, end: 12.239 },
+          { text: "dựng", start: 12.3, end: 12.38 },
+          { text: "nên", start: 12.399, end: 12.519 },
+          { text: "nền", start: 12.539, end: 12.759 },
+          { text: "tảng", start: 12.759, end: 12.84 },
+          { text: "Hyperframes", start: 12.84, end: 13.119 },
+        ];
+        const tl = gsap.timeline({ paused: true });
+        const container = document.getElementById("captions-container");
+
+        // Group words into single lines (max words or based on pauses/sentence ends)
+        function groupTranscript(transcript, maxWords = 3) {
+          const groups = [];
+          let currentGroup = [];
+
+          transcript.forEach((word, index) => {
+            currentGroup.push(word);
+
+            const nextWord = transcript[index + 1];
+            const isPause = nextWord && nextWord.start - word.end > 0.15;
+            const isSentenceEnd =
+              word.text.includes(".") || word.text.includes("?") || word.text.includes("!");
+
+            if (currentGroup.length >= maxWords || isPause || isSentenceEnd || !nextWord) {
+              groups.push({
+                words: currentGroup,
+                start: currentGroup[0].start,
+                end: currentGroup[currentGroup.length - 1].end,
+                text: currentGroup.map((w) => w.text).join(" "),
+              });
+              currentGroup = [];
+            }
+          });
+          return groups;
+        }
+
+        const captionGroups = groupTranscript(TRANSCRIPT);
+
+        captionGroups.forEach((group, index) => {
+          const div = document.createElement("div");
+          div.className = "caption-group";
+          div.id = `group-${index}`;
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "caption-text";
+          textSpan.innerText = group.text;
+
+          div.appendChild(textSpan);
+          container.appendChild(div);
+
+          // Animation: Modern "expo.out" transitions
+          // Entrance
+          tl.fromTo(
+            div,
+            { opacity: 0, y: 20 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.4,
+              ease: "expo.out",
+            },
+            group.start,
+          );
+
+          // Exit
+          tl.to(
+            div,
+            {
+              opacity: 0,
+              y: -10,
+              duration: 0.3,
+              ease: "expo.out",
+            },
+            group.end - 0.3,
+          );
+
+          // Hard kill to ensure caption is hidden
+          tl.set(div, { opacity: 0, visibility: "hidden" }, group.end);
+        });
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines["captions"] = tl;
+      })();
+    </script>
+  </div>
+</template>

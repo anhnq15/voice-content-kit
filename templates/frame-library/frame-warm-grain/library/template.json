@@ -1,0 +1,20 @@
+{
+  "id": "frame-warm-grain",
+  "name": "Warm Grain",
+  "description": "Cream aesthetic with grain texture\n",
+  "tags": [
+    "lifestyle",
+    "warm",
+    "grain",
+    "cream",
+    "editorial"
+  ],
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "resolution": {"width": 1080, "height": 1920},
+  "vietnameseReady": true
+}

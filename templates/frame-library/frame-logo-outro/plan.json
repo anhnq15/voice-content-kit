@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Logo Outro Frame",
+    "description": "Segmented logo assembly + glow bloom + tagline reveal — perfect for video outros and brand closing frames.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "brand_name": "Open Design",
+        "tagline": "Thiết kế tự tiến hoá",
+        "primary_url": "open-design.ai"
+      }
+    }
+  ]
+}

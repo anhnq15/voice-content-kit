@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Play Mode",
+    "description": "Playful elastic animations\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "Bắt đầu học qua dự án",
+        "points": [
+          "Chọn việc nhỏ",
+          "Thử và đo lại",
+          "Chia sẻ kết quả"
+        ],
+        "figures": [
+          "01",
+          "02",
+          "03"
+        ]
+      }
+    }
+  ]
+}

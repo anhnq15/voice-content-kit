@@ -569,7 +569,8 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
     if (!pageHtml) {
       throw new Error(`${field}/page is not a snapshot Frame HTML page: ${scene.page}`);
     }
-    const needsDomCheck = Boolean(packConfig.readability?.requiredElementIds?.length || scene.chibi);
+    const sceneChibi = template.frameLibrary ? null : scene.chibi;
+    const needsDomCheck = Boolean(packConfig.readability?.requiredElementIds?.length || sceneChibi);
     const $ = needsDomCheck ? load(pageHtml) : null;
     if (packConfig.readability?.requiredElementIds?.length) {
       for (const elementId of packConfig.readability.requiredElementIds) {
@@ -578,17 +579,17 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
         }
       }
     }
-    if (scene.chibi) {
+    if (sceneChibi) {
       if (!chibiConfig) {
         throw new Error(`${field}/chibi requires template renderer/chibi`);
       }
-      if (scene.chibi.pose !== undefined) {
-        validateChibiPose(scene.chibi.pose, `${field}/chibi/pose`);
+      if (sceneChibi.pose !== undefined) {
+        validateChibiPose(sceneChibi.pose, `${field}/chibi/pose`);
       }
-      if (scene.chibi.highlight) {
-        validateChibiHighlight(scene.chibi.highlight, $, scene.page, `${field}/chibi/highlight`);
+      if (sceneChibi.highlight) {
+        validateChibiHighlight(sceneChibi.highlight, $, scene.page, `${field}/chibi/highlight`);
       }
-      for (const [segIdx, seg] of (scene.chibi.segments ?? []).entries()) {
+      for (const [segIdx, seg] of (sceneChibi.segments ?? []).entries()) {
         validateChibiPose(seg.pose, `${field}/chibi/segments/${segIdx}/pose`);
         if (seg.highlight) {
           validateChibiHighlight(seg.highlight, $, scene.page, `${field}/chibi/segments/${segIdx}/highlight`);

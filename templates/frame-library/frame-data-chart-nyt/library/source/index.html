@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Biểu đồ NYT · MAU AI Agent 2018–2026</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+Pro:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  body { font-family:'IBM Plex Sans','Be Vietnam Pro',system-ui,sans-serif; background:#f7f5ee; color:#1a1a1a; margin:0; }
+  .serif { font-family:'Source Serif Pro',Georgia,serif; }
+  .mono { font-family:'IBM Plex Mono',ui-monospace,monospace; }
+  .nyt-red { color:#a91d1d; }
+  .nyt-red-fill { fill:#a91d1d; }
+  .kicker { font-size:18px; letter-spacing:0.14em; text-transform:uppercase; }
+  @keyframes draw { from { stroke-dashoffset: 1400 } to { stroke-dashoffset: 0 } }
+  .line { stroke-dasharray:1400; animation: draw 1.4s ease-out forwards; animation-delay: .4s; opacity:0; animation-fill-mode: forwards; }
+  .line { animation: draw 1.4s ease-out .4s forwards, fadeIn .1s linear .4s forwards; }
+  @keyframes fadeIn { to { opacity:1 } }
+</style>
+</head>
+<body class="flex flex-col" style="width:1080px;height:1920px;overflow:hidden;box-sizing:border-box;padding:110px 60px 0;">
+  <article class="w-full">
+    <header class="flex items-baseline justify-between">
+      <div class="kicker nyt-red font-semibold">DỮ LIỆU</div>
+      <div class="kicker opacity-60 mono">04 · CHART</div>
+    </header>
+
+    <h1 class="serif mt-6 leading-[1.08] font-medium" style="font-size:58px">
+      Người dùng AI agent bứt phá theo <span class="nyt-red italic">hai nhịp sau 2024</span> — nhịp đầu nhờ Claude / GPT trên đám mây, nhịp sau nhờ CLI agent chạy cục bộ.
+    </h1>
+
+    <!-- chart -->
+    <svg viewBox="0 0 1000 780" class="mt-10 w-full">
+      <!-- y axis hairlines -->
+      <g stroke="#1a1a1a" stroke-width="0.7" opacity="0.25">
+        <line x1="75" y1="90" x2="965" y2="90"/>
+        <line x1="75" y1="300" x2="965" y2="300"/>
+        <line x1="75" y1="510" x2="965" y2="510"/>
+        <line x1="75" y1="720" x2="965" y2="720"/>
+      </g>
+      <!-- y labels -->
+      <g class="mono" font-size="16" fill="#1a1a1a" opacity="0.6">
+        <text x="6" y="95">640M</text>
+        <text x="6" y="305">420M</text>
+        <text x="6" y="515">210M</text>
+        <text x="6" y="725">0</text>
+      </g>
+      <!-- area band -->
+      <path d="M 80 702.5 L 190 693.75 L 300 676.25 L 410 650 L 520 606.25 L 630 545 L 740 457.5 L 850 326.25 L 960 142.5 L 960 720 L 80 720 Z" fill="#a91d1d" opacity="0.06"/>
+      <!-- main line -->
+      <polyline class="line" fill="none" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"
+        points="80,702.5 190,693.75 300,676.25 410,650 520,606.25 630,545 740,457.5 850,326.25 960,142.5" />
+      <!-- accent inflection -->
+      <polyline fill="none" stroke="#a91d1d" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 7"
+        points="740,457.5 850,326.25 960,142.5" />
+      <!-- data points -->
+      <g>
+        <circle cx="80" cy="702.5" r="6" fill="#1a1a1a"/>
+        <circle cx="190" cy="693.75" r="6" fill="#1a1a1a"/>
+        <circle cx="300" cy="676.25" r="6" fill="#1a1a1a"/>
+        <circle cx="410" cy="650" r="6" fill="#1a1a1a"/>
+        <circle cx="520" cy="606.25" r="6" fill="#1a1a1a"/>
+        <circle cx="630" cy="545" r="6" fill="#1a1a1a"/>
+        <circle cx="740" cy="457.5" r="8" class="nyt-red-fill"/>
+        <circle cx="850" cy="326.25" r="8" class="nyt-red-fill"/>
+        <circle cx="960" cy="142.5" r="8" class="nyt-red-fill"/>
+      </g>
+      <!-- annotations -->
+      <g class="mono" font-size="17" fill="#1a1a1a">
+        <text x="726" y="445" text-anchor="end">2024 · 310M</text>
+        <text x="840" y="302" class="nyt-red-fill">2025 · 468M</text>
+        <text x="948" y="120" class="nyt-red-fill" text-anchor="end">2026 · 640M</text>
+      </g>
+      <!-- inflection callout -->
+      <g class="serif" font-style="italic" fill="#a91d1d">
+        <text x="690" y="580" font-size="21">⤴ Điểm bùng nổ</text>
+        <text x="690" y="608" font-size="21">CLI agent cục bộ phổ biến</text>
+      </g>
+      <!-- x labels -->
+      <g class="mono" font-size="16" fill="#1a1a1a" opacity="0.6">
+        <text x="80" y="758" text-anchor="middle">'18</text>
+        <text x="190" y="758" text-anchor="middle">'19</text>
+        <text x="300" y="758" text-anchor="middle">'20</text>
+        <text x="410" y="758" text-anchor="middle">'21</text>
+        <text x="520" y="758" text-anchor="middle">'22</text>
+        <text x="630" y="758" text-anchor="middle">'23</text>
+        <text x="740" y="758" text-anchor="middle">'24</text>
+        <text x="850" y="758" text-anchor="middle">'25</text>
+        <text x="960" y="758" text-anchor="middle">'26</text>
+      </g>
+    </svg>
+
+    <footer class="mt-6 flex items-baseline justify-between mono text-[14px] opacity-60">
+      <span>Dữ liệu theo nguồn</span>
+      <span>Biểu đồ · HTML-Anything</span>
+      <span>NYT-STYLE</span>
+    </footer>
+  </article>
+</body>
+</html>

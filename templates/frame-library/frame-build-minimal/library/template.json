@@ -1,0 +1,56 @@
+{
+  "id": "frame-build-minimal",
+  "name": "Build Minimal",
+  "description": "Luxury-minimal whitespace hero — a single word reveals letter by letter in ultra-thin Inter, a warm-gold hairline extends, thin indicators rise and breathe. Calm, premium, 70%+ whitespace. Distilled from the huashu-design \"Build Studio\" philosophy.\n",
+  "tags": [
+    "minimal",
+    "luxury",
+    "whitespace",
+    "hero",
+    "gold",
+    "build",
+    "thin"
+  ],
+  "entry": "source/index.html",
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "hero"
+    ],
+    "properties": {
+      "eyebrow": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Tiny uppercase eyebrow above the hero word"
+      },
+      "hero": {
+        "type": "string",
+        "maxLength": 16,
+        "description": "The single hero word, revealed letter by letter"
+      },
+      "desc": {
+        "type": "string",
+        "maxLength": 140,
+        "description": "Two short centered lines under the gold rule"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 4,
+        "maximum": 7,
+        "default": 5
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "eyebrow": "Trợ lý thiết kế",
+      "hero": "Tiến hoá",
+      "desc": "Mỗi lần sử dụng là một bước tiến hoá. Từ thủ công, đến trợ giúp, đến tự hoàn thiện."
+    }
+  ],
+  "vietnameseReady": true,
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

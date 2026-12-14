@@ -1,0 +1,59 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 15,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "question",
+      "yes",
+      "maybe",
+      "options"
+    ],
+    "properties": {
+      "question": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "yes": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "maybe": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "options": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        }
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {},
+    "compositions/decision_tree.html": {
+      "#node-root": "question",
+      "#node-yes": "yes",
+      "#node-not-sure": "maybe",
+      "#python-text, #node-nocode, #node-website, #node-course": "options",
+      "#label-yes": "yes",
+      "#label-not-sure": "maybe"
+    }
+  }
+}

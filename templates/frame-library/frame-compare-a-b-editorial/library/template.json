@@ -1,0 +1,144 @@
+{
+  "id": "frame-compare-a-b-editorial",
+  "name": "So sánh A/B · Editorial",
+  "description": "Bố cục tạp chí nền kem, mực chàm và điểm nhấn san hô ấm.",
+  "family": "compare-a-b",
+  "theme": "editorial",
+  "assetTemplate": "frame-compare-a-b",
+  "tags": [
+    "comparison",
+    "technology",
+    "terminal",
+    "split",
+    "data",
+    "explainer",
+    "editorial",
+    "warm"
+  ],
+  "entry": "index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "required": ["sideA", "sideB", "explainer", "presenterSegments", "presenterTimeline"],
+    "properties": {
+      "sideA": {
+        "type": "object",
+        "description": "Nhãn, tiêu đề, mô tả ngắn và số liệu của phương án A."
+      },
+      "sideB": {
+        "type": "object",
+        "description": "Nhãn, tiêu đề, mô tả ngắn và số liệu của phương án B."
+      },
+      "terminal": {
+        "type": "object",
+        "description": "Một dòng bằng chứng hoặc lệnh terminal so sánh trực tiếp hai bên."
+      },
+      "explainer": {
+        "type": "string",
+        "description": "Một câu diễn giải độc lập, tối đa 14 từ, luôn nằm trên presenter."
+      },
+      "presenterSegments": {
+        "type": "array",
+        "description": "Nguồn ngữ nghĩa: các đoạn narration liên tiếp gắn neutral/a/b. Ghép text phải bằng narration; hệ thống tự tính presenterTimeline.",
+        "items": {
+          "type": "object",
+          "required": ["state", "text"],
+          "properties": {
+            "state": { "type": "string", "enum": ["neutral", "a", "b"] },
+            "text": { "type": "string" }
+          }
+        }
+      },
+      "presenterTimeline": {
+        "type": "array",
+        "description": "Timeline 0..1 được hệ thống sinh deterministic từ presenterSegments; không tự đoán các mốc at.",
+        "items": {
+          "type": "object",
+          "required": ["at", "state"],
+          "properties": {
+            "at": { "type": "number", "minimum": 0, "maximum": 1 },
+            "state": { "type": "string", "enum": ["neutral", "a", "b"] }
+          }
+        }
+      },
+      "duration_sec": {
+        "type": "number",
+        "default": 13.5
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "sideA": {
+        "label": "A",
+        "title": "REACT",
+        "subtitle": "Virtual DOM",
+        "body": "Linh hoạt · hệ sinh thái lớn",
+        "metric": "42 kB"
+      },
+      "sideB": {
+        "label": "B",
+        "title": "SVELTE",
+        "subtitle": "Compile-time",
+        "body": "Nhẹ · ít boilerplate",
+        "metric": "18 kB"
+      },
+      "terminal": {
+        "left": "React  42 kB",
+        "right": "Svelte  18 kB"
+      },
+      "explainer": "Cùng giải một bài toán — khác cách tối ưu.",
+      "presenterSegments": [
+        { "state": "neutral", "text": "Cùng giải một bài toán." },
+        { "state": "a", "text": "React linh hoạt với hệ sinh thái lớn." },
+        { "state": "b", "text": "Svelte nhẹ nhờ compile-time." },
+        { "state": "neutral", "text": "Lựa chọn phụ thuộc ưu tiên dự án." }
+      ],
+      "presenterTimeline": [
+        { "at": 0, "state": "neutral" },
+        { "at": 0.3, "state": "a" },
+        { "at": 0.62, "state": "b" },
+        { "at": 0.86, "state": "neutral" }
+      ]
+    }
+  ],
+  "generationNotes": [
+    "Giữ layout 60% comparison board phía trên và 40% presenter phía dưới.",
+    "Mọi câu diễn giải phải nằm trọn trong .explainer-callout, không được đặt sau hoặc đè lên presenter.",
+    "Dùng đúng assets/center.png cho neutral, assets/left.png khi nghiêng về A và assets/right.png khi nghiêng về B.",
+    "Chia narration thành presenterSegments đúng ngữ nghĩa; hệ thống tự sinh presenterTimeline. Card A/B lấy focus từ timeline đã sinh, không lấy từ beats.",
+    "Khởi tạo mọi presenter ở opacity 0 rồi hiện pose cần dùng bằng GSAP .to(..., { opacity: 1 }) hoặc .fromTo() kết thúc ở opacity 1; không dùng .from(..., { opacity: 0 }) cho presenter.",
+    "Không mirror, rotate hoặc tái tạo presenter bằng CSS/SVG/AI.",
+    "Ba pose dùng chung chiều cao hiển thị 320px và cùng bottom baseline. Khi render video, renderer giữ presenter thành overlay liên tục; HTML presenter chỉ là preview/fallback."
+  ],
+  "presenterRenderContract": {
+    "owner": "renderer",
+    "heightPx": 320,
+    "bottomPx": 260,
+    "continuousAcrossFrames": true,
+    "transition": "crossfade-slide"
+  },
+  "layoutContract": {
+    "type": "compare-a-b",
+    "sideASelector": "#card-a",
+    "sideBSelector": "#card-b",
+    "equalColumnTolerancePx": 2,
+    "explainerSelector": ".explainer-callout",
+    "presenterSelectors": ["#presenter-neutral", "#presenter-a", "#presenter-b"],
+    "minimumVerticalGapPx": 8
+  },
+  "requiredAssetSources": [
+    "assets/center.png",
+    "assets/left.png",
+    "assets/right.png"
+  ],
+  "requiredElementIds": [
+    "presenter-neutral",
+    "presenter-a",
+    "presenter-b"
+  ],
+  "vietnameseReady": true
+}

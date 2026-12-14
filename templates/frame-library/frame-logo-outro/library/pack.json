@@ -1,0 +1,46 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "source/index.html",
+  "seconds": 5,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "brand_name"
+    ],
+    "properties": {
+      "brand_name": {
+        "type": "string",
+        "maxLength": 60,
+        "description": "Brand or product name displayed below the logo",
+        "minLength": 1
+      },
+      "tagline": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Tagline shown beneath the brand name",
+        "minLength": 1
+      },
+      "primary_url": {
+        "type": "string",
+        "description": "Footer URL or CTA link",
+        "minLength": 1,
+        "maxLength": 180
+      }
+    }
+  },
+  "bindings": {
+    "source/index.html": {
+      ".shimmer": "brand_name",
+      ".tagline": "tagline",
+      ".tagline + div span:first-child": "primary_url",
+      ".meta span:first-child": "primary_url"
+    }
+  }
+}

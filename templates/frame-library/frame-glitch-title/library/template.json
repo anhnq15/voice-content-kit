@@ -1,0 +1,50 @@
+{
+  "id": "frame-glitch-title",
+  "name": "Glitch Title",
+  "description": "Cyberpunk-style glitch title with RGB shift, scanline, and chromatic aberration effects.\n",
+  "tags": [
+    "title",
+    "glitch",
+    "cyberpunk",
+    "rgb-shift",
+    "tech",
+    "scanline"
+  ],
+  "entry": "source/index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "title"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 80,
+        "description": "Main glitch title"
+      },
+      "subtitle": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Optional supporting line"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 8,
+        "default": 4
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "title": "HỆ THỐNG TRỰC TUYẾN",
+      "subtitle": "v2.6.0 — đã khởi tạo",
+      "duration_sec": 4
+    }
+  ],
+  "vietnameseReady": true
+}

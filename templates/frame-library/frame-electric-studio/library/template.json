@@ -1,0 +1,74 @@
+{
+  "id": "frame-electric-studio",
+  "name": "Electric Studio",
+  "description": "Two-panel vertical split with a quote as the hero — white top and electric-blue bottom panels open from the center, a black accent bar grows on the seam, and the quote reveals line by line across the divide. Clean, professional, high contrast. Distilled from the frontend-slides \"Electric Studio\" preset.\n",
+  "tags": [
+    "split-panel",
+    "quote",
+    "blue",
+    "high-contrast",
+    "studio",
+    "editorial"
+  ],
+  "entry": "source/index.html",
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "readabilityContract": {
+    "type": "split-panel-readability",
+    "seamY": 960,
+    "clearancePx": 40,
+    "palette": ["#ffffff", "#4361ee", "#0a0a0a"]
+  },
+  "inputsSchema": {
+    "type": "object",
+    "required": [
+      "quote_lines"
+    ],
+    "properties": {
+      "quote_lines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4,
+        "description": "Quote split into lines; lines crossing into the blue panel render white"
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "Attribution name (on blue panel)"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 60,
+        "description": "Attribution role/subtitle (uppercase)"
+      },
+      "brand": {
+        "type": "string",
+        "maxLength": 24,
+        "description": "Corner brand mark"
+      },
+      "duration_sec": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 6,
+        "default": 4
+      }
+    }
+  },
+  "inputsExamples": [
+    {
+      "quote_lines": [
+        "Một agent.",
+        "Cân mọi engine",
+        "video HTML."
+      ],
+      "name": "html-video",
+      "role": "Tầng meta cho coding agent",
+      "brand": "nexu.io"
+    }
+  ],
+  "vietnameseReady": true
+}

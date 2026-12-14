@@ -1,0 +1,89 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 8,
+  "presentation": {
+    "default": true,
+    "modes": [
+      true
+    ]
+  },
+  "presenter": "ads",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "eyebrow",
+      "headline",
+      "product",
+      "description",
+      "benefits",
+      "persona",
+      "presenterPosition"
+    ],
+    "properties": {
+      "eyebrow": {
+        "type": "string",
+        "description": "Nhãn ngắn phía trên hook.",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "headline": {
+        "type": "string",
+        "description": "Hook chính tối đa 7 từ.",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "product": {
+        "type": "string",
+        "description": "Tên sản phẩm hoặc dòng sản phẩm.",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "description": {
+        "type": "string",
+        "description": "Một câu mô tả giá trị tối đa 16 từ.",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "benefits": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65
+        },
+        "description": "Đúng ba lợi ích ngắn, dễ đọc khi không bật tiếng."
+      },
+      "persona": {
+        "type": "string",
+        "enum": [
+          "fashion",
+          "beauty",
+          "tech"
+        ],
+        "description": "Chọn đúng presenter và palette theo ngành hàng."
+      },
+      "presenterPosition": {
+        "type": "string",
+        "enum": [
+          "left",
+          "center",
+          "right"
+        ],
+        "description": "Vị trí presenter để nhường vùng nội dung; không biểu thị lựa chọn hay so sánh A/B."
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {
+      ".eyebrow": "eyebrow",
+      ".headline": "headline",
+      ".description": "description",
+      "#benefit-1, #benefit-2, #benefit-3": "benefits",
+      "#product": "product"
+    }
+  }
+}

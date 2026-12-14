@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Text + Cursor VFX",
+    "description": "Typewriter text effect with blinking terminal cursor — perfect for code-style reveals or tech demos.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "text": "$ html-video render --template frame-logo-outro",
+        "speed_cps": 15
+      }
+    }
+  ]
+}

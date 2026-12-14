@@ -185,13 +185,15 @@ export function normalizeWorkflowScope(raw) {
   return raw;
 }
 
-export function computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language }) {
+export function computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language, presentation }) {
   const scope = normalizeWorkflowScope(workflowScope);
   const policy = normalizeDedupPolicy(dedupPolicy);
   if (policy === 'source_only') {
     return JSON.stringify(['v1', 'source_only', scope, sourceKey]);
   }
-  return JSON.stringify(['v1', 'default', scope, sourceKey, templateId, language]);
+  const key = ['v1', 'default', scope, sourceKey, templateId, language];
+  if (typeof presentation?.chibi === 'boolean') key.push(presentation.chibi);
+  return JSON.stringify(key);
 }
 
 export function resolveSourceKey(snapshot, explicitSourceKey) {
@@ -523,7 +525,7 @@ function validateImportRecord(raw, index, manifestProvenance) {
       correlationId: typeof raw.correlationId === 'string' && raw.correlationId.trim() ? raw.correlationId.trim() : null,
       workflowScope,
       dedupPolicy,
-      dedupKey: computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language }),
+      dedupKey: computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language, presentation: raw.presentation }),
       sourceKey,
       sourceHash,
       templateId,
@@ -587,6 +589,7 @@ export function createHistoryStore(configOrDbPath) {
     templateId,
     templateVersion = null,
     language,
+    presentation,
     rerender = false,
     rerenderReason = null,
     parentRunId = null,
@@ -599,6 +602,7 @@ export function createHistoryStore(configOrDbPath) {
       sourceKey,
       templateId,
       language,
+      presentation,
     });
 
     return withDatabase(dbPath, { createIfMissing: true }, (db) => (

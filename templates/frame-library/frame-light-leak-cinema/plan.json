@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": {
+    "language": "vi"
+  },
+  "metadata": {
+    "title": "Light Leak Cinema",
+    "description": "Cinematic light leak frame — film grain, lens flare, and editorial 35mm warmth over a hero shot.\n",
+    "hashtags": [
+      "#frame"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "page": "layout",
+      "narration": "Bạn có thể thử cách này với một ví dụ nhỏ.",
+      "data": {
+        "title": "Khung hình đầu tiên là tất cả",
+        "subtitle": "— đạo diễn bởi html-video, 2026"
+      }
+    }
+  ]
+}

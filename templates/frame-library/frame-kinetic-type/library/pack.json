@@ -1,0 +1,38 @@
+{
+  "sourceRevision": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "entry": "index.html",
+  "seconds": 15,
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "headline",
+      "emphasis"
+    ],
+    "properties": {
+      "headline": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      },
+      "emphasis": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 65
+      }
+    }
+  },
+  "bindings": {
+    "index.html": {},
+    "compositions/main-graphics.html": {
+      ".hook-motion-graphics, .swiss-title, .vignelli-title": "headline",
+      ".hook-wrote-themselves, .figma-footer, .carson-line-2, .wes-text-top, .vignelli-subtitle": "emphasis"
+    }
+  }
+}

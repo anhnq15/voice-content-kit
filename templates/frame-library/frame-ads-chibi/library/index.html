@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="vi" data-persona="fashion" data-position="right">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>Quảng cáo Chibi nữ</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --accent: #ff4f8b;
+        --accent-2: #7c5cff;
+        --glow: rgba(255, 79, 139, 0.35);
+        --surface: rgba(29, 13, 35, 0.86);
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        width: 1080px;
+        height: 1920px;
+        margin: 0;
+        overflow: hidden;
+        background: #080711;
+        color: #fff;
+        font-family: Arial, "Helvetica Neue", sans-serif;
+      }
+      body::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(circle at 14% 13%, var(--glow), transparent 34%),
+          radial-gradient(circle at 88% 55%, color-mix(in srgb, var(--accent-2) 24%, transparent), transparent 38%),
+          linear-gradient(145deg, #080711 0%, #101025 50%, #080711 100%);
+      }
+      body::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        opacity: 0.16;
+        background-image:
+          linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px);
+        background-size: 64px 64px;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        isolation: isolate;
+      }
+      .topline {
+        position: absolute;
+        top: 92px;
+        left: 76px;
+        right: 76px;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .eyebrow {
+        padding: 14px 22px;
+        border: 1px solid color-mix(in srgb, var(--accent) 70%, white);
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--surface) 85%, transparent);
+        color: #fff;
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+      }
+      .ad-label {
+        color: rgba(255,255,255,0.58);
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+      }
+      .copy {
+        position: absolute;
+        top: 210px;
+        left: 76px;
+        right: 76px;
+        z-index: 10;
+      }
+      .headline {
+        width: 850px;
+        margin: 0;
+        font-size: 92px;
+        font-weight: 900;
+        line-height: 0.96;
+        letter-spacing: -0.055em;
+        text-wrap: balance;
+        text-shadow: 0 0 40px var(--glow);
+      }
+      .headline .accent { color: var(--accent); }
+      .description {
+        width: 690px;
+        margin: 30px 0 0;
+        color: rgba(255,255,255,0.76);
+        font-size: 30px;
+        line-height: 1.42;
+      }
+      .product-card {
+        position: absolute;
+        top: 620px;
+        left: 76px;
+        width: 500px;
+        z-index: 10;
+        padding: 34px;
+        border: 2px solid transparent;
+        border-radius: 36px;
+        background:
+          linear-gradient(var(--surface), var(--surface)) padding-box,
+          linear-gradient(135deg, var(--accent), var(--accent-2)) border-box;
+        box-shadow: 0 24px 80px rgba(0,0,0,0.35), 0 0 42px var(--glow);
+        backdrop-filter: blur(18px);
+      }
+      .product-name {
+        margin: 0;
+        color: rgba(255,255,255,0.66);
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+      }
+      .feature-label {
+        margin: 12px 0 26px;
+        color: #fff;
+        font-size: 42px;
+        font-weight: 900;
+        line-height: 1.05;
+      }
+      .benefits {
+        display: grid;
+        gap: 13px;
+      }
+      .benefit {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 52px;
+        color: rgba(255,255,255,0.86);
+        font-size: 24px;
+        font-weight: 700;
+      }
+      .benefit::before {
+        content: "✓";
+        display: grid;
+        width: 36px;
+        height: 36px;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #090812;
+        font-size: 21px;
+        font-weight: 900;
+      }
+      .presenter-stage {
+        position: absolute;
+        z-index: 8;
+        right: 0;
+        bottom: 175px;
+        width: 490px;
+        height: 900px;
+        pointer-events: none;
+      }
+      .presenter {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        object-position: right bottom;
+        opacity: 0;
+        filter: drop-shadow(0 30px 38px rgba(0,0,0,0.45));
+      }
+      html[data-position="left"] .copy {
+        left: 370px;
+      }
+      html[data-position="left"] .headline,
+      html[data-position="left"] .description {
+        width: auto;
+      }
+      html[data-position="left"] .headline {
+        font-size: 82px;
+      }
+      html[data-position="left"] .product-card {
+        left: 504px;
+        width: 500px;
+      }
+      html[data-position="left"] .presenter-stage {
+        left: 0;
+        right: auto;
+      }
+      html[data-position="left"] .presenter {
+        left: 0;
+        right: auto;
+        object-position: left bottom;
+      }
+      html[data-position="left"] .orb {
+        left: -140px;
+        right: auto;
+      }
+      html[data-position="left"] .persona-tabs {
+        left: auto;
+        right: 76px;
+      }
+      html[data-position="center"] .headline,
+      html[data-position="center"] .description {
+        width: 100%;
+        text-align: center;
+      }
+      html[data-position="center"] .headline {
+        font-size: 84px;
+      }
+      html[data-position="center"] .description {
+        padding: 0 70px;
+      }
+      html[data-position="center"] .product-card {
+        top: 610px;
+        left: 76px;
+        width: 928px;
+        padding: 25px 30px 28px;
+      }
+      html[data-position="center"] .product-name,
+      html[data-position="center"] .offer {
+        text-align: center;
+      }
+      html[data-position="center"] .feature-label {
+        margin-bottom: 20px;
+        font-size: 36px;
+      }
+      html[data-position="center"] .benefits {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      html[data-position="center"] .benefit {
+        justify-content: center;
+        font-size: 20px;
+      }
+      html[data-position="center"] .presenter-stage {
+        left: 50%;
+        right: auto;
+        bottom: 180px;
+        width: 520px;
+        height: 520px;
+        transform: translateX(-50%);
+      }
+      html[data-position="center"] .presenter {
+        object-position: center bottom;
+      }
+      html[data-position="center"] .orb {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+      }
+      .brand-bar {
+        position: absolute;
+        z-index: 20;
+        left: 76px;
+        right: 76px;
+        bottom: 82px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px 34px;
+        border-radius: 30px;
+        background: rgba(8, 8, 18, 0.92);
+        box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+      }
+      .brand-copy {
+        max-width: 760px;
+        color: rgba(255,255,255,0.72);
+        font-size: 21px;
+        font-weight: 700;
+        text-align: center;
+        letter-spacing: 0.08em;
+      }
+      .persona-tabs {
+        position: absolute;
+        z-index: 20;
+        left: 76px;
+        bottom: 225px;
+        display: flex;
+        gap: 10px;
+      }
+      .persona-tab {
+        padding: 11px 16px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.08);
+        color: rgba(255,255,255,0.48);
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+      .persona-tab.active {
+        background: var(--accent);
+        color: #0b0911;
+      }
+      .orb {
+        position: absolute;
+        z-index: 2;
+        right: -140px;
+        bottom: 290px;
+        width: 720px;
+        height: 720px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--glow), transparent 68%);
+        filter: blur(4px);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <div class="orb"></div>
+      <header class="topline">
+        <div class="eyebrow" id="eyebrow">THỜI TRANG · NEW DROP</div>
+        <div class="ad-label">CHIBI ADS · 9:16</div>
+      </header>
+
+      <section class="copy">
+        <h1 class="headline" id="headline">MẶC ĐẸP<br /><span class="accent">THEO CHẤT RIÊNG</span></h1>
+        <p class="description" id="description">Phom hiện đại, dễ phối và thoải mái suốt ngày dài.</p>
+      </section>
+
+      <section class="product-card" id="product-card">
+        <p class="product-name" id="product">BỘ SƯU TẬP MỚI</p>
+        <p class="feature-label">3 ĐIỂM NỔI BẬT</p>
+        <div class="benefits">
+          <div class="benefit" id="benefit-1">Chất liệu mềm</div>
+          <div class="benefit" id="benefit-2">Dễ phối đồ</div>
+          <div class="benefit" id="benefit-3">Phom thoải mái</div>
+        </div>
+      </section>
+
+      <div class="presenter-stage" aria-hidden="true">
+        <img class="presenter" id="presenter-fashion" src="assets/presenter-fashion.png" alt="" />
+        <img class="presenter" id="presenter-beauty" src="assets/presenter-beauty.png" alt="" />
+        <img class="presenter" id="presenter-tech" src="assets/presenter-tech.png" alt="" />
+      </div>
+
+      <nav class="persona-tabs" aria-label="Ba phong cách quảng cáo">
+        <span class="persona-tab active" data-tab="fashion">FASHION</span>
+        <span class="persona-tab" data-tab="beauty">BEAUTY</span>
+        <span class="persona-tab" data-tab="tech">TECH</span>
+      </nav>
+
+      <footer class="brand-bar">
+        <div class="brand-copy">PRODUCT STORY · FEATURES IN FOCUS</div>
+      </footer>
+    </main>
+
+    <script>
+      const campaigns = [
+        {
+          persona: "fashion",
+          presenterPosition: "right",
+          eyebrow: "THỜI TRANG · NEW DROP",
+          headline: ["MẶC ĐẸP", "THEO CHẤT RIÊNG"],
+          description: "Phom hiện đại, dễ phối và thoải mái suốt ngày dài.",
+          product: "BỘ SƯU TẬP MỚI",
+          benefits: ["Chất liệu mềm", "Dễ phối đồ", "Phom thoải mái"],
+          colors: ["#ff4f8b", "#7c5cff", "rgba(255,79,139,0.35)", "rgba(29,13,35,0.86)"],
+        },
+        {
+          persona: "beauty",
+          presenterPosition: "center",
+          eyebrow: "MỸ PHẨM · GLOW UP",
+          headline: ["RẠNG RỠ", "TỪ LÀN DA"],
+          description: "Kết cấu nhẹ, cấp ẩm và cho làn da tươi sáng tự nhiên.",
+          product: "SERUM DƯỠNG SÁNG",
+          benefits: ["Cấp ẩm sâu", "Thấm nhanh", "Dịu nhẹ mỗi ngày"],
+          colors: ["#ff7ca8", "#e7ad72", "rgba(255,124,168,0.34)", "rgba(44,18,34,0.88)"],
+        },
+        {
+          persona: "tech",
+          presenterPosition: "left",
+          eyebrow: "CÔNG NGHỆ · SMART LIFE",
+          headline: ["NHANH HƠN", "MỖI NGÀY"],
+          description: "Hiệu năng mượt, pin bền và camera sẵn sàng mọi khoảnh khắc.",
+          product: "SMARTPHONE THẾ HỆ MỚI",
+          benefits: ["Pin cả ngày", "Camera sắc nét", "Hiệu năng mượt"],
+          colors: ["#24d9ff", "#a646ff", "rgba(36,217,255,0.32)", "rgba(10,20,42,0.9)"],
+        },
+      ];
+
+      const setText = (id, value) => {
+        document.getElementById(id).textContent = value;
+      };
+
+      const applyCampaign = (campaign) => {
+        const root = document.documentElement;
+        root.dataset.persona = campaign.persona;
+        root.dataset.position = campaign.presenterPosition;
+        root.style.setProperty("--accent", campaign.colors[0]);
+        root.style.setProperty("--accent-2", campaign.colors[1]);
+        root.style.setProperty("--glow", campaign.colors[2]);
+        root.style.setProperty("--surface", campaign.colors[3]);
+        setText("eyebrow", campaign.eyebrow);
+        const heading = document.getElementById("headline");
+        const accent = document.createElement("span");
+        accent.className = "accent";
+        accent.textContent = campaign.headline[1];
+        heading.replaceChildren(campaign.headline[0], document.createElement("br"), accent);
+        setText("description", campaign.description);
+        setText("product", campaign.product);
+        campaign.benefits.forEach((benefit, index) => setText(`benefit-${index + 1}`, benefit));
+        document.querySelectorAll(".persona-tab").forEach((tab) => {
+          tab.classList.toggle("active", tab.dataset.tab === campaign.persona);
+        });
+      };
+
+      const input = window.__kitInput;
+      const preset = campaigns.find(({ persona }) => persona === input.persona);
+      const words = input.headline.split(/\s+/);
+      const half = Math.ceil(words.length / 2);
+      applyCampaign({ ...preset, ...input, headline: [words.slice(0, half).join(" "), words.slice(half).join(" ")] });
+      const presenter = `#presenter-${input.persona}`;
+      const targets = [".eyebrow", ".headline", ".description", ".product-card"];
+      const timeline = gsap.timeline({ paused: true })
+        .set(campaigns.map(({ persona }) => `#presenter-${persona}`), { opacity: 0 })
+        .fromTo(targets, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.42, stagger: 0.06 }, 0)
+        .fromTo(presenter, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.52 }, 0.2);
+      window.__timelines.main = timeline;
+    </script>
+  </body>
+</html>

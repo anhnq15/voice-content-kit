@@ -7,6 +7,7 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
+import { prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
@@ -29,7 +30,8 @@ async function manifestAt(path) {
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== rendererSchema[manifest.renderer.composition])
       || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || !manifest.assetsDir))
-      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps)))
+      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
+      || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
@@ -211,8 +213,36 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   }
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
+  let frameLibrary;
+  if (manifest.frameLibrary) {
+    async function visitLibrary(dir, depth = 0) {
+      if (depth > 8) throw new Error('Frame library directory exceeds depth limit');
+      const current = await localPackPath(root, dir);
+      for (const item of await readdir(current, { withFileTypes: true })) {
+        const file = `${dir}/${item.name}`;
+        if (item.isDirectory()) await visitLibrary(file, depth + 1);
+        else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
+        else throw new Error(`Invalid Frame library resource: ${file}`);
+      }
+    }
+    await visitLibrary(manifest.frameLibrary);
+    frameLibrary = prepareFrameLibrary(manifest, files);
+    assetIds.add('layout');
+    assets.layout = `${manifest.frameLibrary}/${frameLibrary.entry}`;
+    for (const name of ['warm-pad', 'sfx-whoosh-1', 'sfx-whoosh-2', 'sfx-twinkle']) {
+      const key = `${manifest.frameLibrary}/assets/${name}.mp3`;
+      if (files.has(key)) {
+        assetIds.add(name);
+        assets[name] = key;
+      }
+    }
+  }
   const tourPages = manifest.outputSchema === 'tour-plan/v1' ? prepareTourPack(assets, files) : undefined;
-  const framePack = manifest.outputSchema === 'frame-plan/v1'
+  const framePack = frameLibrary ? {
+    pages: new Map([['layout', frameLibrary.html]]),
+    config: mergeFrameConfig([manifest.renderer.frame]),
+    rulesDigest: sha256(raw),
+  } : manifest.outputSchema === 'frame-plan/v1'
     ? prepareFramePack({
       manifest,
       virtualFiles,
@@ -234,6 +264,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     assets,
     assetIds,
     files,
+    ...(frameLibrary && { frameLibrary, presentation: { chibi: frameLibrary.presentation.default } }),
     ...(tourPages && { tourPages }),
     ...(framePack && { framePack, assetOwners, dependencies: resolvedDeps.map((dep) => dep.manifest.id) }),
     ...(adsPack && { adsPack }),
@@ -273,6 +304,10 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (template.tourPages) resolveTourScenes(plan, template, location);
+  if (template.frameLibrary) validateFrameLibraryPlan(template, plan, location);
+  else if (outputSchema === 'frame-plan/v1' && plan.scenes.some(({ data }) => data !== undefined)) {
+    throw new Error(`${location}/scenes/data requires a Frame library template`);
+  }
   if (template.framePack) resolveFrameScenes(plan, template, location);
   return plan;
 }
@@ -280,7 +315,8 @@ export function validateTemplatePlan(template, plan, location) {
 export async function listTemplates(config) {
   const entries = new Map();
   const roots = new Set();
-  for (const candidate of [builtInTemplates, ...config.paths.templateDirs]) {
+  const library = resolve(builtInTemplates, 'frame-library');
+  for (const candidate of [builtInTemplates, ...config.paths.templateDirs, library]) {
     const root = await realpath(candidate).catch((error) => {
       if (error.code !== 'ENOENT') throw error;
       return null;
@@ -300,6 +336,7 @@ export async function listTemplates(config) {
       }
       const { id, version } = entry.manifest;
       const key = `${id}@${version}`;
+      if (entries.has(key) && root === library) continue;
       if (entries.has(key)) throw new Error(`Duplicate template ${key} in configured roots`);
       entries.set(key, { id, version, path });
     }
@@ -355,12 +392,12 @@ export function assertTemplateCapability(template, config, { requireVideo = fals
   return template;
 }
 
-export async function checkTemplateCapability(templateSpec, config, { requireVideo = false } = {}) {
+export async function checkTemplateCapability(templateSpec, config, { requireVideo = false, presentation } = {}) {
   if (!templateSpec || typeof templateSpec !== 'string') {
     return { available: false, reason: 'template_not_specified', template: null, renderer: null };
   }
   try {
-    const template = await selectTemplate({ template: templateSpec }, config);
+    const template = await selectTemplate({ template: templateSpec, presentation }, config);
     assertTemplateCapability(template, config, { requireVideo });
     return {
       available: true,
@@ -368,6 +405,9 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
       template: template.manifest.id,
       version: template.manifest.version,
       renderer: template.manifest.renderer?.kind ?? null,
+      ...(template.frameLibrary && {
+        presentation: template.presentation, chibiModes: template.frameLibrary.presentation.modes,
+      }),
     };
   } catch (error) {
     return {
@@ -379,6 +419,32 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
       renderer: error?.details?.renderer ?? null,
     };
   }
+}
+
+export function selectPresentation(template, request) {
+  if (request === undefined) request = {};
+  if (!request || typeof request !== 'object' || Array.isArray(request)
+      || Object.keys(request).some((key) => key !== 'chibi')
+      || (Object.hasOwn(request, 'chibi') && typeof request.chibi !== 'boolean')) {
+    throw new Error('presentation accepts a boolean chibi option');
+  }
+  const chibi = request.chibi ?? template.presentation?.chibi;
+  if (chibi === undefined) return template;
+  const possible = template.frameLibrary?.presentation.modes ?? [Boolean(template.manifest.renderer?.chibi)];
+  if (!possible.includes(chibi)) {
+    throw new CliError('capability_unavailable',
+      `Template ${template.manifest.id} does not support presentation.chibi=${chibi}`, {
+        exitCode: 3, retryable: false,
+        details: { template: template.manifest.id, reason: 'presentation_unsupported' },
+      });
+  }
+  const examples = template.frameLibrary?.presenter === 'compare' && !chibi
+    ? template.examples.map((example) => ({
+      ...example, scenes: example.scenes.map(({ chibi, ...scene }) => scene),
+    }))
+    : template.examples;
+  const presentation = { chibi };
+  return { ...template, examples, presentation, hash: sha256(JSON.stringify([template.hash, presentation])) };
 }
 
 export async function selectTemplate(request, config) {
@@ -399,5 +465,5 @@ export async function selectTemplate(request, config) {
     if (matches.length > 1) throw new Error(`Select ${request.template}@version because multiple versions exist`);
     template = await resolveTemplate(matches[0].path, { templateRoots });
   }
-  return assertTemplateCapability(template, config);
+  return selectPresentation(assertTemplateCapability(template, config), request.presentation);
 }

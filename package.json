@@ -17,11 +17,11 @@
     "src",
     "templates",
     "runtime",
-    "docs/01-setup/install-release.md",
-    "docs/01-setup/configure-gateway.md",
-    "docs/01-setup/prepare-media.md",
-    "docs/01-setup/windows.md",
-    "docs/01-setup/ubuntu-server.md"
+    "docs/01-setup/05-install-release.md",
+    "docs/01-setup/03-configure-gateway.md",
+    "docs/01-setup/04-prepare-media.md",
+    "docs/01-setup/07-windows.md",
+    "docs/01-setup/06-ubuntu-server.md"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",

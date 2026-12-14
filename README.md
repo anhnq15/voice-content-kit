@@ -2,7 +2,7 @@
 
 ## 1. Giới thiệu
 
-CLI Node.js tạo kịch bản, metadata và video Slide có giọng đọc tiếng Việt từ chủ đề, văn bản, Markdown hoặc URL công khai. Kit hỗ trợ hai giao thức gateway, template riêng và phục hồi từ snapshot của từng run.
+CLI Node.js tạo kịch bản, metadata và video có giọng đọc tiếng Việt. Slide nhận chủ đề, văn bản, Markdown hoặc URL công khai. HTML Tour kể theo snapshot HTML tĩnh trong pack. Kit hỗ trợ hai giao thức gateway, template riêng và phục hồi từ snapshot của từng run.
 
 ```text
 src/        # CLI, pipeline, contract và tích hợp
@@ -13,9 +13,9 @@ docs/       # Cài đặt, tài liệu kỹ thuật và đặc tả
 
 ## 2. Cài đặt và chạy lần đầu
 
-Với checkout, dùng Node.js theo `engines` trong [package.json](package.json), chạy `npm ci`, rồi kiểm `init` và `templates check`. Ca này kiểm CLI và template mà chưa cần gateway hoặc media. [Chạy thử từ mã nguồn](docs/01-setup/getting-started.md)
+Với checkout, dùng Node.js theo `engines` trong [package.json](package.json), chạy `npm ci`, rồi kiểm `init` và `templates check`. Ca này kiểm CLI và template mà chưa cần gateway hoặc media. [Chạy thử từ mã nguồn](docs/01-setup/01-getting-started.md)
 
-Nếu đã có archive, kiểm checksum và gọi installer đi kèm. [Cài từ archive](docs/01-setup/install-release.md) · [Ubuntu](docs/01-setup/ubuntu-server.md) · [Windows](docs/01-setup/windows.md)
+Nếu đã có archive, kiểm checksum và gọi installer đi kèm. [Cài từ archive](docs/01-setup/05-install-release.md) · [Ubuntu](docs/01-setup/06-ubuntu-server.md) · [Windows](docs/01-setup/07-windows.md)
 
 ## 3. Cách dùng
 
@@ -42,7 +42,7 @@ Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đườ
 
 ### Render Slide
 
-`contentkit run` sinh nội dung rồi render. `contentkit render --run-id RUN_ID` dùng plan của run cũ. Các cấu hình YAML và ví dụ theo từng loại giọng nằm trong [hướng dẫn chuẩn bị media](docs/01-setup/prepare-media.md#xuất-video-slide). [Cấu hình gateway](docs/01-setup/configure-gateway.md#chọn-gateway) mô tả profile wrapper và transport tương thích.
+`contentkit run` sinh nội dung rồi render. `contentkit render --run-id RUN_ID` dùng plan của run cũ. Các cấu hình YAML và ví dụ theo từng loại giọng nằm trong [hướng dẫn chuẩn bị media](docs/01-setup/04-prepare-media.md#xuất-video-slide). [Cấu hình gateway](docs/01-setup/03-configure-gateway.md#chọn-gateway) mô tả profile wrapper và transport tương thích.
 
 ### Kiểm thử
 
@@ -50,7 +50,7 @@ Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đườ
 
 ## 4. Cập nhật
 
-Với bản cài từ archive, dùng thư mục cài mới cho phiên bản mới rồi xác nhận `doctor` và fixture với cấu hình project đang dùng. Giữ config và dữ liệu ngoài thư mục package. [Cài hai artifact](docs/01-setup/install-release.md#hai-artifact)
+Với bản cài từ archive, dùng thư mục cài mới cho phiên bản mới rồi xác nhận `doctor` và fixture với cấu hình project đang dùng. Giữ config và dữ liệu ngoài thư mục package. [Cài hai artifact](docs/01-setup/05-install-release.md#hai-artifact)
 
 ## 5. Tài liệu chi tiết
 
@@ -58,4 +58,4 @@ Với bản cài từ archive, dùng thư mục cài mới cho phiên bản mớ
 
 ## 6. Khi gặp lỗi và hỗ trợ
 
-Kiểm `doctor` và `status` theo run ID, rồi đối chiếu [mã và thông báo lỗi](docs/05-troubleshooting/error-codes.md). Khi chuyển lỗi cho người khác, gửi phiên bản Node, commit hoặc phiên bản gói, câu lệnh, run ID và stderr đã lọc token, đường dẫn riêng và nội dung nguồn nhạy cảm.
+Kiểm `doctor` và `status` theo run ID, rồi đối chiếu [mã và thông báo lỗi](docs/05-troubleshooting/01-error-codes.md). Khi chuyển lỗi cho người khác, gửi phiên bản Node, commit hoặc phiên bản gói, câu lệnh, run ID và stderr đã lọc token, đường dẫn riêng và nội dung nguồn nhạy cảm.

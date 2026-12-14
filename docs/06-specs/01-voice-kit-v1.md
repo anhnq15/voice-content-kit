@@ -1,0 +1,54 @@
+---
+title: Đặc tả Voice Content Kit V1
+type: reference
+audience: [dev]
+sources:
+  - src/app/cli.mjs
+  - src/contracts/tour-plan.v1.schema.json
+  - src/services/cleanup.mjs
+last_verified: 2026-12-14
+---
+
+# Đặc tả Voice Content Kit V1
+
+Phạm vi mục tiêu gồm thu thập, chống trùng, dựng Slide và quản lý vòng đời artifact. Baseline đã có renderer Slide, checkpoint và adapter xuất cho scheduler cũ. [Nghiệm thu Slide](../07-implementation/07-milestones/03-m2-video.md) · [Tích hợp thử legacy](../07-implementation/07-milestones/05-m4-legacy-integration.md) · [Đặc tả tích hợp](../../../content-studio-ui/docs/06-specs/01-system-v1.md)
+
+## VCK-01. Nguồn và Lazy Reader
+
+Mỗi adapter trả các mục với `sourceKey`, URL gốc, URL cuối nếu có, loại nguồn, `fetchedAt`, cách đọc, `sourceHash` và độ dài. Repo GitHub dùng `github:<owner>/<repo>` ở dạng chữ thường. Mục CVE dùng ID định danh, báo tuần dùng ID kỳ + nhóm chủ đề, bài URL dùng URL canonical đã kiểm tra. Giữ các query thay đổi nội dung. Bản chụp đi cùng các URL trích dẫn và lý do fallback. Thu thập và rút HTML sang văn bản không gọi AI.
+
+V1 chấp nhận file/text và URL/RSS. Với URL, dùng HTTP reader hiện có, tiếp tục kiểm DNS/IP trước kết nối, ghim IP, kiểm từng redirect, và giữ các trần timeout, byte và redirect. RSS có sẵn cung cấp snippet nếu HTTP thiếu bài. Khi cả hai thiếu nội dung dùng được, trả `needs_review` kèm lý do và bỏ bước AI. HTTP `401/403` hoặc trang yêu cầu đăng nhập dẫn sang RSS hoặc review. Firecrawl là lựa chọn chủ động, tắt mặc định, và giữ cấu hình tương thích cho caller cũ. Trước khi đổi thứ tự đọc của cấu hình đã kích hoạt Firecrawl, thêm fixture tương thích và công bố migration.
+
+Chromium tùy chọn chỉ dùng khi trang công khai phụ thuộc JavaScript. Chạy dưới khóa tài nguyên và context tạm riêng. Chính sách ở lớp mạng chặn truy cập tới loopback, LAN, Tailscale và dải nội bộ. Browser chỉ được điều hướng qua HTTP(S); điều kiện áp dụng cho resolve lại, redirect, worker và request con. Browser dùng profile riêng với quyền tối thiểu và không nhận credential Gateway. Giữ ngân sách chung cho toàn lần đọc và đóng context khi hủy. Văn bản web được đưa vào prompt như nguồn, sau đó plan phải qua schema. URL, thời điểm lấy và đoạn nguồn cần nối lại được khi review tin tức hoặc CVE. [OWASP về SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
+
+Collect theo từng adapter sau MVP. GitHub Trending dùng một nguồn và áp chính sách template riêng cho Slide, HTML Tour hoặc Frame. `weekly`, `tech24` và `cve` giữ quy tắc lọc thời gian, nguồn gốc và lượng mục riêng. Mục thiếu thông tin nguồn chuyển `needs_review`; fixture dùng snapshot ngoài mạng.
+
+## VCK-02. Dedup và khôi phục AI
+
+Dùng SQLite ngoài repo. Mặc định reserve theo `(sourceKey, templateId, language)` trước dispatch AI. Policy `source_only` có phạm vi riêng của workflow nếu lịch muốn khóa trùng xuyên template. Template version được ghi vào run; nâng version không tự tạo lần đăng mới cho cùng dedup key. Adapter file/text chưa có danh tính khác dùng hash nội dung chuẩn hóa làm `sourceKey`. Chỉ giải phóng reservation khi đã xác nhận kết thúc và chính sách cho phép thử một run mới. Một lần retry stage tiếp tục run cũ. Trạng thái `dispatch_unknown` giữ reservation đến khi đối soát hoặc người vận hành quyết định. Đường rerender có chủ đích giữ liên kết tới bản trước và cấp ID mới khi tạo run mới.
+
+Voice Kit tạo `attemptId` trước khi gửi Gateway. Lỗi được phép failover gồm lỗi cấu hình/provider trước khi dispatch hoặc `provider_failed`, `empty_output`, `invalid_plan` đã kết thúc rõ và nằm trong allowlist; giới hạn lượt thử theo cấu hình. `busy` giữ nguyên attempt để queue chờ và retry sau tín hiệu chưa nhận. Lỗi quyền hoặc schema dừng để sửa cấu hình. Khi mất phản hồi, bị ngắt hoặc timeout mà Gateway chưa xác nhận outcome, ghi `dispatch_unknown`, chặn failover và tra bằng `attemptId`. Trường hợp Gateway xác nhận hoàn tất nhưng không còn kết quả để lấy, giữ việc để người vận hành quyết định. `resume --resend-unknown` ghi hành động có chủ đích, cấp attempt mới và giữ lịch sử cũ. Fixture phải mô phỏng hai provider, mất trước và sau `run.started`, lỗi `busy`, và lỗi kết thúc rõ.
+
+## VCK-03. Render và export
+
+V1 ưu tiên Slide qua VieNeu, captions và Remotion. Kiểm profile `reference`, `preset` và `model-default` theo capability đã cài. `narration-ref` là profile dùng audio tham chiếu đặt ngoài Git; `ads-default` dành cho Ads khi port. `doctor` báo phụ thuộc theo capability. Test ref voice trên Linux CPU ghi phiên bản VieNeu, công cụ media và dependency phiên bản đã kiểm chứng, gồm `torch`/`torchaudio` nếu cấu hình encoder cần chúng. Caption lấy timing từ WAV cuối. Dùng fixture cũ để so khung hình, tiếng, phụ đề, asset, profile, quy tắc intro/outro và hủy.
+
+Studio dùng CLI V1 cho `collect`, `run`, `render`, `status`, `resume`, `history` và `cleanup`. `run` và `render` đều hỗ trợ `--voice-profile` và giữ các tham số cũ; nếu truyền đồng thời `--voice-ref` và `--voice-profile`, `--voice-ref` được ưu tiên cho lượt chạy đó. Progress có thể dùng qua stderr. Bản cũ và node API được kiểm hồi quy. Artifact mới dùng manifest và sidecar V1, công bố nguyên tử và lưu path tương đối. Pack thêm layout hoặc asset theo renderer đã đăng ký. Slide dùng `slide-plan/v1`. HTML Tour tĩnh dùng `tour-plan/v1` và kiểm đủ HTML, CSS, ảnh, font trong snapshot trước khi bật Chromium. Adapter legacy giữ lời đọc đầy đủ cho phụ đề và chỉ ánh xạ phần camera được hỗ trợ. Frame và Ads có đặc tả và ca nghiệm thu riêng. [Đặc tả CLI và artifact](../../../content-studio-ui/docs/06-specs/01-system-v1.md)
+
+[Cấu hình pack và chạy HTML Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) · [Hợp đồng plan Tour](../../src/contracts/tour-plan.v1.schema.json)
+
+## VCK-04. Cleanup và retention
+
+`contentkit cleanup --run-id <id> --receipt <path> [--dry-run]` kiểm run, artifact, trạng thái handoff và manifest. Lệnh nhận receipt theo đường nội bộ của `SYS-04`, kiểm file nằm trong root receipt được cấu hình, schema, digest tập đích, hash artifact và ID. Quyền ghi root receipt dành cho service điều phối. Tiến trình tương tác và timer chỉ đọc receipt đã có khi xét điều kiện. Cleanup ghi danh sách file sở hữu, khóa run/artifact và kiểm pin từ preview, retry, handoff và input tham chiếu. Đường dẫn đã giải symlink phải thuộc root lưu trữ cho phép. Lượt dọn lặp tiếp tục khi một file đã mất và giữ bản ghi `cleaned` cùng dedup.
+
+Timer chỉ xét run mồ côi đã xác minh, không còn claim hoặc tham chiếu. Mốc dự kiến là 7 ngày cho run mồ côi và 14 ngày cho cache WAV không còn dùng. File nguồn người dùng, profile trình duyệt, file giọng mẫu và cache model nằm ngoài vùng dọn. Thư mục source snapshot/pipeline input thuộc run có thể dọn khi tham chiếu về 0. Mục chờ duyệt hoặc `uncertain` tạo cảnh báo dung lượng nếu quá tuổi; giữ artifact hoặc chuyển sang vị trí lưu được operator xác nhận.
+
+## Ca nghiệm thu
+
+| Mã | Điều kiện đạt |
+|---|---|
+| `VCK-A01` | HTTP tốt, HTML rỗng, timeout và 403 cho kết quả đã quy định; RSS thiếu snippet không gọi provider. Nhánh Chromium kiểm egress bằng fixture riêng trước khi bật. |
+| `VCK-A02` | Hai process tranh cùng khóa dedup chỉ có một dispatch. Cùng repo với 2 template cho kết quả theo policy của lịch. |
+| `VCK-A03` | Fixture 2 provider ghi `dispatch_unknown` và giữ số lượt gọi bằng 1 nếu mất phản hồi chưa được đối soát. |
+| `VCK-A04` | MP4, sidecar và manifest khớp hash. Voice ref và model-default chạy theo cấu hình, `ffprobe` đối chiếu định dạng và thời lượng với fixture. |
+| `VCK-A05` | Cleanup dry-run không ghi dữ liệu. Dọn tiếp sau gián đoạn, không xóa input chung hoặc artifact còn pin và giữ dedup sau khi hoàn tất. |

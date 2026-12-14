@@ -1,0 +1,32 @@
+---
+title: Dữ liệu render và dọn file trên Ubuntu
+type: reference
+audience: [dev]
+sources:
+  - src/services/cleanup.mjs
+  - src/services/artifact-pin.mjs
+last_verified: 2026-12-14
+---
+
+# Dữ liệu render và dọn file trên Ubuntu
+
+Ghi chú này nối yêu cầu tiết kiệm SSD trên `anhnq-sv` với thiết kế chống trùng và cleanup của Content Studio. Nghiệm thu một clip có hình, giọng và phụ đề trên máy đích trước khi bật lịch render. [Cài Voice Kit trên Ubuntu](../01-setup/06-ubuntu-server.md)
+
+## Dữ liệu hiện có
+
+Kho media ghi checkpoint theo run và video xuất hoàn chỉnh dưới export root. Sau một render có thể còn hai bản MP4, một trong `data/runs/<runId>/media/render-*/` và một ở `exports/`. WAV có thể nằm trong `data/cache/voice/` và checkpoint của run. Mã hiện tại dọn staging của thao tác media. [Media store](../../src/services/media/store.mjs)
+
+## Chính sách đích
+
+| Dữ liệu | Cách giữ và dọn |
+|---|---|
+| MP4, sidecar và checkpoint | Giữ khi chờ duyệt, chờ upload hoặc có một đích `uncertain`. Chỉ xét xóa sau khi Publisher đã xác nhận tất cả đích hoặc nhận bản sao bền vững. |
+| Input | Input do pipeline tạo thuộc run được xét dọn khi hết tham chiếu. Giữ file nguồn người dùng và input dùng chung. |
+| Cache WAV và run mồ côi | Xét cache WAV sau 14 ngày và run mồ côi sau 7 ngày khi không còn lock, pin, claim hoặc job tham chiếu. |
+| Phụ thuộc và credential | Giữ `install/`, `tools/`, `cache/huggingface/`, `gateway/`, template, config và giọng tham chiếu ngoài vùng cleanup. |
+
+Studio ghi `cleanup_pending` từ receipt trước khi gọi dọn. Lệnh dọn theo nhật ký, chạy lại được khi bị ngắt và giữ bản ghi `cleaned`. Kiểm thao tác bằng dry-run và fixture sau restart trước khi bật timer hoặc tự xóa. Mốc cảnh báo đĩa đề xuất là dưới 20 GB trống. Giữ thêm khoảng trống theo số đo file tạm trên máy đích.
+
+## Chống trùng
+
+SQLite giữ `sourceKey`, mode, ngôn ngữ, run, artifact và trạng thái. Voice Kit giữ chỗ trước khi gọi AI. Retry tiếp tục run cũ khi còn checkpoint; trùng giữa các mode phụ thuộc cấu hình lịch. Lịch sử dedup vẫn được dùng sau khi dọn media. [Đặc tả Voice Kit](01-voice-kit-v1.md) · [Bàn giao legacy bằng fixture](../07-implementation/07-milestones/05-m4-legacy-integration.md)

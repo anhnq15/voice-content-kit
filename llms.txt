@@ -4,25 +4,30 @@
 
 ## Setup
 
-- [Chạy thử từ mã nguồn](docs/01-setup/getting-started.md): Cài dependency, tạo project và kiểm template mẫu.
-- [Biến môi trường](docs/01-setup/environment.md): Override gateway, bearer token và cache.
-- [Cài từ archive](docs/01-setup/install-release.md): Xác minh checksum và cài gói release.
-- [Cấu hình gateway](docs/01-setup/configure-gateway.md): Chọn transport, profile, xác thực và kết nối TLS.
-- [Chuẩn bị media](docs/01-setup/prepare-media.md): Cài dependency media và render từ plan.
+- [Chạy thử từ mã nguồn](docs/01-setup/01-getting-started.md): Cài dependency, tạo project và kiểm template mẫu.
+- [Biến môi trường](docs/01-setup/02-environment.md): Override gateway, bearer token và cache.
+- [Cài từ archive](docs/01-setup/05-install-release.md): Xác minh checksum và cài gói release.
+- [Cấu hình gateway](docs/01-setup/03-configure-gateway.md): Chọn transport, profile, xác thực và kết nối TLS.
+- [Chuẩn bị media](docs/01-setup/04-prepare-media.md): Cài dependency media và render từ plan.
 
 ## Architecture
 
-- [Tổng quan](docs/02-architecture/overview.md): CLI, pipeline, media và artifact store.
-- [Tính năng](docs/02-architecture/features.md): Lệnh CLI đang có và API Node.
-- [Luồng dữ liệu](docs/02-architecture/data-flow.md): Từ nguồn tới plan, từ plan tới MP4.
-- [Giới hạn](docs/02-architecture/limits.md): Trần dữ liệu, prompt và thời gian gọi.
+- [Tổng quan](docs/02-architecture/01-overview.md): CLI, pipeline, media và artifact store.
+- [Tính năng](docs/02-architecture/02-features.md): Lệnh CLI đang có và API Node.
+- [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, từ plan tới MP4.
+- [Giới hạn](docs/02-architecture/04-limits.md): Trần dữ liệu, prompt và thời gian gọi.
 
 ## Troubleshooting
 
-- [Chẩn đoán](docs/05-troubleshooting/README.md): Phân loại config, media, nguồn và Gateway.
-- [Tra lỗi](docs/05-troubleshooting/error-codes.md): Thông báo, trạng thái và cách kiểm.
+- [Chẩn đoán](docs/05-troubleshooting/00-README.md): Phân loại config, media, nguồn và Gateway.
+- [Tra lỗi](docs/05-troubleshooting/01-error-codes.md): Thông báo, trạng thái và cách kiểm.
+
+## Specifications
+
+- [Đặc tả nghiệp vụ](docs/06-specs/00-README.md): Quy tắc, trạng thái và hợp đồng của repo.
 
 ## Optional
 
 - [Mục lục](docs/README.md): Ánh xạ trang, setup theo host, baseline và đặc tả tích hợp.
 - [Thuật ngữ](docs/glossary.md): Run, checkpoint, plan và artifact.
+- [Theo dõi triển khai](docs/07-implementation/00-README.md): Lộ trình, nghiệm thu và hồ sơ task.

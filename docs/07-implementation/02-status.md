@@ -1,0 +1,46 @@
+---
+title: Trạng thái triển khai Voice Content Kit
+type: reference
+audience: [dev]
+sources:
+  - tests/v01-cli-contract.test.mjs
+  - tests/v02-ai-reconcile.test.mjs
+  - tests/v03-collect.test.mjs
+  - tests/v04-dedup-history.test.mjs
+  - tests/v05-render-artifact.test.mjs
+  - tests/v06-cleanup.test.mjs
+  - tests/v08-github-trending.test.mjs
+  - tests/v09-news-collectors.test.mjs
+  - tests/v10-html-tour.test.mjs
+last_verified: 2026-12-14
+---
+
+# Trạng thái triển khai Voice Content Kit
+
+Ảnh chụp các mốc portable kit ngày 2026-12-13. Lộ trình tích hợp Content Studio có tiêu chí riêng.
+
+| Mốc hoặc năng lực | Trạng thái | Bằng chứng và phạm vi |
+|---|---|---|
+| M0: baseline | Đã ghi bằng chứng | [Snapshot, contract và fixture](07-milestones/01-m0-baseline.md). |
+| M1: nội dung | Đã kiểm core | [Nghiệm thu M1](07-milestones/02-m1-core.md) ghi schema, Gateway và CLI. |
+| M2: Slide | Đã kiểm render headless | [Nghiệm thu M2](07-milestones/03-m2-video.md) ghi tiếng Việt, timing và MP4. |
+| M3: gói phát hành | Đã thử bản đóng gói | [Nghiệm thu M3](07-milestones/04-m3-release.md) và [OrbStack ARM64](07-milestones/06-ubuntu-arm64-acceptance.md) ghi môi trường kiểm. |
+| M4: tích hợp legacy | Đạt ở fixture theo phạm vi đã ghi | [Nghiệm thu M4](07-milestones/05-m4-legacy-integration.md) ghi bridge, export và các mục rollout còn mở. |
+| Content Studio V1 | Kế hoạch | [Đặc tả V1](../06-specs/01-voice-kit-v1.md) và [lộ trình](01-roadmap.md) quy định collect, dedup, failover, receipt và cleanup. |
+| Chibi cho Frame | Kế hoạch sau V11 | [Task V13](05-tasks/04-V13.md) ghi hợp đồng dự kiến, thứ tự triển khai và ca nghiệm thu. |
+
+Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.
+
+## Nhật ký task
+
+| `taskId` | Trạng thái | Spec SHA | Merge SHA | Môi trường kiểm | Bằng chứng |
+|---|---|---|---|---|---|
+| [`V01`](06-archive/01-V01.md) | đã nghiệm thu | `2d53471` | `5bda30e` | macOS, Node v25.9.0 (`npm test`) | 40/40 pass (`V01-A01`–`V01-A04` + hồi quy), [tests/v01-cli-contract.test.mjs](../../tests/v01-cli-contract.test.mjs) |
+| [`V02`](06-archive/02-V02.md) | đã nghiệm thu | `2d53471` | `f45b55b` | macOS, Node v25.9.0 (`npm test`) | 52/52 pass (`V02-A01`–`V02-A05` / `VCK-A03` + hồi quy), [tests/v02-ai-reconcile.test.mjs](../../tests/v02-ai-reconcile.test.mjs) |
+| [`V03`](06-archive/03-V03.md) | đã nghiệm thu | `2d53471` | `0d48188` | macOS, Node v25.9.0 (`npm test`) | 46/46 pass (`V03-A01`–`V03-A05` / `VCK-A01` HTTP/RSS), [tests/v03-collect.test.mjs](../../tests/v03-collect.test.mjs) |
+| [`V04`](06-archive/04-V04.md) | đã nghiệm thu | `2d53471` | `f082f73` | macOS, Node v25.9.0 (`npm test`) | 60/60 pass (`V04-A01`–`V04-A05` / `VCK-A02` + hồi quy), [tests/v04-dedup-history.test.mjs](../../tests/v04-dedup-history.test.mjs) |
+| [`V05`](06-archive/05-V05.md) | đã nghiệm thu | `2d53471` | `eaf04f7` | macOS, Node v25.9.0 (`npm test`, Remotion + `ffmpeg`/`ffprobe` + `flock`) | 77/77 pass (`V05-A01`–`V05-A05` / `VCK-A04` + hồi quy), [tests/v05-render-artifact.test.mjs](../../tests/v05-render-artifact.test.mjs) |
+| [`V06`](06-archive/06-V06.md) | đã nghiệm thu | `2d53471` | `6c61ec5` | macOS, Node v25.9.0 (`npm test`) | 83/83 pass (`V06-A01`–`V06-A05` / `VCK-A05` + hồi quy), [tests/v06-cleanup.test.mjs](../../tests/v06-cleanup.test.mjs) |
+| [`V08`](06-archive/07-V08.md) | đã nghiệm thu | `2d53471` | `7fedddc` | macOS, Node v25.9.0 (`npm test`) | 65/65 pass (`V08-A01`–`V08-A04` + hồi quy), [tests/v08-github-trending.test.mjs](../../tests/v08-github-trending.test.mjs) |
+| [`V09`](06-archive/08-V09.md) | đã nghiệm thu | `2d53471` | `4c79cb1` | macOS, Node v25.9.0 (`npm test`) | 71/71 pass (`V09-A01`–`V09-A04` + hồi quy), [tests/v09-news-collectors.test.mjs](../../tests/v09-news-collectors.test.mjs) |
+| [`V10`](06-archive/09-V10.md) | đã nghiệm thu | `2d53471` | `6e66b94` | macOS, `npm test` và `npm run test:pack`, review độc lập APPROVE | 86/86 pass. `V10-A01`–`V10-A04` kiểm camera legacy `87f26b2`, media offline, asset thiếu và hủy/resume với Chromium thật. Tarball chỉ đọc bundle được cả Slide và Tour. [Ca nghiệm thu](../../tests/v10-html-tour.test.mjs) · [Hướng dẫn Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) |

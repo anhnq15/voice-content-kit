@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Theo một dòng văn bản qua API tóm tắt",
+    "description": "Xem một dòng trong biên bản họp đi từ tệp gốc qua trường body.text đến kết quả trả về.",
+    "hashtags": ["#HTMLTour", "#API"]
+  },
+  "camera": { "padding": 36, "transitionMs": 0, "kenBurns": false },
+  "scenes": [
+    {
+      "id": "input",
+      "narration": "Đây là biên bản họp. Tuần này nhóm cần chốt lịch và gửi bản nháp.",
+      "caption": "Biên bản họp ghi hai việc cần làm trong tuần.",
+      "page": "api-summary",
+      "viewport": { "width": 680, "height": 1120 },
+      "focus": { "x": 28, "y": 86, "width": 624, "height": 790 },
+      "chibi": { "pose": "neutral", "highlight": { "x": 52, "y": 287, "width": 576, "height": 170 } }
+    },
+    {
+      "id": "send",
+      "narration": "Ứng dụng lấy dòng văn bản đó rồi gửi qua trường body chấm text của yêu cầu.",
+      "caption": "Trường body.text mang chính dòng văn bản đó.",
+      "page": "api-summary",
+      "viewport": { "width": 680, "height": 1120 },
+      "focus": { "x": 28, "y": 86, "width": 624, "height": 790 },
+      "chibi": { "pose": "point-right", "highlight": { "x": 52, "y": 487, "width": 576, "height": 170 } }
+    },
+    {
+      "id": "result",
+      "narration": "Phần trả về tóm gọn nội dung thành hai việc: chốt lịch và gửi bản nháp.",
+      "caption": "Kết quả trả về là danh sách hai việc cần làm.",
+      "page": "api-summary",
+      "viewport": { "width": 680, "height": 1120 },
+      "focus": { "x": 28, "y": 86, "width": 624, "height": 790 },
+      "chibi": { "pose": "neutral", "highlight": { "x": 52, "y": 687, "width": 576, "height": 170 } }
+    }
+  ]
+}

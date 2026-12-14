@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Yêu cầu tóm tắt văn bản</title>
+<style>
+html, body { margin: 0; background: #fbf8ee; color: #202a29; font-family: Arial, sans-serif; }
+main { position: relative; width: 680px; height: 1120px; }
+header { position: absolute; top: 106px; left: 52px; width: 576px; }
+header p { color: #576158; font: 700 22px ui-monospace, monospace; margin: 0 0 14px; }
+h1 { font-size: 54px; line-height: 1.1; letter-spacing: -1.5px; margin: 0; }
+section {
+  position: absolute; box-sizing: border-box; left: 52px; width: 576px; height: 170px;
+  padding: 20px 24px; border-radius: 14px; background: #fffefa; border: 2px solid #d4d1bc;
+}
+#input { top: 287px; }
+#send { top: 487px; }
+#result { top: 687px; }
+h2 { font-size: 32px; margin: 7px 0 10px; }
+code { color: #565b4d; font: 700 22px ui-monospace, monospace; }
+section p { color: #374340; font-size: 25px; line-height: 1.18; margin: 0; }
+</style>
+<main>
+  <header>
+    <p>POST /summary</p>
+    <h1>Tóm tắt qua API</h1>
+  </header>
+  <section id="input">
+    <code>meeting.txt</code>
+    <h2>Biên bản họp</h2>
+    <p>Tuần này cần chốt lịch và gửi bản nháp cho nhóm.</p>
+  </section>
+  <section id="send">
+    <code>body.text</code>
+    <h2>Văn bản gửi đi</h2>
+    <p>Tuần này cần chốt lịch và gửi bản nháp cho nhóm.</p>
+  </section>
+  <section id="result">
+    <code>response.summary</code>
+    <h2>Hai việc cần làm</h2>
+    <p>Chốt lịch · Gửi bản nháp</p>
+  </section>
+</main>
+</html>

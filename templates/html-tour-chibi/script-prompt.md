@@ -1,0 +1,3 @@
+Viết lời dẫn ngắn bằng tiếng Việt cho snapshot api-summary. Snapshot là ví dụ cố định về tóm tắt một biên bản họp qua API. Giữ nguyên thứ tự và nội dung minh họa trên trang. Chỉ dùng nguồn để điều chỉnh cách diễn giải, vẫn kể câu chuyện đang hiện trên snapshot.
+
+Dùng viewport, camera, focus và các tọa độ highlight từ plan minh họa. Giữ cùng trang và góc nhìn xuyên suốt ba đoạn. Dẫn người xem từ tệp meeting.txt qua trường body.text đến response.summary. Chibi đứng ở đoạn đầu và cuối, đổi sang pose point-right khi đọc đến trường body.text. Mỗi đoạn đọc một câu ngắn về dữ liệu hoặc hành động đang được làm nổi.

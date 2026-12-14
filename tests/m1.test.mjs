@@ -221,6 +221,28 @@ test('legacy JSON and SSE use configured prefix, model, project, and terminal be
   }
 });
 
+test('generation uses the three-beat plan only for a chibi-enabled template', async (t) => {
+  const { config } = await project(t, { ai: wrap('chat-completions', { stream: false }) });
+  const chibiPlan = JSON.parse(await readFile(
+    new URL('../templates/editorial-chibi-vertical/examples/plan.json', import.meta.url),
+  ));
+  const schemas = [];
+  const app = createApp(config, { fetch: async (_, { body }) => {
+    const { messages } = JSON.parse(body);
+    const prompt = messages.map(({ content }) => content).join('\n');
+    const schema = JSON.parse(prompt.match(/^Schema: (.+)$/m)[1]);
+    schemas.push(schema);
+    const plan = schema.required.includes('flow') ? chibiPlan : fixturePlan;
+    return jsonResponse({ choices: [{ message: { content: JSON.stringify(plan) } }] });
+  } });
+  const run = await app.generate({ ...request, template: 'editorial-chibi-vertical' });
+  const saved = join(config.paths.runsDir, run.id, 'generation', 'plan.json');
+  assert.deepEqual(JSON.parse(await readFile(saved, 'utf8')), chibiPlan);
+  assert.equal((await app.generate(request)).state, 'completed');
+  assert.ok(schemas[0].required.includes('flow'));
+  assert.equal(schemas[1].properties.flow, undefined);
+});
+
 test('legacy accepts settled complete text when the server leaves SSE open', async (t) => {
   const { config } = await project(t, { ai: wrap('chat-completions', { stream: true, completeSettleSeconds: 0.02 }) });
   const app = createApp(config, { fetch: async (_, { signal }) => new Response(new ReadableStream({

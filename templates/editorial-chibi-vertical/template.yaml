@@ -1,0 +1,19 @@
+schemaVersion: 1
+id: editorial-chibi-vertical
+version: 1.0.0
+inputs: [topic, text, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+examples: [examples/plan.json]
+outputSchema: slide-plan/v1
+renderer:
+  kind: remotion
+  composition: editorial-slides
+  width: 1080
+  height: 1920
+  fps: 30
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right
+assetsDir: assets

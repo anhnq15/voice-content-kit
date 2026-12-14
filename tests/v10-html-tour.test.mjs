@@ -14,15 +14,18 @@ import {
   acquireMediaHostLock, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, listCommittedManifests, mapLegacyTourPlan,
   resolveTemplate, validatePublishedArtifact,
 } from '../src/app/index.mjs';
-import { validate } from '../src/contracts/index.mjs';
+import { promptSchema, validate } from '../src/contracts/index.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { audioSamples } from '../src/services/media/voice.mjs';
-import { tourCameraAtFrame, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
+import { validateTemplatePlan } from '../src/services/template.mjs';
+import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
 
 const exec = promisify(execFile);
 const fixture = fileURLToPath(new URL('../fixtures/v1/html-tour', import.meta.url));
 const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
 const plan = JSON.parse(await readFile(join(fixture, 'plan.json'), 'utf8'));
+const chibiPack = fileURLToPath(new URL('../templates/html-tour-chibi/', import.meta.url));
+const chibiPlan = JSON.parse(await readFile(join(chibiPack, 'examples/plan.json'), 'utf8'));
 const baseline = JSON.parse(await readFile(join(fixture, 'baseline.json'), 'utf8'));
 const legacyMapped = { ...plan, scenes: plan.scenes.map(({ caption, ...scene }) => scene) };
 
@@ -152,16 +155,16 @@ test('V10 validates assets, focus, viewport and legacy mapping before opening Ch
   assert.deepEqual(await listCommittedManifests(p.exports), []);
 });
 
-async function captureFrame(path, frame) {
+async function captureFrame(path, frame, { width = 180, height = 320 } = {}) {
   const { stdout } = await exec('ffmpeg', ['-nostdin', '-v', 'error', '-i', path, '-vf', `select=eq(n\\,${frame})`,
     '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-c:v', 'rawvideo', '-threads', '1', '-'],
-  { encoding: 'buffer' });
-  assert.equal(stdout.length, 180 * 320 * 3);
+  { encoding: 'buffer', maxBuffer: width * height * 3 + 8192 });
+  assert.equal(stdout.length, width * height * 3);
   return stdout;
 }
 
-function rgbAt(frame, x, y) {
-  const start = (y * 180 + x) * 3;
+function rgbAt(frame, x, y, width = 180) {
+  const start = (y * width + x) * 3;
   return Array.from(frame.subarray(start, start + 3));
 }
 
@@ -169,6 +172,50 @@ function closeRgb(observed, expected, tolerance = 8) {
   assert.ok(observed.every((channel, index) => Math.abs(channel - expected[index]) <= tolerance),
     `expected RGB ${expected}, got ${observed}`);
 }
+
+test('HTML Tour chibi highlights stay inside the camera focus and require an opted-in pack', async () => {
+  const template = await resolveTemplate(chibiPack);
+  const normal = promptSchema('tour-plan/v1');
+  const optedIn = promptSchema('tour-plan/v1', { chibi: true });
+  assert.equal(normal.properties.scenes.items.properties.chibi, undefined);
+  assert.ok(optedIn.properties.scenes.items.properties.chibi);
+  assert.ok(optedIn.definitions.box);
+
+  const invalid = structuredClone(chibiPlan);
+  invalid.scenes[1].chibi.highlight.x = 0;
+  assert.throws(() => validateTemplatePlan(template, invalid, 'plan'), /chibi\/highlight must stay within/);
+  const renderer = { ...template.manifest.renderer };
+  delete renderer.chibi;
+  assert.throws(() => validateTemplatePlan({ ...template, manifest: { ...template.manifest, renderer } },
+    chibiPlan, 'plan'), /requires template renderer\/chibi/);
+});
+
+test('HTML Tour chibi renders one stable snapshot with the active box following the narration', { timeout: 120_000 }, async (t) => {
+  const baseUrl = await gateway(t, chibiPlan);
+  const p = await project(t, { gateway: baseUrl });
+  const run = await succeeded(p.start(['run', '--template', 'html-tour-chibi', '--text', 'Biên bản họp']).result);
+  const state = await jsonFile(join(p.runs, run.runId, 'run.json'));
+  const timing = await jsonFile(join(state.video.checkpoints.voice.dir, 'timing.json'));
+  const dimensions = { width: 1080, height: 1920 };
+  const windows = tourWindows(chibiPlan.scenes, timing);
+  const area = tourPresenterArea(dimensions);
+  const transforms = [];
+  for (const [index, scene] of windows.entries()) {
+    const frame = scene.startFrame + 2;
+    const shot = tourCameraAtFrame(frame, windows, chibiPlan.camera, { ...area, contain: true });
+    assert.equal(shot.scene.id, scene.id);
+    transforms.push([shot.scale, shot.x, shot.y]);
+    const pixels = await captureFrame(state.video.output, frame, dimensions);
+    for (const [targetIndex, target] of windows.entries()) {
+      const box = tourHighlightAtShot(shot, target.chibi.highlight, area);
+      const x = Math.round(box.left + box.width * 0.7);
+      const y = Math.round(box.top + 2);
+      const expected = index === targetIndex ? [137, 234, 209] : [255, 254, 250];
+      closeRgb(rgbAt(pixels, x, y, dimensions.width), expected, 18);
+    }
+  }
+  assert.equal(new Set(transforms.map((transform) => JSON.stringify(transform))).size, 1);
+});
 
 test('V10 renders the legacy camera and caption timeline with local HTML, font, image and WAV', { timeout: 120_000 }, async (t) => {
   const p = await project(t);

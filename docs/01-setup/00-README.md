@@ -15,7 +15,7 @@ last_verified: 2026-12-13
 - [Biến môi trường](02-environment.md) ghi override gateway, token và cache model.
 - [Cài từ gói phát hành](05-install-release.md) dùng archive có checksum.
 - [Cấu hình gateway](03-configure-gateway.md) hướng dẫn wrapper cùng máy, TLS và chọn profile.
-- [Chuẩn bị media](04-prepare-media.md) hướng dẫn cài công cụ và tạo MP4 từ plan.
+- [Chuẩn bị media](04-prepare-media.md) hướng dẫn cài công cụ và tạo MP4 từ plan, kèm ví dụ sinh nội dung cho [Slide có chibi](04-prepare-media.md#slide-có-chibi), [HTML Tour có chibi](04-prepare-media.md#html-tour-có-chibi) và cách [đổi nhân vật](04-prepare-media.md#đổi-nhân-vật-chibi).
 - [Cài Ubuntu](06-ubuntu-server.md) và [Windows](07-windows.md) ghi cách chuẩn bị từng máy.
 
 ## Thứ tự đọc

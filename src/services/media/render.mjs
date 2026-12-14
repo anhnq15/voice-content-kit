@@ -28,16 +28,20 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   validateTemplatePlan(template, plan, 'render plan');
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const assets = {};
+  const imageIds = new Set(Object.values(renderer.chibi ?? {}));
   for (const { layout } of tour ? [] : plan.scenes) {
-    if (layout.kind !== 'image') continue;
-    const file = template.assets[layout.assetId];
+    if (layout.kind === 'image') imageIds.add(layout.assetId);
+  }
+  for (const id of imageIds) {
+    const file = template.assets[id];
     const extension = file && extname(file).toLowerCase();
-    if (!extensions.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${layout.assetId}`);
-    assets[layout.assetId] = `kit-assets/${layout.assetId}${extension}`;
+    if (!extensions.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
+    assets[id] = `kit-assets/${id}${extension}`;
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
   return { renderer, assets, timing: measured, scenes: plan.scenes, cues: captions.cues,
+    ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: plan.camera }) };
 }
 

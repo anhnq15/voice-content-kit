@@ -11,6 +11,7 @@ import { buildCaptions, verifyCaptions } from '../src/services/media/captions.mj
 import { renderInputs } from '../src/services/media/render.mjs';
 import { keyFor, publishVideo } from '../src/services/media/store.mjs';
 import { assertAudible, measureTimeline, verifyTimeline } from '../src/services/media/voice.mjs';
+import { validateTemplatePlan } from '../src/services/template.mjs';
 
 const fixture = new URL('../fixtures/m0/slide/', import.meta.url);
 const plan = JSON.parse(await readFile(new URL('plan.json', fixture)));
@@ -62,6 +63,25 @@ test('render refuses unsupported dimensions and missing image assets before laun
     manifest: { renderer: { ...dimensions, width: 1079 } } }, '', m0, null, profile), /Unsupported/);
   template.files.delete(template.assets['domain-card']);
   await assert.rejects(renderInputs(plan, template, '', m0, null, profile), /Missing or unsupported image asset/);
+});
+
+test('the chibi sequence stays contiguous and both pose assets are required', async () => {
+  const chibi = await resolveTemplate(new URL('../templates/editorial-chibi-vertical/', import.meta.url).pathname);
+  const { examples: [story] } = chibi;
+  assert.equal(validateTemplatePlan(chibi, story, 'story'), story);
+  const ordinary = await resolveTemplate(fixture.pathname);
+  assert.throws(() => validateTemplatePlan(ordinary, story, 'story'), /renderer\/chibi/);
+  assert.throws(() => validateTemplatePlan(chibi, { ...plan, scenes: [plan.scenes[0]] }, 'story'), /renderer\/chibi/);
+  for (const scenes of [
+    [story.scenes[0], story.scenes[2]],
+    [story.scenes[0], story.scenes[2], story.scenes[1]],
+    [story.scenes[0], { ...plan.scenes[0], id: 'break' }, ...story.scenes.slice(1)],
+  ]) {
+    assert.throws(() => validateTemplatePlan(chibi, { ...story, scenes }, 'story'), /consecutive flow steps/);
+  }
+  chibi.files.delete(chibi.assets['chibi-point-right']);
+  await assert.rejects(renderInputs(story, chibi, '', m0, null, { mode: 'segment', language: 'vi' }),
+    /Missing or unsupported image asset: chibi-point-right/);
 });
 
 test('video language, missing references and absent aligner configuration fail before the gateway', async (t) => {

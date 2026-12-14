@@ -45,6 +45,15 @@
               "height": { "type": "integer", "minimum": 1, "maximum": 32768 }
             }
           },
+          "chibi": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pose"],
+            "properties": {
+              "pose": { "enum": ["neutral", "point-right"] },
+              "highlight": { "$ref": "#/definitions/box" }
+            }
+          },
           "focus": {
             "type": "object",
             "additionalProperties": false,
@@ -63,6 +72,17 @@
   },
   "definitions": {
     "id": { "$ref": "urn:contentkit:slide-plan:v1#/definitions/id" },
-    "text": { "$ref": "urn:contentkit:slide-plan:v1#/definitions/text" }
+    "text": { "$ref": "urn:contentkit:slide-plan:v1#/definitions/text" },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0 },
+        "y": { "type": "number", "minimum": 0 },
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
   }
 }

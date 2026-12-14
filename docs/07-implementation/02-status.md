@@ -17,7 +17,7 @@ last_verified: 2026-12-14
 
 # Trạng thái triển khai Voice Content Kit
 
-Ảnh chụp các mốc portable kit ngày 2026-12-13. Lộ trình tích hợp Content Studio có tiêu chí riêng.
+Ảnh chụp các mốc portable kit ngày 2026-12-13. Phần chibi cập nhật ngày 2026-12-14. Lộ trình tích hợp Content Studio có tiêu chí riêng.
 
 | Mốc hoặc năng lực | Trạng thái | Bằng chứng và phạm vi |
 |---|---|---|
@@ -27,6 +27,7 @@ last_verified: 2026-12-14
 | M3: gói phát hành | Đã thử bản đóng gói | [Nghiệm thu M3](07-milestones/04-m3-release.md) và [OrbStack ARM64](07-milestones/06-ubuntu-arm64-acceptance.md) ghi môi trường kiểm. |
 | M4: tích hợp legacy | Đạt ở fixture theo phạm vi đã ghi | [Nghiệm thu M4](07-milestones/05-m4-legacy-integration.md) ghi bridge, export và các mục rollout còn mở. |
 | Content Studio V1 | Kế hoạch | [Đặc tả V1](../06-specs/01-voice-kit-v1.md) và [lộ trình](01-roadmap.md) quy định collect, dedup, failover, receipt và cleanup. |
+| Chibi cho Slide và HTML Tour | Đã kiểm trong checkout | macOS, 90 bài kiểm thử và cài thử tarball. MP4 dọc có giọng VieNeu, khung nhấn đổi theo lời đọc. [Cách sinh nội dung Slide](../01-setup/04-prepare-media.md#slide-có-chibi) · [Cách sinh nội dung HTML Tour](../01-setup/04-prepare-media.md#html-tour-có-chibi) |
 | Chibi cho Frame | Kế hoạch sau V11 | [Task V13](05-tasks/04-V13.md) ghi hợp đồng dự kiến, thứ tự triển khai và ca nghiệm thu. |
 
 Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.

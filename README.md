@@ -38,6 +38,8 @@ contentkit resume --config './Dự án nội dung/contentkit.yaml' --run-id RUN_
 
 Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đường dẫn trong config lấy thư mục chứa config làm gốc. `--file` và `--template-path` lấy thư mục gọi CLI làm gốc. File nguồn phải thuộc một trong các `paths.inputDirs`. Khi template có nhiều phiên bản, chọn `--template ID@VERSION`.
 
+Để sinh nội dung có chibi, chọn [Slide ba bước](docs/01-setup/04-prepare-media.md#slide-có-chibi) hoặc [HTML Tour từ snapshot](docs/01-setup/04-prepare-media.md#html-tour-có-chibi). Phần Frame có [kế hoạch riêng sau V11](docs/07-implementation/05-tasks/04-V13.md).
+
 `paths.runsDir` mặc định là `data/runs` bên cạnh config. Mỗi run có `run.json`, `source.json`, snapshot template và thư mục `generation` chứa `plan.json`, `script.md`, `metadata.json` khi hoàn tất. Manifest ghi số ký tự/byte đã gửi và số ký tự nguồn được lược để giữ ngân sách prompt. Khi trạng thái là `dispatch_unknown`, chỉ dùng `resume --resend-unknown` sau khi quyết định gửi một lần mới.
 
 ### Render Slide

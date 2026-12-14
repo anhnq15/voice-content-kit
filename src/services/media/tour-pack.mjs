@@ -2,6 +2,7 @@ import { posix, sep } from 'node:path';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
+import { tourPresenterArea } from '../../../runtime/tour-camera.mjs';
 
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -164,16 +165,24 @@ export function resolveTourScenes(plan, template, location, { preparePages = fal
   const pages = new Map();
   const selectors = new Map();
   const renderer = template.manifest.renderer;
-  if (plan.camera.padding * 2 >= Math.min(renderer.width, renderer.height)) {
+  const hasPresenter = plan.scenes.some(({ chibi }) => chibi);
+  if (hasPresenter && !renderer.chibi) throw new Error(`${location}/scenes/chibi requires template renderer/chibi`);
+  const area = hasPresenter ? tourPresenterArea(renderer) : renderer;
+  if (plan.camera.padding * 2 >= Math.min(area.width, area.height)) {
     throw new Error(`${location}/camera/padding leaves no room for the focus box`);
   }
   const scenes = plan.scenes.map((scene, index) => {
     const field = `${location}/scenes/${index}`;
     const html = template.tourPages.get(scene.page);
     if (html === undefined) throw new Error(`${field}/page is not a snapshot HTML page`);
-    const { focus, viewport } = scene;
+    const { focus, viewport, chibi } = scene;
     if (focus.x + focus.width > viewport.width || focus.y + focus.height > viewport.height) {
       throw new Error(`${field}/focus leaves the snapshot viewport`);
+    }
+    const box = chibi?.highlight;
+    if (box && (box.x < focus.x || box.y < focus.y
+      || box.x + box.width > focus.x + focus.width || box.y + box.height > focus.y + focus.height)) {
+      throw new Error(`${field}/chibi/highlight must stay within the camera focus`);
     }
     if (!focus.selector) return scene;
     if (!pages.has(scene.page)) pages.set(scene.page, load(html));

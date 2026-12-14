@@ -35,6 +35,13 @@ try {
   const files = new Set(tarball.files.map(({ path }) => path));
   for (const path of [
     'src/app/cli.mjs', 'src/contracts/slide-plan.v1.schema.json', 'templates/editorial-vertical/assets/domain-card.png',
+    'templates/editorial-chibi-vertical/assets/chibi-neutral.webp',
+    'templates/editorial-chibi-vertical/assets/chibi-point-right.webp',
+    'templates/editorial-chibi-vertical/examples/plan.json',
+    'templates/html-tour-chibi/assets/api-summary.html',
+    'templates/html-tour-chibi/assets/chibi-neutral.webp',
+    'templates/html-tour-chibi/assets/chibi-point-right.webp',
+    'templates/html-tour-chibi/examples/plan.json',
     'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
@@ -67,7 +74,13 @@ try {
   const config = ['--config', init.config];
   const check = await run(['templates', 'check', '--path', init.starter]);
   assert.equal(check.id, 'my-editorial');
-  assert.equal((await run(['templates', 'list', ...config])).length, 2);
+  const templates = await run(['templates', 'list', ...config]);
+  assert.deepEqual(templates.map(({ id }) => id),
+    ['editorial-chibi-vertical', 'editorial-vertical', 'html-tour-chibi', check.id]);
+  for (const id of ['editorial-chibi-vertical', 'html-tour-chibi']) {
+    const chibi = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
+    assert.equal(chibi.id, id);
+  }
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);

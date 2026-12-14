@@ -8,17 +8,28 @@ export function tourWindows(scenes, timing) {
   }));
 }
 
+export function tourPresenterArea({ width, height }) {
+  const left = Math.round(width * 0.27);
+  const top = Math.round(height * 0.09);
+  return {
+    left, top, width: width - left - Math.round(width * 0.05),
+    height: height - top - Math.round(height * 0.22),
+  };
+}
+
 export function tourCameraAtFrame(frame, windows, camera, output) {
   const scene = windows.find(({ endFrame }) => frame < endFrame) ?? windows.at(-1);
   const { id, viewport, focus, startFrame, endFrame, motion } = scene;
   const centerX = focus.x + focus.width / 2;
   const centerY = focus.y + focus.height / 2;
-  const cover = Math.max(output.width / viewport.width, output.height / viewport.height);
+  const fitViewport = output.contain ? Math.min : Math.max;
+  const viewportScale = fitViewport(output.width / viewport.width, output.height / viewport.height);
   const fit = Math.min((output.width - 2 * camera.padding) / focus.width,
     (output.height - 2 * camera.padding) / focus.height, 2.5);
-  let scale = Math.max(cover, fit);
-  const clampX = (x, zoom) => Math.max(output.width - viewport.width * zoom, Math.min(0, x));
-  const clampY = (y, zoom) => Math.max(output.height - viewport.height * zoom, Math.min(0, y));
+  let scale = Math.max(viewportScale, fit);
+  const clamp = (position, remainder) => remainder > 0 ? remainder / 2 : Math.max(remainder, Math.min(0, position));
+  const clampX = (x, zoom) => clamp(x, output.width - viewport.width * zoom);
+  const clampY = (y, zoom) => clamp(y, output.height - viewport.height * zoom);
   let x = clampX(output.width / 2 - centerX * scale, scale);
   let y = clampY(output.height / 2 - centerY * scale, scale);
   if (camera.kenBurns && motion !== 'still') {
@@ -34,6 +45,15 @@ export function tourCameraAtFrame(frame, windows, camera, output) {
     scale = zoom;
   }
   return { scene, scale, x, y };
+}
+
+export function tourHighlightAtShot(shot, box, area) {
+  const left = Math.max(0, shot.x + box.x * shot.scale);
+  const top = Math.max(0, shot.y + box.y * shot.scale);
+  const right = Math.min(area.width, shot.x + (box.x + box.width) * shot.scale);
+  const bottom = Math.min(area.height, shot.y + (box.y + box.height) * shot.scale);
+  if (left >= right || top >= bottom) return null;
+  return { left: area.left + left, top: area.top + top, width: right - left, height: bottom - top };
 }
 
 export function tourShutterAtFrame(frame, windows, transitionMs, fps) {

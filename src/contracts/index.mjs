@@ -64,23 +64,43 @@ export function validate(name, value, location = name) {
   return value;
 }
 
-export function promptSchema(name) {
+export function promptSchema(name, { chibi = false } = {}) {
   const schema = schemas.get(name);
+  if (name === 'slide-plan/v1') {
+    const prompt = structuredClone(schema);
+    if (chibi) {
+      prompt.required.push('flow');
+    } else {
+      delete prompt.properties.flow;
+      delete prompt.definitions.flow;
+      delete prompt.definitions.flowLayout;
+      const layout = prompt.properties.scenes.items.properties.layout;
+      layout.oneOf = layout.oneOf.filter((entry) => entry.$ref !== '#/definitions/flowLayout');
+    }
+    return prompt;
+  }
   if (!['content/v1', 'tour-plan/v1'].includes(name)) return schema;
   const slide = schemas.get('slide-plan/v1');
+  const definitions = ['id', 'shortText', 'text'];
+  if (name === 'content/v1') definitions.push('title', 'bullets', 'image');
+  const prompt = structuredClone(schema);
+  if (name === 'tour-plan/v1' && !chibi) {
+    delete prompt.properties.scenes.items.properties.chibi;
+    delete prompt.definitions.box;
+  }
   return {
-    ...schema,
-    properties: { ...schema.properties, metadata: slide.properties.metadata,
+    ...prompt,
+    properties: { ...prompt.properties, metadata: slide.properties.metadata,
       ...(name === 'tour-plan/v1' && { narration: slide.properties.narration }) },
-    definitions: name === 'tour-plan/v1'
-      ? Object.fromEntries(['id', 'shortText', 'text'].map((key) => [key, slide.definitions[key]]))
-      : slide.definitions,
+    definitions: { ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),
+      ...(chibi && name === 'tour-plan/v1' && { box: prompt.definitions.box }) },
   };
 }
 
 export function validatePlan(name, plan, assetIds, location) {
   validate(name, plan, location);
   const ids = new Set();
+  const flowScenes = [];
   for (const [index, scene] of (plan.scenes ?? []).entries()) {
     if (ids.has(scene.id)) throw new Error(`${location}/scenes/${index}/id is duplicated`);
     ids.add(scene.id);
@@ -90,6 +110,14 @@ export function validatePlan(name, plan, assetIds, location) {
     if (scene.layout?.kind === 'image' && !assetIds.has(scene.layout.assetId)) {
       throw new Error(`${location}/scenes/${index}/layout/assetId is absent from template assets`);
     }
+    if (scene.layout?.kind === 'flow') {
+      if (!plan.flow) throw new Error(`${location}/scenes/${index}/layout requires /flow`);
+      flowScenes.push({ index, step: scene.layout.step });
+    }
+  }
+  if (plan.flow && (flowScenes.length !== 3
+    || flowScenes.some(({ index, step }, offset) => step !== offset + 1 || index !== flowScenes[0].index + offset))) {
+    throw new Error(`${location}/scenes must contain consecutive flow steps 1, 2 and 3 in order`);
   }
   return plan;
 }

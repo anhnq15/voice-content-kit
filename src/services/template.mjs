@@ -23,6 +23,9 @@ async function manifestAt(path) {
       || (manifest.outputSchema === 'tour-plan/v1' && (!hasVideo || !manifest.assetsDir))) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
+  if (manifest.renderer?.chibi && !manifest.assetsDir) {
+    throw new Error(`${file}/renderer/chibi requires an assetsDir`);
+  }
   return { root, manifest, raw };
 }
 
@@ -70,6 +73,18 @@ export async function resolveTemplate(path) {
     }
   }
   if (manifest.assetsDir) await visit(manifest.assetsDir);
+  const chibi = manifest.renderer?.chibi;
+  if (chibi) {
+    if (chibi.neutralAssetId === chibi.pointRightAssetId) {
+      throw new Error(`${path}/renderer/chibi requires two distinct pose assets`);
+    }
+    for (const [pose, id] of Object.entries(chibi)) {
+      const asset = assets[id];
+      if (!assetIds.has(id) || !['.png', '.webp'].includes(extname(asset).toLowerCase()) || !files.get(asset)?.length) {
+        throw new Error(`${path}/renderer/chibi/${pose} requires a PNG or WebP asset: ${id}`);
+      }
+    }
+  }
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
   const tourPages = manifest.outputSchema === 'tour-plan/v1' ? prepareTourPack(assets, files) : undefined;
@@ -88,7 +103,11 @@ export async function resolveTemplate(path) {
 }
 
 export function validateTemplatePlan(template, plan, location) {
-  validatePlan(template.manifest.outputSchema, plan, template.assetIds, location);
+  const { outputSchema, renderer } = template.manifest;
+  validatePlan(outputSchema, plan, template.assetIds, location);
+  if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi)) {
+    throw new Error(`${location}/flow and template renderer/chibi must be used together`);
+  }
   if (template.tourPages) resolveTourScenes(plan, template, location);
   return plan;
 }

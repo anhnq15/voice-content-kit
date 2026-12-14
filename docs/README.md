@@ -40,7 +40,7 @@ last_verified: 2026-12-13
 | Mục chuẩn | File sử dụng |
 |---|---|
 | Setup từ bản phát hành | [Cài bằng archive](01-setup/05-install-release.md) hướng dẫn kiểm checksum và cài package. |
-| Cấu hình sau khi cài | [Gateway](01-setup/03-configure-gateway.md) cho sinh nội dung. [Media](01-setup/04-prepare-media.md) cho Slide và HTML Tour. |
+| Cấu hình sau khi cài | [Gateway](01-setup/03-configure-gateway.md) cho sinh nội dung. [Media](01-setup/04-prepare-media.md) cho Slide và HTML Tour, kèm hướng dẫn template chibi. |
 | Setup theo host | [Ubuntu](01-setup/06-ubuntu-server.md) và [Windows](01-setup/07-windows.md) giữ hướng dẫn cài theo từng hệ điều hành. |
 
 Repo có các script build và setup thủ công. Checkout hiện chưa cung cấp pipeline deploy, cấu hình monitoring hoặc hướng dẫn theo vai trò cho CLI.

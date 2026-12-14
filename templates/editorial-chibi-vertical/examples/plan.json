@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Văn bản đi đâu khi bạn gọi API tóm tắt?",
+    "description": "Theo dõi một dòng trong biên bản từ tài liệu đầu vào, qua bước gửi tới API, đến bản tóm tắt trả về.",
+    "hashtags": ["#API", "#TomTatVanBan"]
+  },
+  "flow": {
+    "heading": "Tóm tắt qua API",
+    "steps": [
+      {
+        "label": "Đầu vào",
+        "title": "Biên bản họp",
+        "detail": "Tuần này cần chốt lịch và gửi bản nháp cho nhóm."
+      },
+      {
+        "label": "Gửi đi",
+        "title": "API nhận văn bản",
+        "detail": "Tuần này cần chốt lịch và gửi bản nháp cho nhóm."
+      },
+      {
+        "label": "Trả về",
+        "title": "Hai việc cần làm",
+        "detail": "Chốt lịch · Gửi bản nháp"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "input",
+      "narration": "Trong ví dụ này, biên bản họp ghi rằng tuần này cần chốt lịch và gửi bản nháp cho nhóm.",
+      "layout": { "kind": "flow", "step": 1 }
+    },
+    {
+      "id": "send",
+      "narration": "Ứng dụng gửi chính dòng văn bản đó tới dịch vụ tóm tắt qua API.",
+      "layout": { "kind": "flow", "step": 2 }
+    },
+    {
+      "id": "result",
+      "narration": "Dịch vụ trả về hai việc cần làm: chốt lịch và gửi bản nháp.",
+      "layout": { "kind": "flow", "step": 3 }
+    }
+  ]
+}

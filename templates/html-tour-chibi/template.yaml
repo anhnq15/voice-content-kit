@@ -1,0 +1,19 @@
+schemaVersion: 1
+id: html-tour-chibi
+version: 1.0.0
+inputs: [text]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+examples: [examples/plan.json]
+outputSchema: tour-plan/v1
+renderer:
+  kind: remotion
+  composition: html-tour
+  width: 1080
+  height: 1920
+  fps: 30
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right
+assetsDir: assets

@@ -5,9 +5,15 @@ audience: [dev, ops]
 sources:
   - runtime/setup-media.sh
   - runtime/media_pins.py
+  - runtime/editorial-slides.jsx
+  - runtime/html-tour.jsx
+  - src/services/template.mjs
+  - src/services/artifacts.mjs
   - src/services/media/settings.mjs
   - src/pipeline/video.mjs
-last_verified: 2026-12-13
+  - templates/editorial-chibi-vertical/template.yaml
+  - templates/html-tour-chibi/template.yaml
+last_verified: 2026-12-14
 ---
 
 # Chuẩn bị media và render video
@@ -83,6 +89,28 @@ contentkit resume --config ./contentkit.yaml --run-id RUN_ID
 
 Output mặc định nằm trong `paths.outputDir` (`exports`). Dùng `--output PATH.mp4` để chọn đích riêng. Manifest ghi kết quả video dưới `video`, gồm đường dẫn MP4, hash, thông số đã đo và các checkpoint WAV, timing, caption. `render --run-id` áp dụng cấu hình media hiện tại lên plan và template đã lưu. Đổi `render.background` hoặc `render.accent` để render lại với màu mới và dùng lại WAV, cue đã kiểm chứng. `resume` tiếp tục bằng cấu hình media cùng bản sao audio tham chiếu đã ghi cho lần chạy đó.
 
+### Slide có chibi
+
+Chọn `editorial-chibi-vertical` và cung cấp chủ đề, văn bản, file hoặc URL để sinh kịch bản, metadata và một sơ đồ ba bước. Nguồn nên có một ví dụ đi xuyên suốt từ tình huống ban đầu, qua hành động chính, đến kết quả. Chẳng hạn, cùng một dòng văn bản xuất hiện trong biên bản họp, được gửi tới API, rồi thành danh sách việc cần làm.
+
+- Trong `slide-plan/v1`, khai báo sơ đồ một lần ở `flow`. Mỗi thẻ có nhãn, tiêu đề và chi tiết cụ thể.
+- Viết ba cảnh `layout.kind: flow` liên tiếp với `layout.step` lần lượt là 1, 2 và 3. Lời đọc của mỗi cảnh nói về thẻ tương ứng. Có thể đặt cảnh mở và kết khác bố cục ở ngoài chuỗi.
+- Renderer giữ sơ đồ và nhân vật ở cùng vị trí. Thẻ sáng theo mốc lời đọc đo trên WAV. Chibi đứng ở bước 1 và 3, chỉ vào thẻ của bước 2.
+
+```sh
+contentkit generate --config ./contentkit.yaml --template editorial-chibi-vertical \
+  --text 'Ứng dụng đọc biên bản họp, gửi văn bản qua API, rồi nhận bản tóm tắt.'
+contentkit render --config ./contentkit.yaml --run-id RUN_ID
+```
+
+Dùng `contentkit run` với cùng nguồn để sinh nội dung và xuất MP4 trong một lượt. Khi cần kiểm bố cục từ plan mẫu, dùng lệnh render trực tiếp dưới đây.
+
+```sh
+contentkit render --config ./contentkit.yaml --template editorial-chibi-vertical \
+  --plan ./contentkit-install/templates/editorial-chibi-vertical/examples/plan.json
+```
+
+Để tùy chỉnh màu, đặt `render.background` và `render.accent` trong config. [Đổi nhân vật Chibi](#đổi-nhân-vật-chibi) hướng dẫn cách giữ bố cục ba bước và thay riêng bộ ảnh. [Prompt của Slide](../../templates/editorial-chibi-vertical/script-prompt.md) · [Plan mẫu](../../templates/editorial-chibi-vertical/examples/plan.json)
 
 ## Render HTML Tour từ snapshot
 
@@ -130,3 +158,42 @@ màu ảnh tại bốn frame, dung sai màu mỗi kênh là 8 và dung sai mốc
 là một frame. Bài `tests/v10-html-tour.test.mjs` dùng Chromium, FFmpeg và WAV
 sin cố định thay cho model TTS để kiểm camera, caption, artifact V1 và
 cancel/resume. Mẫu này đối chiếu camera và cue của hai đoạn tĩnh.
+
+### HTML Tour có chibi
+
+Chọn `html-tour-chibi` để sinh lời dẫn, phụ đề và plan cho snapshot mẫu về API tóm tắt. Template có sẵn trang `api-summary` và nhận nguồn `--text` để hướng dẫn cách kể. Khi đổi chủ đề hoặc giao diện, chuẩn bị snapshot HTML tĩnh cùng prompt và tọa độ mới trong pack riêng. [Prompt của HTML Tour](../../templates/html-tour-chibi/script-prompt.md) · [Snapshot mẫu](../../templates/html-tour-chibi/assets/api-summary.html)
+
+```sh
+contentkit generate --config ./contentkit.yaml --template html-tour-chibi \
+  --text 'Giải thích cách một dòng trong biên bản đi qua body.text và trở thành bản tóm tắt.'
+contentkit render --config ./contentkit.yaml --run-id RUN_ID
+```
+
+Để xem ví dụ đã chốt lời đọc và bố cục, có thể render thẳng plan mẫu.
+
+```sh
+contentkit render --config ./contentkit.yaml --template html-tour-chibi \
+  --plan ./contentkit-install/templates/html-tour-chibi/examples/plan.json --json
+```
+
+Đưa nhãn giao diện, ID trang và bbox cần kể vào prompt hoặc plan mẫu để gateway có dữ liệu chọn đúng điểm nhấn. Renderer đọc HTML từ snapshot của pack. Khi chỉ cần thay hình người dẫn, làm theo [cách đổi nhân vật Chibi](#đổi-nhân-vật-chibi) và giữ nguyên snapshot HTML, viewport và focus.
+
+- Trong `tour-plan/v1`, giữ cùng `page`, `viewport` và `focus` khi câu chuyện đi qua nhiều vùng trên một trang. Dùng `camera.kenBurns: false` và `camera.transitionMs: 0` để giữ máy quay đứng yên và hình liền qua ba nhịp.
+- Đặt `scenes[].chibi.pose` thành `neutral` hoặc `point-right`. `scenes[].chibi.highlight` nhận bbox theo tọa độ viewport và nằm trong `focus`. Pose `point-right` dùng vùng `focus` nếu bỏ qua `highlight`. Bản mẫu lần lượt làm nổi tệp đầu vào, `body.text` và `response.summary`.
+- Renderer đặt chibi bên ngoài snapshot và đổi khung nhấn cùng đoạn lời đọc. Màu khung nhấn và viền nhân vật lấy từ `render.accent`, nền ngoài trang lấy từ `render.background`. Màu giao diện bên trong lấy từ CSS của snapshot.
+
+## Đổi nhân vật Chibi
+
+Một pack Chibi chọn 2 asset trong `renderer.chibi` ở `template.yaml`. `neutralAssetId` là dáng đứng, còn `pointRightAssetId` là dáng chỉ tay sang phải. ID là tên file bỏ phần mở rộng. Đặt 2 ảnh PNG hoặc WebP có nền trong suốt trong `assetsDir` của pack. Giữ cùng tỉ lệ khung, đường chân và vị trí tương đối của đầu ngón tay vì renderer dùng vị trí cố định để nối đường chỉ.
+
+Để đổi hình cho một pack, thay 2 file ảnh cùng tên hoặc cập nhật 2 asset ID. Để giữ nhiều nhân vật, sao chép pack thành các pack có ID riêng. Giữ prompt, bố cục và quy tắc chỉ tay, rồi thay bộ ảnh trong từng pack. Slide và HTML Tour hiện lưu bộ ảnh trong từng pack.
+
+```sh
+contentkit templates check --path ./pack-chibi-robot
+contentkit render --config ./contentkit.yaml --template-path ./pack-chibi-robot \
+  --plan ./plan.json --output ./robot.mp4
+```
+
+Dùng plan đã có nếu nó tương thích với renderer và asset ID của pack mới. Mỗi run lưu snapshot của pack, gồm cả ảnh Chibi. `resume` và `render --run-id` dùng snapshot cũ. Để xuất lại cùng nội dung với nhân vật khác, dùng `render --plan` với pack mới.
+
+[Lộ trình Chibi](../07-implementation/01-roadmap.md#profile-chibi-dùng-chung) ghi đề xuất dùng chung một profile nhân vật giữa Slide và HTML Tour, cùng phạm vi Frame ở V13.

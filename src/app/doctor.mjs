@@ -5,7 +5,7 @@ import { deadline, readResponse } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { listTemplates, resolveTemplate } from '../services/template.mjs';
 import { resolveExecutable, regularFile } from '../adapters/process.mjs';
-import { findBrowser, mediaEnv, resolveModelRevision } from '../services/media/settings.mjs';
+import { ADS_DEFAULT_PROFILE_ID, findBrowser, mediaEnv, resolveModelRevision } from '../services/media/settings.mjs';
 import { voiceRuntime } from '../services/media/voice.mjs';
 
 export async function doctor(config, fetchFn = fetch) {
@@ -162,10 +162,27 @@ export async function doctor(config, fetchFn = fetch) {
   const browserCheck = toolResults.browserBin ?? { state: 'unavailable', detail: 'browserBin not configured' };
   const whisperCheck = toolResults.whisperBin ?? { state: 'unavailable', detail: 'whisperBin not configured' };
 
+  const adsProfileId = config.tts?.defaultProfileByMode?.ads ?? ADS_DEFAULT_PROFILE_ID;
+  const explicitAdsProfile = voiceProfiles[adsProfileId];
+  const fallbackLangId = config.tts?.defaultProfileByLanguage?.vi;
+  const fallbackProfile = fallbackLangId ? voiceProfiles[fallbackLangId] : Object.values(voiceProfiles)[0];
+  const adsDefaultCapability = explicitAdsProfile
+    ? { profileId: adsProfileId, derived: false, mode: explicitAdsProfile.mode, ready: explicitAdsProfile.ready }
+    : (fallbackProfile
+      ? {
+        profileId: adsProfileId,
+        derived: true,
+        mode: 'model-default',
+        ready: fallbackProfile.pythonBin?.state === 'ok' && fallbackProfile.runtime?.state === 'ok',
+      }
+      : { profileId: adsProfileId, derived: true, mode: 'model-default', ready: false });
+
   const capabilities = {
     voice: {
       ready: Object.values(voiceProfiles).some((item) => item.ready),
       defaultProfiles: { ...(config.tts?.defaultProfileByLanguage ?? {}) },
+      ...(config.tts?.defaultProfileByMode ? { defaultProfilesByMode: { ...config.tts.defaultProfileByMode } } : {}),
+      adsDefault: adsDefaultCapability,
       profiles: voiceProfiles,
       modes: voiceModes,
     },

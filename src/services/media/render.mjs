@@ -2,6 +2,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
+import { resolveAdsPlan } from './ads-pack.mjs';
 import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeOutroVideo } from './frame-audio.mjs';
 import { resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
@@ -15,6 +16,7 @@ const entries = {
   'editorial-slides': new URL('../../../runtime/editorial-slides.jsx', import.meta.url),
   'html-tour': new URL('../../../runtime/html-tour.jsx', import.meta.url),
   frame: new URL('../../../runtime/frame.jsx', import.meta.url),
+  'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url)];
 const frameSources = [
@@ -22,6 +24,7 @@ const frameSources = [
   new URL('./frame-pack.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
 ];
+const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const frameImageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif']);
@@ -37,20 +40,23 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   validateTemplatePlan(template, plan, 'render plan');
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true }) : null;
-  const assets = {};
-  const imageIds = new Set(Object.values(renderer.chibi ?? {}));
-  if (frame?.frameConfig?.branding?.avatarAssetId) {
-    imageIds.add(frame.frameConfig.branding.avatarAssetId);
-  }
-  for (const { layout } of (tour || frame) ? [] : plan.scenes) {
-    if (layout.kind === 'image') imageIds.add(layout.assetId);
-  }
-  const allowedImageExts = frame ? frameImageExtensions : extensions;
-  for (const id of imageIds) {
-    const file = template.assets[id];
-    const extension = file && extname(file).toLowerCase();
-    if (!allowedImageExts.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
-    assets[id] = `kit-assets/${id}${extension}`;
+  const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
+  const assets = { ...ads?.assets };
+  if (!ads) {
+    const imageIds = new Set(Object.values(renderer.chibi ?? {}));
+    if (frame?.frameConfig.branding.avatarAssetId) {
+      imageIds.add(frame.frameConfig.branding.avatarAssetId);
+    }
+    for (const { layout } of (tour || frame) ? [] : plan.scenes) {
+      if (layout.kind === 'image') imageIds.add(layout.assetId);
+    }
+    const allowedImageExts = frame ? frameImageExtensions : extensions;
+    for (const id of imageIds) {
+      const file = template.assets[id];
+      const extension = file && extname(file).toLowerCase();
+      if (!allowedImageExts.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
+      assets[id] = `kit-assets/${id}${extension}`;
+    }
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
@@ -66,6 +72,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: plan.camera }),
     ...(frame && { ...frame, audioPlan }),
+    ...(ads && { ads: ads.ads }),
   };
 }
 
@@ -108,7 +115,7 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 }
 
 export async function renderVersion(composition = 'editorial-slides') {
-  const extra = composition === 'html-tour' ? tourSources : composition === 'frame' ? frameSources : [];
+  const extra = { 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
   const sources = [entries[composition], ...extra];
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }

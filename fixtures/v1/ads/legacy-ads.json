@@ -1,0 +1,74 @@
+{
+  "lang": "vi",
+  "template": "glass",
+  "title": "Đèn bàn học chống cận gập gọn cho góc làm việc nhỏ",
+  "fps": 24,
+  "captions": { "enabled": true },
+  "product": {
+    "name": "Đèn bàn LumiFold Pro",
+    "tagline": "Ánh sáng chuẩn mắt, gấp gọn trong ba giây",
+    "price": "390.000đ",
+    "ctaText": "Chạm vào giỏ hàng màu vàng ngay góc dưới bên trái màn hình để xem đủ phiên bản ánh sáng ấm, trung tính và đặt giao hỏa tốc trong ngày kèm bảo hành đổi mới 12 tháng"
+  },
+  "tiktokMetadata": {
+    "title": "Đèn bàn học chống cận gập gọn cho góc làm việc nhỏ",
+    "hashtags": ["#denbanhoc", "#goclamviec", "#tienich"]
+  },
+  "scenes": [
+    {
+      "id": "hook-lamp",
+      "type": "hook",
+      "narration": "Ngồi đọc tài liệu buổi tối hay mỏi mắt vì bóng đèn bị chói và đổ bóng tay?",
+      "data": {
+        "hook": "Đọc tài liệu buổi tối hay mỏi mắt vì ánh sáng chói?",
+        "image": "images/hero-card.png"
+      }
+    },
+    {
+      "id": "problem-glare",
+      "type": "problem",
+      "narration": "Đèn bàn cồng kềnh chiếm nửa mặt bàn, ánh sáng nhấp nháy khiến mắt nhanh căng và khó tập trung.",
+      "data": {
+        "heading": "Hai lỗi thường gặp trên bàn học",
+        "pains": [
+          "Đèn chân lớn chiếm nhiều diện tích bàn làm việc hẹp",
+          "Ánh sáng gắt gây chói màn hình và nhanh mỏi mắt"
+        ],
+        "image": "images/problem-card.png"
+      }
+    },
+    {
+      "id": "product-lumi",
+      "type": "product",
+      "narration": "Đèn bàn LumiFold Pro dùng dải LED tán quang đều, gập gọn hoàn toàn khi không sử dụng.",
+      "data": {
+        "heading": "Đèn bàn LumiFold Pro",
+        "tagline": "Ba mức nhiệt màu linh hoạt cho đọc sách và làm việc máy tính",
+        "image": "images/product-card.png"
+      }
+    },
+    {
+      "id": "benefits-dual",
+      "type": "benefits",
+      "narration": "Pin sạc dùng tới tám giờ khi mất điện, thân hợp kim nhẹ và nút cảm ứng đổi sáng chỉ với một chạm.",
+      "data": {
+        "heading": "Tiện ích nổi bật mỗi ngày",
+        "items": [
+          { "text": "Tán quang đều không nhấp nháy, bảo vệ mắt ban đêm", "emoji": "1" },
+          { "text": "Gập phẳng bỏ balo, pin sạc dùng liên tục nhiều giờ", "emoji": "2" }
+        ],
+        "images": ["images/benefit-a.png", "images/benefit-b.png"]
+      }
+    },
+    {
+      "id": "cta-long",
+      "type": "cta",
+      "narration": "Bấm ngay giỏ hàng góc dưới bên trái để xem đủ màu và đặt giao nhanh hôm nay nhé.",
+      "data": {
+        "heading": "Nâng cấp góc học tập và làm việc ngay hôm nay",
+        "urgency": "Ưu đãi quà tặng kèm dây sạc bọc dù số lượng có hạn trong tuần này",
+        "image": "images/cta-backdrop.png"
+      }
+    }
+  ]
+}

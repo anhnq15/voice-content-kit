@@ -9,6 +9,7 @@ import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
+import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
@@ -815,7 +816,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       ? mapLegacyTourPlan(input, template)
       : template.framePack && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
         ? mapLegacyFramePlan(input, template)
-        : validateTemplatePlan(template, input, 'plan');
+        : template.adsPack && isLegacyAdsConfig(input)
+          ? mapLegacyAdsPlan(input, template)
+          : validateTemplatePlan(template, input, 'plan');
     const captionsDisabled = plan.captions === false
       || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
       || (template.framePack && template.framePack.config.captions?.enabled === false

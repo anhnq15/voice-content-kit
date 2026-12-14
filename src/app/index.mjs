@@ -31,8 +31,11 @@ import { doctor } from './doctor.mjs';
 
 export { loadConfig, resolveTemplate };
 export { readLegacyContent } from '../adapters/legacy/contents.mjs';
+export { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 export { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 export { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
+export { ADS_VISUAL_TEMPLATES, selectAdsVisualTemplate } from '../services/media/ads-pack.mjs';
+export { ADS_DEFAULT_PROFILE_ID, resolveVoiceProfile } from '../services/media/settings.mjs';
 export { resolveLegacyFrameTemplate } from '../adapters/legacy/frame-template.mjs';
 export { createSchedulerExporter } from '../adapters/legacy/scheduler-export.mjs';
 export { createVoiceUiBridge } from '../adapters/legacy/voice-ui.mjs';

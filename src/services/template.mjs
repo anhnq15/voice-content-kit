@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
+import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 
@@ -18,11 +19,16 @@ async function manifestAt(path) {
   const raw = (await readBounded(file, 128_000)).toString('utf8');
   const manifest = validate('template/v1', parse(raw, { maxAliasCount: 0 }), file);
   const hasVideo = manifest.outputs.includes('video');
-  const rendererSchema = { 'editorial-slides': 'slide-plan/v1', 'html-tour': 'tour-plan/v1', frame: 'frame-plan/v1' };
+  const rendererSchema = {
+    'editorial-slides': 'slide-plan/v1',
+    'html-tour': 'tour-plan/v1',
+    frame: 'frame-plan/v1',
+    'ads-video': 'ads-plan/v1',
+  };
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== rendererSchema[manifest.renderer.composition])
-      || (manifest.outputSchema === 'tour-plan/v1' && (!hasVideo || !manifest.assetsDir))
+      || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || !manifest.assetsDir))
       || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps)))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
@@ -210,6 +216,7 @@ export async function resolveTemplate(path, { templateRoots = [] } = {}) {
       ]),
     })
     : undefined;
+  const adsPack = manifest.outputSchema === 'ads-plan/v1' ? prepareAdsPack(manifest, assets, files) : undefined;
   const template = {
     manifest,
     prompt,
@@ -219,6 +226,7 @@ export async function resolveTemplate(path, { templateRoots = [] } = {}) {
     files,
     ...(tourPages && { tourPages }),
     ...(framePack && { framePack, assetOwners, dependencies: resolvedDeps.map((dep) => dep.manifest.id) }),
+    ...(adsPack && { adsPack }),
   };
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
@@ -235,6 +243,21 @@ export async function resolveTemplate(path, { templateRoots = [] } = {}) {
 
 export function validateTemplatePlan(template, plan, location) {
   const { outputSchema, renderer } = template.manifest;
+  if (outputSchema === 'ads-plan/v1') {
+    try {
+      validatePlan(outputSchema, plan, template.assetIds, location);
+    } catch (error) {
+      if (error instanceof CliError) throw error;
+      const isAsset = /absent from template assets/.test(error.message);
+      throw new CliError(isAsset ? 'invalid_asset' : 'invalid_plan', error.message, {
+        exitCode: 2,
+        retryable: false,
+        details: { stage: 'preflight', reason: isAsset ? 'asset_outside_snapshot' : 'schema_invalid' },
+      });
+    }
+    resolveAdsPlan(plan, template, location);
+    return plan;
+  }
   validatePlan(outputSchema, plan, template.assetIds, location);
   if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi)) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);

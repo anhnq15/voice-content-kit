@@ -12,6 +12,10 @@ export function assemblePrompt(source, template, config, repairing) {
     `Asset IDs: ${JSON.stringify([...template.assetIds])}`,
     ...(template.tourPages ? [`Snapshot HTML page IDs: ${JSON.stringify([...template.tourPages.keys()])}`] : []),
     ...(template.framePack ? [`Snapshot Frame HTML page IDs: ${JSON.stringify([...template.framePack.pages.keys()])}`] : []),
+    ...(template.adsPack ? [
+      `Ads image asset IDs: ${JSON.stringify([...template.adsPack.imageAssetIds])}`,
+      `Ads visual templates: ${JSON.stringify(template.adsPack.visualTemplates)}`,
+    ] : []),
     ...template.examples.map((example) => `Example (structure only): ${JSON.stringify(example)}`),
     ...(repairing ? ['The prior response was invalid. Produce a new object that matches the schema exactly.'] : []),
     `Source provenance: ${JSON.stringify(source.provenance)}`,

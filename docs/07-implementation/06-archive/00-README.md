@@ -12,6 +12,7 @@ sources:
   - docs/07-implementation/06-archive/07-V08.md
   - docs/07-implementation/06-archive/08-V09.md
   - docs/07-implementation/06-archive/09-V10.md
+  - docs/07-implementation/06-archive/11-V12.md
 last_verified: 2026-12-14
 ---
 
@@ -29,5 +30,6 @@ Hồ sơ ghi yêu cầu và tiêu chí tại thời điểm triển khai. Các q
 - [V09. Collector weekly, tech24 và cve](08-V09.md)
 - [V10. Renderer HTML Tour từ snapshot đóng gói](09-V10.md)
 - [Kế hoạch triển khai bộ sinh nội dung có thể cài độc lập](10-portable-kit-plan.md)
+- [V12. Renderer Ads và profile giọng mặc định](11-V12.md)
 
 [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử. [Đặc tả nghiệp vụ](../../06-specs/00-README.md) ghi hành vi cần duy trì.

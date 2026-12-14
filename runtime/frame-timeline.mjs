@@ -45,7 +45,8 @@ export function normalizeTransition(transition, fallback = DEFAULT_TRANSITION) {
   if (kind === 'cut') {
     return { kind: 'cut', durationMs: 0, color: transition?.color ?? fallback?.color ?? DEFAULT_TRANSITION.color };
   }
-  const durationMs = transition?.durationMs ?? fallback?.durationMs ?? DEFAULT_TRANSITION_DURATION_MS;
+  const inheritedDuration = fallback?.kind === 'cut' ? undefined : fallback?.durationMs;
+  const durationMs = transition?.durationMs ?? inheritedDuration ?? DEFAULT_TRANSITION_DURATION_MS;
   const color = transition?.color ?? fallback?.color ?? DEFAULT_TRANSITION.color;
   return { kind, durationMs: Math.max(0, durationMs), color };
 }
@@ -122,6 +123,11 @@ export function brandingPosition(seed) {
     ...slot,
     transform: slot.baseTransform ?? `rotate(${rotation}deg)`,
   };
+}
+
+export function frameCaptionDefaults(captions, packDefaults) {
+  const overrides = typeof captions === 'boolean' ? { enabled: captions } : captions;
+  return { ...packDefaults, ...overrides };
 }
 
 export function captionStyleFor(scene, defaults = {}) {

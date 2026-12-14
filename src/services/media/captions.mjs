@@ -2,6 +2,13 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded } from '../files.mjs';
+import { captionStyleFor, frameCaptionDefaults } from '../../../runtime/frame-timeline.mjs';
+
+export function planDisablesCaptions(plan, template) {
+  if (!template.framePack) return plan.captions === false;
+  const defaults = frameCaptionDefaults(plan.captions, template.framePack.config.captions);
+  return !plan.scenes.some((scene) => captionStyleFor(scene, defaults).enabled);
+}
 
 export function verifyCaptions(captions, timing, profile) {
   if (captions?.mode !== profile.mode || captions.language !== profile.language

@@ -3,8 +3,8 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
-import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeOutroVideo } from './frame-audio.mjs';
-import { resolveFrameScenes } from './frame-pack.mjs';
+import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
+import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
@@ -27,7 +27,6 @@ const frameSources = [
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-const frameImageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif']);
 const rendererVersion = '4.0.548';
 
 export async function renderInputs(plan, template, wav, timing, captions, profile) {
@@ -50,7 +49,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     for (const { layout } of (tour || frame) ? [] : plan.scenes) {
       if (layout.kind === 'image') imageIds.add(layout.assetId);
     }
-    const allowedImageExts = frame ? frameImageExtensions : extensions;
+    const allowedImageExts = frame ? FRAME_AVATAR_EXTENSIONS : extensions;
     for (const id of imageIds) {
       const file = template.assets[id];
       const extension = file && extname(file).toLowerCase();
@@ -137,17 +136,17 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
 
   // Stage & preflight Frame audio/outro assets strictly inside this run's isolated work dir BEFORE launching Chromium.
   const frameMediaDir = isFrame ? join(work, 'frame-media') : null;
-  let stagedBgm = null;
   let stagedOutro = null;
   let outroInfo = null;
-  const stagedSfxById = new Map();
+  const stagedAudio = new Map();
   if (isFrame) {
     await mkdir(frameMediaDir, { recursive: true, mode: 0o700 });
-    if (bgm?.assetId) {
-      stagedBgm = await stageVerifiedAsset(template, bgm.assetId, frameMediaDir);
-    }
-    for (const id of sfxAssetIds ?? []) {
-      stagedSfxById.set(id, await stageVerifiedAsset(template, id, frameMediaDir));
+    const audioIds = new Set(sfxAssetIds);
+    if (bgm) audioIds.add(bgm.assetId);
+    for (const id of audioIds) {
+      const path = await stageVerifiedAsset(template, id, frameMediaDir);
+      await probeFrameAudio(path, settings.tools, { env, signal });
+      stagedAudio.set(id, path);
     }
     if (outro?.enabled && outro.assetId) {
       stagedOutro = await stageVerifiedAsset(template, outro.assetId, frameMediaDir);
@@ -192,13 +191,13 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
   if (isFrame) {
     const sfxInputs = (audioPlan?.sfx ?? []).map((item) => ({
       ...item,
-      path: stagedSfxById.get(item.assetId),
+      path: stagedAudio.get(item.assetId),
     }));
     const bodyOut = outroInfo ? join(work, 'body.mp4') : final;
     await mixFrameAudio({
       silentVideo: silent,
       wav,
-      bgmPath: stagedBgm,
+      bgmPath: bgm ? stagedAudio.get(bgm.assetId) : null,
       sfxInputs,
       audioPlan,
       timing,

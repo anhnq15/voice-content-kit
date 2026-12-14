@@ -13,6 +13,7 @@ import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
+import { planDisablesCaptions } from '../services/media/captions.mjs';
 import { preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
@@ -756,14 +757,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template } = await artifacts.snapshots(run);
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
-        const captionsDisabled = plan.captions === false
-          || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
-          || (template.framePack && template.framePack.config.captions?.enabled === false
-            && plan.captions !== true && plan.captions?.enabled !== true);
         const media = await preflight(config, template, {
           ...options,
           language: plan.narration?.language ?? 'vi',
-          captionsDisabled,
+          captionsDisabled: planDisablesCaptions(plan, template),
         });
         if (media.settings.publishMeta) {
           buildPublishMeta(plan, media.settings.publishMeta);
@@ -819,12 +816,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         : template.adsPack && isLegacyAdsConfig(input)
           ? mapLegacyAdsPlan(input, template)
           : validateTemplatePlan(template, input, 'plan');
-    const captionsDisabled = plan.captions === false
-      || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
-      || (template.framePack && template.framePack.config.captions?.enabled === false
-        && plan.captions !== true && plan.captions?.enabled !== true);
     const media = await preflight(config, template, {
-      ...options, language: plan.narration.language, captionsDisabled,
+      ...options, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
     });
     if (media.settings.publishMeta) {
       buildPublishMeta(plan, media.settings.publishMeta);

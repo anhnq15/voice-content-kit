@@ -91,7 +91,7 @@ async function locateFrameDep(depId, snapshotRoot, searchRoots) {
   throw new Error(`Missing Frame dependency pack: ${depId}`);
 }
 
-export async function resolveTemplate(path, { templateRoots = [] } = {}) {
+export async function resolveTemplate(path, { templateRoots = [], snapshotOnly = false } = {}) {
   const { root, manifest, raw } = await manifestAt(path);
   const files = new Map([['template.yaml', Buffer.from(raw)]]);
   let bytes = files.get('template.yaml').length;
@@ -160,7 +160,7 @@ export async function resolveTemplate(path, { templateRoots = [] } = {}) {
   // Resolve Frame dependency packs in declared priority order (own pack assets win).
   const resolvedDeps = [];
   if (manifest.outputSchema === 'frame-plan/v1') {
-    const searchRoots = [dirname(root), ...templateRoots, builtInTemplates];
+    const searchRoots = snapshotOnly ? [] : [dirname(root), ...templateRoots, builtInTemplates];
     const visitedDeps = new Set();
     async function loadDeps(parentManifest, stack) {
       for (const depId of declaredFrameDeps(parentManifest)) {

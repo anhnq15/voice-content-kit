@@ -5,7 +5,7 @@ import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
-import { buildCaptions } from '../services/media/captions.mjs';
+import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
 import { buildRender, renderVersion } from '../services/media/render.mjs';
 import { mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
@@ -56,11 +56,9 @@ export async function resumeVideo(
       const { template } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       const { fps, composition } = template.manifest.renderer;
-      const captionsDisabled = plan.captions === false
-        || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
-        || (template.framePack && template.framePack.config.captions?.enabled === false
-          && plan.captions !== true && plan.captions?.enabled !== true);
-      const captionProfile = captionsDisabled ? { mode: 'disabled', language: plan.language } : settings.captions;
+      const captionProfile = planDisablesCaptions(plan, template)
+        ? { mode: 'disabled', language: plan.language }
+        : settings.captions;
       const reference = settings.reference && join(dir, 'references', settings.reference.name);
       if (reference && await hashFile(reference) !== settings.reference.hash) {
         throw new Error('Run reference snapshot hash mismatch');
@@ -106,9 +104,10 @@ export async function resumeVideo(
 
       await stage('render');
       const version = await renderVersion(composition);
-      const browserKey = template.framePack && tools.browserBin
-        ? await hashFile(tools.browserBin, activeSignal).catch(() => tools.browserBin)
-        : undefined;
+      const frameRenderKey = template.framePack
+        ? [ffmpegHash, await hashFile(tools.ffprobeBin, activeSignal), await hashFile(tools.browserBin, activeSignal),
+          template.framePack.rulesDigest]
+        : [];
       const renderKey = keyFor([
         version,
         template.hash,
@@ -116,7 +115,7 @@ export async function resumeVideo(
         captionKey,
         caption.hashes,
         settings.style,
-        ...(template.framePack ? [ffmpegHash, browserKey, template.framePack.rulesDigest] : []),
+        ...frameRenderKey,
       ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
@@ -127,9 +126,9 @@ export async function resumeVideo(
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
-      const renderedMedia = await readJson(join(rendered.dir, 'media.json'));
+      const renderedMedia = template.framePack ? await readJson(join(rendered.dir, 'media.json')) : null;
       let publishTiming = timing;
-      if (template.framePack && renderedMedia.outroApplied) {
+      if (renderedMedia?.outroApplied) {
         if (renderedMedia.bodyFrames !== timing.totalFrames
           || !Number.isInteger(renderedMedia.outroFrames) || renderedMedia.outroFrames <= 0) {
           throw new Error('Rendered Frame outro metadata does not match narration timeline');
@@ -163,7 +162,7 @@ export async function resumeVideo(
       Object.assign(video, {
         output,
         sha256: published.mp4Sha256,
-        media: template.framePack
+        media: renderedMedia
           ? {
             ...published.media,
             bodyFrames: renderedMedia.bodyFrames,

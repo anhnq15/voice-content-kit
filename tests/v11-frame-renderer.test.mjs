@@ -19,10 +19,11 @@ import {
   validatePublishedArtifact,
 } from '../src/app/index.mjs';
 import { promptSchema, validate } from '../src/contracts/index.mjs';
-import { buildFrameAudioPlan, mixFrameAudio } from '../src/services/media/frame-audio.mjs';
+import { planDisablesCaptions } from '../src/services/media/captions.mjs';
+import { buildFrameAudioPlan, mixFrameAudio, probeFrameAudio } from '../src/services/media/frame-audio.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { audioSamples } from '../src/services/media/voice.mjs';
-import { frameTransitionAt, frameWindows } from '../runtime/frame-timeline.mjs';
+import { frameTransitionAt, frameWindows, normalizeTransition } from '../runtime/frame-timeline.mjs';
 
 const exec = promisify(execFile);
 const fixtureRoot = fileURLToPath(new URL('../fixtures/v1/frame', import.meta.url));
@@ -264,6 +265,18 @@ test('V11 preflight validates asset resolution order, missing/circular deps, ext
   assert.match(firstHtml, /#163453/);
   assert.doesNotMatch(firstHtml, /#101010/);
   assert.match(firstHtml, /Content-Security-Policy/);
+  await assert.rejects(resolveTemplate(p.ordinaryPack, { snapshotOnly: true }), /Missing Frame dependency pack: frame-base/);
+  assert.equal(normalizeTransition({ kind: 'fade' }).durationMs, 180);
+
+  const plan = await jsonFile(join(p.ordinaryPack, 'plan.json'));
+  plan.captions = false;
+  assert.equal(planDisablesCaptions(plan, ordinary), true);
+  plan.scenes[1].captions = true;
+  assert.equal(planDisablesCaptions(plan, ordinary), false);
+
+  const invalidAudio = join(p.root, 'invalid.wav');
+  await writeFile(invalidAudio, 'This fixture is not audio');
+  await assert.rejects(probeFrameAudio(invalidAudio, { ffprobeBin: 'ffprobe' }, { env: p.env }), /Probe Frame audio asset failed/);
 
   // 3. Legacy Frame plan mapping adapter works cleanly against resolved Frame pack.
   const mapped = mapLegacyFramePlan({
@@ -369,7 +382,8 @@ test('V11-A01: offline render of normal Frame fixture with dependency pack, tran
   assert.equal(vStream.width, 720);
   assert.equal(vStream.height, 1280);
   assert.equal(Number(aStream.sample_rate), 48000);
-  assert.ok(Math.abs(Number(vStream.duration) - 4.0) <= 0.1, `expected ~4.0s with outro, got ${vStream.duration}`);
+  assert.ok(Math.abs(Number(vStream.duration) - m4.videoSeconds) <= baseline.audioSyncToleranceSeconds);
+  assert.ok(Math.abs(Number(aStream.duration) - m4.audioSeconds) <= baseline.audioSyncToleranceSeconds);
   assert.ok(Math.abs(Number(aStream.duration) - Number(vStream.duration)) <= baseline.audioSyncToleranceSeconds);
 
   // Verify M4 color checkpoints + transition + outro at exact expected timestamps.
@@ -422,6 +436,8 @@ test('V11-A02: offline render of Chibi assetTemplate fixture disables outro, kee
   assert.equal(verified.manifest.media.height, m4.height);
   assert.equal(verified.manifest.media.fps, m4.fps);
   assert.ok(Math.abs(state.video.media.videoSeconds - (timing.totalFrames / 30)) <= 0.05);
+  assert.ok(Math.abs(state.video.media.videoSeconds - m4.videoSeconds) <= baseline.audioSyncToleranceSeconds);
+  assert.ok(Math.abs(state.video.media.audioSeconds - m4.audioSeconds) <= baseline.audioSyncToleranceSeconds);
   assert.ok(Math.abs(state.video.media.audioSeconds - state.video.media.videoSeconds) <= baseline.audioSyncToleranceSeconds);
 
   // Captions match Chibi fixture text & timing.

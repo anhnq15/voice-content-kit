@@ -211,6 +211,10 @@ trong pack hiện tại luôn được ưu tiên trước các pack phụ thuộ
 báo. Phụ thuộc thiếu, vòng lặp hoặc tài nguyên ngoài snapshot bị chặn ngay ở bước
 preflight trước khi mở Chromium.
 
+Trang Frame dùng HTML và CSS tĩnh. Ảnh, font và stylesheet phải nằm trong
+snapshot. Khi mang trang legacy sang pack, dùng HTML đã kết xuất phần bố cục và
+các thành phần hiển thị trước khi đưa vào pack.
+
 - Mỗi frame trong `scenes` khai báo `id`, `narration`, `page` (ID trang HTML trong
   snapshot), cùng tùy chọn `transition` (`cut`, `fade`, `slide-left`, `slide-up`,
   `zoom`), `captions` (`kinetic`, `impact`, `clean`, `safeZoneProfile`), `sfx` và
@@ -231,8 +235,7 @@ contentkit render --config ./contentkit.yaml --template-path ./pack-frame --plan
 contentkit resume --config ./contentkit.yaml --run-id <run-id> --json
 ```
 
-Có thể đặt `capabilities.disabledRenderers: [frame]` để tắt nhánh Frame cho các
-run đến sau mà không ảnh hưởng Slide, HTML Tour hay các artifact V1 đã commit.
+Đặt `capabilities.disabledRenderers: [frame]` để tắt Frame cho các run mới.
 [Hợp đồng plan Frame](../../src/contracts/frame-plan.v1.schema.json) · [Đặc tả V11](../07-implementation/05-tasks/02-V11.md)
 
 ## Render Ads và profile `ads-default`

@@ -6,6 +6,7 @@ import { sha256 } from '../files.mjs';
 import {
   DEFAULT_AUDIO_RULES,
   DEFAULT_TRANSITION,
+  frameCaptionDefaults,
   normalizeTransition,
 } from '../../../runtime/frame-timeline.mjs';
 
@@ -25,7 +26,7 @@ const MIME = {
 
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3']);
 const VIDEO_EXTENSIONS = new Set(['.mp4']);
-const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.svg']);
+export const FRAME_AVATAR_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif']);
 
 const TAGS = new Set((
   'html head body title meta link style main section article header footer nav aside ' +
@@ -363,7 +364,7 @@ export function prepareFramePack({ manifest, virtualFiles, assets, assetOwners, 
     assertSnapshotAsset(sfxId, assets, snapshot, AUDIO_EXTENSIONS, 'sfx', manifest.id);
   }
   if (frameConfig.branding.avatarAssetId) {
-    assertSnapshotAsset(frameConfig.branding.avatarAssetId, assets, snapshot, IMAGE_EXTENSIONS, 'avatar', manifest.id);
+    assertSnapshotAsset(frameConfig.branding.avatarAssetId, assets, snapshot, FRAME_AVATAR_EXTENSIONS, 'avatar', manifest.id);
   }
 
   // Prepare every HTML page in resolved pack (own pack first, then dependency packs).
@@ -528,7 +529,7 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
     ...(plan.branding ?? {}),
   };
   if (branding.avatarAssetId) {
-    assertSnapshotAsset(branding.avatarAssetId, template.assets, template.files, IMAGE_EXTENSIONS, 'avatar', location);
+    assertSnapshotAsset(branding.avatarAssetId, template.assets, template.files, FRAME_AVATAR_EXTENSIONS, 'avatar', location);
   }
 
   // Audio BGM & SFX resolution & validation
@@ -568,11 +569,7 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
   }
 
   // Captions resolution
-  const planCap = typeof plan.captions === 'boolean' ? { enabled: plan.captions } : (plan.captions ?? {});
-  const captions = {
-    ...packConfig.captions,
-    ...planCap,
-  };
+  const captions = frameCaptionDefaults(plan.captions, packConfig.captions);
 
   if (!preparePages) return { scenes, outro, bgm, branding, captions };
 

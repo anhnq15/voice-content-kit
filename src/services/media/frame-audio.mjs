@@ -1,3 +1,4 @@
+import { extname } from 'node:path';
 import { runProcess } from '../../adapters/process.mjs';
 import {
   DEFAULT_AUDIO_RULES,
@@ -7,6 +8,21 @@ import {
   resolveSfxSchedule,
 } from '../../../runtime/frame-timeline.mjs';
 
+function localMediaInput(file, format) {
+  return ['-protocol_whitelist', 'file', '-f', format, '-i', file];
+}
+
+function audioInput(file) {
+  return localMediaInput(file, extname(file).slice(1).toLowerCase());
+}
+
+export async function probeFrameAudio(file, tools, { env, signal }) {
+  const { stdout } = await runProcess(tools.ffprobeBin, [
+    '-v', 'error', ...audioInput(file), '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0',
+  ], { env, signal, label: 'Probe Frame audio asset' });
+  if (stdout.trim() !== 'audio') throw new Error('Frame audio asset must contain an audio track');
+}
+
 /**
  * Probe an outro MP4 from the verified snapshot BEFORE launching browser/render.
  * Rejects unreadable or video-less outro files and computes exact frame/sample counts.
@@ -14,7 +30,7 @@ import {
 export async function probeOutroVideo(outroFile, renderer, sampleRate, tools, { env, signal }) {
   const { stdout } = await runProcess(
     tools.ffprobeBin,
-    ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', outroFile],
+    ['-v', 'error', ...localMediaInput(outroFile, 'mov'), '-show_streams', '-show_format', '-of', 'json'],
     { env, signal, label: 'Probe Frame outro MP4' },
   );
   const parsed = JSON.parse(stdout);
@@ -109,7 +125,7 @@ export async function mixFrameAudio({
   let nextInput = 2;
 
   if (hasBgm) {
-    inputs.push('-stream_loop', '-1', '-i', bgmPath);
+    inputs.push('-stream_loop', '-1', ...audioInput(bgmPath));
     const expr = audioPlan.duckExpression ?? String(audioPlan.bgm.baseVolume);
     filters.push(
       `[${nextInput}:a]aresample=${timing.sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,volume='${expr}':eval=frame[bgm]`,
@@ -120,7 +136,7 @@ export async function mixFrameAudio({
 
   for (let i = 0; i < sfxInputs.length; i += 1) {
     const item = sfxInputs[i];
-    inputs.push('-i', item.path);
+    inputs.push(...audioInput(item.path));
     const delayPart = item.delayMs > 0 ? `adelay=${item.delayMs}|${item.delayMs},` : '';
     filters.push(
       `[${nextInput}:a]aresample=${timing.sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,${delayPart}volume=${item.volume}[sfx${i}]`,
@@ -131,7 +147,7 @@ export async function mixFrameAudio({
 
   filters.push(
     `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0,` +
-    `alimiter=limit=0.95:attack=5:release=50:level=disabled,` +
+    `alimiter=limit=0.95:attack=5:release=50:level=disabled:latency=1,` +
     `atrim=end_sample=${timing.totalSamples},asetpts=PTS-STARTPTS[a]`,
   );
 
@@ -170,7 +186,7 @@ export async function appendFrameOutro({
 }) {
   const { width, height, fps } = renderer;
   const { outroFrames, outroSamples, hasAudio } = outroInfo;
-  const inputs = ['-i', bodyPath, '-i', outroPath];
+  const inputs = ['-i', bodyPath, ...localMediaInput(outroPath, 'mov')];
   const filters = [
     `[0:v]scale=${width}:${height},setsar=1,setpts=PTS-STARTPTS[v0]`,
     `[0:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[a0]`,

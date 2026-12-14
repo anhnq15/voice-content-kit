@@ -83,3 +83,21 @@ generation:
 ```
 
 Đổi endpoint trong `baseUrl`. Đổi giao thức qua `ai.active`. Hai override hạ tầng là `CONTENTKIT_AI_BASE_URL` và `CONTENTKIT_AI_PROFILE`. Run giữ profile đã chọn và đọc token theo tên biến khi gửi. Có thể bật Firecrawl cho URL public bằng `source.firecrawl.tokenEnv`. Bộ đọc dùng HTML hoặc RSS khi Firecrawl gặp lỗi.
+
+
+## Đọc trang công khai cần JavaScript
+
+`contentkit collect --url` ưu tiên HTML đã có nội dung. Khi HTML mỏng hoặc yêu cầu JavaScript, có thể bật Reader Chromium trên Linux qua file cấu hình.
+
+```yaml
+source:
+  chromium:
+    enabled: true
+    browserBin: /opt/contentkit-reader/chrome-linux/chrome
+```
+
+Máy chạy cần Bubblewrap tại `/usr/bin/bwrap`, quyền tạo user namespace, và binary Chromium đã cài trong `/usr/lib/` hoặc `/opt/contentkit-reader/`. Đường mặc định là `/usr/lib/chromium/chromium`. Giữ `/opt/contentkit-reader/` chỉ cho bản cài Chromium.
+
+Reader lấy khóa host S03 trước khi mở Chromium. Mỗi lượt có profile tạm trong namespace riêng. Tiến trình Chromium không có đường mạng ra ngoài. Voice Kit chỉ chuyển tiếp yêu cầu GET đã kiểm DNS và địa chỉ đích theo chính sách V03. Trang cần đăng nhập, trang thiếu nội dung sau khi render hoặc môi trường thiếu sandbox tiếp tục qua RSS hoặc `needs_review`. Kiểm trường `reader` và `provenance.attempts` trong snapshot để biết đường đọc đã dùng. Cờ mặc định tắt.
+
+Chạy `node --test tests/v07-chromium-reader.test.mjs` để kiểm fixture. Trên Linux, đặt `V07_LINUX_BROWSER_BIN` thành đường dẫn Chromium đã cài để chạy thêm ca với Chromium và Bubblewrap thật.

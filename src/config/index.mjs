@@ -143,11 +143,20 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
       }])),
     };
   }
+  const source = raw.source ? { ...raw.source } : {};
+  if (source.chromium) {
+    source.chromium = {
+      ...source.chromium,
+      ...(source.chromium.browserBin?.includes(sep)
+        ? { browserBin: resolve(root, source.chromium.browserBin) }
+        : {}),
+    };
+  }
   return {
     root, cwd, paths, dedup, cleanup, tools, tts, render: raw.render, captions: raw.captions && {
       ...raw.captions,
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
-    }, source: raw.source ?? {}, capabilities: raw.capabilities ?? {}, env,
+    }, source, capabilities: raw.capabilities ?? {}, env,
     generation: { maxPromptChars: 12000, repairAttempts: 0, ...raw.generation },
     ai: aiProfiles[profileId],
     aiProfiles,

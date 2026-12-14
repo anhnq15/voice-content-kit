@@ -12,6 +12,7 @@ sources:
   - tests/v08-github-trending.test.mjs
   - tests/v09-news-collectors.test.mjs
   - tests/v10-html-tour.test.mjs
+  - tests/v11-frame-renderer.test.mjs
   - tests/v12-ads-renderer.test.mjs
 last_verified: 2026-12-14
 ---
@@ -47,3 +48,4 @@ Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường ch�
 | [`V09`](06-archive/08-V09.md) | đã nghiệm thu | `2d53471` | `4c79cb1` | macOS, Node v25.9.0 (`npm test`) | 71/71 pass (`V09-A01`–`V09-A04` + hồi quy), [tests/v09-news-collectors.test.mjs](../../tests/v09-news-collectors.test.mjs) |
 | [`V10`](06-archive/09-V10.md) | đã nghiệm thu | `2d53471` | `6e66b94` | macOS, `npm test` và `npm run test:pack`, review độc lập APPROVE | 86/86 pass. `V10-A01`–`V10-A04` kiểm camera legacy `87f26b2`, media offline, asset thiếu và hủy/resume với Chromium thật. Tarball chỉ đọc bundle được cả Slide và Tour. [Ca nghiệm thu](../../tests/v10-html-tour.test.mjs) · [Hướng dẫn Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) |
 | [`V12`](06-archive/11-V12.md) | đã nghiệm thu | `2d53471` | `407f877` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 95/95 pass và smoke tarball đạt. `V12-A01`–`V12-A04` kiểm render Ads offline, profile `ads-default`, bố cục, preflight và hủy/resume. [Ca nghiệm thu](../../tests/v12-ads-renderer.test.mjs) · [Hướng dẫn Ads](../01-setup/04-prepare-media.md#render-ads-và-profile-ads-default) |
+| [`V11`](06-archive/12-V11.md) | đã nghiệm thu | `2d53471` | `31fd60f` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 102/102 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 107 files). `V11-A01`–`V11-A04` kiểm render Frame offline, phụ thuộc pack, ưu tiên asset theo `assetsDir`, trộn BGM/SFX, ghép outro khớp frame và hủy/resume. [Ca nghiệm thu](../../tests/v11-frame-renderer.test.mjs) · [Hướng dẫn Frame](../01-setup/04-prepare-media.md) |

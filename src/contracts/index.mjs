@@ -27,6 +27,7 @@ const schemas = new Map();
 for (const [key, file] of [
   ['slide-plan/v1', './slide-plan.v1.schema.json'],
   ['tour-plan/v1', './tour-plan.v1.schema.json'],
+  ['ads-plan/v1', './ads-plan.v1.schema.json'],
   ['content/v1', './content.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],
@@ -79,7 +80,7 @@ export function promptSchema(name, { chibi = false } = {}) {
     }
     return prompt;
   }
-  if (!['content/v1', 'tour-plan/v1'].includes(name)) return schema;
+  if (!['content/v1', 'tour-plan/v1', 'ads-plan/v1'].includes(name)) return schema;
   const slide = schemas.get('slide-plan/v1');
   const definitions = ['id', 'shortText', 'text'];
   if (name === 'content/v1') definitions.push('title', 'bullets', 'image');
@@ -88,12 +89,16 @@ export function promptSchema(name, { chibi = false } = {}) {
     delete prompt.properties.scenes.items.properties.chibi;
     delete prompt.definitions.box;
   }
+  const mergedDefinitions = {
+    ...(prompt.definitions ?? {}),
+    ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),
+    ...(chibi && name === 'tour-plan/v1' && { box: prompt.definitions.box }),
+  };
   return {
     ...prompt,
     properties: { ...prompt.properties, metadata: slide.properties.metadata,
-      ...(name === 'tour-plan/v1' && { narration: slide.properties.narration }) },
-    definitions: { ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),
-      ...(chibi && name === 'tour-plan/v1' && { box: prompt.definitions.box }) },
+      ...(['tour-plan/v1', 'ads-plan/v1'].includes(name) && { narration: slide.properties.narration }) },
+    definitions: mergedDefinitions,
   };
 }
 
@@ -109,6 +114,19 @@ export function validatePlan(name, plan, assetIds, location) {
     }
     if (scene.layout?.kind === 'image' && !assetIds.has(scene.layout.assetId)) {
       throw new Error(`${location}/scenes/${index}/layout/assetId is absent from template assets`);
+    }
+    if (name === 'ads-plan/v1') {
+      const singleAssetId = scene.data?.imageAssetId;
+      if (singleAssetId !== undefined && !assetIds.has(singleAssetId)) {
+        throw new Error(`${location}/scenes/${index}/data/imageAssetId is absent from template assets`);
+      }
+      if (Array.isArray(scene.data?.imageAssetIds)) {
+        for (const [assetIndex, assetId] of scene.data.imageAssetIds.entries()) {
+          if (!assetIds.has(assetId)) {
+            throw new Error(`${location}/scenes/${index}/data/imageAssetIds/${assetIndex} is absent from template assets`);
+          }
+        }
+      }
     }
     if (scene.layout?.kind === 'flow') {
       if (!plan.flow) throw new Error(`${location}/scenes/${index}/layout requires /flow`);

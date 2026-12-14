@@ -7,10 +7,13 @@ sources:
   - runtime/media_pins.py
   - runtime/editorial-slides.jsx
   - runtime/html-tour.jsx
+  - runtime/ads-video.jsx
   - src/services/template.mjs
   - src/services/artifacts.mjs
   - src/services/media/settings.mjs
+  - src/services/media/ads-pack.mjs
   - src/pipeline/video.mjs
+  - templates/ads-vertical/template.yaml
   - templates/editorial-chibi-vertical/template.yaml
   - templates/html-tour-chibi/template.yaml
 last_verified: 2026-12-14
@@ -197,3 +200,21 @@ contentkit render --config ./contentkit.yaml --template-path ./pack-chibi-robot 
 Dùng plan đã có nếu nó tương thích với renderer và asset ID của pack mới. Mỗi run lưu snapshot của pack, gồm cả ảnh Chibi. `resume` và `render --run-id` dùng snapshot cũ. Để xuất lại cùng nội dung với nhân vật khác, dùng `render --plan` với pack mới.
 
 [Lộ trình Chibi](../07-implementation/01-roadmap.md#profile-chibi-dùng-chung) ghi đề xuất dùng chung một profile nhân vật giữa Slide và HTML Tour, cùng phạm vi Frame ở V13.
+
+## Render Ads và profile `ads-default`
+
+Dùng pack `outputSchema: ads-plan/v1` với `renderer.kind: remotion` và `renderer.composition: ads-video` (pack dựng sẵn `ads-vertical` hoặc pack tùy chỉnh khai báo `assetsDir`). Các tùy chọn template đã đăng ký (`glass`, `poster`, `minimal`, `pop`, `neon`), font cục bộ (`renderer.ads.fontAssetId`), bảng màu (`renderer.ads.palette`) và toàn bộ ảnh sản phẩm được snapshot theo run và kiểm tra trước bước giọng nói/render. Bộ chọn xoay vòng visual template cho workflow (`selectAdsVisualTemplate`) tách riêng khỏi lệnh render một lần; mỗi run ghim chính xác visual template trong `plan.json`.
+
+- Khi workflow Ads không chỉ định `--voice-profile`, Voice Kit tự chọn `ads-default` (dùng VieNeu `model-default` theo model/revision hiệu lực của project, không cần file giọng mẫu nếu project cấu hình profile mặc định khác kiểu `reference`).
+- Khi truyền `--voice-profile <id>` hợp lệ, profile được resolve và ghim vào `run.json` trước TTS. Khi truyền cả `--voice-profile` và `--voice-ref`, `--voice-ref` được ưu tiên cho lượt chạy đó.
+- `resume` luôn dùng lại profile, pack snapshot, palette, schema, timing và model revision đã ghim trong run cũ kể cả khi cấu hình mặc định thay đổi hoặc khi rollback bằng `capabilities.disabledRenderers: [ads-video]` để chặn job Ads mới.
+
+```sh
+contentkit templates check --path ./templates/ads-vertical
+contentkit render --config ./contentkit.yaml --template ads-vertical \
+  --plan ./templates/ads-vertical/examples/plan.json --json
+contentkit resume --config ./contentkit.yaml --run-id RUN_ID --json
+```
+
+Lệnh `render --plan` cũng nhận config Ads legacy (`ads.config.json`) thông qua adapter `mapLegacyAdsPlan`. Mọi đường dẫn ảnh ngoài snapshot, URL mạng, sai kiểu file hoặc schema lỗi đều dừng ở stage `preflight` trước khi chạy VieNeu/Chromium và không công bố manifest. Artifact hoàn chỉnh được probe bằng `ffprobe`, ghi sidecar `publish-meta/v1` và manifest V1 khớp cả hai hash SHA-256 của MP4 và sidecar.
+

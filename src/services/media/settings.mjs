@@ -6,10 +6,68 @@ import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 
+export const ADS_DEFAULT_PROFILE_ID = 'ads-default';
+
 export const baseline = {
   model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo',
   revision: '61b85e3d937fbbacb387714180e8182823512523',
 };
+
+export function isAdsTemplate(template) {
+  return template?.manifest?.outputSchema === 'ads-plan/v1'
+    || template?.manifest?.renderer?.composition === 'ads-video';
+}
+
+export function deriveAdsDefaultProfile(config, language = 'vi') {
+  const profiles = config?.tts?.profiles ?? {};
+  const explicit = profiles[ADS_DEFAULT_PROFILE_ID];
+  if (explicit && explicit.engine === 'vieneu' && explicit.language === language) {
+    return explicit;
+  }
+  const langDefaultId = config?.tts?.defaultProfileByLanguage?.[language];
+  const base = (langDefaultId && profiles[langDefaultId])
+    || Object.values(profiles).find((item) => item?.engine === 'vieneu' && item?.language === language);
+  if (!base || base.engine !== 'vieneu' || base.language !== language) return undefined;
+  return {
+    ...base,
+    voice: { kind: 'model-default' },
+  };
+}
+
+export function resolveVoiceProfile(config, template, { voiceProfile, language = 'vi' } = {}) {
+  const profiles = config?.tts?.profiles ?? {};
+  const ads = isAdsTemplate(template);
+  if (voiceProfile) {
+    const explicit = profiles[voiceProfile];
+    if (explicit) return { profileId: voiceProfile, profile: explicit };
+    if (ads && voiceProfile === ADS_DEFAULT_PROFILE_ID) {
+      const derived = deriveAdsDefaultProfile(config, language);
+      if (derived) return { profileId: ADS_DEFAULT_PROFILE_ID, profile: derived };
+    }
+    throw new CliError('invalid_arguments', `Unknown voice profile: ${voiceProfile}`, {
+      exitCode: 2,
+      retryable: false,
+      details: { stage: 'preflight', voiceProfile },
+    });
+  }
+  if (ads) {
+    const modeDefaultId = config?.tts?.defaultProfileByMode?.ads ?? ADS_DEFAULT_PROFILE_ID;
+    if (profiles[modeDefaultId]) {
+      return { profileId: modeDefaultId, profile: profiles[modeDefaultId] };
+    }
+    if (modeDefaultId === ADS_DEFAULT_PROFILE_ID) {
+      const derived = deriveAdsDefaultProfile(config, language);
+      if (derived) return { profileId: ADS_DEFAULT_PROFILE_ID, profile: derived };
+    }
+    throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
+  }
+  const profileId = config?.tts?.defaultProfileByLanguage?.[language];
+  const profile = profileId ? profiles[profileId] : undefined;
+  if (!profile) {
+    throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
+  }
+  return { profileId, profile };
+}
 
 export function resolveModelRevision(profile) {
   return profile?.modelRevision ?? (profile?.model === baseline.model ? baseline.revision : undefined);
@@ -72,17 +130,7 @@ export function mediaEnv(config, ai = config.ai) {
 
 export async function preflight(config, template, { voiceProfile, voiceRef, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
-  const profileId = voiceProfile ?? config.tts?.defaultProfileByLanguage?.[language];
-  const profile = profileId ? config.tts?.profiles?.[profileId] : undefined;
-  if (!profile) {
-    if (voiceProfile) {
-      throw new CliError('invalid_arguments', `Unknown voice profile: ${voiceProfile}`, {
-        exitCode: 2,
-        retryable: false,
-      });
-    }
-    throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
-  }
+  const { profileId, profile } = resolveVoiceProfile(config, template, { voiceProfile, language });
   if (profile.engine !== 'vieneu' || profile.language !== language) {
     throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
   }
@@ -130,6 +178,8 @@ export async function preflight(config, template, { voiceProfile, voiceRef, outp
     reference, referenceHash: reference && await hashFile(reference, signal),
     settings: {
       profile: selected,
+      renderer: template.manifest.renderer.composition,
+      outputSchema: template.manifest.outputSchema,
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),
         modelHash: await hashFile(captions.modelPath, signal), alignerHash: await hashFile(tools.whisperBin, signal) }
         : { mode: captions.mode, language: captions.language },

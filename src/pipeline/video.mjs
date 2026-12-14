@@ -86,7 +86,7 @@ export async function resumeVideo(
 
       await stage('captions');
       const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
-        ...(template.tourPages && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
+        ...((template.tourPages || template.adsPack) && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
       const captionFiles = ['captions.json', ...(captionProfile.mode === 'disabled' ? [] : ['captions.srt'])];
       const caption = await checkpoint(join(dir, 'media'), 'captions', captionKey, captionFiles,
         (work) => withCapacity(cacheDir, 'captions', async () => {

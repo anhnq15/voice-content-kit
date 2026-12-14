@@ -2,6 +2,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
+import { resolveAdsPlan } from './ads-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
@@ -12,8 +13,10 @@ import { audioSamples, verifyTimeline } from './voice.mjs';
 const entries = {
   'editorial-slides': new URL('../../../runtime/editorial-slides.jsx', import.meta.url),
   'html-tour': new URL('../../../runtime/html-tour.jsx', import.meta.url),
+  'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url)];
+const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
@@ -27,22 +30,26 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   }
   validateTemplatePlan(template, plan, 'render plan');
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
-  const assets = {};
-  const imageIds = new Set(Object.values(renderer.chibi ?? {}));
-  for (const { layout } of tour ? [] : plan.scenes) {
-    if (layout.kind === 'image') imageIds.add(layout.assetId);
-  }
-  for (const id of imageIds) {
-    const file = template.assets[id];
-    const extension = file && extname(file).toLowerCase();
-    if (!extensions.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
-    assets[id] = `kit-assets/${id}${extension}`;
+  const adsResolved = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
+  const assets = adsResolved ? { ...adsResolved.assets } : {};
+  if (!adsResolved) {
+    const imageIds = new Set(Object.values(renderer.chibi ?? {}));
+    for (const { layout } of tour ? [] : plan.scenes) {
+      if (layout.kind === 'image') imageIds.add(layout.assetId);
+    }
+    for (const id of imageIds) {
+      const file = template.assets[id];
+      const extension = file && extname(file).toLowerCase();
+      if (!extensions.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
+      assets[id] = `kit-assets/${id}${extension}`;
+    }
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
   return { renderer, assets, timing: measured, scenes: plan.scenes, cues: captions.cues,
     ...(plan.flow && { flow: plan.flow }),
-    ...(tour && { ...tour, camera: plan.camera }) };
+    ...(tour && { ...tour, camera: plan.camera }),
+    ...(adsResolved && { ads: adsResolved.ads }) };
 }
 
 export async function probeVideo(file, renderer, timing, tools, { env, signal }) {
@@ -84,7 +91,8 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 }
 
 export async function renderVersion(composition = 'editorial-slides') {
-  const sources = [entries[composition], ...(composition === 'html-tour' ? tourSources : [])];
+  const extra = composition === 'html-tour' ? tourSources : (composition === 'ads-video' ? adsSources : []);
+  const sources = [entries[composition], ...extra];
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 

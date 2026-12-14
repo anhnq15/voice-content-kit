@@ -1,0 +1,25 @@
+schemaVersion: 1
+id: ads-vertical
+version: 1.0.0
+inputs: [topic, text, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+examples: [examples/plan.json]
+outputSchema: ads-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: ads-video
+  width: 1080
+  height: 1920
+  fps: 30
+  ads:
+    defaultVisualTemplate: glass
+    visualTemplates: [glass, poster, minimal, pop, neon]
+    palette:
+      background: '#0B0F1A'
+      titleColor: '#F8C95B'
+      bodyColor: '#F8FAFC'
+      accentColor: '#FF6B35'
+      panelColor: 'rgba(14, 20, 34, 0.86)'

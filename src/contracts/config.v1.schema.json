@@ -121,6 +121,13 @@
           "additionalProperties": false,
           "properties": { "vi": { "$ref": "#/definitions/id" } }
         },
+        "defaultProfileByMode": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ads": { "$ref": "#/definitions/id" }
+          }
+        },
         "profiles": {
           "type": "object",
           "propertyNames": { "$ref": "#/definitions/id" },

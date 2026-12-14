@@ -46,6 +46,11 @@ try {
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
+    'runtime/ads-video.jsx', 'runtime/ads-layout.mjs', 'src/contracts/ads-plan.v1.schema.json',
+    'src/services/media/ads-pack.mjs', 'src/adapters/legacy/ads-plan.mjs',
+    'templates/ads-vertical/template.yaml', 'templates/ads-vertical/examples/plan.json',
+    'templates/ads-vertical/assets/hero-product.png', 'templates/ads-vertical/assets/detail-benefit.png',
+    'templates/ads-vertical/assets/lifestyle-proof.png',
   ]) {
     assert.ok(files.has(path), `Tarball missing ${path}`);
   }
@@ -67,6 +72,7 @@ try {
   await exec('chmod', ['-R', 'a-w', installed]);
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'bundle')], { cwd: work });
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'tour-bundle'), 'html-tour'], { cwd: work });
+  await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'ads-bundle'), 'ads-video'], { cwd: work });
   const cli = join(installed, 'bin', 'contentkit');
   const run = async (args) => JSON.parse((await exec(cli, args, { cwd: work })).stdout);
   const init = await run(['init', '--dir', 'Dự án thử']);
@@ -76,10 +82,10 @@ try {
   assert.equal(check.id, 'my-editorial');
   const templates = await run(['templates', 'list', ...config]);
   assert.deepEqual(templates.map(({ id }) => id),
-    ['editorial-chibi-vertical', 'editorial-vertical', 'html-tour-chibi', check.id]);
-  for (const id of ['editorial-chibi-vertical', 'html-tour-chibi']) {
-    const chibi = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
-    assert.equal(chibi.id, id);
+    ['ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'html-tour-chibi', check.id]);
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'html-tour-chibi']) {
+    const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
+    assert.equal(checked.id, id);
   }
 
   await new Promise((resolve, reject) => {

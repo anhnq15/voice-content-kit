@@ -14,6 +14,7 @@ sources:
   - tests/v10-html-tour.test.mjs
   - tests/v11-frame-renderer.test.mjs
   - tests/v12-ads-renderer.test.mjs
+  - tests/v13-frame-chibi.test.mjs
 last_verified: 2026-12-14
 ---
 
@@ -30,7 +31,7 @@ last_verified: 2026-12-14
 | M4: tích hợp legacy | Đạt ở fixture theo phạm vi đã ghi | [Nghiệm thu M4](07-milestones/05-m4-legacy-integration.md) ghi bridge, export và các mục rollout còn mở. |
 | Content Studio V1 | Kế hoạch | [Đặc tả V1](../06-specs/01-voice-kit-v1.md) và [lộ trình](01-roadmap.md) quy định collect, dedup, failover, receipt và cleanup. |
 | Chibi cho Slide và HTML Tour | Đã kiểm trong checkout | macOS, 90 bài kiểm thử và cài thử tarball. MP4 dọc có giọng VieNeu, khung nhấn đổi theo lời đọc. [Cách sinh nội dung Slide](../01-setup/04-prepare-media.md#slide-có-chibi) · [Cách sinh nội dung HTML Tour](../01-setup/04-prepare-media.md#html-tour-có-chibi) |
-| Chibi cho Frame | Kế hoạch sau V11 | [Task V13](05-tasks/04-V13.md) ghi hợp đồng dự kiến, thứ tự triển khai và ca nghiệm thu. |
+| Chibi cho Frame | Đã kiểm trong checkout và tarball | macOS, 108 bài kiểm thử và smoke tarball (`113 files`). Hỗ trợ mẫu 3 nhịp và A/B 3 pose đồng bộ theo cue lời đọc. [Cách sinh nội dung Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |
 
 Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.
 
@@ -49,3 +50,4 @@ Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường ch�
 | [`V10`](06-archive/09-V10.md) | đã nghiệm thu | `2d53471` | `6e66b94` | macOS, `npm test` và `npm run test:pack`, review độc lập APPROVE | 86/86 pass. `V10-A01`–`V10-A04` kiểm camera legacy `87f26b2`, media offline, asset thiếu và hủy/resume với Chromium thật. Tarball chỉ đọc bundle được cả Slide và Tour. [Ca nghiệm thu](../../tests/v10-html-tour.test.mjs) · [Hướng dẫn Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) |
 | [`V12`](06-archive/11-V12.md) | đã nghiệm thu | `2d53471` | `407f877` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 95/95 pass và smoke tarball đạt. `V12-A01`–`V12-A04` kiểm render Ads offline, profile `ads-default`, bố cục, preflight và hủy/resume. [Ca nghiệm thu](../../tests/v12-ads-renderer.test.mjs) · [Hướng dẫn Ads](../01-setup/04-prepare-media.md#render-ads-và-profile-ads-default) |
 | [`V11`](06-archive/12-V11.md) | đã nghiệm thu | `2d53471` | `31fd60f` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 102/102 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 107 files). `V11-A01`–`V11-A04` kiểm render Frame offline, phụ thuộc pack, ưu tiên asset theo `assetsDir`, trộn BGM/SFX, ghép outro khớp frame và hủy/resume. [Ca nghiệm thu](../../tests/v11-frame-renderer.test.mjs) · [Hướng dẫn Frame](../01-setup/04-prepare-media.md) |
+| [`V13`](06-archive/13-V13.md) | đã nghiệm thu | `2d53471` | `d4dc1ec` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 108/108 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 113 files). `V13-A01`–`V13-A05` kiểm sinh nội dung và render Frame có chibi 3 nhịp/A-B 3 pose, đồng bộ pose/highlight <= 1 frame, preflight, đổi riêng palette và hồi quy Slide/HTML Tour/Frame thường. [Ca nghiệm thu](../../tests/v13-frame-chibi.test.mjs) · [Hướng dẫn Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |

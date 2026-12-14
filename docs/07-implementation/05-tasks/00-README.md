@@ -4,7 +4,6 @@ type: reference
 audience: [dev]
 sources:
   - docs/07-implementation/05-tasks/01-V07.md
-  - docs/07-implementation/05-tasks/04-V13.md
 last_verified: 2026-12-14
 ---
 
@@ -13,6 +12,5 @@ last_verified: 2026-12-14
 Đọc theo số đầu tên file. Mục phụ thuộc trong mỗi task cho biết phần nào cần hoàn tất trước khi bắt đầu.
 
 - [V07. Reader Chromium tùy chọn cho bài công khai](01-V07.md)
-- [V13. Sinh nội dung và render Frame có chibi](04-V13.md)
 
 [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.

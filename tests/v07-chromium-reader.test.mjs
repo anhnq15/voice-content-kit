@@ -173,6 +173,26 @@ test('V07 falls back when an isolated Chromium runtime is unavailable', async (t
   assert.equal(result.provenance.fallbackReason, 'chromium_isolation_unavailable');
 });
 
+test('V07 checks the request cap before DNS and preserves the V03 per-response limit', async (t) => {
+  const capped = await fixture(t, {
+    async runBrowser(target, { loadResource }) {
+      await loadResource({ url: target, method: 'GET' }, 'Document');
+      await assert.rejects(loadResource({ url: 'https://counted.test/', method: 'POST' }, 'Fetch'), {
+        code: 'chromium_resource_unsupported',
+      });
+      await loadResource({ url: 'https://over-limit.test/', method: 'GET' }, 'Script');
+    },
+  }, { maxSubresources: 1 });
+  assert.equal((await capped.collect()).provenance.reasonCode, 'chromium_request_limit');
+  assert.ok(capped.addresses.every((hostname) => hostname === 'example.test'));
+
+  const large = await fixture(t, {
+    request: () => page('x'.repeat(2_000_001)),
+    runBrowser: () => assert.fail('HTTP body exceeded V03 limit'),
+  }, { maxBytes: 4_000_000 });
+  assert.equal((await large.collect()).provenance.reasonCode, 'byte_limit');
+});
+
 test('V07 Linux Chromium runs JavaScript inside the real sandbox and intercepts public scripts', {
   skip: !process.env.V07_LINUX_BROWSER_BIN,
 }, async (t) => {

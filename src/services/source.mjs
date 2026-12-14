@@ -119,16 +119,17 @@ function createReadBudget(limit) {
     get exhausted() { return remaining === 0; },
     async read(body) {
       const chunks = [];
+      let bytes = 0;
       if (!body) return Buffer.alloc(0);
       for await (const chunk of body) {
-        if (chunk.byteLength > remaining) {
-          remaining = 0;
-          throw chromiumError('chromium_byte_limit');
-        }
-        remaining -= chunk.byteLength;
+        bytes += chunk.byteLength;
+        const withinSharedLimit = chunk.byteLength <= remaining;
+        remaining = Math.max(0, remaining - chunk.byteLength);
+        if (!withinSharedLimit) throw chromiumError('chromium_byte_limit');
+        if (bytes > PAGE_LIMIT) throw chromiumError('chromium_byte_limit');
         chunks.push(Buffer.from(chunk));
       }
-      return Buffer.concat(chunks);
+      return Buffer.concat(chunks, bytes);
     },
   };
 }
@@ -153,13 +154,17 @@ function createChromiumResourceLoader(page, { settings, lookupFn, request, budge
   let redirects = 0;
   return async (input, resourceType) => {
     signal.throwIfAborted();
-    const { url, address } = await publicAddress(input.url, lookupFn, signal);
-    if (input.method !== 'GET') throw chromiumError('chromium_resource_unsupported');
-    if (firstRequest && resourceType === 'Document' && url.href === page.finalUrl) {
+    const initialDocument = firstRequest && resourceType === 'Document' && input.url === page.finalUrl;
+    if (initialDocument) {
       firstRequest = false;
+    } else if (++requests > (settings.maxSubresources ?? 60)) {
+      throw chromiumError('chromium_request_limit');
+    }
+    if (input.method !== 'GET') throw chromiumError('chromium_resource_unsupported');
+    const { url, address } = await publicAddress(input.url, lookupFn, signal);
+    if (initialDocument) {
       return { url: url.href, status: page.status, headers: page.headers, body: page.rawBody };
     }
-    if (++requests > (settings.maxSubresources ?? 60)) throw chromiumError('chromium_request_limit');
     const response = await request(url, address, signal);
     try {
       const status = response.statusCode;

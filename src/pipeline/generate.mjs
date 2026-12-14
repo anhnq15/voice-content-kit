@@ -9,6 +9,7 @@ import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
+import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { preflight } from '../services/media/settings.mjs';
@@ -754,10 +755,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template } = await artifacts.snapshots(run);
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
+        const captionsDisabled = plan.captions === false
+          || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
+          || (template.framePack && template.framePack.config.captions?.enabled === false
+            && plan.captions !== true && plan.captions?.enabled !== true);
         const media = await preflight(config, template, {
           ...options,
           language: plan.narration?.language ?? 'vi',
-          captionsDisabled: plan.captions === false,
+          captionsDisabled,
         });
         if (media.settings.publishMeta) {
           buildPublishMeta(plan, media.settings.publishMeta);
@@ -807,9 +812,16 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
     const plan = template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
-      ? mapLegacyTourPlan(input, template) : validateTemplatePlan(template, input, 'plan');
+      ? mapLegacyTourPlan(input, template)
+      : template.framePack && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
+        ? mapLegacyFramePlan(input, template)
+        : validateTemplatePlan(template, input, 'plan');
+    const captionsDisabled = plan.captions === false
+      || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
+      || (template.framePack && template.framePack.config.captions?.enabled === false
+        && plan.captions !== true && plan.captions?.enabled !== true);
     const media = await preflight(config, template, {
-      ...options, language: plan.narration.language, captionsDisabled: plan.captions === false,
+      ...options, language: plan.narration.language, captionsDisabled,
     });
     if (media.settings.publishMeta) {
       buildPublishMeta(plan, media.settings.publishMeta);

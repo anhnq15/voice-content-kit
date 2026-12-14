@@ -1,0 +1,29 @@
+schemaVersion: 1
+id: frame-ordinary
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+outputSchema: frame-plan/v1
+assetsDir: assets
+assetTemplate: frame-base
+renderer:
+  kind: remotion
+  composition: frame
+  width: 720
+  height: 1280
+  fps: 30
+  frame:
+    variant: standard
+    outro:
+      policy: enabled
+      assetId: end-video
+    transition:
+      kind: fade
+      durationMs: 180
+      color: "#08090d"
+    readability:
+      palette: ["#163453", "#a31f34", "#ffffff", "#0b1c2c", "#101010"]
+      minContrast: 4.5
+      requiredAssets: ["assets/shared.css", "assets/override.css"]

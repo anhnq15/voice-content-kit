@@ -7,6 +7,7 @@ sources:
   - runtime/media_pins.py
   - runtime/editorial-slides.jsx
   - runtime/html-tour.jsx
+  - runtime/frame.jsx
   - src/services/template.mjs
   - src/services/artifacts.mjs
   - src/services/media/settings.mjs
@@ -197,3 +198,36 @@ contentkit render --config ./contentkit.yaml --template-path ./pack-chibi-robot 
 Dùng plan đã có nếu nó tương thích với renderer và asset ID của pack mới. Mỗi run lưu snapshot của pack, gồm cả ảnh Chibi. `resume` và `render --run-id` dùng snapshot cũ. Để xuất lại cùng nội dung với nhân vật khác, dùng `render --plan` với pack mới.
 
 [Lộ trình Chibi](../07-implementation/01-roadmap.md#profile-chibi-dùng-chung) ghi đề xuất dùng chung một profile nhân vật giữa Slide và HTML Tour, cùng phạm vi Frame ở V13.
+
+## Render Frame từ snapshot và quy tắc pack
+
+Dùng pack `outputSchema: frame-plan/v1` với `renderer.kind: remotion` và
+`renderer.composition: frame`. Pack có thể khai báo `assetTemplate` hoặc
+`assetTemplates` để kế thừa asset cục bộ từ pack phụ thuộc. Khi resolve, asset
+trong pack hiện tại luôn được ưu tiên trước các pack phụ thuộc theo thứ tự khai
+báo. Phụ thuộc thiếu, vòng lặp hoặc tài nguyên ngoài snapshot bị chặn ngay ở bước
+preflight trước khi mở Chromium.
+
+- Mỗi frame trong `scenes` khai báo `id`, `narration`, `page` (ID trang HTML trong
+  snapshot), cùng tùy chọn `transition` (`cut`, `fade`, `slide-left`, `slide-up`,
+  `zoom`), `captions` (`kinetic`, `impact`, `clean`, `safeZoneProfile`), `sfx` và
+  `overlay`.
+- Khung thời gian lấy lời đọc (narration WAV) làm mốc chính. BGM tự động duck từ
+  `baseVolume` (mặc định `0.14`) xuống `duckedVolume` (mặc định `0.07`) theo các
+  khoảng lời đọc; SFX được đặt tại mốc chuyển cảnh hoặc mốc chỉ định với bộ giới
+  hạn đỉnh chống vỡ tiếng.
+- Khi pack bật `renderer.frame.outro.policy: enabled` cùng asset `.mp4` hợp lệ
+  trong snapshot, outro được nối sau thân video và kiểm `ffprobe` khớp tổng số
+  frame. Khi pack Chibi đặt `renderer.frame.outro.policy: disabled` (hoặc
+  `variant: ads-chibi`), video luôn kết thúc đúng theo timeline nội dung và không
+  nối outro.
+
+```sh
+contentkit templates check --path ./pack-frame
+contentkit render --config ./contentkit.yaml --template-path ./pack-frame --plan ./frame-plan.json --json
+contentkit resume --config ./contentkit.yaml --run-id <run-id> --json
+```
+
+Có thể đặt `capabilities.disabledRenderers: [frame]` để tắt nhánh Frame cho các
+run đến sau mà không ảnh hưởng Slide, HTML Tour hay các artifact V1 đã commit.
+[Hợp đồng plan Frame](../../src/contracts/frame-plan.v1.schema.json) · [Đặc tả V11](../07-implementation/05-tasks/02-V11.md)

@@ -31,6 +31,7 @@ import { doctor } from './doctor.mjs';
 
 export { loadConfig, resolveTemplate };
 export { readLegacyContent } from '../adapters/legacy/contents.mjs';
+export { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 export { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 export { resolveLegacyFrameTemplate } from '../adapters/legacy/frame-template.mjs';
 export { createSchedulerExporter } from '../adapters/legacy/scheduler-export.mjs';

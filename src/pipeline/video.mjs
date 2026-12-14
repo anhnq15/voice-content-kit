@@ -56,7 +56,11 @@ export async function resumeVideo(
       const { template } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       const { fps, composition } = template.manifest.renderer;
-      const captionProfile = plan.captions === false ? { mode: 'disabled', language: plan.language } : settings.captions;
+      const captionsDisabled = plan.captions === false
+        || (typeof plan.captions === 'object' && plan.captions?.enabled === false)
+        || (template.framePack && template.framePack.config.captions?.enabled === false
+          && plan.captions !== true && plan.captions?.enabled !== true);
+      const captionProfile = captionsDisabled ? { mode: 'disabled', language: plan.language } : settings.captions;
       const reference = settings.reference && join(dir, 'references', settings.reference.name);
       if (reference && await hashFile(reference) !== settings.reference.hash) {
         throw new Error('Run reference snapshot hash mismatch');
@@ -86,7 +90,7 @@ export async function resumeVideo(
 
       await stage('captions');
       const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
-        ...(template.tourPages && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
+        ...((template.tourPages || template.framePack) && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
       const captionFiles = ['captions.json', ...(captionProfile.mode === 'disabled' ? [] : ['captions.srt'])];
       const caption = await checkpoint(join(dir, 'media'), 'captions', captionKey, captionFiles,
         (work) => withCapacity(cacheDir, 'captions', async () => {
@@ -102,7 +106,18 @@ export async function resumeVideo(
 
       await stage('render');
       const version = await renderVersion(composition);
-      const renderKey = keyFor([version, template.hash, run.artifacts['plan.json'], captionKey, caption.hashes, settings.style]);
+      const browserKey = template.framePack && tools.browserBin
+        ? await hashFile(tools.browserBin, activeSignal).catch(() => tools.browserBin)
+        : undefined;
+      const renderKey = keyFor([
+        version,
+        template.hash,
+        run.artifacts['plan.json'],
+        captionKey,
+        caption.hashes,
+        settings.style,
+        ...(template.framePack ? [ffmpegHash, browserKey, template.framePack.rulesDigest] : []),
+      ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
@@ -112,6 +127,15 @@ export async function resumeVideo(
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
+      const renderedMedia = await readJson(join(rendered.dir, 'media.json'));
+      let publishTiming = timing;
+      if (template.framePack && renderedMedia.outroApplied) {
+        if (renderedMedia.bodyFrames !== timing.totalFrames
+          || !Number.isInteger(renderedMedia.outroFrames) || renderedMedia.outroFrames <= 0) {
+          throw new Error('Rendered Frame outro metadata does not match narration timeline');
+        }
+        publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
+      }
       const published = await publishArtifactV1({
         runId: run.id,
         templateId: template.manifest.id,
@@ -120,7 +144,7 @@ export async function resumeVideo(
         plan,
         publishMetaOverrides: settings.publishMeta ?? null,
         renderer: template.manifest.renderer,
-        timing,
+        timing: publishTiming,
         tools,
         exportRoot: settings.outputDir,
         env,
@@ -139,7 +163,17 @@ export async function resumeVideo(
       Object.assign(video, {
         output,
         sha256: published.mp4Sha256,
-        media: published.media,
+        media: template.framePack
+          ? {
+            ...published.media,
+            bodyFrames: renderedMedia.bodyFrames,
+            bodyDurationSeconds: renderedMedia.bodyDurationSeconds,
+            outroFrames: renderedMedia.outroFrames ?? 0,
+            outroApplied: Boolean(renderedMedia.outroApplied),
+            outroAssetId: renderedMedia.outroAssetId ?? null,
+            audioMix: renderedMedia.audioMix,
+          }
+          : published.media,
         artifactId: published.artifactId,
         manifestPath: published.manifestPath,
         publishMetaPath: published.publishMetaPath,
@@ -150,6 +184,7 @@ export async function resumeVideo(
       await stage('completed');
       return run;
     } catch (error) {
+      await cleanupRunStaging(settings.outputDir, run.id).catch(() => {});
       video.state = activeSignal?.aborted ? 'cancelled' : 'failed';
       video.error = error.message.slice(0, 4000);
       await artifacts.save(run);

@@ -5,7 +5,7 @@ const [action, bundleDir, inputFile, outputLocation, browserExecutable] = proces
 if (action === 'bundle') {
   const { bundle } = await import('@remotion/bundler');
   const composition = inputFile ?? 'editorial-slides';
-  if (!['editorial-slides', 'html-tour'].includes(composition)) throw new Error('Unknown composition');
+  if (!['editorial-slides', 'html-tour', 'frame'].includes(composition)) throw new Error('Unknown composition');
   const entryPoint = fileURLToPath(new URL(`./${composition}.jsx`, import.meta.url));
   await bundle({
     entryPoint, outDir: bundleDir, enableCaching: false, publicDir: null,

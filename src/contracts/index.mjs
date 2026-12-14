@@ -27,6 +27,7 @@ const schemas = new Map();
 for (const [key, file] of [
   ['slide-plan/v1', './slide-plan.v1.schema.json'],
   ['tour-plan/v1', './tour-plan.v1.schema.json'],
+  ['frame-plan/v1', './frame-plan.v1.schema.json'],
   ['content/v1', './content.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],
@@ -79,7 +80,7 @@ export function promptSchema(name, { chibi = false } = {}) {
     }
     return prompt;
   }
-  if (!['content/v1', 'tour-plan/v1'].includes(name)) return schema;
+  if (!['content/v1', 'tour-plan/v1', 'frame-plan/v1'].includes(name)) return schema;
   const slide = schemas.get('slide-plan/v1');
   const definitions = ['id', 'shortText', 'text'];
   if (name === 'content/v1') definitions.push('title', 'bullets', 'image');
@@ -88,12 +89,16 @@ export function promptSchema(name, { chibi = false } = {}) {
     delete prompt.properties.scenes.items.properties.chibi;
     delete prompt.definitions.box;
   }
+  const extraDefs = name === 'tour-plan/v1'
+    ? (chibi ? { box: prompt.definitions.box } : {})
+    : name === 'frame-plan/v1'
+      ? { captionOptions: prompt.definitions.captionOptions, transition: prompt.definitions.transition }
+      : {};
   return {
     ...prompt,
     properties: { ...prompt.properties, metadata: slide.properties.metadata,
-      ...(name === 'tour-plan/v1' && { narration: slide.properties.narration }) },
-    definitions: { ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),
-      ...(chibi && name === 'tour-plan/v1' && { box: prompt.definitions.box }) },
+      ...(['tour-plan/v1', 'frame-plan/v1'].includes(name) && { narration: slide.properties.narration }) },
+    definitions: { ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])), ...extraDefs },
   };
 }
 
@@ -104,7 +109,7 @@ export function validatePlan(name, plan, assetIds, location) {
   for (const [index, scene] of (plan.scenes ?? []).entries()) {
     if (ids.has(scene.id)) throw new Error(`${location}/scenes/${index}/id is duplicated`);
     ids.add(scene.id);
-    if (name === 'tour-plan/v1' && !assetIds.has(scene.page)) {
+    if ((name === 'tour-plan/v1' || name === 'frame-plan/v1') && !assetIds.has(scene.page)) {
       throw new Error(`${location}/scenes/${index}/page is absent from template assets`);
     }
     if (scene.layout?.kind === 'image' && !assetIds.has(scene.layout.assetId)) {

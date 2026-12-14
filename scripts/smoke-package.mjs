@@ -46,6 +46,7 @@ try {
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
+    'runtime/frame.jsx', 'runtime/frame-timeline.mjs', 'src/contracts/frame-plan.v1.schema.json',
   ]) {
     assert.ok(files.has(path), `Tarball missing ${path}`);
   }
@@ -67,6 +68,7 @@ try {
   await exec('chmod', ['-R', 'a-w', installed]);
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'bundle')], { cwd: work });
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'tour-bundle'), 'html-tour'], { cwd: work });
+  await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'frame-bundle'), 'frame'], { cwd: work });
   const cli = join(installed, 'bin', 'contentkit');
   const run = async (args) => JSON.parse((await exec(cli, args, { cwd: work })).stdout);
   const init = await run(['init', '--dir', 'Dự án thử']);

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Fixture Frame thường",
+    "description": "Kiểm thử Frame thường có pack phụ thuộc và outro theo M4.",
+    "hashtags": ["#frame", "#v11"]
+  },
+  "scenes": [
+    {
+      "id": "first",
+      "narration": "Cảnh đầu tiên dùng nền xanh đậm từ pack chính.",
+      "caption": "Ví dụ cảnh một",
+      "page": "first",
+      "transition": { "kind": "cut", "durationMs": 0 }
+    },
+    {
+      "id": "second",
+      "narration": "Cảnh thứ hai chuyển sang nền đỏ đậm rồi nối outro.",
+      "caption": "Ví dụ cảnh hai",
+      "page": "second",
+      "transition": { "kind": "fade", "durationMs": 180, "color": "#08090d" }
+    }
+  ]
+}

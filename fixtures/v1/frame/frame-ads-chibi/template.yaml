@@ -1,0 +1,29 @@
+schemaVersion: 1
+id: frame-ads-chibi
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+outputSchema: frame-plan/v1
+assetsDir: assets
+assetTemplate: frame-base
+renderer:
+  kind: remotion
+  composition: frame
+  width: 720
+  height: 1280
+  fps: 30
+  frame:
+    variant: ads-chibi
+    outro:
+      policy: disabled
+    branding:
+      enabled: true
+      label: "@fixture"
+    captions:
+      enabled: true
+      style: kinetic
+      safeZoneProfile: universal-short
+    readability:
+      requiredElementIds: ["chibi-stage"]

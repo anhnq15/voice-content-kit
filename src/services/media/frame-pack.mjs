@@ -229,10 +229,10 @@ function assertSnapshotAsset(id, assets, snapshot, allowedExtensions, label, own
   return file;
 }
 
-export function prepareFramePack({ manifest, virtualFiles, assets, assetOwners, snapshot, frameConfig }) {
+export function prepareFramePack({ manifest, virtualFiles, declaredAssetPaths, assets, assetOwners, snapshot, frameConfig }) {
   const files = new Map();
   for (const [virtualPath, entry] of virtualFiles.entries()) {
-    files.set(virtualPath.split(sep).join('/'), entry.data);
+    files.set(virtualPath, entry.data);
   }
   const vendor = frameConfig.vendor ?? {};
   const readability = frameConfig.readability ?? {};
@@ -247,16 +247,22 @@ export function prepareFramePack({ manifest, virtualFiles, assets, assetOwners, 
     return text;
   }
 
+  function manifestAssetPath(path) {
+    const normalized = path.split(sep).join('/');
+    return declaredAssetPaths.get(normalized) ?? normalized;
+  }
+
   function resolveAsset(owner, rawPath) {
     if (typeof rawPath !== 'string' || !rawPath.trim()) {
       fail(owner, `expected a relative snapshot asset: ${rawPath}`);
     }
     if (/^[a-z][a-z0-9+.-]*:|^\//i.test(rawPath)) {
       const mapped = Object.hasOwn(vendor, rawPath) ? vendor[rawPath] : null;
-      if (typeof mapped !== 'string' || !files.get(mapped)?.length) {
+      const logicalPath = typeof mapped === 'string' && manifestAssetPath(mapped);
+      if (!files.get(logicalPath)?.length) {
         fail(owner, `external or non-snapshot asset is not allowed: ${rawPath}`);
       }
-      return mapped;
+      return logicalPath;
     }
     if (!LOCAL_PATH.test(rawPath) || rawPath.trim() !== rawPath || /(^|\/)\.\.?(\/|$)/.test(rawPath)) {
       fail(owner, `expected a relative snapshot asset: ${rawPath}`);
@@ -342,7 +348,7 @@ export function prepareFramePack({ manifest, virtualFiles, assets, assetOwners, 
 
   // Validate pack-declared requiredAssets before HTML parsing.
   for (const requiredRef of readability.requiredAssets ?? []) {
-    const normalized = requiredRef.split(sep).join('/');
+    const normalized = manifestAssetPath(requiredRef);
     if (!files.has(normalized) && !Object.hasOwn(assets, requiredRef)) {
       fail(manifest.id, `missing required snapshot asset: ${requiredRef}`);
     }
@@ -375,7 +381,7 @@ export function prepareFramePack({ manifest, virtualFiles, assets, assetOwners, 
     let virtualName = null;
     for (const [vPath, entry] of virtualFiles.entries()) {
       if (entry.key === snapshotKey) {
-        virtualName = vPath.split(sep).join('/');
+        virtualName = vPath;
         break;
       }
     }

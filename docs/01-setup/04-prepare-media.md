@@ -212,8 +212,10 @@ báo. Phụ thuộc thiếu, vòng lặp hoặc tài nguyên ngoài snapshot b�
 preflight trước khi mở Chromium.
 
 Trang Frame dùng HTML và CSS tĩnh. Ảnh, font và stylesheet phải nằm trong
-snapshot. Khi mang trang legacy sang pack, dùng HTML đã kết xuất phần bố cục và
-các thành phần hiển thị trước khi đưa vào pack.
+snapshot. Đường dẫn trong trang được tính từ file HTML hoặc CSS đang dùng. Nếu
+các pack khai báo `assetsDir` khác nhau, chúng vẫn so đường dẫn tương đối bên
+trong mỗi thư mục asset để chọn file ưu tiên. Khi mang trang legacy sang pack,
+dùng HTML đã kết xuất phần bố cục và các thành phần hiển thị.
 
 - Mỗi frame trong `scenes` khai báo `id`, `narration`, `page` (ID trang HTML trong
   snapshot), cùng tùy chọn `transition` (`cut`, `fade`, `slide-left`, `slide-up`,

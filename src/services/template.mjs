@@ -1,5 +1,5 @@
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { validate, validatePlan } from '../contracts/index.mjs';
@@ -112,9 +112,11 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   const assets = {};
   const assetOwners = {};
   const virtualFiles = new Map();
+  const declaredAssetPaths = new Map();
 
   async function visitPackAssets(packRoot, dir, ownerId, keyPrefix, allowOverride) {
     const localIds = new Set();
+    const assetRoot = resolve(packRoot, dir);
     async function visit(currentDir, ancestors = new Set()) {
       const current = await localPackPath(packRoot, currentDir);
       if (ancestors.has(current) || ancestors.size >= 12) {
@@ -137,12 +139,17 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
           throw new Error(`Invalid or duplicate template asset ID: ${rel}`);
         }
         localIds.add(id);
-        const normalizedRel = relative(packRoot, resolve(packRoot, rel));
+        const assetPath = resolve(packRoot, rel);
+        const normalizedRel = relative(packRoot, assetPath);
         const snapshotKey = keyPrefix ? `${keyPrefix}/${normalizedRel}` : normalizedRel;
         const data = await addAt(packRoot, rel, snapshotKey, ASSET_LIMIT);
-        if (!virtualFiles.has(normalizedRel)) {
-          virtualFiles.set(normalizedRel, { key: snapshotKey, data, owner: ownerId });
+        // Overlay by path within each pack's asset root while retaining the physical snapshot key.
+        const logicalPath = relative(assetRoot, assetPath).split(sep).join('/');
+        if (!virtualFiles.has(logicalPath)) {
+          virtualFiles.set(logicalPath, { key: snapshotKey, data, owner: ownerId });
         }
+        const declaredPath = normalizedRel.split(sep).join('/');
+        if (!declaredAssetPaths.has(declaredPath)) declaredAssetPaths.set(declaredPath, logicalPath);
         if (!assetIds.has(id)) {
           assetIds.add(id);
           assets[id] = snapshotKey;
@@ -207,6 +214,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     ? prepareFramePack({
       manifest,
       virtualFiles,
+      declaredAssetPaths,
       assets,
       assetOwners,
       snapshot: files,

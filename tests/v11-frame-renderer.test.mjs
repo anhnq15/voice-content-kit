@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -20,7 +20,8 @@ import {
 } from '../src/app/index.mjs';
 import { promptSchema, validate } from '../src/contracts/index.mjs';
 import { planDisablesCaptions } from '../src/services/media/captions.mjs';
-import { buildFrameAudioPlan, mixFrameAudio, probeFrameAudio } from '../src/services/media/frame-audio.mjs';
+import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, probeOutroVideo } from '../src/services/media/frame-audio.mjs';
+import { probeVideo } from '../src/services/media/render.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { audioSamples } from '../src/services/media/voice.mjs';
 import { frameTransitionAt, frameWindows, normalizeTransition } from '../runtime/frame-timeline.mjs';
@@ -343,6 +344,78 @@ test('V11 preflight validates asset resolution order, missing/circular deps, ext
   assert.equal(rollbackRes.code, 3);
   assert.equal(rollbackRes.output.error.code, 'capability_unavailable');
   assert.deepEqual(await listCommittedManifests(pRollback.exports), []);
+});
+
+test('V11 resolves relative HTML assets against each pack’s declared asset root', async (t) => {
+  const p = await createProject(t);
+  const overrideDir = join(p.packsDir, 'frame-root-override');
+  await cp(p.ordinaryPack, overrideDir, { recursive: true });
+  await rename(join(overrideDir, 'assets'), join(overrideDir, 'art'));
+  const manifestFile = join(overrideDir, 'template.yaml');
+  const manifest = await readFile(manifestFile, 'utf8');
+  await writeFile(manifestFile, manifest.replace('id: frame-ordinary', 'id: frame-root-override')
+    .replace('assetsDir: assets', 'assetsDir: art'));
+
+  const template = await resolveTemplate(overrideDir);
+  assert.equal(template.assets.override, 'art/override.css');
+  assert.equal(template.assetOwners.override, 'frame-root-override');
+  assert.ok(template.hashes['art/override.css']);
+  assert.ok(template.hashes['.deps/frame-base/assets/override.css']);
+  assert.match(template.framePack.pages.get('first'), /#163453/);
+  assert.doesNotMatch(template.framePack.pages.get('first'), /#101010/);
+});
+
+test('V11 appends a different-fps AAC outro without inserting a video frame', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-v11-outro-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const tools = { ffmpegBin: 'ffmpeg', ffprobeBin: 'ffprobe' };
+  const { env } = process;
+  const width = 160;
+  const height = 160;
+  const sampleRate = 48000;
+  const bodyFrames = 41;
+  const outroPath = join(work, 'outro.mp4');
+  await exec(tools.ffmpegBin, [
+    '-nostdin', '-v', 'error',
+    '-f', 'lavfi', '-i', `color=green:s=${width}x${height}:r=25:d=0.56`,
+    '-f', 'lavfi', '-i', `sine=frequency=330:sample_rate=${sampleRate}:d=0.56`,
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', outroPath,
+  ]);
+
+  for (const fps of [30, 59, 60]) {
+    const bodyPath = join(work, `body-${fps}.mp4`);
+    const outPath = join(work, `joined-${fps}.mp4`);
+    const totalSamples = Math.round(bodyFrames * sampleRate / fps);
+    const duration = (bodyFrames / fps).toFixed(6);
+    const renderer = { width, height, fps };
+    const timing = { totalFrames: bodyFrames, sampleRate, totalSamples };
+    await exec(tools.ffmpegBin, [
+      '-nostdin', '-v', 'error',
+      '-f', 'lavfi', '-i', `color=blue:s=${width}x${height}:r=${fps}:d=${duration}`,
+      '-f', 'lavfi', '-i', `sine=frequency=500:sample_rate=${sampleRate}:d=${duration}`,
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', bodyPath,
+    ]);
+    await probeVideo(bodyPath, renderer, timing, tools, { env });
+    const outroInfo = await probeOutroVideo(outroPath, renderer, tools, { env });
+    assert.equal(outroInfo.outroFrames, Math.round(14 * fps / 25));
+
+    await appendFrameOutro({
+      bodyPath, outroPath, outroInfo, renderer, timing, outPath, tools, work, env,
+    });
+    const expectedFrames = bodyFrames + outroInfo.outroFrames;
+    await probeVideo(outPath, renderer, { ...timing, totalFrames: expectedFrames }, tools, { env });
+    const { stdout: audioProbe } = await exec(tools.ffprobeBin, [
+      '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=time_base,duration_ts', '-of', 'json', outPath,
+    ]);
+    assert.deepEqual(JSON.parse(audioProbe).streams, [{
+      time_base: `1/${sampleRate}`,
+      duration_ts: Math.round(expectedFrames * sampleRate / fps),
+    }]);
+    const lastBody = await captureFrame(outPath, bodyFrames - 1, renderer);
+    const firstOutro = await captureFrame(outPath, bodyFrames, renderer);
+    assertCloseRgb(rgbAt(lastBody, 10, 10, width), [0, 0, 255]);
+    assertCloseRgb(rgbAt(firstOutro, 10, 10, width), [0, 128, 0]);
+  }
 });
 
 test('V11-A01: offline render of normal Frame fixture with dependency pack, transitions, M4 colors and outro', { timeout: 120_000 }, async (t) => {

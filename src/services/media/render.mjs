@@ -150,7 +150,7 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
     }
     if (outro?.enabled && outro.assetId) {
       stagedOutro = await stageVerifiedAsset(template, outro.assetId, frameMediaDir);
-      outroInfo = await probeOutroVideo(stagedOutro, props.renderer, timing.sampleRate, settings.tools, { env, signal });
+      outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
     }
   }
 
@@ -213,7 +213,7 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
         outroPath: stagedOutro,
         outroInfo,
         renderer: props.renderer,
-        sampleRate: timing.sampleRate,
+        timing,
         outPath: final,
         tools: settings.tools,
         work,

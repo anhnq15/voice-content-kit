@@ -25,9 +25,9 @@ export async function probeFrameAudio(file, tools, { env, signal }) {
 
 /**
  * Probe an outro MP4 from the verified snapshot BEFORE launching browser/render.
- * Rejects unreadable or video-less outro files and computes exact frame/sample counts.
+ * Rejects unreadable or video-less files and resolves the outro length in output frames.
  */
-export async function probeOutroVideo(outroFile, renderer, sampleRate, tools, { env, signal }) {
+export async function probeOutroVideo(outroFile, renderer, tools, { env, signal }) {
   const { stdout } = await runProcess(
     tools.ffprobeBin,
     ['-v', 'error', ...localMediaInput(outroFile, 'mov'), '-show_streams', '-show_format', '-of', 'json'],
@@ -42,15 +42,7 @@ export async function probeOutroVideo(outroFile, renderer, sampleRate, tools, { 
     throw new Error('Frame outro MP4 must contain a valid video stream with duration between 0 and 60 seconds');
   }
   const outroFrames = Math.max(1, Math.round(durationSeconds * renderer.fps));
-  const outroSamples = Math.round(outroFrames * sampleRate / renderer.fps);
-  return {
-    width: video.width,
-    height: video.height,
-    durationSeconds,
-    outroFrames,
-    outroSamples,
-    hasAudio: Boolean(audio),
-  };
+  return { outroFrames, hasAudio: Boolean(audio) };
 }
 
 /**
@@ -169,15 +161,15 @@ export async function mixFrameAudio({
 }
 
 /**
- * Append a verified outro MP4 onto the assembled Frame body, normalizing dimensions, fps,
- * exact outro frame count, and 48 kHz stereo audio so probeVideo passes deterministically.
+ * Join picture and sound separately so AAC padding cannot shift the video boundary.
+ * Each audio segment is resized to its measured or frame-derived sample count.
  */
 export async function appendFrameOutro({
   bodyPath,
   outroPath,
   outroInfo,
   renderer,
-  sampleRate,
+  timing,
   outPath,
   tools,
   work,
@@ -185,27 +177,26 @@ export async function appendFrameOutro({
   signal,
 }) {
   const { width, height, fps } = renderer;
-  const { outroFrames, outroSamples, hasAudio } = outroInfo;
+  const { sampleRate, totalFrames: bodyFrames, totalSamples: bodySamples } = timing;
+  const { outroFrames, hasAudio } = outroInfo;
+  const totalSamples = Math.round((bodyFrames + outroFrames) * sampleRate / fps);
+  const outroSamples = totalSamples - bodySamples;
   const inputs = ['-i', bodyPath, ...localMediaInput(outroPath, 'mov')];
+  if (!hasAudio) inputs.push('-f', 'lavfi', '-i', `anullsrc=r=${sampleRate}:cl=stereo`);
+
+  const videoFormat = `scale=${width}:${height},setsar=1`;
+  const audioFormat = `aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo`;
+  const audioSegment = (input, samples, output) =>
+    `[${input}:a]${audioFormat},apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${output}]`;
   const filters = [
-    `[0:v]scale=${width}:${height},setsar=1,setpts=PTS-STARTPTS[v0]`,
-    `[0:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[a0]`,
-    `[1:v]fps=${fps},scale=${width}:${height},setsar=1,trim=end_frame=${outroFrames},setpts=PTS-STARTPTS[v1]`,
+    `[0:v]${videoFormat},trim=end_frame=${bodyFrames},setpts=PTS-STARTPTS[v0]`,
+    `[1:v]fps=${fps}:eof_action=pass,${videoFormat},tpad=stop_mode=clone:stop=${outroFrames},` +
+      `trim=end_frame=${outroFrames},setpts=PTS-STARTPTS[v1]`,
+    audioSegment(0, bodySamples, 'a0'),
+    audioSegment(hasAudio ? 1 : 2, outroSamples, 'a1'),
+    `[v0][v1]concat=n=2:v=1:a=0,settb=1/${fps},setpts=N[v]`,
+    '[a0][a1]concat=n=2:v=0:a=1,asetpts=N/SR/TB[a]',
   ];
-
-  if (hasAudio) {
-    filters.push(
-      `[1:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,` +
-      `apad=whole_len=${outroSamples},atrim=end_sample=${outroSamples},asetpts=PTS-STARTPTS[a1]`,
-    );
-  } else {
-    inputs.push('-f', 'lavfi', '-i', `anullsrc=r=${sampleRate}:cl=stereo`);
-    filters.push(
-      `[2:a]atrim=end_sample=${outroSamples},asetpts=PTS-STARTPTS[a1]`,
-    );
-  }
-
-  filters.push('[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]');
 
   await runProcess(
     tools.ffmpegBin,
@@ -218,7 +209,7 @@ export async function appendFrameOutro({
       '-r', String(fps),
       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '20',
       '-c:a', 'aac', '-b:a', '192k', '-ar', String(sampleRate),
-      '-movflags', '+faststart',
+      '-movie_timescale', String(sampleRate), '-movflags', '+faststart',
       outPath,
     ],
     { cwd: work, env, signal, label: 'Append Frame outro MP4' },

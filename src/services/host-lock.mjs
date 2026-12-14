@@ -489,6 +489,23 @@ function sleep(ms) {
   return new Promise((res) => setTimeout(res, ms));
 }
 
+function sleepWithSignal(ms, signal) {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise((resolvePromise, rejectPromise) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      rejectPromise(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolvePromise();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function terminateProcessGroup({
   pgid,
   graceMs = DEFAULT_GRACE_MS,
@@ -836,7 +853,11 @@ export async function acquireMediaHostLock({
   processInspector = createPosixProcessInspector(),
   bootIdProvider,
   pythonBin,
+  waitTimeoutMs = 0,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  signal,
 } = {}) {
+  signal?.throwIfAborted();
   const effectiveJobId = jobId || `render_${randomUUID().slice(0, 12)}`;
   const config = resolveHostLockConfig({ lockFile, stateDir }, env);
   ensureLockDirectories(config);
@@ -944,26 +965,42 @@ export async function acquireMediaHostLock({
   }
 
   // 2. Direct CLI invocation: compete for OS-level exclusive flock(2)
-  const osLock = await tryAcquireOsFlock(config.lockFile, { pythonBin });
-  if (!osLock.acquired) {
-    appendLockAudit(config.auditFile, {
-      event: 'lock.busy',
-      jobId: effectiveJobId,
-      invocationId,
-      ownerKind,
-      waitMs: 0,
-      pid: process.pid,
-      bootId,
-      reason: 'lock_busy',
-    });
-    throw new CliError('lock_busy', 'Host heavy-work resource lock is currently held by another invocation', {
-      exitCode: LOCK_BUSY_EXIT_CODE,
-      retryable: true,
-      details: { lockFile: config.lockFile },
-    });
+  const waitStart = Date.now();
+  const effectiveWaitMs = Number.isFinite(waitTimeoutMs) && waitTimeoutMs > 0 ? waitTimeoutMs : 0;
+  const waitDeadline = waitStart + effectiveWaitMs;
+  const effectivePollMs = Number.isFinite(pollIntervalMs) && pollIntervalMs > 0
+    ? pollIntervalMs
+    : DEFAULT_POLL_INTERVAL_MS;
+  let osLock;
+  while (true) {
+    signal?.throwIfAborted();
+    osLock = await tryAcquireOsFlock(config.lockFile, { pythonBin });
+    if (osLock.acquired) break;
+    const remaining = waitDeadline - Date.now();
+    if (remaining <= 0) {
+      const waitedMs = Date.now() - waitStart;
+      appendLockAudit(config.auditFile, {
+        event: 'lock.busy',
+        jobId: effectiveJobId,
+        invocationId,
+        ownerKind,
+        waitMs: waitedMs,
+        pid: process.pid,
+        bootId,
+        reason: 'lock_busy',
+      });
+      throw new CliError('lock_busy', 'Host heavy-work resource lock is currently held by another invocation', {
+        exitCode: LOCK_BUSY_EXIT_CODE,
+        retryable: true,
+        details: { lockFile: config.lockFile, waitedMs },
+      });
+    }
+    await sleepWithSignal(Math.min(effectivePollMs, remaining), signal);
   }
+  const acquiredWaitMs = Date.now() - waitStart;
 
   try {
+    signal?.throwIfAborted();
     const recovery = await reconcileStaleRecord({
       config,
       currentBootId: bootId,
@@ -974,6 +1011,7 @@ export async function acquireMediaHostLock({
     });
 
     const selfInfo = await processInspector.getProcessInfo(process.pid);
+    signal?.throwIfAborted();
     const freshToken = generateDelegationToken();
     const selfPgid = selfInfo?.pgid ?? process.pid;
     const record = {
@@ -999,7 +1037,7 @@ export async function acquireMediaHostLock({
       jobId: effectiveJobId,
       invocationId,
       ownerKind,
-      waitMs: 0,
+      waitMs: acquiredWaitMs,
       pgid: record.pgid,
       pid: record.pid,
       bootId,

@@ -10,6 +10,7 @@ import ipaddr from 'ipaddr.js';
 import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
+import { chromiumError, readInChromium } from './chromium-reader.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
 import { matchRssItem, parseFeedXml } from './rss.mjs';
 import { runNewsCollector } from './collectors/news-collectors.mjs';
@@ -25,6 +26,7 @@ const TRACKING_PARAMS = new Set([
   'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
   'fbclid', 'gclid', 'mc_cid', 'mc_eid',
 ]);
+const JS_REQUIRED_RE = /(?:enable javascript|javascript (?:is required|to (?:continue|run)))/i;
 const LOGIN_WALL_RE = /\b(sign in to continue|log in to continue|login required|please sign in|please log in|create an account to continue|members[- ]only|subscribe to read)\b|đăng nhập để tiếp tục|yêu cầu đăng nhập/i;
 
 export class SourceSecurityError extends Error {
@@ -111,14 +113,91 @@ function pinnedRequest(url, address, signal) {
   });
 }
 
-async function readPage(input, { lookupFn, request, signal }) {
+function createReadBudget(limit) {
+  let remaining = limit;
+  return {
+    get exhausted() { return remaining === 0; },
+    async read(body) {
+      const chunks = [];
+      let bytes = 0;
+      if (!body) return Buffer.alloc(0);
+      for await (const chunk of body) {
+        bytes += chunk.byteLength;
+        const withinSharedLimit = chunk.byteLength <= remaining;
+        remaining = Math.max(0, remaining - chunk.byteLength);
+        if (!withinSharedLimit) throw chromiumError('chromium_byte_limit');
+        if (bytes > PAGE_LIMIT) throw chromiumError('chromium_byte_limit');
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks, bytes);
+    },
+  };
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const BROWSER_RESPONSE_HEADERS = [
+  'content-type', 'content-security-policy', 'cross-origin-resource-policy',
+  'cross-origin-embedder-policy', 'cross-origin-opener-policy',
+  'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers',
+  'x-content-type-options',
+];
+
+function browserHeaders(headers) {
+  return Object.fromEntries(BROWSER_RESPONSE_HEADERS
+    .filter((name) => typeof headers[name] === 'string')
+    .map((name) => [name, headers[name]]));
+}
+
+function createChromiumResourceLoader(page, { settings, lookupFn, request, budget, signal }) {
+  let firstRequest = true;
+  let requests = 0;
+  let redirects = 0;
+  return async (input, resourceType) => {
+    signal.throwIfAborted();
+    const initialDocument = firstRequest && resourceType === 'Document' && input.url === page.finalUrl;
+    if (initialDocument) {
+      firstRequest = false;
+    } else if (++requests > (settings.maxSubresources ?? 60)) {
+      throw chromiumError('chromium_request_limit');
+    }
+    if (input.method !== 'GET') throw chromiumError('chromium_resource_unsupported');
+    const { url, address } = await publicAddress(input.url, lookupFn, signal);
+    if (initialDocument) {
+      return { url: url.href, status: page.status, headers: page.headers, body: page.rawBody };
+    }
+    const response = await request(url, address, signal);
+    try {
+      const status = response.statusCode;
+      const headers = browserHeaders(response.headers);
+      if (REDIRECTS.has(status) && response.headers.location) {
+        if (++redirects > (settings.maxRedirects ?? 4)) throw chromiumError('chromium_redirect_limit');
+        // Resolve again when Chromium requests the destination, so that each socket is pinned.
+        await publicAddress(new URL(response.headers.location, url), lookupFn, signal);
+        return { url: url.href, status, headers: { ...headers, location: response.headers.location }, body: Buffer.alloc(0) };
+      }
+      if (status < 200 || status >= 300) {
+        if (resourceType === 'Document' && (status === 401 || status === 403)) {
+          throw chromiumError('chromium_login_wall');
+        }
+        throw chromiumError(resourceType === 'Document' ? 'chromium_navigation_failed' : 'chromium_resource_unsupported');
+      }
+      const encoding = response.headers['content-encoding'];
+      if (encoding && encoding !== 'identity') throw chromiumError('chromium_resource_unsupported');
+      return { url: url.href, status, headers, body: await budget.read(response) };
+    } finally {
+      response.destroy();
+    }
+  };
+}
+
+async function readPage(input, { lookupFn, request, signal, budget }) {
   let current = input;
   for (let redirects = 0; redirects <= 4; redirects++) {
     const { url, address } = await publicAddress(current, lookupFn, signal);
     const response = await request(url, address, signal);
     try {
       const status = response.statusCode;
-      if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
+      if (REDIRECTS.has(status) && response.headers.location) {
         current = new URL(response.headers.location, url).href;
         continue;
       }
@@ -130,10 +209,12 @@ async function readPage(input, { lookupFn, request, signal }) {
       if (Number(response.headers['content-length']) > PAGE_LIMIT) throw new Error('Source response exceeds byte limit');
       const encoding = response.headers['content-encoding'];
       if (encoding && encoding !== 'identity') throw new Error('Unsupported source content encoding');
+      const rawBody = budget ? await budget.read(response) : null;
       return {
         finalUrl: url.href,
         type: (response.headers['content-type'] ?? '').split(';')[0].toLowerCase(),
-        body: await readResponse(response, PAGE_LIMIT),
+        body: rawBody ? rawBody.toString('utf8') : await readResponse(response, PAGE_LIMIT),
+        ...(rawBody && { rawBody, status, headers: browserHeaders(response.headers) }),
       };
     } finally {
       response.destroy();
@@ -243,7 +324,7 @@ async function directArticle(url, dependencies) {
   return readable({ title: article.title, text: article.text, finalUrl: page.finalUrl, reader: 'direct' });
 }
 
-async function firecrawlArticle(url, { token, lookupFn, signal, fetchFn }) {
+async function firecrawlArticle(url, { token, lookupFn, signal, fetchFn, budget }) {
   const response = await fetchFn('https://api.firecrawl.dev/v2/scrape', {
     method: 'POST', redirect: 'error', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -253,7 +334,9 @@ async function firecrawlArticle(url, { token, lookupFn, signal, fetchFn }) {
     await response.body?.cancel();
     throw new Error(`Firecrawl HTTP ${response.status}`);
   }
-  const { success, data } = JSON.parse(await readResponse(response.body, PAGE_LIMIT));
+  const body = budget
+    ? (await budget.read(response.body)).toString('utf8') : await readResponse(response.body, PAGE_LIMIT);
+  const { success, data } = JSON.parse(body);
   const metadata = data?.metadata;
   if (!success || typeof data?.markdown !== 'string' || typeof metadata?.title !== 'string'
       || typeof metadata.url !== 'string' || !Number.isInteger(metadata.statusCode)
@@ -272,7 +355,7 @@ function classifyHttpError(error) {
   if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
   if (Number.isInteger(error?.statusCode)) return `http_${error.statusCode}`;
   const msg = String(error?.message ?? '');
-  if (/byte limit/i.test(msg)) return 'byte_limit';
+  if (error?.code === 'chromium_byte_limit' || /byte limit/i.test(msg)) return 'byte_limit';
   if (/four redirects/i.test(msg)) return 'redirect_limit';
   if (/Unsupported source content type/i.test(msg)) return 'unsupported_content_type';
   return 'http_error';
@@ -409,7 +492,7 @@ function buildExcerpt(text) {
 
 export function createSourceService(config, dependencies = {}) {
   const {
-    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000,
+    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser,
   } = dependencies;
   const snapshotsDir = join(dirname(config.paths.runsDir), 'snapshots');
   let active = 0;
@@ -432,7 +515,11 @@ export function createSourceService(config, dependencies = {}) {
   async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true } = {}) {
     signal?.throwIfAborted();
     const fetchedAt = new Date().toISOString();
-    const { url } = await publicAddress(rawUrl, lookupFn, deadline(signal, timeoutMs));
+    const chromium = config.source?.chromium;
+    const sharedSignal = chromium?.enabled ? deadline(signal, timeoutMs) : null;
+    const budget = sharedSignal ? createReadBudget(chromium.maxBytes ?? PAGE_LIMIT) : undefined;
+    const readSignal = () => sharedSignal ?? deadline(signal, timeoutMs);
+    const { url } = await publicAddress(rawUrl, lookupFn, readSignal());
     const originalUrl = canonicalizeUrl(url);
     const attempts = [];
     let finalUrl = null;
@@ -442,13 +529,14 @@ export function createSourceService(config, dependencies = {}) {
     let httpFailureReason = null;
     let partialText = '';
     let discoveredFeedUrl = null;
+    let scriptPage = null;
 
     await withUrlBudget(async () => {
       // 1. Legacy Firecrawl priority if explicitly enabled in config.
       if (isFirecrawlEnabled(config)) {
         const token = tokenFor(config.source.firecrawl, config.env);
         try {
-          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, signal: deadline(signal, 33_000) });
+          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, budget, signal: sharedSignal ?? deadline(signal, 33_000) });
           attempts.push({ reader: 'firecrawl', ok: true });
           article = fc;
           reader = 'firecrawl';
@@ -464,7 +552,7 @@ export function createSourceService(config, dependencies = {}) {
       // 2. Direct HTTP reader (if Firecrawl did not run or failed).
       if (!article) {
         try {
-          const page = await readPage(url, { lookupFn, request, signal: deadline(signal, timeoutMs) });
+          const page = await readPage(url, { lookupFn, request, signal: readSignal(), budget });
           finalUrl = canonicalizeUrl(page.finalUrl);
           if (page.type === 'text/plain') {
             const normalized = normalizeSourceText(page.body);
@@ -493,12 +581,17 @@ export function createSourceService(config, dependencies = {}) {
                   discoveredFeedUrl = null;
                 }
               }
+              if (sharedSignal && !extracted.isLoginWall
+                  && (!extracted.title || extracted.text.length < MIN_READABLE_CHARS || (extracted.text.length < 400 && JS_REQUIRED_RE.test(extracted.text)))
+                  && (JS_REQUIRED_RE.test(page.body) || /<script\b[^>]*\bsrc\s*=|<script\b[^>]*>\s*[^\s<]/i.test(page.body))) {
+                scriptPage = page;
+              }
               if (extracted.isLoginWall) {
                 partialText = extracted.text;
                 httpFailureReason = 'login_wall';
               } else if (!extracted.text) {
                 httpFailureReason = 'empty_html';
-              } else if (!extracted.title || extracted.text.length < MIN_READABLE_CHARS) {
+              } else if (scriptPage || !extracted.title || extracted.text.length < MIN_READABLE_CHARS) {
                 partialText = extracted.text;
                 httpFailureReason = 'thin_html';
               } else {
@@ -521,9 +614,38 @@ export function createSourceService(config, dependencies = {}) {
           attempts.push({ reader: 'http', ok: false, reason: httpFailureReason });
         }
       }
+      if (!article && scriptPage) {
+        try {
+          const rendered = await readInChromium(config, scriptPage.finalUrl, {
+            signal: sharedSignal,
+            runBrowser,
+            createLoader: (scopedSignal) => createChromiumResourceLoader(scriptPage, {
+              settings: chromium, lookupFn, request, budget, signal: scopedSignal,
+            }),
+          });
+          sharedSignal.throwIfAborted();
+          const extracted = extractHtml(rendered.body);
+          if (extracted.isLoginWall) throw chromiumError('chromium_login_wall');
+          if (!extracted.title || extracted.text.length < MIN_READABLE_CHARS || JS_REQUIRED_RE.test(extracted.text)) {
+            throw chromiumError('chromium_insufficient_content');
+          }
+          finalUrl = canonicalizeUrl(rendered.finalUrl);
+          article = { title: extracted.title, text: extracted.text, finalUrl };
+          reader = 'chromium';
+          attempts.push({ reader, ok: true });
+        } catch (error) {
+          signal?.throwIfAborted();
+          const code = error instanceof SourceSecurityError ? 'chromium_egress_blocked' : error?.code;
+          httpFailureReason = typeof code === 'string' && code.startsWith('chromium_')
+            ? code
+            : code === 'lock_busy' ? 'chromium_lock_busy'
+              : (error?.name === 'TimeoutError' || error?.name === 'AbortError') ? 'chromium_timeout' : 'chromium_failed';
+          attempts.push({ reader: 'chromium', ok: false, reason: httpFailureReason });
+        }
+      }
     });
 
-    // 3. RSS snippet fallback when HTTP failed with a non-security reason.
+    // 3. RSS snippet fallback when the web readers could not read the article.
     let matchedRss = rssItem;
     if (!article) {
       if (!matchedRss && rssFeed) {
@@ -537,9 +659,9 @@ export function createSourceService(config, dependencies = {}) {
       if (!matchedRss) {
         const medium = mediumFeed(url);
         const feedUrlToTry = medium?.url ?? discoveredFeedUrl;
-        if (feedUrlToTry) {
+        if (feedUrlToTry && !sharedSignal?.aborted && !budget?.exhausted) {
           try {
-            const feedPage = await readPage(feedUrlToTry, { lookupFn, request, signal: deadline(signal, timeoutMs) });
+            const feedPage = await readPage(feedUrlToTry, { lookupFn, request, signal: readSignal(), budget });
             const parsed = parseFeedXml(feedPage.body);
             const found = matchRssItem(parsed.items, finalUrl ?? originalUrl, canonicalizeUrl)
               ?? (medium ? parsed.items.find((entry) => `${entry.guid} ${entry.link}`.includes(medium.postId)) : null);
@@ -631,6 +753,7 @@ export function createSourceService(config, dependencies = {}) {
       text,
     };
 
+    signal?.throwIfAborted();
     if (!persist) return snapshot;
     await writeVerifiedSnapshot(snapshotsDir, snapshot);
     return formatSnapshotItem(snapshot);

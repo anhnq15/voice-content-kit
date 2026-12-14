@@ -1,0 +1,48 @@
+{
+  "legacyRef": "87f26b2",
+  "fixtureVersion": "1.0.0",
+  "width": 360,
+  "height": 640,
+  "fps": 24,
+  "sampleRate": 48000,
+  "frameTolerance": 1,
+  "audioSyncToleranceSeconds": 0.041666666666666664,
+  "minContrastRatio": 4.5,
+  "topProbe": {
+    "x": 180,
+    "y": 95,
+    "channelTolerance": 16
+  },
+  "checkpoints": [
+    {
+      "id": "hook-lamp",
+      "type": "hook",
+      "offsetFrames": 14,
+      "expectedTopRgb": [16, 83, 107]
+    },
+    {
+      "id": "problem-glare",
+      "type": "problem",
+      "offsetFrames": 4,
+      "expectedTopRgb": [119, 34, 43]
+    },
+    {
+      "id": "product-lumi",
+      "type": "product",
+      "offsetFrames": 4,
+      "expectedTopRgb": [27, 74, 134]
+    },
+    {
+      "id": "benefits-dual",
+      "type": "benefits",
+      "offsetFrames": 2,
+      "expectedTopRgb": [22, 112, 76]
+    },
+    {
+      "id": "cta-long",
+      "type": "cta",
+      "offsetFrames": 4,
+      "expectedTopRgb": [94, 34, 88]
+    }
+  ]
+}

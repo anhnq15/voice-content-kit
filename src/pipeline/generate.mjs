@@ -9,6 +9,7 @@ import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
 import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
+import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { preflight } from '../services/media/settings.mjs';
@@ -807,7 +808,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
     const plan = template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
-      ? mapLegacyTourPlan(input, template) : validateTemplatePlan(template, input, 'plan');
+      ? mapLegacyTourPlan(input, template)
+      : template.adsPack && isLegacyAdsConfig(input)
+        ? mapLegacyAdsPlan(input, template)
+        : validateTemplatePlan(template, input, 'plan');
     const media = await preflight(config, template, {
       ...options, language: plan.narration.language, captionsDisabled: plan.captions === false,
     });

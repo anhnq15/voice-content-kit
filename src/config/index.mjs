@@ -123,12 +123,16 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
   }
   let tts;
   if (raw.tts) {
-    const { defaultProfileByLanguage } = raw.tts;
+    const { defaultProfileByLanguage, defaultProfileByMode } = raw.tts;
     for (const id of Object.values(defaultProfileByLanguage)) {
       if (!Object.hasOwn(raw.tts.profiles, id)) throw new Error(`tts.defaultProfileByLanguage selects unknown profile ${id}`);
     }
+    for (const id of Object.values(defaultProfileByMode ?? {})) {
+      if (!Object.hasOwn(raw.tts.profiles, id)) throw new Error(`tts.defaultProfileByMode selects unknown profile ${id}`);
+    }
     tts = {
       defaultProfileByLanguage,
+      ...(defaultProfileByMode ? { defaultProfileByMode } : {}),
       profiles: Object.fromEntries(Object.entries(raw.tts.profiles).map(([id, profile]) => [id, {
         ...profile,
         model: profile.model.startsWith('.') ? resolve(root, profile.model) : profile.model,

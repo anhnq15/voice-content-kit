@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Bình giữ nhiệt thép không gỉ cho ngày làm việc năng động",
+    "description": "Giữ lạnh suốt cả ngày, nắp chống tràn và dễ vệ sinh cho dân văn phòng.",
+    "hashtags": ["#binhgiunhiet", "#vanphong", "#tienich"]
+  },
+  "template": "glass",
+  "captions": true,
+  "product": {
+    "name": "Bình giữ nhiệt AeroCup 750ml",
+    "tagline": "Hai lớp chân không giữ nhiệt bền bỉ suốt 12 giờ",
+    "ctaText": "Bấm vào giỏ hàng góc trái để xem đủ màu và đặt giao nhanh hôm nay"
+  },
+  "scenes": [
+    {
+      "id": "hook-open",
+      "type": "hook",
+      "narration": "Đá tan sạch chỉ sau hai tiếng làm việc? Đã đến lúc đổi bình giữ nhiệt đúng chuẩn.",
+      "data": {
+        "hook": "Nước đá tan nhanh giữa ca làm?",
+        "imageAssetId": "hero-product"
+      }
+    },
+    {
+      "id": "product-show",
+      "type": "product",
+      "narration": "Bình AeroCup dung tích bảy trăm năm mươi mi-li-lít có lớp cách nhiệt chân không và nắp khóa chống tràn.",
+      "data": {
+        "heading": "AeroCup 750ml",
+        "tagline": "Thép không gỉ 304, giữ lạnh bền bỉ và dễ mang theo",
+        "imageAssetId": "hero-product"
+      }
+    },
+    {
+      "id": "benefits-list",
+      "type": "benefits",
+      "narration": "Thân bình không đọng hơi nước lên bàn giấy, miệng rộng dễ thêm đá và rửa sạch trong một phút.",
+      "data": {
+        "heading": "Điểm mạnh thực tế",
+        "items": [
+          { "text": "Không đọng sương ướt giấy tờ trên bàn", "badge": "1" },
+          { "text": "Miệng rộng dễ thêm đá và vệ sinh nhanh", "badge": "2" }
+        ],
+        "imageAssetIds": ["detail-benefit", "lifestyle-proof"]
+      }
+    },
+    {
+      "id": "cta-close",
+      "type": "cta",
+      "narration": "Xem ngay bảng màu và đặt giao nhanh ở giỏ hàng góc trái màn hình nhé.",
+      "data": {
+        "heading": "Sẵn sàng cho ngày mới gọn gàng",
+        "urgency": "Đủ bốn màu cơ bản, giao nhanh toàn quốc"
+      }
+    }
+  ]
+}

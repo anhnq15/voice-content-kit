@@ -6,7 +6,9 @@ import { sha256 } from '../files.mjs';
 import {
   DEFAULT_AUDIO_RULES,
   DEFAULT_TRANSITION,
+  chibiPoseAssetKey,
   frameCaptionDefaults,
+  normalizeChibiPose,
   normalizeTransition,
 } from '../../../runtime/frame-timeline.mjs';
 
@@ -46,7 +48,8 @@ const LOCAL_PATH = /^[A-Za-z0-9._ /-]+$/;
 const MAX_PREPARED_BYTES = 96_000_000;
 const CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const STATIC_CSS = '*, *::before, *::after { animation: none !important; transition: none !important; }' +
-  'html { overflow: hidden !important; }';
+  'html { overflow: hidden !important; }' +
+  '[data-contentkit-highlighted="true"] { outline: 4px solid var(--kit-accent, #89ead1) !important; outline-offset: 2px !important; box-shadow: 0 0 28px var(--kit-accent, #89ead1) !important; }';
 
 const ADS_CHIBI_LAYOUT_GUARD_CSS = `
 html[data-position="right"] .product-card { left: 76px !important; width: 500px !important; }
@@ -181,6 +184,8 @@ export function mergeFrameConfig(layerConfigs = []) {
       safeZoneProfile: 'universal-short',
     },
     transition: { ...DEFAULT_TRANSITION },
+    palette: null,
+    chibiLayout: null,
     readability: {},
     vendor: {},
   };
@@ -200,6 +205,8 @@ export function mergeFrameConfig(layerConfigs = []) {
     }
     if (layer.captions) merged.captions = { ...merged.captions, ...layer.captions };
     if (layer.transition) merged.transition = normalizeTransition(layer.transition, merged.transition);
+    if (layer.palette) merged.palette = { ...(merged.palette ?? {}), ...layer.palette };
+    if (layer.chibiLayout) merged.chibiLayout = { ...(merged.chibiLayout ?? {}), ...layer.chibiLayout };
     if (layer.readability) {
       merged.readability = {
         ...merged.readability,
@@ -239,6 +246,7 @@ export function prepareFramePack({ manifest, virtualFiles, declaredAssetPaths, a
   const styles = new Map();
   const urls = new Map();
   const pages = new Map();
+  const highlightTargets = new Map();
   let budget = 0;
 
   function spend(text) {
@@ -459,6 +467,13 @@ export function prepareFramePack({ manifest, virtualFiles, declaredAssetPaths, a
       }
     }
 
+    const pageIds = new Set();
+    $('[id]').each((_, el) => {
+      const elId = el.attribs?.id;
+      if (elId && /^[a-z][a-z0-9-]{0,63}$/.test(elId)) pageIds.add(elId);
+    });
+    highlightTargets.set(id, pageIds);
+
     $('head').prepend($('<meta>').attr({ 'http-equiv': 'Content-Security-Policy', content: CSP }));
     $('head').prepend($('<meta>').attr('charset', 'utf-8'));
     $('head').append($('<style>').text(STATIC_CSS));
@@ -481,6 +496,7 @@ export function prepareFramePack({ manifest, virtualFiles, declaredAssetPaths, a
   return {
     config: frameConfig,
     pages,
+    highlightTargets,
     assetOwners,
     rulesDigest,
   };
@@ -507,7 +523,45 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
   const framePack = template.framePack;
   if (!framePack) throw new Error(`${location}: template is not a Frame pack`);
   const packConfig = framePack.config;
+  const renderer = template.manifest.renderer;
+  const chibiConfig = renderer?.chibi ?? null;
+  const designWidth = 1080;
+  const designHeight = renderer?.width && renderer?.height
+    ? Math.round(renderer.height * designWidth / renderer.width)
+    : 1920;
   const sceneIds = new Set(plan.scenes.map(({ id }) => id));
+
+  const validateChibiPose = (rawPose, fieldPath) => {
+    const normalized = normalizeChibiPose(rawPose);
+    if (!normalized) {
+      throw new Error(`${fieldPath}: unsupported chibi pose ${rawPose}`);
+    }
+    const assetKey = chibiPoseAssetKey(normalized);
+    const assetId = chibiConfig?.[assetKey];
+    if (!assetId) {
+      throw new Error(`${fieldPath}: pose ${rawPose} requires template renderer/chibi/${assetKey}`);
+    }
+    assertSnapshotAsset(assetId, template.assets, template.files, FRAME_AVATAR_EXTENSIONS, `chibi pose (${normalized})`, fieldPath);
+    return normalized;
+  };
+
+  const validateChibiHighlight = (highlight, $, pageId, fieldPath) => {
+    if (!highlight) return null;
+    if (highlight.targetId) {
+      if (!$(`#${highlight.targetId}`).length) {
+        throw new Error(`${fieldPath}/targetId (#${highlight.targetId}) is not found in Frame page ${pageId}`);
+      }
+    }
+    if (highlight.x !== undefined || highlight.y !== undefined
+      || highlight.width !== undefined || highlight.height !== undefined) {
+      if (highlight.x < 0 || highlight.y < 0
+        || highlight.x + highlight.width > designWidth
+        || highlight.y + highlight.height > designHeight) {
+        throw new Error(`${fieldPath}: highlight box leaves Frame canvas (${designWidth}x${designHeight})`);
+      }
+    }
+    return highlight;
+  };
 
   const scenes = plan.scenes.map((scene, index) => {
     const field = `${location}/scenes/${index}`;
@@ -515,11 +569,29 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
     if (!pageHtml) {
       throw new Error(`${field}/page is not a snapshot Frame HTML page: ${scene.page}`);
     }
+    const needsDomCheck = Boolean(packConfig.readability?.requiredElementIds?.length || scene.chibi);
+    const $ = needsDomCheck ? load(pageHtml) : null;
     if (packConfig.readability?.requiredElementIds?.length) {
-      const $ = load(pageHtml);
       for (const elementId of packConfig.readability.requiredElementIds) {
         if (!$(`#${elementId}`).length) {
           throw new Error(`${field}/page (${scene.page}) missing required element #${elementId}`);
+        }
+      }
+    }
+    if (scene.chibi) {
+      if (!chibiConfig) {
+        throw new Error(`${field}/chibi requires template renderer/chibi`);
+      }
+      if (scene.chibi.pose !== undefined) {
+        validateChibiPose(scene.chibi.pose, `${field}/chibi/pose`);
+      }
+      if (scene.chibi.highlight) {
+        validateChibiHighlight(scene.chibi.highlight, $, scene.page, `${field}/chibi/highlight`);
+      }
+      for (const [segIdx, seg] of (scene.chibi.segments ?? []).entries()) {
+        validateChibiPose(seg.pose, `${field}/chibi/segments/${segIdx}/pose`);
+        if (seg.highlight) {
+          validateChibiHighlight(seg.highlight, $, scene.page, `${field}/chibi/segments/${segIdx}/highlight`);
         }
       }
     }
@@ -591,6 +663,8 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
       branding,
       captions,
       transition: packConfig.transition,
+      ...(packConfig.palette && { palette: packConfig.palette }),
+      ...(packConfig.chibiLayout && { chibiLayout: packConfig.chibiLayout }),
       audio: {
         bgm,
         sfx: {

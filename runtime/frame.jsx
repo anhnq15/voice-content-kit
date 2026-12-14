@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
@@ -7,15 +7,52 @@ import '@fontsource/be-vietnam-pro/800.css';
 import {
   brandingPosition,
   captionStyleFor,
+  chibiLayoutGeometry,
   frameAt,
+  frameChibiStateAt,
   frameTransitionAt,
   frameWindows,
 } from './frame-timeline.mjs';
 
-function FramePage({ page, designWidth, designHeight, scale }) {
+function applyChibiDom(doc, highlightTargetId, style) {
+  if (!doc) return;
+  if (style?.accent) doc.documentElement.style.setProperty('--kit-accent', style.accent);
+  if (style?.background) doc.documentElement.style.setProperty('--kit-background', style.background);
+  for (const el of doc.querySelectorAll('[data-contentkit-highlighted]')) {
+    el.removeAttribute('data-contentkit-highlighted');
+  }
+  if (highlightTargetId) {
+    const target = doc.getElementById(highlightTargetId);
+    if (target) target.setAttribute('data-contentkit-highlighted', 'true');
+  }
+}
+
+function measureElementBoxes(doc) {
+  const boxes = {};
+  if (!doc) return boxes;
+  for (const el of doc.querySelectorAll('[id]')) {
+    const id = el.getAttribute('id');
+    if (!id) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      boxes[id] = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    }
+  }
+  return boxes;
+}
+
+function FramePage({ page, designWidth, designHeight, scale, highlightTargetId, style, onMeasuredBoxes }) {
+  const ref = useRef(null);
+  const loaded = useRef(false);
   const { cancelRender, continueRender, delayRender } = useDelayRender();
+  useLayoutEffect(() => {
+    if (loaded.current && ref.current?.contentDocument) {
+      applyChibiDom(ref.current.contentDocument, highlightTargetId, style);
+    }
+  }, [highlightTargetId, style?.accent, style?.background]);
   return (
     <IFrame
+      ref={ref}
       title={`Frame ${page}`}
       sandbox="allow-same-origin"
       src={staticFile(`kit-frame/${page}.html`)}
@@ -30,10 +67,15 @@ function FramePage({ page, designWidth, designHeight, scale }) {
           cancelRender(new Error(`Frame page contains an unreadable image: ${page}`));
           return;
         }
+        loaded.current = true;
+        applyChibiDom(doc, highlightTargetId, style);
         const handle = delayRender(`Load Frame snapshot fonts for ${page}`);
         doc.fonts.ready.then((fonts) => {
           if ([...fonts].some((font) => font.status === 'error')) {
             cancelRender(new Error(`Frame page contains an unreadable font: ${page}`));
+          } else if (onMeasuredBoxes) {
+            onMeasuredBoxes(page, measureElementBoxes(doc));
+            requestAnimationFrame(() => continueRender(handle));
           } else {
             continueRender(handle);
           }
@@ -186,7 +228,135 @@ function CaptionOverlay({ cue, options, scale }) {
   );
 }
 
-function FrameComposition({ scenes, timing, cues, assets, frameConfig }) {
+function FrameChibiOverlay({
+  chibiState,
+  chibiConfig,
+  chibiLayout,
+  assets,
+  style,
+  measuredBoxes,
+  designWidth,
+  designHeight,
+  scale,
+}) {
+  if (!chibiState || !chibiConfig) return null;
+  const geo = chibiLayoutGeometry(chibiLayout, designWidth, designHeight);
+  const pose = chibiState.pose;
+  const accent = style?.accent ?? '#89ead1';
+  const stroke = Math.max(2, 5 * scale);
+
+  const poseEntries = [
+    ['neutral', chibiConfig.neutralAssetId],
+    ['point-right', chibiConfig.pointRightAssetId],
+    ...(chibiConfig.pointLeftAssetId ? [['point-left', chibiConfig.pointLeftAssetId]] : []),
+  ].filter(([, assetId]) => assetId && assets?.[assetId]);
+
+  const rawHighlight = chibiState.highlight;
+  const highlightBox = rawHighlight
+    ? (rawHighlight.x !== undefined
+      ? { x: rawHighlight.x, y: rawHighlight.y, width: rawHighlight.width, height: rawHighlight.height }
+      : (rawHighlight.targetId ? measuredBoxes?.[rawHighlight.targetId] ?? null : null))
+    : null;
+
+  let pointer = null;
+  if (highlightBox && (pose === 'point-right' || pose === 'point-left')) {
+    const origin = pose === 'point-left' ? geo.leftFinger : geo.rightFinger;
+    const endX = geo.placement === 'bottom-center'
+      ? highlightBox.x + highlightBox.width / 2
+      : highlightBox.x;
+    const endY = geo.placement === 'bottom-center'
+      ? highlightBox.y + highlightBox.height
+      : highlightBox.y + highlightBox.height / 2;
+    const sx = origin.x * scale;
+    const sy = origin.y * scale;
+    const ex = endX * scale;
+    const ey = endY * scale;
+    pointer = { sx, sy, ex, ey, dx: ex - sx, dy: ey - sy };
+  }
+
+  return (
+    <div
+      data-chibi-pose={pose}
+      data-chibi-placement={geo.placement}
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+    >
+      {highlightBox && (
+        <div
+          aria-hidden
+          data-chibi-highlight={rawHighlight?.targetId ?? 'box'}
+          style={{
+            position: 'absolute',
+            left: highlightBox.x * scale,
+            top: highlightBox.y * scale,
+            width: highlightBox.width * scale,
+            height: highlightBox.height * scale,
+            boxSizing: 'border-box',
+            border: `${stroke}px solid ${accent}`,
+            borderRadius: 18 * scale,
+            boxShadow: `0 0 ${16 * scale}px ${accent}`,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+      {pointer && (
+        <>
+          <div
+            aria-hidden
+            data-chibi-pointer="line"
+            style={{
+              position: 'absolute',
+              left: pointer.sx,
+              top: pointer.sy,
+              width: Math.hypot(pointer.dx, pointer.dy),
+              height: stroke * 0.75,
+              background: accent,
+              borderRadius: stroke,
+              transform: `rotate(${Math.atan2(pointer.dy, pointer.dx)}rad)`,
+              transformOrigin: '0 50%',
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            aria-hidden
+            data-chibi-pointer="dot"
+            style={{
+              position: 'absolute',
+              left: pointer.ex - 6 * scale,
+              top: pointer.ey - 6 * scale,
+              width: 12 * scale,
+              height: 12 * scale,
+              borderRadius: 9999,
+              background: accent,
+              pointerEvents: 'none',
+            }}
+          />
+        </>
+      )}
+      {poseEntries.map(([poseName, assetId]) => (
+        <Img
+          key={poseName}
+          alt=""
+          data-pose-img={poseName}
+          src={staticFile(assets[assetId])}
+          style={{
+            position: 'absolute',
+            left: geo.left * scale,
+            top: geo.top * scale,
+            width: geo.width * scale,
+            height: geo.height * scale,
+            objectFit: 'contain',
+            objectPosition: 'center bottom',
+            opacity: pose === poseName ? 1 : 0,
+            filter: `drop-shadow(0 0 ${stroke * 1.5}px ${accent})`,
+            pointerEvents: 'none',
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const scale = width / 1080;
@@ -209,15 +379,30 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig }) {
   };
   const isFinalWindow = window.index === windows.length - 1;
   const buyCtaActive = window.overlay?.buyCta ?? (isFinalWindow && frameConfig?.variant === 'ads-chibi');
+  const hasChibi = Boolean(renderer?.chibi);
+  const effectiveStyle = useMemo(() => ({
+    background: '#163453',
+    accent: '#89ead1',
+    ...(frameConfig?.palette ?? {}),
+    ...(style ?? {}),
+  }), [frameConfig?.palette, style]);
+  const chibiState = hasChibi ? frameChibiStateAt(frame, window, cues, timing) : null;
+  const [measuredByPage, setMeasuredByPage] = useState({});
+  const handleMeasuredBoxes = useCallback((pageId, boxes) => {
+    setMeasuredByPage((prev) => ({ ...prev, [pageId]: boxes }));
+  }, []);
 
   return (
-    <AbsoluteFill style={{ background: '#08090d', overflow: 'hidden', pointerEvents: 'none' }}>
+    <AbsoluteFill style={{ background: hasChibi ? effectiveStyle.background : '#08090d', overflow: 'hidden', pointerEvents: 'none' }}>
       <FramePage
         key={window.page}
         page={window.page}
         designWidth={designWidth}
         designHeight={designHeight}
         scale={scale}
+        highlightTargetId={chibiState?.highlight?.targetId ?? null}
+        style={hasChibi ? effectiveStyle : null}
+        onMeasuredBoxes={hasChibi ? handleMeasuredBoxes : null}
       />
       {transition.active && (
         <AbsoluteFill
@@ -226,6 +411,19 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig }) {
             opacity: transition.opacity,
             transform: transition.transform,
           }}
+        />
+      )}
+      {hasChibi && (
+        <FrameChibiOverlay
+          chibiState={chibiState}
+          chibiConfig={renderer.chibi}
+          chibiLayout={frameConfig?.chibiLayout}
+          assets={assets}
+          style={effectiveStyle}
+          measuredBoxes={measuredByPage[window.page]}
+          designWidth={designWidth}
+          designHeight={designHeight}
+          scale={scale}
         />
       )}
       <BuyCtaOverlay

@@ -110,6 +110,34 @@
               "label": { "type": "string", "maxLength": 80 },
               "buyCta": { "type": "boolean" }
             }
+          },
+          "chibi": {
+            "type": "object",
+            "additionalProperties": false,
+            "anyOf": [
+              { "required": ["pose"] },
+              { "required": ["segments"] }
+            ],
+            "properties": {
+              "pose": { "$ref": "#/definitions/chibiPose" },
+              "highlight": { "$ref": "#/definitions/chibiHighlight" },
+              "segments": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["pose", "text"],
+                  "properties": {
+                    "pose": { "$ref": "#/definitions/chibiPose" },
+                    "text": { "$ref": "#/definitions/text" },
+                    "highlight": { "$ref": "#/definitions/chibiHighlight" },
+                    "at": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -134,6 +162,24 @@
         "kind": { "enum": ["cut", "fade", "slide-left", "slide-up", "zoom"] },
         "durationMs": { "type": "number", "minimum": 0, "maximum": 2000 },
         "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      }
+    },
+    "chibiPose": {
+      "enum": ["neutral", "point-right", "point-left", "point_right", "point_left"]
+    },
+    "chibiHighlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["targetId"] },
+        { "required": ["x", "y", "width", "height"] }
+      ],
+      "properties": {
+        "targetId": { "$ref": "#/definitions/id" },
+        "x": { "type": "number", "minimum": 0, "maximum": 1080 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1920 },
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1920 }
       }
     }
   }

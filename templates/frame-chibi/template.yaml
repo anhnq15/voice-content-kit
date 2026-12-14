@@ -1,0 +1,40 @@
+schemaVersion: 1
+id: frame-chibi
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+examples: [examples/plan.json]
+outputSchema: frame-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: frame
+  width: 1080
+  height: 1920
+  fps: 30
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right
+  frame:
+    variant: chibi
+    outro:
+      policy: disabled
+    branding:
+      enabled: false
+    captions:
+      enabled: true
+      style: kinetic
+      safeZoneProfile: universal-short
+    transition:
+      kind: cut
+      durationMs: 0
+    palette:
+      background: "#163453"
+      accent: "#89ead1"
+    chibiLayout:
+      placement: left
+      heightPx: 450
+    readability:
+      requiredElementIds: ["beat-input", "beat-send", "beat-result"]

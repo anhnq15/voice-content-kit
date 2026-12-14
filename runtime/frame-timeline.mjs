@@ -237,3 +237,207 @@ export function resolveSfxSchedule(windows, packAudio = {}, planAudio = {}) {
 
   return scheduled.sort((a, b) => a.delayMs - b.delayMs);
 }
+
+export function normalizeChibiPose(pose) {
+  if (pose === 'point_right' || pose === 'point-right') return 'point-right';
+  if (pose === 'point_left' || pose === 'point-left') return 'point-left';
+  if (pose === 'neutral') return 'neutral';
+  return null;
+}
+
+export function chibiPoseAssetKey(pose) {
+  const normalized = normalizeChibiPose(pose);
+  if (normalized === 'neutral') return 'neutralAssetId';
+  if (normalized === 'point-right') return 'pointRightAssetId';
+  if (normalized === 'point-left') return 'pointLeftAssetId';
+  return null;
+}
+
+const normalizeWord = (value) => String(value ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9đ]+/g, '');
+
+const wordsOf = (text) => String(text ?? '')
+  .split(/\s+/)
+  .map(normalizeWord)
+  .filter(Boolean);
+
+function cuesToAudioWords(cues, sceneId, startSample, endSample) {
+  const scoped = (cues ?? []).filter((cue) => (
+    cue.sceneId === sceneId && cue.startSample >= startSample && cue.startSample < endSample
+  ));
+  const words = [];
+  for (const cue of scoped) {
+    const parts = wordsOf(cue.text);
+    if (!parts.length) continue;
+    const span = Math.max(1, cue.endSample - cue.startSample);
+    for (let i = 0; i < parts.length; i += 1) {
+      words.push({
+        word: parts[i],
+        startSample: Math.round(cue.startSample + (span * i) / parts.length),
+        endSample: Math.round(cue.startSample + (span * (i + 1)) / parts.length),
+      });
+    }
+  }
+  return words;
+}
+
+function findSegmentStartIndex(audioWords, segWords, fromIndex) {
+  if (!segWords.length || fromIndex >= audioWords.length) return -1;
+  let bestIdx = -1;
+  let bestScore = 0;
+  for (let i = fromIndex; i < audioWords.length; i += 1) {
+    let score = 0;
+    const maxLook = Math.min(5, segWords.length);
+    for (let j = 0; j < maxLook; j += 1) {
+      for (let k = 0; k < 3 && i + j + k < audioWords.length; k += 1) {
+        if (audioWords[i + j + k].word === segWords[j]) {
+          score += (3 - k) * (j === 0 && k === 0 ? 3 : 1);
+          break;
+        }
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestScore >= 3 ? bestIdx : -1;
+}
+
+/**
+ * Resolve deterministic intra-scene Chibi pose & highlight cues anchored to measured
+ * audio/caption timing. Both pose and highlight read from the exact same switchFrame.
+ */
+export function resolveChibiSegmentsForWindow(window, cues = [], timing = null) {
+  const chibi = window?.chibi;
+  if (!chibi) return [];
+  const fps = timing?.fps ?? 30;
+  const sampleRate = timing?.sampleRate ?? 48000;
+  const startFrame = window.startFrame ?? 0;
+  const endFrame = Math.max(startFrame + 1, window.endFrame ?? startFrame + 1);
+
+  if (!Array.isArray(chibi.segments) || chibi.segments.length === 0) {
+    return [{
+      segmentIndex: 0,
+      startFrame,
+      endFrame,
+      pose: normalizeChibiPose(chibi.pose) ?? 'neutral',
+      highlight: chibi.highlight ?? null,
+    }];
+  }
+
+  const segments = chibi.segments;
+  const narrStart = window.narrationStartSample ?? Math.round(startFrame * sampleRate / fps);
+  const narrEnd = Math.max(narrStart + 1, window.narrationEndSample ?? Math.round(endFrame * sampleRate / fps));
+  const narrDurationSamples = narrEnd - narrStart;
+  const sceneCues = (cues ?? []).filter((cue) => cue.sceneId === window.id);
+  const hasWordCues = sceneCues.length > 1;
+  const audioWords = hasWordCues ? cuesToAudioWords(sceneCues, window.id, narrStart, narrEnd) : [];
+
+  const totalWords = segments.reduce((sum, seg) => sum + wordsOf(seg.text).length, 0);
+  const resolved = [{
+    segmentIndex: 0,
+    startFrame,
+    pose: normalizeChibiPose(segments[0].pose) ?? 'neutral',
+    highlight: segments[0].highlight ?? chibi.highlight ?? null,
+  }];
+
+  let lastFrame = startFrame;
+  let fromWordIndex = 0;
+  let elapsedWords = wordsOf(segments[0].text).length;
+
+  for (let i = 1; i < segments.length; i += 1) {
+    const seg = segments[i];
+    const segWords = wordsOf(seg.text);
+    const fallbackRatio = totalWords > 0 ? elapsedWords / totalWords : i / segments.length;
+    let targetSample = null;
+
+    if (audioWords.length > 0) {
+      const matchIdx = findSegmentStartIndex(audioWords, segWords, fromWordIndex);
+      if (matchIdx >= 0) {
+        targetSample = audioWords[matchIdx].startSample;
+        fromWordIndex = matchIdx + 1;
+      }
+    }
+    if (targetSample === null) {
+      const ratio = typeof seg.at === 'number' ? seg.at : fallbackRatio;
+      targetSample = narrStart + ratio * narrDurationSamples;
+    }
+
+    const rawFrame = Math.round(targetSample * fps / sampleRate);
+    const switchFrame = Math.max(lastFrame + 1, Math.min(endFrame - 1, rawFrame));
+    resolved.push({
+      segmentIndex: i,
+      startFrame: switchFrame,
+      pose: normalizeChibiPose(seg.pose) ?? 'neutral',
+      highlight: seg.highlight ?? null,
+    });
+    lastFrame = switchFrame;
+    elapsedWords += segWords.length;
+  }
+
+  for (let i = 0; i < resolved.length; i += 1) {
+    resolved[i].endFrame = i + 1 < resolved.length ? resolved[i + 1].startFrame : endFrame;
+  }
+  return resolved;
+}
+
+/**
+ * Single source of truth for Chibi pose & highlight state at a given video frame.
+ */
+export function frameChibiStateAt(frame, window, cues = [], timing = null) {
+  const segments = resolveChibiSegmentsForWindow(window, cues, timing);
+  if (!segments.length) return null;
+  const active = segments.find((seg) => frame < seg.endFrame) ?? segments.at(-1);
+  return {
+    pose: active.pose,
+    highlight: active.highlight,
+    segmentIndex: active.segmentIndex,
+    switchFrame: active.startFrame,
+    segments,
+  };
+}
+
+/**
+ * Deterministic Chibi presenter stage geometry in 1080x1920 design coordinates.
+ * Guarantees safe spacing from cards, explainer text, and caption safe zones.
+ */
+export function chibiLayoutGeometry(chibiLayout = {}, designWidth = 1080, designHeight = 1920) {
+  const placement = chibiLayout?.placement ?? 'left';
+  if (placement === 'bottom-center') {
+    const height = chibiLayout?.heightPx ?? 360;
+    const width = Math.round(height / 1.5);
+    const bottom = chibiLayout?.bottomPx ?? 540;
+    const left = Math.round((designWidth - width) / 2);
+    const top = Math.max(0, designHeight - bottom - height);
+    return {
+      placement,
+      left,
+      top,
+      width,
+      height,
+      bottom,
+      rightFinger: { x: left + width * 0.86, y: top + height * 0.25 },
+      leftFinger: { x: left + width * 0.14, y: top + height * 0.25 },
+    };
+  }
+  const height = chibiLayout?.heightPx ?? 450;
+  const width = Math.round(height / 1.5);
+  const left = 48;
+  const top = chibiLayout?.bottomPx !== undefined
+    ? Math.max(0, designHeight - chibiLayout.bottomPx - height)
+    : Math.round(designHeight * 0.29);
+  return {
+    placement: 'left',
+    left,
+    top,
+    width,
+    height,
+    bottom: designHeight - top - height,
+    rightFinger: { x: left + width * 0.88, y: top + height * 0.22 },
+    leftFinger: { x: left + width * 0.12, y: top + height * 0.22 },
+  };
+}

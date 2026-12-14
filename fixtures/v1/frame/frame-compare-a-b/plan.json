@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "So sánh React và Svelte",
+    "description": "So sánh hai phương án A và B với chibi đổi ba pose theo lời đọc.",
+    "hashtags": ["#FrameCompare", "#AB"]
+  },
+  "scenes": [
+    {
+      "id": "compare",
+      "narration": "Cùng giải một bài toán. React linh hoạt với hệ sinh thái lớn. Svelte nhẹ nhờ compile-time. Lựa chọn phụ thuộc ưu tiên dự án.",
+      "caption": "So sánh React 42 kB và Svelte 18 kB.",
+      "page": "compare",
+      "chibi": {
+        "segments": [
+          {
+            "pose": "neutral",
+            "text": "Cùng giải một bài toán."
+          },
+          {
+            "pose": "point-left",
+            "text": "React linh hoạt với hệ sinh thái lớn.",
+            "highlight": { "targetId": "card-a", "x": 56, "y": 250, "width": 468, "height": 520 }
+          },
+          {
+            "pose": "point-right",
+            "text": "Svelte nhẹ nhờ compile-time.",
+            "highlight": { "targetId": "card-b", "x": 556, "y": 250, "width": 468, "height": 520 }
+          },
+          {
+            "pose": "neutral",
+            "text": "Lựa chọn phụ thuộc ưu tiên dự án."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -90,6 +90,17 @@ export function promptSchema(name, { chibi = false } = {}) {
     delete prompt.properties.scenes.items.properties.chibi;
     delete prompt.definitions.box;
   }
+  if (name === 'frame-plan/v1') {
+    if (chibi) {
+      if (!prompt.properties.scenes.items.required.includes('chibi')) {
+        prompt.properties.scenes.items.required.push('chibi');
+      }
+    } else {
+      delete prompt.properties.scenes.items.properties.chibi;
+      delete prompt.definitions.chibiPose;
+      delete prompt.definitions.chibiHighlight;
+    }
+  }
   const mergedDefinitions = {
     ...(prompt.definitions ?? {}),
     ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),

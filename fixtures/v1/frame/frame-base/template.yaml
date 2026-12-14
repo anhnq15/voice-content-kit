@@ -1,0 +1,28 @@
+schemaVersion: 1
+id: frame-base
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+outputSchema: frame-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: frame
+  width: 720
+  height: 1280
+  fps: 30
+  frame:
+    variant: standard
+    branding:
+      enabled: true
+      label: "@fixture"
+    captions:
+      enabled: true
+      style: kinetic
+      safeZoneProfile: universal-short
+    transition:
+      kind: fade
+      durationMs: 180
+      color: "#08090d"

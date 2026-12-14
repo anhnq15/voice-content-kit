@@ -3,6 +3,8 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
+import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
+import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
@@ -13,9 +15,15 @@ import { audioSamples, verifyTimeline } from './voice.mjs';
 const entries = {
   'editorial-slides': new URL('../../../runtime/editorial-slides.jsx', import.meta.url),
   'html-tour': new URL('../../../runtime/html-tour.jsx', import.meta.url),
+  frame: new URL('../../../runtime/frame.jsx', import.meta.url),
   'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url)];
+const frameSources = [
+  new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
+  new URL('./frame-pack.mjs', import.meta.url),
+  new URL('./frame-audio.mjs', import.meta.url),
+];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
@@ -30,26 +38,41 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   }
   validateTemplatePlan(template, plan, 'render plan');
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
-  const adsResolved = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
-  const assets = adsResolved ? { ...adsResolved.assets } : {};
-  if (!adsResolved) {
+  const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true }) : null;
+  const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
+  const assets = { ...ads?.assets };
+  if (!ads) {
     const imageIds = new Set(Object.values(renderer.chibi ?? {}));
-    for (const { layout } of tour ? [] : plan.scenes) {
+    if (frame?.frameConfig.branding.avatarAssetId) {
+      imageIds.add(frame.frameConfig.branding.avatarAssetId);
+    }
+    for (const { layout } of (tour || frame) ? [] : plan.scenes) {
       if (layout.kind === 'image') imageIds.add(layout.assetId);
     }
+    const allowedImageExts = frame ? FRAME_AVATAR_EXTENSIONS : extensions;
     for (const id of imageIds) {
       const file = template.assets[id];
       const extension = file && extname(file).toLowerCase();
-      if (!extensions.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
+      if (!allowedImageExts.has(extension) || !template.files.get(file)?.length) throw new Error(`Missing or unsupported image asset: ${id}`);
       assets[id] = `kit-assets/${id}${extension}`;
     }
   }
   const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
   verifyCaptions(captions, measured, profile);
-  return { renderer, assets, timing: measured, scenes: plan.scenes, cues: captions.cues,
+  const audioPlan = frame
+    ? buildFrameAudioPlan({ scenes: frame.scenes, timing: measured, frameConfig: frame.frameConfig, planAudio: plan.audio })
+    : null;
+  return {
+    renderer,
+    assets,
+    timing: measured,
+    scenes: plan.scenes,
+    cues: captions.cues,
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: plan.camera }),
-    ...(adsResolved && { ads: adsResolved.ads }) };
+    ...(frame && { ...frame, audioPlan }),
+    ...(ads && { ads: ads.ads }),
+  };
 }
 
 export async function probeVideo(file, renderer, timing, tools, { env, signal }) {
@@ -91,13 +114,46 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 }
 
 export async function renderVersion(composition = 'editorial-slides') {
-  const extra = composition === 'html-tour' ? tourSources : (composition === 'ads-video' ? adsSources : []);
+  const extra = { 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
   const sources = [entries[composition], ...extra];
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 
+async function stageVerifiedAsset(template, assetId, destDir) {
+  const key = template.assets[assetId];
+  const data = template.files.get(key);
+  if (!data || sha256(data) !== template.hashes[key]) {
+    throw new Error(`Template asset changed or missing: ${assetId}`);
+  }
+  const dest = join(destDir, assetId + extname(key).toLowerCase());
+  await writeFile(dest, data);
+  return dest;
+}
+
 export async function buildRender({ plan, template, wav, timing, captions, settings, work, env, signal, version }) {
-  const { files, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions);
+  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions);
+  const isFrame = props.renderer.composition === 'frame';
+
+  // Stage & preflight Frame audio/outro assets strictly inside this run's isolated work dir BEFORE launching Chromium.
+  const frameMediaDir = isFrame ? join(work, 'frame-media') : null;
+  let stagedOutro = null;
+  let outroInfo = null;
+  const stagedAudio = new Map();
+  if (isFrame) {
+    await mkdir(frameMediaDir, { recursive: true, mode: 0o700 });
+    const audioIds = new Set(sfxAssetIds);
+    if (bgm) audioIds.add(bgm.assetId);
+    for (const id of audioIds) {
+      const path = await stageVerifiedAsset(template, id, frameMediaDir);
+      await probeFrameAudio(path, settings.tools, { env, signal });
+      stagedAudio.set(id, path);
+    }
+    if (outro?.enabled && outro.assetId) {
+      stagedOutro = await stageVerifiedAsset(template, outro.assetId, frameMediaDir);
+      outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
+    }
+  }
+
   const key = keyFor([1, version, template.hash]);
   const bundle = await checkpoint(join(settings.cacheDir, 'remotion'), 'bundle', key,
     ['bundle.json'], async (stage) => {
@@ -119,9 +175,9 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
   }
 
   if (files) {
-    const tourDir = join(serve, 'public', 'kit-tour');
-    await mkdir(tourDir, { recursive: true });
-    for (const [id, html] of files) await writeFile(join(tourDir, id + '.html'), html);
+    const htmlDir = join(serve, 'public', isFrame ? 'kit-frame' : 'kit-tour');
+    await mkdir(htmlDir, { recursive: true });
+    for (const [id, html] of files) await writeFile(join(htmlDir, id + '.html'), html);
   }
 
   const input = join(work, 'props.json');
@@ -131,11 +187,62 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
   await runProcess(process.execPath, [worker, 'render', serve, input, silent, settings.tools.browserBin], {
     cwd: work, env, signal, label: 'Remotion render', timeout: 3_600_000,
   });
-  await runProcess(settings.tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', silent, '-i', wav,
-    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', final],
-  { cwd: work, env, signal, label: 'Mux narrated MP4' });
-  const probe = await probeVideo(final, props.renderer, timing, settings.tools, { env, signal });
-  await writeFile(join(work, 'media.json'), json(probe));
+
+  if (isFrame) {
+    const sfxInputs = (audioPlan?.sfx ?? []).map((item) => ({
+      ...item,
+      path: stagedAudio.get(item.assetId),
+    }));
+    const bodyOut = outroInfo ? join(work, 'body.mp4') : final;
+    await mixFrameAudio({
+      silentVideo: silent,
+      wav,
+      bgmPath: bgm ? stagedAudio.get(bgm.assetId) : null,
+      sfxInputs,
+      audioPlan,
+      timing,
+      outPath: bodyOut,
+      tools: settings.tools,
+      work,
+      env,
+      signal,
+    });
+    if (outroInfo) {
+      await appendFrameOutro({
+        bodyPath: bodyOut,
+        outroPath: stagedOutro,
+        outroInfo,
+        renderer: props.renderer,
+        timing,
+        outPath: final,
+        tools: settings.tools,
+        work,
+        env,
+        signal,
+      });
+      await rm(bodyOut, { force: true });
+    }
+    const probeTiming = outroInfo
+      ? { ...timing, totalFrames: timing.totalFrames + outroInfo.outroFrames }
+      : timing;
+    const probe = await probeVideo(final, props.renderer, probeTiming, settings.tools, { env, signal });
+    await writeFile(join(work, 'media.json'), json({
+      ...probe,
+      bodyFrames: timing.totalFrames,
+      bodyDurationSeconds: timing.totalFrames / props.renderer.fps,
+      outroFrames: outroInfo?.outroFrames ?? 0,
+      outroApplied: Boolean(outroInfo),
+      outroAssetId: outroInfo ? outro.assetId : null,
+      audioMix: audioPlan,
+    }));
+    await rm(frameMediaDir, { recursive: true, force: true });
+  } else {
+    await runProcess(settings.tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', silent, '-i', wav,
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', final],
+    { cwd: work, env, signal, label: 'Mux narrated MP4' });
+    const probe = await probeVideo(final, props.renderer, timing, settings.tools, { env, signal });
+    await writeFile(join(work, 'media.json'), json(probe));
+  }
   await rm(serve, { recursive: true });
   await rm(silent);
   await rm(input);

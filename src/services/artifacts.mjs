@@ -83,7 +83,7 @@ export function createArtifactService(root) {
   async function snapshots(run) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
-    const template = await resolveTemplate(join(dir, 'template'));
+    const template = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });
     if (sha256(json(source)) !== run.sourceHash || sha256(source.text) !== source.sha256 || template.hash !== run.templateHash) {
       throw new Error('Run source or template snapshot hash mismatch');
     }

@@ -11,6 +11,7 @@ export function assemblePrompt(source, template, config, repairing) {
     `Schema: ${JSON.stringify(promptSchema(template.manifest.outputSchema, { chibi: Boolean(template.manifest.renderer?.chibi) }))}`,
     `Asset IDs: ${JSON.stringify([...template.assetIds])}`,
     ...(template.tourPages ? [`Snapshot HTML page IDs: ${JSON.stringify([...template.tourPages.keys()])}`] : []),
+    ...(template.framePack ? [`Snapshot Frame HTML page IDs: ${JSON.stringify([...template.framePack.pages.keys()])}`] : []),
     ...(template.adsPack ? [
       `Ads image asset IDs: ${JSON.stringify([...template.adsPack.imageAssetIds])}`,
       `Ads visual templates: ${JSON.stringify(template.adsPack.visualTemplates)}`,

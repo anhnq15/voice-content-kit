@@ -1,0 +1,41 @@
+{
+  "sourceRef": "87f26b2",
+  "m4Reference": {
+    "ordinary": {
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "sampleRate": 48000,
+      "hasOutro": true,
+      "outroSeconds": 1.0,
+      "videoSeconds": 3.967,
+      "audioSeconds": 3.969,
+      "colors": {
+        "first": [23, 52, 83],
+        "second": [161, 33, 51],
+        "outro": [0, 128, 0]
+      }
+    },
+    "chibi": {
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "sampleRate": 48000,
+      "hasOutro": false,
+      "videoSeconds": 2.933,
+      "audioSeconds": 2.922,
+      "colors": {
+        "first": [23, 52, 83],
+        "second": [161, 33, 51]
+      }
+    }
+  },
+  "channelTolerance": 12,
+  "audioSyncToleranceSeconds": 0.08,
+  "audioMix": {
+    "bgmBaseVolume": 0.14,
+    "bgmDuckedVolume": 0.07,
+    "sfxVolume": 0.16,
+    "maxPeakAmplitude": 0.98
+  }
+}

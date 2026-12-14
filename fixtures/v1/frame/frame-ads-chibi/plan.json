@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Fixture Frame Chibi tắt outro",
+    "description": "Kiểm thử Frame Chibi dùng assetTemplate và tắt outro theo M4.",
+    "hashtags": ["#frame", "#chibi", "#v11"]
+  },
+  "outro": { "enabled": true },
+  "scenes": [
+    {
+      "id": "first",
+      "narration": "Giới thiệu sản phẩm Chibi đầu tiên.",
+      "caption": "Ví dụ",
+      "page": "chibi-first",
+      "transition": { "kind": "cut", "durationMs": 0 }
+    },
+    {
+      "id": "second",
+      "narration": "Chuyển sang cảnh hai và kết thúc không có outro.",
+      "caption": "Kết thúc sạch",
+      "page": "chibi-second",
+      "transition": { "kind": "cut", "durationMs": 0 }
+    }
+  ]
+}

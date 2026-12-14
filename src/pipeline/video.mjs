@@ -5,7 +5,7 @@ import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
-import { buildCaptions } from '../services/media/captions.mjs';
+import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
 import { buildRender, renderVersion } from '../services/media/render.mjs';
 import { mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
@@ -56,7 +56,9 @@ export async function resumeVideo(
       const { template } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       const { fps, composition } = template.manifest.renderer;
-      const captionProfile = plan.captions === false ? { mode: 'disabled', language: plan.language } : settings.captions;
+      const captionProfile = planDisablesCaptions(plan, template)
+        ? { mode: 'disabled', language: plan.language }
+        : settings.captions;
       const reference = settings.reference && join(dir, 'references', settings.reference.name);
       if (reference && await hashFile(reference) !== settings.reference.hash) {
         throw new Error('Run reference snapshot hash mismatch');
@@ -86,7 +88,7 @@ export async function resumeVideo(
 
       await stage('captions');
       const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
-        ...((template.tourPages || template.adsPack) && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
+        ...((template.tourPages || template.framePack || template.adsPack) && captionProfile.mode === 'segment' ? [plan.scenes.map(({ caption }) => caption)] : [])]);
       const captionFiles = ['captions.json', ...(captionProfile.mode === 'disabled' ? [] : ['captions.srt'])];
       const caption = await checkpoint(join(dir, 'media'), 'captions', captionKey, captionFiles,
         (work) => withCapacity(cacheDir, 'captions', async () => {
@@ -102,7 +104,19 @@ export async function resumeVideo(
 
       await stage('render');
       const version = await renderVersion(composition);
-      const renderKey = keyFor([version, template.hash, run.artifacts['plan.json'], captionKey, caption.hashes, settings.style]);
+      const frameRenderKey = template.framePack
+        ? [ffmpegHash, await hashFile(tools.ffprobeBin, activeSignal), await hashFile(tools.browserBin, activeSignal),
+          template.framePack.rulesDigest]
+        : [];
+      const renderKey = keyFor([
+        version,
+        template.hash,
+        run.artifacts['plan.json'],
+        captionKey,
+        caption.hashes,
+        settings.style,
+        ...frameRenderKey,
+      ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
@@ -112,6 +126,15 @@ export async function resumeVideo(
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
+      const renderedMedia = template.framePack ? await readJson(join(rendered.dir, 'media.json')) : null;
+      let publishTiming = timing;
+      if (renderedMedia?.outroApplied) {
+        if (renderedMedia.bodyFrames !== timing.totalFrames
+          || !Number.isInteger(renderedMedia.outroFrames) || renderedMedia.outroFrames <= 0) {
+          throw new Error('Rendered Frame outro metadata does not match narration timeline');
+        }
+        publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
+      }
       const published = await publishArtifactV1({
         runId: run.id,
         templateId: template.manifest.id,
@@ -120,7 +143,7 @@ export async function resumeVideo(
         plan,
         publishMetaOverrides: settings.publishMeta ?? null,
         renderer: template.manifest.renderer,
-        timing,
+        timing: publishTiming,
         tools,
         exportRoot: settings.outputDir,
         env,
@@ -139,7 +162,17 @@ export async function resumeVideo(
       Object.assign(video, {
         output,
         sha256: published.mp4Sha256,
-        media: published.media,
+        media: renderedMedia
+          ? {
+            ...published.media,
+            bodyFrames: renderedMedia.bodyFrames,
+            bodyDurationSeconds: renderedMedia.bodyDurationSeconds,
+            outroFrames: renderedMedia.outroFrames ?? 0,
+            outroApplied: Boolean(renderedMedia.outroApplied),
+            outroAssetId: renderedMedia.outroAssetId ?? null,
+            audioMix: renderedMedia.audioMix,
+          }
+          : published.media,
         artifactId: published.artifactId,
         manifestPath: published.manifestPath,
         publishMetaPath: published.publishMetaPath,
@@ -150,6 +183,7 @@ export async function resumeVideo(
       await stage('completed');
       return run;
     } catch (error) {
+      await cleanupRunStaging(settings.outputDir, run.id).catch(() => {});
       video.state = activeSignal?.aborted ? 'cancelled' : 'failed';
       video.error = error.message.slice(0, 4000);
       await artifacts.save(run);

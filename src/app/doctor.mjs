@@ -34,7 +34,7 @@ export async function doctor(config, fetchFn = fetch) {
   });
   await check('templates', true, async () => {
     const entries = await listTemplates(config);
-    for (const { path } of entries) await resolveTemplate(path);
+    for (const { path } of entries) await resolveTemplate(path, { templateRoots: config.paths.templateDirs });
     return `${entries.length} pack(s) validated`;
   });
   await check('gateway', true, async () => {

@@ -1,11 +1,12 @@
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { basename, extname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
+import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
@@ -21,11 +22,16 @@ async function manifestAt(path) {
   const rendererSchema = {
     'editorial-slides': 'slide-plan/v1',
     'html-tour': 'tour-plan/v1',
+    frame: 'frame-plan/v1',
     'ads-video': 'ads-plan/v1',
   };
+  const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== rendererSchema[manifest.renderer.composition])
-      || ((manifest.outputSchema === 'tour-plan/v1' || manifest.outputSchema === 'ads-plan/v1') && (!hasVideo || !manifest.assetsDir))) {
+      || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || !manifest.assetsDir))
+      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps)))
+      || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
+      || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
   if (manifest.renderer?.chibi && !manifest.assetsDir) {
@@ -41,43 +47,154 @@ function localPackPath(root, path) {
   return containedPath(root, path);
 }
 
-export async function resolveTemplate(path) {
+function declaredFrameDeps(manifest) {
+  const deps = [];
+  if (manifest.assetTemplate) deps.push(manifest.assetTemplate);
+  for (const id of manifest.assetTemplates ?? []) {
+    if (!deps.includes(id)) deps.push(id);
+  }
+  return deps;
+}
+
+async function locateFrameDep(depId, snapshotRoot, searchRoots) {
+  // 1. Check self-contained run snapshot `.deps/<depId>` first.
+  const embedded = await containedPath(snapshotRoot, `.deps/${depId}`).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (embedded && (await stat(embedded)).isDirectory()) {
+    const entry = await manifestAt(embedded);
+    if (entry.manifest.id !== depId) throw new Error(`Frame dependency manifest ID mismatch: expected ${depId}, got ${entry.manifest.id}`);
+    return entry;
+  }
+
+  // 2. Search sibling directory, configured templateDirs, and built-in templates.
+  const seen = new Set();
+  for (const candidate of searchRoots) {
+    if (!candidate) continue;
+    const base = await realpath(candidate).catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!base || seen.has(base)) continue;
+    seen.add(base);
+    const depPath = await containedPath(base, depId).catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!depPath || !(await stat(depPath)).isDirectory()) continue;
+    const entry = await manifestAt(depPath);
+    if (entry.manifest.id !== depId) throw new Error(`Frame dependency manifest ID mismatch: expected ${depId}, got ${entry.manifest.id}`);
+    return entry;
+  }
+
+  throw new Error(`Missing Frame dependency pack: ${depId}`);
+}
+
+export async function resolveTemplate(path, { templateRoots = [], snapshotOnly = false } = {}) {
   const { root, manifest, raw } = await manifestAt(path);
   const files = new Map([['template.yaml', Buffer.from(raw)]]);
   let bytes = files.get('template.yaml').length;
-  async function add(path, limit) {
-    const file = await localPackPath(root, path);
+  async function addAt(packRoot, relPath, snapshotKey, limit) {
+    const file = await localPackPath(packRoot, relPath);
     const data = await readBounded(file, limit);
     bytes += data.length;
     if (bytes > PACK_LIMIT || files.size >= 264) throw new Error('Template pack exceeds snapshot limit');
-    files.set(relative(root, resolve(root, path)), data);
-    return data.toString('utf8');
+    files.set(snapshotKey, data);
+    return data;
+  }
+  async function add(relPath, limit) {
+    const key = relative(root, resolve(root, relPath));
+    return (await addAt(root, relPath, key, limit)).toString('utf8');
   }
 
   const assetIds = new Set();
   const assets = {};
-  async function visit(dir, ancestors = new Set()) {
-    const current = await localPackPath(root, dir);
-    if (ancestors.has(current) || ancestors.size >= 12) throw new Error(`Template asset directory has a cycle or is too deep: ${dir}`);
-    const next = new Set([...ancestors, current]);
-    for (const entry of await readdir(current)) {
-      const path = `${dir}/${entry}`;
-      const target = await localPackPath(root, path);
-      if ((await stat(target)).isDirectory()) {
-        await visit(path, next);
-        continue;
+  const assetOwners = {};
+  const virtualFiles = new Map();
+  const declaredAssetPaths = new Map();
+
+  async function visitPackAssets(packRoot, dir, ownerId, keyPrefix, allowOverride) {
+    const localIds = new Set();
+    const assetRoot = resolve(packRoot, dir);
+    async function visit(currentDir, ancestors = new Set()) {
+      const current = await localPackPath(packRoot, currentDir);
+      if (ancestors.has(current) || ancestors.size >= 12) {
+        throw new Error(`Template asset directory has a cycle or is too deep: ${currentDir}`);
       }
-      const extension = extname(path).toLowerCase();
-      const id = basename(path, extname(path));
-      if (!/^\.[a-z0-9]+$/.test(extension) || !/^[a-z][a-z0-9-]{0,63}$/.test(id) || assetIds.has(id)) {
-        throw new Error(`Invalid or duplicate template asset ID: ${path}`);
+      const next = new Set([...ancestors, current]);
+      for (const entry of (await readdir(current)).sort()) {
+        const rel = `${currentDir}/${entry}`;
+        const target = await localPackPath(packRoot, rel);
+        if ((await stat(target)).isDirectory()) {
+          await visit(rel, next);
+          continue;
+        }
+        const extension = extname(rel).toLowerCase();
+        const id = basename(rel, extname(rel));
+        if (!/^\.[a-z0-9]+$/.test(extension) || !/^[a-z][a-z0-9-]{0,63}$/.test(id) || localIds.has(id)) {
+          throw new Error(`Invalid or duplicate template asset ID: ${rel}`);
+        }
+        if (!allowOverride && assetIds.has(id)) {
+          throw new Error(`Invalid or duplicate template asset ID: ${rel}`);
+        }
+        localIds.add(id);
+        const assetPath = resolve(packRoot, rel);
+        const normalizedRel = relative(packRoot, assetPath);
+        const snapshotKey = keyPrefix ? `${keyPrefix}/${normalizedRel}` : normalizedRel;
+        const data = await addAt(packRoot, rel, snapshotKey, ASSET_LIMIT);
+        // Overlay by path within each pack's asset root while retaining the physical snapshot key.
+        const logicalPath = relative(assetRoot, assetPath).split(sep).join('/');
+        if (!virtualFiles.has(logicalPath)) {
+          virtualFiles.set(logicalPath, { key: snapshotKey, data, owner: ownerId });
+        }
+        const declaredPath = normalizedRel.split(sep).join('/');
+        if (!declaredAssetPaths.has(declaredPath)) declaredAssetPaths.set(declaredPath, logicalPath);
+        if (!assetIds.has(id)) {
+          assetIds.add(id);
+          assets[id] = snapshotKey;
+          assetOwners[id] = ownerId;
+        }
       }
-      assetIds.add(id);
-      assets[id] = relative(root, resolve(root, path));
-      await add(path, ASSET_LIMIT);
     }
+    await visit(dir);
   }
-  if (manifest.assetsDir) await visit(manifest.assetsDir);
+
+  if (manifest.assetsDir) {
+    await visitPackAssets(root, manifest.assetsDir, manifest.id, '', false);
+  }
+
+  // Resolve Frame dependency packs in declared priority order (own pack assets win).
+  const resolvedDeps = [];
+  if (manifest.outputSchema === 'frame-plan/v1') {
+    const searchRoots = snapshotOnly ? [] : [dirname(root), ...templateRoots, builtInTemplates];
+    const visitedDeps = new Set();
+    async function loadDeps(parentManifest, stack) {
+      for (const depId of declaredFrameDeps(parentManifest)) {
+        if (stack.includes(depId)) {
+          throw new Error(`Circular Frame pack dependency: ${[...stack, depId].join(' -> ')}`);
+        }
+        if (stack.length >= 12) {
+          throw new Error(`Frame pack dependency depth exceeded: ${[...stack, depId].join(' -> ')}`);
+        }
+        if (visitedDeps.has(depId)) continue;
+        const dep = await locateFrameDep(depId, root, searchRoots);
+        if (dep.manifest.outputSchema !== 'frame-plan/v1') {
+          throw new Error(`Frame dependency pack ${depId} must use frame-plan/v1`);
+        }
+        visitedDeps.add(depId);
+        const prefix = `.deps/${depId}`;
+        await addAt(dep.root, 'template.yaml', `${prefix}/template.yaml`, 128_000);
+        if (dep.manifest.assetsDir) {
+          await visitPackAssets(dep.root, dep.manifest.assetsDir, depId, prefix, true);
+        }
+        resolvedDeps.push(dep);
+        await loadDeps(dep.manifest, [...stack, depId]);
+      }
+    }
+    await loadDeps(manifest, [manifest.id]);
+  }
+
   const chibi = manifest.renderer?.chibi;
   if (chibi) {
     if (chibi.neutralAssetId === chibi.pointRightAssetId) {
@@ -93,10 +210,30 @@ export async function resolveTemplate(path) {
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
   const tourPages = manifest.outputSchema === 'tour-plan/v1' ? prepareTourPack(assets, files) : undefined;
+  const framePack = manifest.outputSchema === 'frame-plan/v1'
+    ? prepareFramePack({
+      manifest,
+      virtualFiles,
+      declaredAssetPaths,
+      assets,
+      assetOwners,
+      snapshot: files,
+      frameConfig: mergeFrameConfig([
+        ...[...resolvedDeps].reverse().map((dep) => dep.manifest.renderer?.frame),
+        manifest.renderer?.frame,
+      ]),
+    })
+    : undefined;
   const adsPack = manifest.outputSchema === 'ads-plan/v1' ? prepareAdsPack(manifest, assets, files) : undefined;
   const template = {
-    manifest, prompt, examples: [], assets, assetIds, files,
+    manifest,
+    prompt,
+    examples: [],
+    assets,
+    assetIds,
+    files,
     ...(tourPages && { tourPages }),
+    ...(framePack && { framePack, assetOwners, dependencies: resolvedDeps.map((dep) => dep.manifest.id) }),
     ...(adsPack && { adsPack }),
   };
   for (const example of manifest.examples ?? []) {
@@ -134,6 +271,7 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (template.tourPages) resolveTourScenes(plan, template, location);
+  if (template.framePack) resolveFrameScenes(plan, template, location);
   return plan;
 }
 
@@ -243,8 +381,9 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
 
 export async function selectTemplate(request, config) {
   let template;
+  const templateRoots = config?.paths?.templateDirs ?? [];
   if (request.templatePath) {
-    template = await resolveTemplate(resolve(config.cwd, request.templatePath));
+    template = await resolveTemplate(resolve(config.cwd, request.templatePath), { templateRoots });
   } else {
     const entries = await listTemplates(config);
     const matches = entries.filter(({ id, version }) => request.template === id || request.template === `${id}@${version}`);
@@ -256,7 +395,7 @@ export async function selectTemplate(request, config) {
       });
     }
     if (matches.length > 1) throw new Error(`Select ${request.template}@version because multiple versions exist`);
-    template = await resolveTemplate(matches[0].path);
+    template = await resolveTemplate(matches[0].path, { templateRoots });
   }
   return assertTemplateCapability(template, config);
 }

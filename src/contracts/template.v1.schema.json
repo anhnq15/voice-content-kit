@@ -37,14 +37,32 @@
           "required": ["neutralAssetId", "pointRightAssetId"],
           "properties": {
             "neutralAssetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
-            "pointRightAssetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }
+            "pointRightAssetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+            "pointLeftAssetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }
           }
         },
         "frame": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "variant": { "enum": ["standard", "ads-chibi"] },
+            "variant": { "enum": ["standard", "ads-chibi", "chibi"] },
+            "palette": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "background": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+              }
+            },
+            "chibiLayout": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "placement": { "enum": ["left", "bottom-center"] },
+                "heightPx": { "type": "integer", "minimum": 120, "maximum": 900 },
+                "bottomPx": { "type": "integer", "minimum": 0, "maximum": 1200 }
+              }
+            },
             "outro": {
               "type": "object",
               "additionalProperties": false,

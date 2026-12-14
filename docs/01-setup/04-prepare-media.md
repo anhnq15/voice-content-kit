@@ -16,6 +16,7 @@ sources:
   - src/pipeline/video.mjs
   - templates/ads-vertical/template.yaml
   - templates/editorial-chibi-vertical/template.yaml
+  - templates/frame-chibi/template.yaml
   - templates/html-tour-chibi/template.yaml
 last_verified: 2026-12-14
 ---
@@ -239,6 +240,27 @@ contentkit resume --config ./contentkit.yaml --run-id <run-id> --json
 
 Đặt `capabilities.disabledRenderers: [frame]` để tắt Frame cho các run mới.
 [Hợp đồng plan Frame](../../src/contracts/frame-plan.v1.schema.json) · [Đặc tả V11](../07-implementation/05-tasks/02-V11.md)
+
+### Frame có chibi
+
+Chọn `frame-chibi` để sinh kịch bản, metadata và render Frame ba nhịp **Đầu vào → Gửi đi → Trả về** từ cùng một dòng biên bản họp. Pack đi kèm trang tĩnh `api-flow`, hai pose `chibi-neutral` và `chibi-point-right`, cùng plan mẫu. [Prompt của Frame chibi](../../templates/frame-chibi/script-prompt.md) · [Plan mẫu](../../templates/frame-chibi/examples/plan.json)
+
+```sh
+contentkit generate --config ./contentkit.yaml --template frame-chibi \
+  --text 'Ứng dụng đọc dòng biên bản họp từ meeting.txt, gửi qua body.text tới POST /summary rồi nhận response.summary.'
+contentkit render --config ./contentkit.yaml --run-id RUN_ID
+```
+
+Để render trực tiếp từ pack đã cài ngoài checkout bằng plan mẫu:
+
+```sh
+contentkit render --config ./contentkit.yaml --template frame-chibi \
+  --plan ./contentkit-install/templates/frame-chibi/examples/plan.json --json
+```
+
+- Trong `frame-plan/v1`, mỗi nhịp khai báo `scenes[].chibi` gồm `pose` (`neutral`, `point-right`, hoặc `point-left` khi pack có `pointLeftAssetId`) và `highlight` (`targetId` thuộc HTML snapshot và/hoặc tọa độ hộp). Với cảnh A/B đổi pose giữa lời đọc, khai báo `scenes[].chibi.segments` để renderer căn mốc đổi pose và thẻ nhấn theo cùng một mốc lời đọc đã đo.
+- Preflight kiểm toàn bộ pose và `targetId` trước khi mở Chromium; pack thiếu pose hoặc trỏ tới đích nhấn ngoài snapshot sẽ báo lỗi và không công bố artifact.
+- Để đổi riêng màu nền và màu nhấn, cập nhật `render.background` / `render.accent` trong config rồi gọi lại `contentkit render --run-id RUN_ID`; kit dùng lại checkpoint giọng nói và phụ đề còn hợp lệ và xuất bản render mới.
 
 ## Render Ads và profile `ads-default`
 

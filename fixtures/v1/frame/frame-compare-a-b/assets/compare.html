@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>So sánh A/B</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 1080px;
+    height: 1920px;
+    background: var(--kit-background, #0d1b2a);
+    color: #f4f7fb;
+    font-family: "Be Vietnam Pro", system-ui, Arial, sans-serif;
+    overflow: hidden;
+  }
+  .stage { position: relative; width: 1080px; height: 1920px; }
+  header { position: absolute; top: 88px; left: 56px; width: 968px; text-align: center; }
+  .eyebrow { margin: 0 0 10px; font: 700 24px ui-monospace, monospace; color: var(--kit-accent, #00f5d4); }
+  h1 { margin: 0; font-size: 56px; line-height: 1.1; font-weight: 800; color: #ffffff; }
+  .compare-card {
+    position: absolute;
+    top: 250px;
+    width: 468px;
+    height: 520px;
+    padding: 36px 32px;
+    border-radius: 24px;
+    background: rgba(16, 30, 48, 0.92);
+    border: 3px solid rgba(255, 255, 255, 0.2);
+  }
+  #card-a { left: 56px; }
+  #card-b { left: 556px; }
+  .badge {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--kit-accent, #00f5d4);
+    font: 800 24px ui-monospace, monospace;
+    margin-bottom: 18px;
+  }
+  .compare-card h2 { margin: 0 0 10px; font-size: 46px; font-weight: 800; color: #ffffff; }
+  .subtitle { margin: 0 0 24px; font-size: 26px; color: #9ec5e5; font-weight: 700; }
+  .body { margin: 0 0 28px; font-size: 28px; line-height: 1.35; color: #e2edf8; }
+  .metric { font: 800 44px ui-monospace, monospace; color: var(--kit-accent, #00f5d4); margin: 0; }
+  .explainer-callout {
+    position: absolute;
+    left: 56px;
+    top: 810px;
+    width: 968px;
+    height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 32px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    font-size: 32px;
+    font-weight: 700;
+    color: #ffffff;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <header>
+      <p class="eyebrow">SO SÁNH A / B</p>
+      <h1>React vs Svelte</h1>
+    </header>
+    <section id="card-a" class="compare-card">
+      <span class="badge">PHƯƠNG ÁN A</span>
+      <h2>REACT</h2>
+      <p class="subtitle">Virtual DOM</p>
+      <p class="body">Linh hoạt · hệ sinh thái lớn</p>
+      <p class="metric">42 kB</p>
+    </section>
+    <section id="card-b" class="compare-card">
+      <span class="badge">PHƯƠNG ÁN B</span>
+      <h2>SVELTE</h2>
+      <p class="subtitle">Compile-time</p>
+      <p class="body">Nhẹ · ít boilerplate</p>
+      <p class="metric">18 kB</p>
+    </section>
+    <div class="explainer-callout">Cùng giải một bài toán — khác cách tối ưu.</div>
+  </main>
+</body>
+</html>

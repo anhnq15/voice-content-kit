@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Luồng API 3 nhịp</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 1080px;
+    height: 1920px;
+    background: var(--kit-background, #163453);
+    color: #f4f7fb;
+    font-family: "Be Vietnam Pro", system-ui, Arial, sans-serif;
+    overflow: hidden;
+  }
+  .stage { position: relative; width: 1080px; height: 1920px; }
+  header { position: absolute; top: 96px; left: 56px; width: 968px; }
+  .eyebrow { margin: 0 0 12px; font: 700 24px ui-monospace, monospace; color: var(--kit-accent, #89ead1); }
+  h1 { margin: 0; font-size: 56px; line-height: 1.12; font-weight: 800; color: #ffffff; }
+  .beat-card {
+    position: absolute;
+    left: 400px;
+    width: 620px;
+    height: 280px;
+    padding: 28px 32px;
+    border-radius: 22px;
+    background: rgba(11, 24, 40, 0.86);
+    border: 3px solid rgba(255, 255, 255, 0.22);
+  }
+  #beat-input { top: 290px; }
+  #beat-send { top: 610px; }
+  #beat-result { top: 930px; }
+  .beat-tag {
+    display: inline-block;
+    margin-bottom: 10px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--kit-accent, #89ead1);
+    font: 700 22px ui-monospace, monospace;
+  }
+  .beat-card h2 { margin: 0 0 12px; font-size: 38px; font-weight: 800; color: #ffffff; }
+  .beat-card p { margin: 0; font-size: 28px; line-height: 1.32; color: #d6e4f0; }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <header>
+      <p class="eyebrow">POST /summary · ĐẦU VÀO → GỬI ĐI → TRẢ VỀ</p>
+      <h1>Một dòng biên bản qua API</h1>
+    </header>
+    <section id="beat-input" class="beat-card">
+      <span class="beat-tag">1. Đầu vào · meeting.txt</span>
+      <h2>Dòng biên bản họp</h2>
+      <p>Tuần này nhóm cần chốt lịch và gửi bản nháp cho khách.</p>
+    </section>
+    <section id="beat-send" class="beat-card">
+      <span class="beat-tag">2. Gửi đi · body.text</span>
+      <h2>Trường body.text</h2>
+      <p>Gửi đúng dòng biên bản vào body.text của POST /summary.</p>
+    </section>
+    <section id="beat-result" class="beat-card">
+      <span class="beat-tag">3. Trả về · response.summary</span>
+      <h2>Hai việc cần làm</h2>
+      <p>1) Chốt lịch nhóm · 2) Gửi bản nháp cho khách.</p>
+    </section>
+  </main>
+</body>
+</html>

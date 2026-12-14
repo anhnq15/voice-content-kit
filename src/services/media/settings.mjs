@@ -183,7 +183,12 @@ export async function preflight(config, template, { voiceProfile, voiceRef, outp
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),
         modelHash: await hashFile(captions.modelPath, signal), alignerHash: await hashFile(tools.whisperBin, signal) }
         : { mode: captions.mode, language: captions.language },
-      style: { background: '#163453', accent: '#89ead1', ...config.render },
+      style: {
+        background: '#163453',
+        accent: '#89ead1',
+        ...(template.framePack?.config?.palette ?? template.manifest.renderer?.frame?.palette ?? {}),
+        ...config.render,
+      },
       tools, ffmpegHash, cacheDir: config.paths.cacheDir, outputDir: config.paths.outputDir,
       ...(destination && { destination }),
       ...(publishMetaOverrides && { publishMeta: publishMetaOverrides }),

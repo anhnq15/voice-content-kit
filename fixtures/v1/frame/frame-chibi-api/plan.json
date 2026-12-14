@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Một dòng biên bản đi qua API tóm tắt",
+    "description": "Theo dõi cùng một dòng biên bản họp từ meeting.txt qua trường body.text đến response.summary.",
+    "hashtags": ["#FrameChibi", "#API"]
+  },
+  "scenes": [
+    {
+      "id": "input",
+      "narration": "Đầu vào là dòng biên bản trong tệp meeting.txt: tuần này nhóm cần chốt lịch và gửi bản nháp.",
+      "caption": "Đầu vào: meeting.txt ghi hai việc cần làm.",
+      "page": "api-flow",
+      "chibi": {
+        "pose": "neutral",
+        "highlight": { "targetId": "beat-input", "x": 400, "y": 290, "width": 620, "height": 280 }
+      }
+    },
+    {
+      "id": "send",
+      "narration": "Ứng dụng đưa đúng dòng biên bản đó vào trường body.text để gửi tới POST /summary.",
+      "caption": "Gửi đi qua trường body.text của yêu cầu.",
+      "page": "api-flow",
+      "chibi": {
+        "pose": "point-right",
+        "highlight": { "targetId": "beat-send", "x": 400, "y": 610, "width": 620, "height": 280 }
+      }
+    },
+    {
+      "id": "result",
+      "narration": "Kết quả trả về trong response.summary rút gọn thành hai việc: chốt lịch và gửi bản nháp.",
+      "caption": "Trả về: response.summary liệt kê hai việc.",
+      "page": "api-flow",
+      "chibi": {
+        "pose": "neutral",
+        "highlight": { "targetId": "beat-result", "x": 400, "y": 930, "width": 620, "height": 280 }
+      }
+    }
+  ]
+}

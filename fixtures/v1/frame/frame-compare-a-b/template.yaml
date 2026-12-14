@@ -1,0 +1,42 @@
+schemaVersion: 1
+id: frame-compare-a-b
+version: 1.0.0
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: prompt.md
+examples: [plan.json]
+outputSchema: frame-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: frame
+  width: 720
+  height: 1280
+  fps: 30
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right
+    pointLeftAssetId: chibi-point-left
+  frame:
+    variant: chibi
+    outro:
+      policy: disabled
+    branding:
+      enabled: false
+    captions:
+      enabled: true
+      style: kinetic
+      safeZoneProfile: universal-short
+    transition:
+      kind: cut
+      durationMs: 0
+    palette:
+      background: "#0d1b2a"
+      accent: "#00f5d4"
+    chibiLayout:
+      placement: bottom-center
+      heightPx: 360
+      bottomPx: 540
+    readability:
+      requiredElementIds: ["card-a", "card-b"]

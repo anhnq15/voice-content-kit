@@ -42,6 +42,12 @@ try {
     'templates/html-tour-chibi/assets/chibi-neutral.webp',
     'templates/html-tour-chibi/assets/chibi-point-right.webp',
     'templates/html-tour-chibi/examples/plan.json',
+    'templates/frame-chibi/template.yaml',
+    'templates/frame-chibi/script-prompt.md',
+    'templates/frame-chibi/assets/api-flow.html',
+    'templates/frame-chibi/assets/chibi-neutral.webp',
+    'templates/frame-chibi/assets/chibi-point-right.webp',
+    'templates/frame-chibi/examples/plan.json',
     'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
@@ -84,8 +90,8 @@ try {
   assert.equal(check.id, 'my-editorial');
   const templates = await run(['templates', 'list', ...config]);
   assert.deepEqual(templates.map(({ id }) => id),
-    ['ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'html-tour-chibi', check.id]);
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'html-tour-chibi']) {
+    ['ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', check.id]);
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'html-tour-chibi']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);
   }

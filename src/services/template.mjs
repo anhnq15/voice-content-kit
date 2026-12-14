@@ -34,7 +34,7 @@ async function manifestAt(path) {
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
-  if (manifest.renderer?.chibi && !manifest.assetsDir) {
+  if (manifest.renderer?.chibi && !manifest.assetsDir && !hasFrameDeps) {
     throw new Error(`${file}/renderer/chibi requires an assetsDir`);
   }
   return { root, manifest, raw };
@@ -197,10 +197,12 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
 
   const chibi = manifest.renderer?.chibi;
   if (chibi) {
-    if (chibi.neutralAssetId === chibi.pointRightAssetId) {
-      throw new Error(`${path}/renderer/chibi requires two distinct pose assets`);
+    const poseEntries = Object.entries(chibi).filter(([, id]) => typeof id === 'string');
+    const poseIds = poseEntries.map(([, id]) => id);
+    if (new Set(poseIds).size !== poseIds.length) {
+      throw new Error(`${path}/renderer/chibi requires distinct pose assets`);
     }
-    for (const [pose, id] of Object.entries(chibi)) {
+    for (const [pose, id] of poseEntries) {
       const asset = assets[id];
       if (!assetIds.has(id) || !['.png', '.webp'].includes(extname(asset).toLowerCase()) || !files.get(asset)?.length) {
         throw new Error(`${path}/renderer/chibi/${pose} requires a PNG or WebP asset: ${id}`);

@@ -1,0 +1,1 @@
+Viết kịch bản Frame có chibi gồm ba nhịp: Đầu vào (beat-input, neutral) -> Gửi đi qua trường body.text (beat-send, point-right) -> Trả về (beat-result, neutral), giữ cùng một dòng biên bản họp xuyên suốt ba nhịp.

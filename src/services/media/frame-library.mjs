@@ -14,6 +14,14 @@ const types = {
 };
 const ajv = new Ajv({ allErrors: true });
 
+export function framePresentation(pack, id) {
+  const { modes, default: selected } = pack.presentation ?? {};
+  if (!Array.isArray(modes) || !modes.every((mode) => typeof mode === 'boolean') || !modes.includes(selected)) {
+    throw new Error(`Invalid Frame library presentation: ${id}`);
+  }
+  return { modes, default: selected };
+}
+
 export function prepareFrameLibrary(manifest, files) {
   const prefix = manifest.frameLibrary + '/';
   const read = (file) => {
@@ -22,9 +30,8 @@ export function prepareFrameLibrary(manifest, files) {
     return bytes;
   };
   const pack = JSON.parse(read('pack.json'));
-  const { modes, default: selected } = pack.presentation ?? {};
-  if (!Array.isArray(modes) || !modes.every((mode) => typeof mode === 'boolean') || !modes.includes(selected)
-      || !Number.isFinite(pack.seconds) || pack.seconds <= 0) {
+  const { modes } = framePresentation(pack, manifest.id);
+  if (!Number.isFinite(pack.seconds) || pack.seconds <= 0) {
     throw new Error(`Invalid Frame library configuration: ${manifest.id}`);
   }
   const check = ajv.compile(pack.schema);

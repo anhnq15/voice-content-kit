@@ -24,7 +24,7 @@ const help = `contentkit <command>
 
   init [--dir PATH] [--json] [--request-id ID]
   doctor [--config PATH] [--json] [--request-id ID]
-  templates list [--config PATH] [--json] [--request-id ID]
+  templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
@@ -192,11 +192,18 @@ async function main([command, ...args], ctx) {
       return { id: template.manifest.id, version: template.manifest.version, hash: template.hash, assets: template.assets };
     }
     if (action === 'list') {
-      const values = options(flags, { ...configOption, ...v1CommonOptions });
+      const values = options(flags, { ...configOption, details: boolean, ...v1CommonOptions });
       if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
       const config = await loadConfig(values.config);
       ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
-      const list = await createApp(config).listTemplates();
+      const list = await createApp(config).listTemplates({ details: values.details });
+      if (values.details) {
+        const voiceProfiles = Object.entries(config.tts?.profiles ?? {}).map(([id, profile]) => ({
+          id, language: profile.language, kind: profile.voice.kind,
+          default: config.tts.defaultProfileByLanguage?.[profile.language] === id,
+        }));
+        return { templates: list, voiceProfiles };
+      }
       return ctx.jsonMode ? { templates: list } : list;
     }
     throw new Error('Expected templates list or templates check');
@@ -459,13 +466,19 @@ async function main([command, ...args], ctx) {
         };
       }
       const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
-      return await app.collect(input, {
+      const collected = await app.collect(input, {
         requestId: providedRequestId,
         correlationId,
         ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
         signal: abort.signal,
         onEvent: onCollectEvent,
       });
+      // Studio passes a single RSS snapshot directly to the run command.
+      if (ctx.jsonMode && (input.kind === 'rss-file' || input.kind === 'rss-url') && collected.items.length === 1) {
+        const [{ snapshotId, sourceKey, sourceHash }] = collected.items;
+        return { ...collected, snapshotId, sourceKey, sourceHash };
+      }
+      return collected;
     }
 
     if (command === 'cleanup-orphans' || (command === 'cleanup' && values.orphans)) {

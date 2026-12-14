@@ -172,7 +172,7 @@ export function createApp(config, dependencies = {}) {
     cleanupService,
     requests,
     history,
-    listTemplates: () => listTemplates(config),
+    listTemplates: (options) => listTemplates(config, options),
     doctor: () => doctor(config, dependencies.fetch),
   };
 }

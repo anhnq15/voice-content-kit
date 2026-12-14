@@ -203,6 +203,48 @@ test('V03-A01: CRLF markdown file normalizes consistently, produces reproducible
   assert.equal(gw.getCalls(), 1);
 });
 
+test('template details describe renderer and Chibi modes without exposing local paths', async (t) => {
+  const proj = await createTempProject(t);
+  const result = await runCli(['templates', 'list', '--details', '--config', proj.configPath, '--json'],
+    { cwd: proj.root, env: proj.env });
+  const { templates } = assertValidV1Envelope(result.stdout, result.code).data;
+  const compare = templates.find(({ id }) => id === 'frame-compare-a-b');
+  assert.equal(compare.composition, 'frame');
+  assert.deepEqual(compare.chibi, { modes: [false, true], default: true });
+  assert.equal(compare.path, undefined);
+  assert.deepEqual(templates.find(({ id }) => id === 'editorial-vertical').chibi, { modes: [false], default: false });
+});
+
+test('RSS CLI exposes a single snapshot for Studio and keeps multi-item collections intact', async (t) => {
+  const proj = await createTempProject(t);
+  const feed = join(proj.root, 'inputs', 'studio.rss');
+  const entry = (id) => `<item><title>Bài ${id}</title><guid isPermaLink="false">${id}</guid>
+    <description>${sufficientSnippet}</description></item>`;
+  const writeFeed = (...ids) => writeFile(feed, `<rss><channel><title>Tin công nghệ</title>
+    ${ids.map(entry).join('')}</channel></rss>`);
+  const collect = async (id) => {
+    const result = await runCli([
+      'collect', '--config', proj.configPath, '--json', '--request-id', id, '--rss-file', feed,
+    ], { cwd: proj.root, env: proj.env });
+    assert.equal(result.code, 0, result.stderr);
+    return assertValidV1Envelope(result.stdout, result.code).data;
+  };
+  await writeFeed('first');
+  const single = await collect('req-studio-one-rss-item');
+  const [item] = single.items;
+  assert.equal(item.state, 'ready');
+  assert.deepEqual(
+    { snapshotId: single.snapshotId, sourceKey: single.sourceKey, sourceHash: single.sourceHash },
+    { snapshotId: item.snapshotId, sourceKey: item.sourceKey, sourceHash: item.sourceHash },
+  );
+
+  await writeFeed('first', 'second');
+  assert.deepEqual(await collect('req-studio-one-rss-item'), single);
+  const multiple = await collect('req-studio-two-rss-items');
+  assert.equal(multiple.items.length, 2);
+  assert.equal(multiple.snapshotId, undefined);
+});
+
 test('V03-A02: HTTP URL collect preserves content-bearing query params, strips fragments, records original/final URL and citations', async (t) => {
   let aiCalls = 0;
   const proj = await createTempProject(t);

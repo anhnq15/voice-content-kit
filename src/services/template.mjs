@@ -7,7 +7,7 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
-import { prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
+import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
@@ -312,7 +312,7 @@ export function validateTemplatePlan(template, plan, location) {
   return plan;
 }
 
-export async function listTemplates(config) {
+export async function listTemplates(config, { details = false } = {}) {
   const entries = new Map();
   const roots = new Set();
   const library = resolve(builtInTemplates, 'frame-library');
@@ -338,7 +338,16 @@ export async function listTemplates(config) {
       const key = `${id}@${version}`;
       if (entries.has(key) && root === library) continue;
       if (entries.has(key)) throw new Error(`Duplicate template ${key} in configured roots`);
-      entries.set(key, { id, version, path });
+      if (!details) {
+        entries.set(key, { id, version, path });
+        continue;
+      }
+      const { languages, renderer, frameLibrary } = entry.manifest;
+      const defaultChibi = Boolean(renderer?.chibi);
+      const presentation = frameLibrary
+        ? framePresentation(JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)), id)
+        : { modes: [defaultChibi], default: defaultChibi };
+      entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation });
     }
   }
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version));

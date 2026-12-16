@@ -663,6 +663,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     let lineage = null;
     if (history) {
+      const separatePresentation = template.frameLibrary?.presenter === 'compare'
+        || (template.presentation?.chibi === false && (template.frameLibrary?.presenter === 'ads' || template.nativeChibiDisabled));
       const reservation = history.reserve({
         runId,
         requestId: options.commandRequestId ?? null,
@@ -674,7 +676,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         templateId: template.manifest.id,
         templateVersion: template.manifest.version,
         language: request.language,
-        presentation: template.frameLibrary?.presentation.modes.length > 1 ? template.presentation : undefined,
+        presentation: media?.presenter ? { chibi: true, chibiProfileHash: media.presenter.hash }
+          : separatePresentation ? template.presentation : undefined,
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,
@@ -788,6 +791,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
                 reason: options.rerenderReason ?? 'checkpoint_rerender',
                 decidedAt: now,
               };
+            }
+            if (!options.chibiProfile && run.video?.settings.chibiProfile) {
+              media.settings.chibiProfile = run.video.settings.chibiProfile;
             }
             run.video = await videoState(media, artifacts.runPath(id));
             await artifacts.save(run);

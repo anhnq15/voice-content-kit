@@ -76,13 +76,12 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     source: { kind: 'text', value: `Dữ liệu mẫu cho ${template}.` },
   });
 
-  await assert.rejects(app.generate(request('frame-ads-chibi', false)), /presentation.chibi=false/);
   await assert.rejects(app.generate(request('frame-warm-grain', true)), /presentation.chibi=true/);
   assert.equal(gatewayCalls, 0);
 
   for (const template of catalog) {
     const compare = template.startsWith('frame-compare-a-b');
-    for (const chibi of compare ? [undefined, false] : [undefined]) {
+    for (const chibi of (compare || template === 'frame-ads-chibi') ? [undefined, false] : [undefined]) {
       await t.test(`${template}${chibi === false ? ' without Chibi' : ''}`, async () => {
         plan = await json(join(library, template, 'plan.json'));
         if (chibi === false) delete plan.scenes[0].chibi;
@@ -120,5 +119,5 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
       });
     }
   }
-  assert.equal(gatewayCalls, 33);
+  assert.equal(gatewayCalls, 34);
 });

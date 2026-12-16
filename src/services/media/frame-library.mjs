@@ -212,7 +212,7 @@ function prepareMarkup($, owner, pack, data, depth = 0) {
   });
 }
 
-function preparePage(template, window, timing, cues) {
+function preparePage(template, window, timing, cues, chibiImages) {
   const { frameLibrary: pack, presentation } = template;
   const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
   const segments = pack.presenter === 'compare' && presentation.chibi
@@ -221,14 +221,23 @@ function preparePage(template, window, timing, cues) {
       state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
     }))
     : [];
-  // Remove disabled pose sources before materializing HTML resources.
+  if (pack.presenter && !presentation.chibi) $('.presenter-stage img').removeAttr('src');
+  if (pack.presenter && presentation.chibi && chibiImages) {
+    const spriteNames = pack.presenter === 'compare'
+      ? { neutral: 'neutral', a: 'point-left', b: 'point-right' }
+      : { fashion: 'neutral', beauty: 'neutral', tech: 'neutral' };
+    for (const [sprite, pose] of Object.entries(spriteNames)) {
+      const image = chibiImages[pose] ?? chibiImages.neutral;
+      $(`#presenter-${sprite}`).attr('src', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);
+    }
+  }
   if (pack.presenter === 'compare') {
-    if (!presentation.chibi) $('.presenter-stage img').removeAttr('src');
     setCopy($, '#card-a .tech-mark', [...window.data.sideA.title][0]);
     setCopy($, '#card-b .tech-mark', [...window.data.sideB.title][0]);
     $('.comparison-board').attr('aria-label', `${window.data.sideA.title} và ${window.data.sideB.title}`);
   }
-  const data = window.data;
+  const data = pack.presenter === 'ads' && !presentation.chibi
+    ? { ...window.data, presenterPosition: 'center' } : window.data;
   prepareMarkup($, pack.entry, pack, data);
   const scripts = `window.__kitInput = ${scriptJSON(data)}; window.__kitPresenter = ${scriptJSON(segments)};
     window.__hvPlayed = true; window.__timelines = {};
@@ -242,17 +251,22 @@ function preparePage(template, window, timing, cues) {
     $('<script>').html(scriptText(gsap)),
   );
   $('body').append($('<script>').html(scriptText(clock)));
-  if (pack.presenter === 'compare' && !presentation.chibi) {
-    $('head').append($('<style>').html('.presenter-stage { display: none !important }'));
+  if (pack.presenter && !presentation.chibi) {
+    const adLayout = pack.presenter === 'ads' ? `
+      html[data-position="center"] .product-card { top: 690px; }
+      html[data-position="center"] .benefits { grid-template-columns: 1fr; gap: 14px; }
+      html[data-position="center"] .benefit { justify-content: flex-start; font-size: 26px; }
+    ` : '';
+    $('head').append($('<style>').html('.presenter-stage { display: none !important }' + adLayout));
   }
   return $.html();
 }
 
-export function renderFrameLibrary(template, scenes, timing, cues) {
+export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) {
   const files = new Map();
   const windows = frameWindows(scenes, timing);
   for (const window of windows) {
-    files.set(window.id, preparePage(template, window, timing, cues));
+    files.set(window.id, preparePage(template, window, timing, cues, chibiImages));
   }
   return {
     files,

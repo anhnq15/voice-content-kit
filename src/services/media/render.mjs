@@ -32,8 +32,8 @@ const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
 
-export async function renderInputs(plan, template, wav, timing, captions, profile) {
-  const renderer = template.manifest.renderer;
+export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages) {
+  const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
     || !Number.isInteger(renderer.fps) || renderer.fps < 1 || renderer.fps > 60) {
@@ -46,6 +46,10 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   const assets = { ...ads?.assets };
   if (!ads) {
     const imageIds = new Set(Object.values(renderer.chibi ?? {}));
+    if (renderer.repoCard) {
+      imageIds.add(renderer.repoCard.backgroundAssetId);
+      imageIds.add(renderer.repoCard.avatarAssetId);
+    }
     if (frame?.frameConfig.branding.avatarAssetId) {
       imageIds.add(frame.frameConfig.branding.avatarAssetId);
     }
@@ -77,7 +81,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: plan.camera }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
-    ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues)),
+    ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
   };
 }
@@ -137,9 +141,10 @@ async function stageVerifiedAsset(template, assetId, destDir) {
   return dest;
 }
 
-export async function buildRender({ plan, template, wav, timing, captions, settings, work, env, signal, version }) {
-  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions);
+export async function buildRender({ plan, template, wav, timing, captions, chibiImages, settings, work, env, signal, version }) {
+  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages);
   const isFrame = props.renderer.composition === 'frame';
+  const slideOutroId = props.renderer.repoCard?.outroAssetId;
 
   // Stage & preflight Frame audio/outro assets strictly inside this run's isolated work dir BEFORE launching Chromium.
   const frameMediaDir = isFrame ? join(work, 'frame-media') : null;
@@ -180,6 +185,15 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
     if (sha256(data) !== template.hashes[template.assets[id]]) throw new Error(`Template asset changed: ${id}`);
     await writeFile(join(serve, 'public', file), data);
   }
+  if (isFrame && chibiImages && props.renderer.chibi) {
+    const slots = { neutralAssetId: 'neutral', pointLeftAssetId: 'point-left', pointRightAssetId: 'point-right' };
+    for (const [key, id] of Object.entries(props.renderer.chibi)) {
+      const image = chibiImages[slots[key]] ?? chibiImages.neutral;
+      const path = `kit-assets/custom-${slots[key]}.${image.extension}`;
+      props.assets[id] = path;
+      await writeFile(join(serve, 'public', path), image.bytes);
+    }
+  }
 
   if (files) {
     const htmlDir = join(serve, 'public', isFrame ? 'kit-frame' : 'kit-tour');
@@ -190,6 +204,10 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
   const input = join(work, 'props.json');
   const silent = join(work, 'video-only.mp4');
   const final = join(work, 'video.mp4');
+  if (slideOutroId) {
+    stagedOutro = await stageVerifiedAsset(template, slideOutroId, work);
+    outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
+  }
   await writeFile(input, json({ ...props, style: settings.style }));
   await runProcess(process.execPath, [worker, 'render', serve, input, silent, settings.tools.browserBin], {
     cwd: work, env, signal, label: 'Remotion render', timeout: 3_600_000,
@@ -244,11 +262,24 @@ export async function buildRender({ plan, template, wav, timing, captions, setti
     }));
     await rm(frameMediaDir, { recursive: true, force: true });
   } else {
+    const body = outroInfo ? join(work, 'body.mp4') : final;
     await runProcess(settings.tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', silent, '-i', wav,
-      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', final],
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', body],
     { cwd: work, env, signal, label: 'Mux narrated MP4' });
-    const probe = await probeVideo(final, props.renderer, timing, settings.tools, { env, signal });
-    await writeFile(join(work, 'media.json'), json(probe));
+    let probeTiming = timing;
+    if (outroInfo) {
+      await appendFrameOutro({ bodyPath: body, outroPath: stagedOutro, outroInfo, renderer: props.renderer,
+        timing, outPath: final, tools: settings.tools, work, env, signal });
+      probeTiming = { ...timing, totalFrames: timing.totalFrames + outroInfo.outroFrames };
+      await rm(body);
+      await rm(stagedOutro);
+    }
+    const probe = await probeVideo(final, props.renderer, probeTiming, settings.tools, { env, signal });
+    await writeFile(join(work, 'media.json'), json({
+      ...probe,
+      ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: slideOutroId,
+        bodyFrames: timing.totalFrames, bodyDurationSeconds: timing.totalFrames / props.renderer.fps }),
+    }));
   }
   await rm(serve, { recursive: true });
   await rm(silent);

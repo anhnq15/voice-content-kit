@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: repo-card
+version: 1.0.0
+inputs: [url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+outputSchema: slide-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: editorial-slides
+  width: 1080
+  height: 1920
+  fps: 30
+  repoCard:
+    label: '@anhnq41'
+    backgroundAssetId: background
+    avatarAssetId: avatar
+    outroAssetId: channel-outro

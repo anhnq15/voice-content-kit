@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tempo": { "type": "number", "minimum": 0.5, "maximum": 2 },
+    "lufs": { "type": "number", "minimum": -24, "maximum": -8 },
+    "sentencePauseMs": { "type": "integer", "minimum": 0, "maximum": 1500 },
+    "clausePauseMs": { "type": "integer", "minimum": 0, "maximum": 1500 },
+    "minChunkWords": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "rawNarration": { "type": "boolean" },
+    "captions": { "enum": ["segment", "word", "disabled"] },
+    "width": { "type": "integer", "minimum": 360, "maximum": 1920, "multipleOf": 2 },
+    "height": { "type": "integer", "minimum": 360, "maximum": 1920, "multipleOf": 2 },
+    "fps": { "type": "integer", "minimum": 12, "maximum": 60 },
+    "brandLabel": { "type": "string", "maxLength": 80 }
+  },
+  "dependencies": {
+    "width": ["height"],
+    "height": ["width"]
+  }
+}

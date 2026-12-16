@@ -1,0 +1,34 @@
+[
+  {
+    "id": "b9c8a612-18c4-46e0-a95d-a48fe077a065",
+    "name": "Chibi Compare A/B",
+    "poses": {
+      "neutral": "frame-library/frame-compare-a-b/library/assets/center.png",
+      "point-left": "frame-library/frame-compare-a-b/library/assets/left.png",
+      "point-right": "frame-library/frame-compare-a-b/library/assets/right.png"
+    }
+  },
+  {
+    "id": "57577a42-be00-40a5-be3e-d3f92b01e57c",
+    "name": "Chibi Frame hướng dẫn",
+    "poses": {
+      "neutral": "frame-chibi/assets/chibi-neutral.webp",
+      "point-right": "frame-chibi/assets/chibi-point-right.webp"
+    }
+  },
+  {
+    "id": "e997aa57-f617-4365-adf7-17609b92295d",
+    "name": "Chibi thời trang",
+    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-fashion.png" }
+  },
+  {
+    "id": "9e7a54e6-4d16-4c7e-9108-ff4e75df5c33",
+    "name": "Chibi làm đẹp",
+    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-beauty.png" }
+  },
+  {
+    "id": "4baffd48-1748-4efe-8f06-018a45146801",
+    "name": "Chibi công nghệ",
+    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-tech.png" }
+  }
+]

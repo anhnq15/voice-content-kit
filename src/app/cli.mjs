@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
@@ -19,6 +20,8 @@ import {
 import { readBounded } from '../services/files.mjs';
 import { builtInTemplates } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
+
+const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
 
 const help = `contentkit <command>
 
@@ -39,12 +42,14 @@ const help = `contentkit <command>
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
+      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile PATH] [--video-settings JSON]
+      [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
-         [--voice-profile ID] [--voice-ref PATH] [--publish-meta PATH] [--output PATH]
+         [--voice-profile ID] [--voice-ref PATH] [--chibi-profile PATH] [--video-settings JSON]
+         [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
@@ -72,7 +77,8 @@ const sourceOptions = {
   'snapshot-id': string,
   language: string,
 };
-const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'publish-meta': string, output: string };
+const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
+  'video-settings': string, 'publish-meta': string, output: string };
 const dedupOptions = {
   'workflow-scope': string,
   'dedup-policy': string,
@@ -201,8 +207,10 @@ async function main([command, ...args], ctx) {
         const voiceProfiles = Object.entries(config.tts?.profiles ?? {}).map(([id, profile]) => ({
           id, language: profile.language, kind: profile.voice.kind,
           default: config.tts.defaultProfileByLanguage?.[profile.language] === id,
+          ...(profile.voice.kind === 'reference' && { referenceName: basename(profile.voice.audioPath) }),
         }));
-        return { templates: list, voiceProfiles };
+        return { templates: list, voiceProfiles, chibiProfiles: true, videoSettingsSchema,
+          wordCaptions: Boolean(config.tools.whisperBin && config.captions?.modelPath) };
       }
       return ctx.jsonMode ? { templates: list } : list;
     }
@@ -633,6 +641,14 @@ async function main([command, ...args], ctx) {
     const publishMeta = publishMetaPath !== undefined
       ? JSON.parse((await readBounded(publishMetaPath, 1_000_000)).toString('utf8'))
       : undefined;
+    let videoSettings;
+    if (values['video-settings'] !== undefined) {
+      try {
+        videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
+      } catch (error) {
+        throw new CliError('invalid_arguments', error.message, { exitCode: 2, retryable: false });
+      }
+    }
 
     if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
       throw new CliError('invalid_arguments', '--chibi must be true or false', {
@@ -640,6 +656,7 @@ async function main([command, ...args], ctx) {
       });
     }
     const presentation = values.chibi === undefined ? {} : { presentation: { chibi: values.chibi === 'true' } };
+    const chibiProfile = values['chibi-profile'] !== undefined ? resolve(values['chibi-profile']) : undefined;
     const template = {
       ...presentation,
       ...(values.template !== undefined && { template: values.template }),
@@ -649,6 +666,8 @@ async function main([command, ...args], ctx) {
       signal: abort.signal,
       voiceProfile: values['voice-profile'],
       voiceRef: values['voice-ref'],
+      chibiProfile,
+      videoSettings,
       publishMeta,
       output: values.output,
       correlationId,
@@ -693,6 +712,8 @@ async function main([command, ...args], ctx) {
               runId,
               ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+              ...(chibiProfile && { chibiProfile }),
+              ...(videoSettings && { videoSettings }),
               ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
               output: values.output ? resolve(values.output) : null,
             },
@@ -733,6 +754,8 @@ async function main([command, ...args], ctx) {
             ...presentation,
             ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+            ...(chibiProfile && { chibiProfile }),
+            ...(videoSettings && { videoSettings }),
             ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
             output: values.output ? resolve(values.output) : null,
           },
@@ -810,6 +833,8 @@ async function main([command, ...args], ctx) {
       ...(command === 'run' ? {
         ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
+        ...(chibiProfile && { chibiProfile }),
+        ...(videoSettings && { videoSettings }),
         ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
         output: values.output ? resolve(values.output) : null,
       } : {}),

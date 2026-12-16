@@ -212,6 +212,9 @@ test('template details describe renderer and Chibi modes without exposing local 
   assert.equal(compare.composition, 'frame');
   assert.deepEqual(compare.chibi, { modes: [false, true], default: true });
   assert.equal(compare.path, undefined);
+  for (const id of ['frame-ads-chibi', 'frame-chibi']) {
+    assert.deepEqual(templates.find((entry) => entry.id === id).chibi, { modes: [false, true], default: true });
+  }
   assert.deepEqual(templates.find(({ id }) => id === 'editorial-vertical').chibi, { modes: [false], default: false });
 });
 

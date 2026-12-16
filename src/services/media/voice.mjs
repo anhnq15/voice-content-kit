@@ -100,13 +100,40 @@ export async function voiceRuntime(profile, env, signal, timeout) {
   return stdout.trim().split('\n').at(-1);
 }
 
+function narrationParts({ id, narration }, sceneIndex, pauses) {
+  if (!pauses) return [{ id, text: narration, silenceSamples: 0 }];
+  const chunks = [];
+  for (const fragment of narration.split(/(?<=[.!?,;])\s+/u)) {
+    const text = fragment.trim();
+    if (!/[\p{L}\p{N}]/u.test(text)) continue;
+    const pause = /[,;]$/u.test(text) ? pauses.clause : pauses.sentence;
+    const previous = chunks.at(-1);
+    if (previous && previous.text.split(/\s+/u).length < pauses.minWords) {
+      previous.text += ' ' + text;
+      previous.pause = pause;
+    } else {
+      chunks.push({ text, pause });
+    }
+  }
+  if (!chunks.length) return [{ id, text: narration, silenceSamples: 0 }];
+  if (chunks.length > 1 && chunks.at(-1).text.split(/\s+/u).length < pauses.minWords) {
+    const last = chunks.pop();
+    chunks.at(-1).text += ' ' + last.text;
+  }
+  return chunks.map(({ text, pause }, index) => ({
+    id: `part-${sceneIndex}-${index}`, text,
+    silenceSamples: index === chunks.length - 1 ? 0 : Math.round(sampleRate * pause / 1000),
+  }));
+}
+
 export async function buildVoice({ plan, fps, profile, tools, reference, work, env, signal }) {
   if (await voiceRuntime(profile, env, signal) !== profile.engineVersion) {
     throw new Error('Pinned VieNeu runtime changed. Start an explicit render with the new runtime.');
   }
   const batch = join(work, 'batch');
   await mkdir(batch);
-  const jobs = plan.scenes.map(({ id, narration }) => JSON.stringify({ id, text: narration, ref_audio: reference }));
+  const scenes = plan.scenes.map((scene, index) => narrationParts(scene, index, profile.pauses));
+  const jobs = scenes.flat().map(({ id, text }) => JSON.stringify({ id, text, ref_audio: reference }));
   const jobsPath = join(work, 'jobs.jsonl');
   await writeFile(jobsPath, jobs.join('\n') + '\n', { mode: 0o600 });
   await runProcess(profile.pythonBin, [batchHelper, '--test_list', jobsPath, '--res_dir', batch,
@@ -114,16 +141,21 @@ export async function buildVoice({ plan, fps, profile, tools, reference, work, e
     ...(profile.voice.kind === 'preset' ? ['--voice', profile.voice.name] : [])],
   { cwd: work, env: { ...env, HF_HUB_OFFLINE: '1' }, signal, label: 'VieNeu' });
 
-  const pcm = plan.scenes.map(({ id }) => join(batch, id + '.pcm'));
   const lengths = [];
-  for (const [index, { id }] of plan.scenes.entries()) {
-    await runProcess(tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', join(batch, id + '.wav'),
-      '-vn', '-t', '301', '-af', `atempo=${profile.tempo},loudnorm=I=-16:TP=-1.5:LRA=11`,
-      '-ac', '1', '-ar', String(sampleRate), '-c:a', 'pcm_s16le', '-f', 's16le', pcm[index]],
-    { cwd: work, env, signal, label: `FFmpeg narration scene ${id}` });
-    const bytes = (await stat(pcm[index])).size;
-    if (bytes % 2 || bytes === 0 || bytes > 300 * sampleRate * 2) throw new Error(`Invalid WAV length for scene ${id}`);
-    lengths.push(bytes / 2);
+  for (const [index, parts] of scenes.entries()) {
+    let length = 0;
+    for (const part of parts) {
+      part.pcm = join(batch, part.id + '.pcm');
+      await runProcess(tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', join(batch, part.id + '.wav'),
+        '-vn', '-t', '301', '-af', `atempo=${profile.tempo},loudnorm=I=${profile.lufs ?? -16}:TP=-1.5:LRA=11`,
+        '-ac', '1', '-ar', String(sampleRate), '-c:a', 'pcm_s16le', '-f', 's16le', part.pcm],
+      { cwd: work, env, signal, label: `FFmpeg narration scene ${plan.scenes[index].id}` });
+      const bytes = (await stat(part.pcm)).size;
+      if (bytes % 2 || bytes === 0) throw new Error(`Invalid WAV length for narration chunk ${part.id}`);
+      length += bytes / 2 + part.silenceSamples;
+      if (length > 300 * sampleRate) throw new Error(`Invalid WAV length for scene ${plan.scenes[index].id}`);
+    }
+    lengths.push(length);
   }
 
   const timing = measureTimeline(plan.scenes, lengths, fps);
@@ -134,10 +166,13 @@ export async function buildVoice({ plan, fps, profile, tools, reference, work, e
     let cursor = 0;
     for (const [index, interval] of timing.scenes.entries()) {
       signal?.throwIfAborted();
-      const data = await readFile(pcm[index]);
-      assertAudible(data, interval.sceneId);
       await copyBuffer(output, Buffer.alloc((interval.startSample - cursor) * 2));
-      await copyBuffer(output, data);
+      for (const { pcm, silenceSamples } of scenes[index]) {
+        const data = await readFile(pcm);
+        assertAudible(data, interval.sceneId);
+        await copyBuffer(output, data);
+        if (silenceSamples) await copyBuffer(output, Buffer.alloc(silenceSamples * 2));
+      }
       cursor = interval.endSample;
     }
     await copyBuffer(output, Buffer.alloc((timing.totalSamples - cursor) * 2));

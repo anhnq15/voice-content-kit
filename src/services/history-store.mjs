@@ -193,6 +193,7 @@ export function computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templat
   }
   const key = ['v1', 'default', scope, sourceKey, templateId, language];
   if (typeof presentation?.chibi === 'boolean') key.push(presentation.chibi);
+  if (/^[a-f0-9]{64}$/.test(presentation?.chibiProfileHash ?? '')) key.push(presentation.chibiProfileHash);
   return JSON.stringify(key);
 }
 
@@ -525,7 +526,9 @@ function validateImportRecord(raw, index, manifestProvenance) {
       correlationId: typeof raw.correlationId === 'string' && raw.correlationId.trim() ? raw.correlationId.trim() : null,
       workflowScope,
       dedupPolicy,
-      dedupKey: computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language, presentation: raw.presentation }),
+      dedupKey: computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language,
+        presentation: raw.video?.settings?.chibiProfile?.hash
+          ? { chibi: true, chibiProfileHash: raw.video.settings.chibiProfile.hash } : raw.presentation }),
       sourceKey,
       sourceHash,
       templateId,

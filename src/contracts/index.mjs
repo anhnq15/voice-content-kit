@@ -31,6 +31,7 @@ for (const [key, file] of [
   ['ads-plan/v1', './ads-plan.v1.schema.json'],
   ['content/v1', './content.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
+  ['video-settings/v1', './video-settings.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],
   ['request/v1', './request.v1.schema.json'],
   ['event/v1', './event.v1.schema.json'],
@@ -66,7 +67,7 @@ export function validate(name, value, location = name) {
   return value;
 }
 
-export function promptSchema(name, { chibi = false, frameLibrary = false } = {}) {
+export function promptSchema(name, { chibi = false, frameLibrary = false, repoCard = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
@@ -78,6 +79,13 @@ export function promptSchema(name, { chibi = false, frameLibrary = false } = {})
       delete prompt.definitions.flowLayout;
       const layout = prompt.properties.scenes.items.properties.layout;
       layout.oneOf = layout.oneOf.filter((entry) => entry.$ref !== '#/definitions/flowLayout');
+    }
+    if (!repoCard) {
+      const layout = prompt.properties.scenes.items.properties.layout;
+      for (const key of ['repo', 'workflow', 'code']) {
+        delete prompt.definitions[key];
+        layout.oneOf = layout.oneOf.filter((entry) => entry.$ref !== `#/definitions/${key}`);
+      }
     }
     return prompt;
   }

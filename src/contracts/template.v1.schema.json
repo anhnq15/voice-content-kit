@@ -32,6 +32,17 @@
         "width": { "type": "integer", "minimum": 2, "maximum": 3840, "multipleOf": 2 },
         "height": { "type": "integer", "minimum": 2, "maximum": 3840, "multipleOf": 2 },
         "fps": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "repoCard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "backgroundAssetId", "avatarAssetId", "outroAssetId"],
+          "properties": {
+            "label": { "type": "string", "maxLength": 80 },
+            "backgroundAssetId": { "$ref": "#/properties/id" },
+            "avatarAssetId": { "$ref": "#/properties/id" },
+            "outroAssetId": { "$ref": "#/properties/id" }
+          }
+        },
         "chibi": {
           "type": "object",
           "additionalProperties": false,

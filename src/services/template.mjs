@@ -33,6 +33,8 @@ async function manifestAt(path) {
       || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
+      || (manifest.renderer?.repoCard && (manifest.renderer.composition !== 'editorial-slides'
+        || !manifest.assetsDir || manifest.renderer.chibi))
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
@@ -198,6 +200,15 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   }
 
   const chibi = manifest.renderer?.chibi;
+  const repoCard = manifest.renderer?.repoCard;
+  if (repoCard) {
+    for (const [key, extension] of [['backgroundAssetId', '.jpg'], ['avatarAssetId', '.webp'], ['outroAssetId', '.mp4']]) {
+      const asset = assets[repoCard[key]];
+      if (!asset || extname(asset).toLowerCase() !== extension || !files.get(asset)?.length) {
+        throw new Error(`${path}/renderer/repoCard/${key} requires a ${extension} asset`);
+      }
+    }
+  }
   if (chibi) {
     const poseEntries = Object.entries(chibi).filter(([, id]) => typeof id === 'string');
     const poseIds = poseEntries.map(([, id]) => id);
@@ -303,6 +314,14 @@ export function validateTemplatePlan(template, plan, location) {
   if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi)) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
+  if (outputSchema === 'slide-plan/v1') {
+    if (renderer?.repoCard && plan.scenes[0].layout.kind !== 'repo') {
+      throw new Error(`${location}/scenes/0 must be the repository opening for Repo Card`);
+    }
+    if (!renderer?.repoCard && plan.scenes.some(({ layout }) => ['repo', 'workflow', 'code'].includes(layout.kind))) {
+      throw new Error(`${location}/scenes uses layouts that require a Repo Card template`);
+    }
+  }
   if (template.tourPages) resolveTourScenes(plan, template, location);
   if (template.frameLibrary) validateFrameLibraryPlan(template, plan, location);
   else if (outputSchema === 'frame-plan/v1' && plan.scenes.some(({ data }) => data !== undefined)) {
@@ -310,6 +329,12 @@ export function validateTemplatePlan(template, plan, location) {
   }
   if (template.framePack) resolveFrameScenes(plan, template, location);
   return plan;
+}
+
+function presentationModes(manifest, library) {
+  if (library) return library.presentation;
+  const enabled = Boolean(manifest.renderer?.chibi);
+  return { modes: enabled && manifest.renderer.composition === 'frame' ? [false, true] : [enabled], default: enabled };
 }
 
 export async function listTemplates(config, { details = false } = {}) {
@@ -343,10 +368,10 @@ export async function listTemplates(config, { details = false } = {}) {
         continue;
       }
       const { languages, renderer, frameLibrary } = entry.manifest;
-      const defaultChibi = Boolean(renderer?.chibi);
-      const presentation = frameLibrary
-        ? framePresentation(JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)), id)
-        : { modes: [defaultChibi], default: defaultChibi };
+      const pack = frameLibrary ? {
+        presentation: framePresentation(JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)), id),
+      } : null;
+      const presentation = presentationModes(entry.manifest, pack);
       entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation });
     }
   }
@@ -439,7 +464,7 @@ export function selectPresentation(template, request) {
   }
   const chibi = request.chibi ?? template.presentation?.chibi;
   if (chibi === undefined) return template;
-  const possible = template.frameLibrary?.presentation.modes ?? [Boolean(template.manifest.renderer?.chibi)];
+  const possible = presentationModes(template.manifest, template.frameLibrary).modes;
   if (!possible.includes(chibi)) {
     throw new CliError('capability_unavailable',
       `Template ${template.manifest.id} does not support presentation.chibi=${chibi}`, {
@@ -447,13 +472,21 @@ export function selectPresentation(template, request) {
         details: { template: template.manifest.id, reason: 'presentation_unsupported' },
       });
   }
-  const examples = template.frameLibrary?.presenter === 'compare' && !chibi
+  const hideNativeFrame = !chibi && template.manifest.renderer?.composition === 'frame'
+    && Boolean(template.manifest.renderer.chibi);
+  const examples = !chibi && (hideNativeFrame || template.frameLibrary?.presenter === 'compare')
     ? template.examples.map((example) => ({
       ...example, scenes: example.scenes.map(({ chibi, ...scene }) => scene),
     }))
     : template.examples;
   const presentation = { chibi };
-  return { ...template, examples, presentation, hash: sha256(JSON.stringify([template.hash, presentation])) };
+  let manifest = template.manifest;
+  if (hideNativeFrame) {
+    const { chibi: _poses, ...renderer } = manifest.renderer;
+    manifest = { ...manifest, renderer };
+  }
+  return { ...template, manifest, examples, presentation, ...(hideNativeFrame && { nativeChibiDisabled: true }),
+    hash: sha256(JSON.stringify([template.hash, presentation])) };
 }
 
 export async function selectTemplate(request, config) {

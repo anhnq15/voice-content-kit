@@ -10,8 +10,9 @@ import { buildRender, renderVersion } from '../services/media/render.mjs';
 import { mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
+import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
 
-export async function videoState({ settings, reference, referenceHash }, runDir) {
+export async function videoState({ settings, reference, referenceHash, presenter }, runDir) {
   if (reference) {
     const data = await readBounded(reference, 64_000_000);
     if (sha256(data) !== referenceHash) throw new Error('Voice reference changed during preflight');
@@ -22,6 +23,7 @@ export async function videoState({ settings, reference, referenceHash }, runDir)
     await atomicWrite(join(directory, name), data);
     settings = { ...settings, reference: { name, hash: referenceHash } };
   }
+  if (presenter) settings = { ...settings, chibiProfile: await writeChibiSnapshot(runDir, presenter) };
   return { state: 'pending', settings };
 }
 
@@ -55,11 +57,13 @@ export async function resumeVideo(
     try {
       const { template } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
-      const { fps, composition } = template.manifest.renderer;
+      const renderer = { ...template.manifest.renderer, ...settings.geometry };
+      const { fps, composition } = renderer;
       const captionProfile = planDisablesCaptions(plan, template)
         ? { mode: 'disabled', language: plan.language }
         : settings.captions;
       const reference = settings.reference && join(dir, 'references', settings.reference.name);
+      const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
       if (reference && await hashFile(reference) !== settings.reference.hash) {
         throw new Error('Run reference snapshot hash mismatch');
       }
@@ -115,23 +119,25 @@ export async function resumeVideo(
         captionKey,
         caption.hashes,
         settings.style,
+        ...(settings.geometry ? [settings.geometry] : []),
+        ...(settings.chibiProfile ? [settings.chibiProfile.hash] : []),
         ...frameRenderKey,
       ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
-          await buildRender({ plan, template, wav, timing, captions, settings: { ...settings, captions: captionProfile },
+          await buildRender({ plan, template, wav, timing, captions, chibiImages, settings: { ...settings, captions: captionProfile },
             work, env, signal: activeSignal, version });
         }, activeSignal), activeSignal);
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
-      const renderedMedia = template.framePack ? await readJson(join(rendered.dir, 'media.json')) : null;
+      const renderedMedia = (template.framePack || renderer.repoCard) ? await readJson(join(rendered.dir, 'media.json')) : null;
       let publishTiming = timing;
       if (renderedMedia?.outroApplied) {
         if (renderedMedia.bodyFrames !== timing.totalFrames
           || !Number.isInteger(renderedMedia.outroFrames) || renderedMedia.outroFrames <= 0) {
-          throw new Error('Rendered Frame outro metadata does not match narration timeline');
+          throw new Error('Rendered outro metadata does not match narration timeline');
         }
         publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
       }
@@ -142,7 +148,7 @@ export async function resumeVideo(
         sourceMp4: join(rendered.dir, 'video.mp4'),
         plan,
         publishMetaOverrides: settings.publishMeta ?? null,
-        renderer: template.manifest.renderer,
+        renderer,
         timing: publishTiming,
         tools,
         exportRoot: settings.outputDir,

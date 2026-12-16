@@ -102,14 +102,14 @@ try {
   });
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
-    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', check.id,
+    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', 'repo-card', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
   const compare = join(installed, 'templates', 'frame-library', 'frame-compare-a-b');
   assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'html-tour-chibi']) {
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'html-tour-chibi', 'repo-card']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);
   }

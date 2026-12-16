@@ -43,7 +43,7 @@ contentkit render --run-id RUN_ID
 contentkit resume --run-id RUN_ID
 ```
 
-API nhận `presentation.chibi` trong request `generate` hoặc `run`, và trong lựa chọn template của `renderPlan`. Năm biến thể Compare A/B mặc định bật Chibi và hỗ trợ cả hai chế độ. `frame-ads-chibi` có chế độ bật. 22 pack còn lại có chế độ tắt. Luồng tạo run mới lưu giá trị đã resolve vào `run.json`. Studio có thể đọc `chibiModes` từ `checkTemplateCapability`. Hai chế độ Compare A/B được tính riêng trong chính sách dedup mặc định của kit.
+API nhận `presentation.chibi` trong request `generate` hoặc `run`, và trong lựa chọn template của `renderPlan`. Năm biến thể Compare A/B, `frame-ads-chibi` và pack `frame-chibi` mặc định bật Chibi và cho phép tắt. 22 pack Frame còn lại dùng bố cục thường. Luồng tạo run lưu chế độ đã chọn vào `run.json` và snapshot ảnh tham chiếu để render và resume dùng cùng nhân vật. Với chính sách dedup mặc định, hai lựa chọn Bật/Tắt của mẫu hỗ trợ Chibi và các bộ nhân vật riêng được xét theo presentation.
 
 ## Cách render
 

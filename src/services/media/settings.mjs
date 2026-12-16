@@ -5,6 +5,8 @@ import { CliError } from '../cli-v1.mjs';
 import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
+import { validate } from '../../contracts/index.mjs';
+import { readChibiProfile } from './chibi-profile.mjs';
 
 export const ADS_DEFAULT_PROFILE_ID = 'ads-default';
 
@@ -128,17 +130,36 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
+  const preferences = validate('video-settings/v1', videoSettings ?? {});
+  const { width, height, fps } = preferences;
+  const geometry = { ...(width && { width, height }), ...(fps && { fps }) };
+  if (Object.keys(geometry).length && template.manifest.renderer.composition !== 'editorial-slides') {
+    throw new CliError('invalid_arguments', 'Video size and FPS overrides are available for Slide templates', { exitCode: 2, retryable: false });
+  }
+  let presenter;
+  if (chibiProfile) {
+    const renderer = template.manifest.renderer;
+    if (renderer.composition !== 'frame' || !(template.presentation?.chibi ?? Boolean(renderer.chibi))) {
+      throw new CliError('invalid_arguments', 'Enable Chibi on a Frame template to select a Chibi profile', { exitCode: 2, retryable: false });
+    }
+    presenter = await readChibiProfile(resolve(config.cwd, chibiProfile));
+  }
   const { profileId, profile } = resolveVoiceProfile(config, template, { voiceProfile, language });
   if (profile.engine !== 'vieneu' || profile.language !== language) {
     throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
   }
-  const captions = captionsDisabled ? { mode: 'disabled', language } : (config.captions ?? { mode: 'segment', language });
+  const captions = captionsDisabled ? { mode: 'disabled', language } : {
+    ...(config.captions ?? { mode: 'segment', language }),
+    ...(preferences.captions && { mode: preferences.captions }),
+  };
   if (captions.mode !== 'disabled' && captions.language !== language) {
     throw new Error(`Caption language ${captions.language} is unavailable for narration language ${language}`);
   }
-  if (captions.mode === 'word' && !captions.modelPath) throw new Error('captions.modelPath is required for word captions');
+  if (captions.mode === 'word' && (!captions.modelPath || !config.tools.whisperBin)) {
+    throw new CliError('invalid_arguments', 'captions.modelPath and tools.whisperBin are required for word captions', { exitCode: 2, retryable: false });
+  }
   const publishMetaOverrides = normalizePublishMetaOverrides(publishMeta);
 
   const env = mediaEnv(config);
@@ -168,24 +189,35 @@ export async function preflight(config, template, { voiceProfile, voiceRef, outp
     profileId,
     voice: voice.kind === 'reference' ? { kind: 'reference' } : voice,
     ...(voiceRef ? { voiceRefOverride: true } : {}),
-    pythonBin, modelRevision, tempo: profile.tempo ?? 1,
+    pythonBin, modelRevision, tempo: preferences.tempo ?? profile.tempo ?? 1,
+    ...(preferences.lufs !== undefined && { lufs: preferences.lufs }),
   };
+  if (!preferences.rawNarration && ['sentencePauseMs', 'clausePauseMs', 'minChunkWords'].some((key) => key in preferences)) {
+    selected.pauses = {
+      sentence: preferences.sentencePauseMs ?? 220,
+      clause: preferences.clausePauseMs ?? 110,
+      minWords: preferences.minChunkWords ?? 3,
+    };
+  }
   selected.engineVersion = await voiceRuntime(selected, env, signal);
   const destination = output === undefined ? undefined : resolve(config.cwd, output);
   if (destination && !destination.toLowerCase().endsWith('.mp4')) throw new Error('--output must be an MP4 path');
 
   return {
     reference, referenceHash: reference && await hashFile(reference, signal),
+    presenter,
     settings: {
       profile: selected,
       renderer: template.manifest.renderer.composition,
       outputSchema: template.manifest.outputSchema,
+      ...(Object.keys(geometry).length && { geometry }),
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),
         modelHash: await hashFile(captions.modelPath, signal), alignerHash: await hashFile(tools.whisperBin, signal) }
         : { mode: captions.mode, language: captions.language },
       style: {
         background: '#163453',
         accent: '#89ead1',
+        ...(preferences.brandLabel !== undefined && { brandLabel: preferences.brandLabel }),
         ...(template.framePack?.config?.palette ?? template.manifest.renderer?.frame?.palette ?? {}),
         ...config.render,
       },

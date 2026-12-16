@@ -5,6 +5,7 @@
   "presentation": {
     "default": true,
     "modes": [
+      false,
       true
     ]
   },

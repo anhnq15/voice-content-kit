@@ -418,6 +418,9 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
     [scenes, timing, frameConfig?.transition],
   );
   const { window, localFrame } = frameAt(frame, windows);
+  const librarySeconds = library && Math.min(library.seconds - 0.0001,
+    library.playback === 'real-time' ? localFrame / fps
+      : localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds);
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
@@ -452,8 +455,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         <LibraryPage
           key={window.id}
           page={window.id}
-          seconds={Math.min(library.seconds - 0.0001,
-            localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds)}
+            seconds={librarySeconds}
           designWidth={designWidth}
           designHeight={designHeight}
           scale={scale}

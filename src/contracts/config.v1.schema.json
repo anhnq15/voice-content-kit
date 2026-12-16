@@ -17,7 +17,8 @@
         "historyDb": { "$ref": "#/definitions/name" },
         "receiptsDir": { "$ref": "#/definitions/name" },
         "pinsDir": { "$ref": "#/definitions/name" },
-        "cleanupDir": { "$ref": "#/definitions/name" }
+        "cleanupDir": { "$ref": "#/definitions/name" },
+        "chibiProfiles": { "$ref": "#/definitions/name" }
       }
     },
     "cleanup": {

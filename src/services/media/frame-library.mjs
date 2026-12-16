@@ -4,6 +4,7 @@ import { posix as path } from 'node:path';
 import Ajv from 'ajv';
 import { load } from 'cheerio';
 import { frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
+import { MOTION_CHIBI_RIG, motionChibiParts } from './chibi-profile.mjs';
 
 const require = createRequire(import.meta.url);
 const gsap = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
@@ -34,10 +35,21 @@ export function prepareFrameLibrary(manifest, files) {
   if (!Number.isFinite(pack.seconds) || pack.seconds <= 0) {
     throw new Error(`Invalid Frame library configuration: ${manifest.id}`);
   }
+  if (pack.playback !== undefined && pack.playback !== 'real-time') {
+    throw new Error(`Invalid Frame library playback: ${manifest.id}`);
+  }
   const check = ajv.compile(pack.schema);
   ajv.removeSchema(pack.schema);
   const library = { ...pack, read, has: (file) => files.has(prefix + file), check,
     html: read(pack.entry).toString('utf8') };
+  if (pack.character !== undefined) {
+    const { profile, rig } = pack.character ?? {};
+    const $ = load(library.html);
+    if (typeof profile !== 'string' || !profile.trim() || rig !== MOTION_CHIBI_RIG
+      || motionChibiParts.some((part) => $(`svg image#skin-${part}`).length !== 1)) {
+      throw new Error(`Invalid Frame library Chibi rig slots: ${manifest.id}`);
+    }
+  }
   if (modes.includes(true)) {
     const poses = {
       compare: ['neutral', 'a', 'b'],
@@ -215,6 +227,14 @@ function prepareMarkup($, owner, pack, data, depth = 0) {
 function preparePage(template, window, timing, cues, chibiImages) {
   const { frameLibrary: pack, presentation } = template;
   const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
+  if (pack.character) {
+    const snapshot = chibiImages?.motion;
+    if (snapshot?.rig !== pack.character.rig) throw new Error('Frame library Chibi rig is missing from the run snapshot');
+    for (const part of motionChibiParts) {
+      const image = snapshot.parts[part];
+      $(`#skin-${part}`).attr('href', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);
+    }
+  }
   const segments = pack.presenter === 'compare' && presentation.chibi
     ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
       at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
@@ -263,16 +283,22 @@ function preparePage(template, window, timing, cues, chibiImages) {
 }
 
 export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) {
+  const { seconds, playback, presenter } = template.frameLibrary;
   const files = new Map();
   const windows = frameWindows(scenes, timing);
   for (const window of windows) {
+    const duration = (window.endFrame - window.startFrame) / timing.fps;
+    if (playback === 'real-time' && duration < seconds) {
+      throw new Error(`Frame library scene ${window.id} requires at least ${seconds}s for real-time playback (${duration.toFixed(2)}s available)`);
+    }
     files.set(window.id, preparePage(template, window, timing, cues, chibiImages));
   }
   return {
     files,
     library: {
-      seconds: template.frameLibrary.seconds,
-      ...(template.presentation.chibi && template.frameLibrary.presenter === 'compare' && { captionBottom: 105 }),
+      seconds,
+      ...(playback && { playback }),
+      ...(template.presentation.chibi && presenter === 'compare' && { captionBottom: 105 }),
     },
   };
 }

@@ -262,6 +262,36 @@ contentkit render --config ./contentkit.yaml --template frame-chibi \
 - Preflight kiểm toàn bộ pose và `targetId` trước khi mở Chromium; pack thiếu pose hoặc trỏ tới đích nhấn ngoài snapshot sẽ báo lỗi và không công bố artifact.
 - Để đổi riêng màu nền và màu nhấn, cập nhật `render.background` / `render.accent` trong config rồi gọi lại `contentkit render --run-id RUN_ID`; kit dùng lại checkpoint giọng nói và phụ đề còn hợp lệ và xuất bản render mới.
 
+### Frame truyện có mascot chuyển động
+
+`frame-story-mascot` chọn Chibi Compare A/B mặc định từ thư viện dùng chung. Mèo đen thuộc cảnh `cat-encounter`. Chọn cảnh bằng `scenes[].page: "layout"` và `scenes[].data.preset: "cat-encounter"`. Kit lưu các lớp Chibi được chọn vào snapshot của run, rồi dùng chung renderer Frame, WAV, phụ đề và artifact V1.
+
+```sh
+contentkit render --config ./contentkit.yaml --template frame-story-mascot \
+  --plan ./templates/frame-story-mascot/plan.json --chibi-profile 'Chibi Compare A/B' --json
+contentkit resume --config ./contentkit.yaml --run-id RUN_ID --json
+```
+
+Luồng nhập plan dựng từ snapshot cục bộ. Kit vẫn cần profile giọng và công cụ media đã cấu hình. Pack phát chuyển động ở nhịp đã duyệt 6,25 giây và giữ dáng cuối nếu cảnh dài hơn. Cảnh phải có ít nhất 6,25 giây trên timeline đo từ WAV. Nếu báo thiếu thời gian, tăng độ dài lời đọc hoặc chọn tốc độ giọng chậm hơn để có đủ thời lượng. [Plan mẫu](../../templates/frame-story-mascot/plan.json)
+
+### Thư viện Chibi dùng chung
+
+`--chibi-profile` nhận ID, tên hiển thị hoặc bí danh. Bộ Compare A/B đi kèm bí danh `chibi-compare-ab`, sáu ảnh góc nhìn và các lớp của rig `chibi-2d-v1`. Frame dùng ảnh pose vẫn hỗ trợ đường dẫn đến `profile.json` như trước.
+
+```sh
+contentkit chibi list --config ./contentkit.yaml --json
+contentkit chibi check --config ./contentkit.yaml --profile chibi-compare-ab --json
+contentkit render --config ./contentkit.yaml --run-id RUN_ID --chibi-profile 'Tên Chibi mới' --json
+```
+
+Để thêm nhân vật, tạo mảng `chibi-profiles.json` bên cạnh `contentkit.yaml`, hoặc đặt đường dẫn bằng `paths.chibiProfiles`. Lấy hồ sơ Compare A/B làm ví dụ, đổi `id`, `name` và trỏ các đường dẫn ảnh tương đối từ file danh mục. Tên, ID và bí danh cần duy nhất trong hai danh mục cài sẵn và dự án.
+
+- `poses.neutral` là ảnh đứng bắt buộc. Có thể thêm `poses.point-left` và `poses.point-right` để dùng với Frame dạng pose.
+- `views` là ảnh tham chiếu cho các góc của nhân vật. Cảnh chuyển động `cat-encounter` yêu cầu `motion.rig: "chibi-2d-v1"` và bộ `motion.parts` tương thích. Các lớp đã gắn sẵn cho rig nhìn sang phải.
+- `render --run-id ... --chibi-profile ...` chọn lại bộ Chibi. `resume` và render cùng run khi để trống tùy chọn lấy ảnh đã lưu trong snapshot.
+
+[Danh mục Chibi cài sẵn](../../templates/chibi-profiles.json)
+
 ## Render Ads và profile `ads-default`
 
 Dùng pack `outputSchema: ads-plan/v1` với `renderer.kind: remotion` và `renderer.composition: ads-video` (pack dựng sẵn `ads-vertical` hoặc pack tùy chỉnh khai báo `assetsDir`). Các tùy chọn template đã đăng ký (`glass`, `poster`, `minimal`, `pop`, `neon`), font cục bộ (`renderer.ads.fontAssetId`), bảng màu (`renderer.ads.palette`) và toàn bộ ảnh sản phẩm được snapshot theo run và kiểm tra trước bước giọng nói/render. Bộ chọn xoay vòng visual template cho workflow (`selectAdsVisualTemplate`) tách riêng khỏi lệnh render một lần; mỗi run ghim chính xác visual template trong `plan.json`.

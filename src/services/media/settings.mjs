@@ -6,7 +6,7 @@ import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 import { validate } from '../../contracts/index.mjs';
-import { readChibiProfile } from './chibi-profile.mjs';
+import { resolveChibiProfile } from './chibi-profile.mjs';
 
 export const ADS_DEFAULT_PROFILE_ID = 'ads-default';
 
@@ -130,7 +130,7 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
   const preferences = validate('video-settings/v1', videoSettings ?? {});
   const { width, height, fps } = preferences;
@@ -139,12 +139,15 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     throw new CliError('invalid_arguments', 'Video size and FPS overrides are available for Slide templates', { exitCode: 2, retryable: false });
   }
   let presenter;
+  const character = template.frameLibrary?.character;
   if (chibiProfile) {
     const renderer = template.manifest.renderer;
-    if (renderer.composition !== 'frame' || !(template.presentation?.chibi ?? Boolean(renderer.chibi))) {
+    if (!character && (renderer.composition !== 'frame' || !(template.presentation?.chibi ?? Boolean(renderer.chibi)))) {
       throw new CliError('invalid_arguments', 'Enable Chibi on a Frame template to select a Chibi profile', { exitCode: 2, retryable: false });
     }
-    presenter = await readChibiProfile(resolve(config.cwd, chibiProfile));
+    presenter = await resolveChibiProfile(config, chibiProfile, { rig: character?.rig });
+  } else if (character && !pinnedChibiProfile) {
+    presenter = await resolveChibiProfile(config, character.profile, { rig: character.rig });
   }
   const { profileId, profile } = resolveVoiceProfile(config, template, { voiceProfile, language });
   if (profile.engine !== 'vieneu' || profile.language !== language) {
@@ -207,6 +210,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     reference, referenceHash: reference && await hashFile(reference, signal),
     presenter,
     settings: {
+      ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
       profile: selected,
       renderer: template.manifest.renderer.composition,
       outputSchema: template.manifest.outputSchema,

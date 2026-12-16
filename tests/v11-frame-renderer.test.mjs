@@ -47,7 +47,7 @@ if (args.includes('--check')) {
   for (const [index, { id }] of jobs.entries()) {
     execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
       'sine=frequency=' + (480 + 180 * index) + ':sample_rate=24000',
-      '-t', '0.9', join(value('--res_dir'), id + '.wav')]);
+      '-t', process.env.FRAME_VOICE_SECONDS ?? '0.9', join(value('--res_dir'), id + '.wav')]);
   }
 }
 `;
@@ -483,6 +483,103 @@ test('V11-A01: offline render of normal Frame fixture with dependency pack, tran
   // Outro timestamp (bodyFrames + 10 = ~3.33s): green outro [0, 128, 0]
   const imgOutro = await captureFrame(verified.videoPath, timing.totalFrames + 10);
   assertCloseRgb(rgbAt(imgOutro, 10, 10), m4.colors.outro, 16);
+});
+
+test('Frame story renders at authored speed and resume restores the render from its snapshot', { timeout: 120_000 }, async (t) => {
+  const p = await createProject(t);
+  const pack = join(p.packsDir, 'frame-story-mascot');
+  const configPath = join(p.root, 'contentkit.yaml');
+  const custom = join(p.root, 'mascot');
+  const common = new URL('../templates/', import.meta.url);
+  await cp(new URL('../templates/frame-story-mascot/', import.meta.url), pack, { recursive: true });
+  await cp(new URL('chibi/compare-ab/', common), custom, { recursive: true });
+  const [builtIn] = await jsonFile(new URL('chibi-profiles.json', common));
+  const customProfile = {
+    id: 'chibi-fixture',
+    name: 'Chibi Thử / Cảnh Mèo',
+    poses: { neutral: 'mascot/views/front.webp' },
+    motion: {
+      rig: builtIn.motion.rig,
+      parts: Object.fromEntries(Object.entries(builtIn.motion.parts).map(([part, path]) => [
+        part, part === 'human-head' ? 'mascot/rig/human-head-blink.webp' : path.replace('chibi/compare-ab/', 'mascot/'),
+      ])),
+    },
+  };
+  await writeFile(join(p.root, 'chibi-profiles.json'), JSON.stringify([customProfile]));
+  await writeFile(configPath, (await readFile(configPath, 'utf8')) + stringify({
+    ai: { active: 'offline', profiles: {
+      offline: { transport: 'chat-completions', model: 'offline', baseUrl: 'http://127.0.0.1:9' },
+    } },
+  }));
+  const byId = await succeeded(p.start(['chibi', 'check', '--profile', customProfile.id]).result);
+  const byName = await succeeded(p.start(['chibi', 'check', '--profile', customProfile.name]).result);
+  assert.deepEqual(byId, byName);
+  assert.equal(byId.rig, 'chibi-2d-v1');
+  const listed = await succeeded(p.start(['chibi', 'list']).result);
+  assert.ok(listed.profiles.some(({ id }) => id === customProfile.id));
+  const planPath = join(pack, 'plan.json');
+  const render = (path, voiceSeconds, ...args) => p.start([
+    'render', '--plan', path, '--template-path', pack,
+    ...args,
+  ], { FRAME_VOICE_SECONDS: voiceSeconds }).result;
+  const plan = await jsonFile(planPath);
+  const invalidPath = join(p.root, 'unknown-preset.json');
+  await writeFile(invalidPath, JSON.stringify({
+    ...plan, scenes: [{ ...plan.scenes[0], data: { preset: 'unknown' } }],
+  }));
+  const invalid = await render(invalidPath, '8');
+  assert.notEqual(invalid.code, 0);
+  assert.match(JSON.stringify(invalid.output), /data.*preset/);
+  assert.deepEqual(await listCommittedManifests(p.exports), []);
+
+  const shortPath = join(p.root, 'short-scene.json');
+  await writeFile(shortPath, JSON.stringify({
+    ...plan, scenes: [{ ...plan.scenes[0], narration: 'Chibi nhìn mèo.' }],
+  }));
+  const short = await render(shortPath, '0.9');
+  assert.notEqual(short.code, 0);
+  assert.match(JSON.stringify(short.output), /requires at least 6\.25s for real-time playback/);
+  assert.deepEqual(await listCommittedManifests(p.exports), []);
+
+  const first = await succeeded(render(planPath, '8', '--chibi-profile', customProfile.name));
+  const runPath = join(p.runs, first.runId, 'run.json');
+  const saved = await jsonFile(runPath);
+  assert.deepEqual(saved.attempts.map(({ code }) => code), ['imported_plan']);
+  assert.equal(saved.video.settings.chibiProfile.id, customProfile.id);
+  assert.equal(saved.video.settings.chibiProfile.hash, byId.hash);
+  const { parts } = saved.video.settings.chibiProfile.motion;
+  assert.equal(parts['human-head'].hash, parts['human-head-blink'].hash);
+  const verified = await validatePublishedArtifact({
+    exportRoot: p.exports,
+    manifestPath: saved.video.manifestPath,
+    expectedRunId: first.runId,
+  });
+  assert.equal(verified.manifest.templateId, 'frame-story-mascot');
+  const { fps, width, height, durationSeconds, hasAudio } = verified.manifest.media;
+  assert.deepEqual({ fps, width, height, durationSeconds, hasAudio }, {
+    fps: 24, width: 1080, height: 1920, durationSeconds: 9, hasAudio: true,
+  });
+  assert.equal(saved.video.media.frames, 216);
+
+  // At 3.3s the hand reaches the cat. Stretching the animation to 9s would keep it at the hip.
+  const still = await captureFrame(verified.videoPath, 79, { width, height });
+  const [r, g, b] = rgbAt(still, 596, 1096, width);
+  assert.ok(r > 175 && g > 126 && b > 110 && r > b + 20, `expected palm at 3.3s, got ${r},${g},${b}`);
+
+  await rm(saved.video.checkpoints.render.dir, { recursive: true });
+  await rename(pack, join(p.root, 'detached-pack'));
+  await rename(custom, join(p.root, 'detached-mascot'));
+  const resumed = await succeeded(p.start(['resume', '--run-id', first.runId]).result);
+  assert.equal(resumed.runId, first.runId);
+  const restored = await jsonFile(runPath);
+  assert.equal(restored.video.state, 'completed');
+  for (const stage of ['voice', 'captions', 'render']) {
+    assert.equal(restored.video.checkpoints[stage].key, saved.video.checkpoints[stage].key);
+  }
+  assert.deepEqual(restored.attempts.map(({ code }) => code), ['imported_plan']);
+  assert.equal((await readFile(p.audit, 'utf8')).trim().split('\n').length, 2);
+  const rebuilt = await captureFrame(restored.video.output, 79, { width, height });
+  assertCloseRgb(rgbAt(rebuilt, 596, 1096, width), [r, g, b], 8);
 });
 
 test('V11-A02: offline render of Chibi assetTemplate fixture disables outro, keeps A/V sync, M4 colors and captions', { timeout: 120_000 }, async (t) => {

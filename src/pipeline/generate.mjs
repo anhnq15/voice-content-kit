@@ -763,6 +763,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
         const media = await preflight(config, template, {
           ...options,
+          pinnedChibiProfile: run.video?.settings.chibiProfile,
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
@@ -791,9 +792,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
                 reason: options.rerenderReason ?? 'checkpoint_rerender',
                 decidedAt: now,
               };
-            }
-            if (!options.chibiProfile && run.video?.settings.chibiProfile) {
-              media.settings.chibiProfile = run.video.settings.chibiProfile;
             }
             run.video = await videoState(media, artifacts.runPath(id));
             await artifacts.save(run);

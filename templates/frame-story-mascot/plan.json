@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "language": "vi",
+  "narration": { "language": "vi" },
+  "metadata": {
+    "title": "Lá thư lúc nửa đêm",
+    "description": "Một cảnh truyện ngắn về lúc Chibi gặp mèo trước cửa.",
+    "hashtags": ["#truyenngan", "#chibi"]
+  },
+  "scenes": [
+    {
+      "id": "gap-meo",
+      "page": "layout",
+      "narration": "Đêm đã khuya. Chibi tiến đến cánh cửa vừa hé mở, dừng lại và cúi xuống chào chú mèo. Mèo lùi một bước, mắt vẫn nhìn cậu.",
+      "caption": "Chibi cúi chào. Mèo lùi một bước.",
+      "data": { "preset": "cat-encounter" }
+    }
+  ]
+}

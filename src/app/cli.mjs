@@ -20,6 +20,7 @@ import {
 import { readBounded } from '../services/files.mjs';
 import { builtInTemplates } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
+import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
 
 const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
 
@@ -29,6 +30,8 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
+  chibi list [--config PATH] [--json] [--request-id ID]
+  chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
@@ -42,13 +45,13 @@ const help = `contentkit <command>
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile PATH] [--video-settings JSON]
+      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--video-settings JSON]
       [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
-         [--voice-profile ID] [--voice-ref PATH] [--chibi-profile PATH] [--video-settings JSON]
+         [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--video-settings JSON]
          [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
@@ -187,6 +190,17 @@ async function main([command, ...args], ctx) {
     const values = options(args, { dir: string, ...v1CommonOptions });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
     return init(values);
+  }
+
+  if (command === 'chibi') {
+    const [action, ...flags] = args;
+    if (!['list', 'check'].includes(action)) throw new Error('Expected chibi list or chibi check');
+    const values = options(flags, { ...configOption, ...v1CommonOptions, ...(action === 'check' && { profile: string }) });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    const config = await loadConfig(values.config);
+    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    if (action === 'list') return { profiles: await listChibiProfiles(config) };
+    return resolveChibiProfile(config, required(values, 'profile'), { inspect: true });
   }
 
   if (command === 'templates') {
@@ -656,7 +670,9 @@ async function main([command, ...args], ctx) {
       });
     }
     const presentation = values.chibi === undefined ? {} : { presentation: { chibi: values.chibi === 'true' } };
-    const chibiProfile = values['chibi-profile'] !== undefined ? resolve(values['chibi-profile']) : undefined;
+    const profileSelector = values['chibi-profile'];
+    const chibiProfile = profileSelector !== undefined && isChibiProfilePath(profileSelector)
+      ? resolve(profileSelector) : profileSelector;
     const template = {
       ...presentation,
       ...(values.template !== undefined && { template: values.template }),

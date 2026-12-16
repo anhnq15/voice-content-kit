@@ -6,6 +6,33 @@
       "neutral": "frame-library/frame-compare-a-b/library/assets/center.png",
       "point-left": "frame-library/frame-compare-a-b/library/assets/left.png",
       "point-right": "frame-library/frame-compare-a-b/library/assets/right.png"
+    },
+    "aliases": [
+      "chibi-compare-ab"
+    ],
+    "views": {
+      "back": "chibi/compare-ab/views/back.webp",
+      "front": "chibi/compare-ab/views/front.webp",
+      "left-profile": "chibi/compare-ab/views/left-profile.webp",
+      "rear-three-quarter": "chibi/compare-ab/views/rear-three-quarter.webp",
+      "three-quarter-left": "chibi/compare-ab/views/three-quarter-left.webp",
+      "three-quarter-right": "chibi/compare-ab/views/three-quarter-right.webp"
+    },
+    "motion": {
+      "rig": "chibi-2d-v1",
+      "parts": {
+        "forearm": "chibi/compare-ab/rig/forearm.webp",
+        "hand-open": "chibi/compare-ab/rig/hand-open.webp",
+        "hand-relaxed": "chibi/compare-ab/rig/hand-relaxed.webp",
+        "human-head-blink": "chibi/compare-ab/rig/human-head-blink.webp",
+        "human-head": "chibi/compare-ab/rig/human-head.webp",
+        "pelvis": "chibi/compare-ab/rig/pelvis.webp",
+        "shin": "chibi/compare-ab/rig/shin.webp",
+        "shoe": "chibi/compare-ab/rig/shoe.webp",
+        "thigh": "chibi/compare-ab/rig/thigh.webp",
+        "torso": "chibi/compare-ab/rig/torso.webp",
+        "upper-arm": "chibi/compare-ab/rig/upper-arm.webp"
+      }
     }
   },
   {
@@ -19,16 +46,22 @@
   {
     "id": "e997aa57-f617-4365-adf7-17609b92295d",
     "name": "Chibi thời trang",
-    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-fashion.png" }
+    "poses": {
+      "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-fashion.png"
+    }
   },
   {
     "id": "9e7a54e6-4d16-4c7e-9108-ff4e75df5c33",
     "name": "Chibi làm đẹp",
-    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-beauty.png" }
+    "poses": {
+      "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-beauty.png"
+    }
   },
   {
     "id": "4baffd48-1748-4efe-8f06-018a45146801",
     "name": "Chibi công nghệ",
-    "poses": { "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-tech.png" }
+    "poses": {
+      "neutral": "frame-library/frame-ads-chibi/library/assets/presenter-tech.png"
+    }
   }
 ]

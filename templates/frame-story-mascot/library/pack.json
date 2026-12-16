@@ -1,0 +1,28 @@
+{
+  "entry": "index.html",
+  "seconds": 6.25,
+  "playback": "real-time",
+  "presentation": {
+    "default": false,
+    "modes": [
+      false
+    ]
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "preset"
+    ],
+    "properties": {
+      "preset": {
+        "const": "cat-encounter"
+      }
+    }
+  },
+  "bindings": {},
+  "character": {
+    "profile": "b9c8a612-18c4-46e0-a95d-a48fe077a065",
+    "rig": "chibi-2d-v1"
+  }
+}

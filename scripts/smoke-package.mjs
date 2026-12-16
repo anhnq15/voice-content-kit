@@ -52,6 +52,14 @@ try {
     'templates/frame-chibi/assets/chibi-neutral.webp',
     'templates/frame-chibi/assets/chibi-point-right.webp',
     'templates/frame-chibi/examples/plan.json',
+    'templates/frame-story-mascot/template.yaml',
+    'templates/frame-story-mascot/library/pack.json',
+    'templates/frame-story-mascot/library/index.html',
+    'templates/frame-story-mascot/library/assets/cat-body.webp',
+    'templates/chibi-profiles.json',
+    'templates/chibi/compare-ab/rig/human-head.webp',
+    'templates/chibi/compare-ab/views/three-quarter-left.webp',
+    'templates/frame-story-mascot/plan.json',
     'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
@@ -102,14 +110,18 @@ try {
   });
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
-    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'html-tour-chibi', 'repo-card', check.id,
+    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'frame-story-mascot',
+    'html-tour-chibi', 'repo-card', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
   const compare = join(installed, 'templates', 'frame-library', 'frame-compare-a-b');
+  const mascot = await run(['chibi', 'check', ...config, '--profile', 'Chibi Compare A/B']);
+  assert.equal(mascot.rig, 'chibi-2d-v1');
+  assert.equal(mascot.views.length, 6);
   assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'html-tour-chibi', 'repo-card']) {
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi', 'repo-card']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);
   }

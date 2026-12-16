@@ -52,7 +52,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
   const paths = {};
   for (const [key, fallback] of Object.entries({
     inputDirs: ['inputs'], assetDirs: ['assets'], templateDirs: ['templates'],
-    runsDir: 'data/runs', cacheDir: 'data/cache', outputDir: 'exports',
+    runsDir: 'data/runs', cacheDir: 'data/cache', outputDir: 'exports', chibiProfiles: 'chibi-profiles.json',
   })) {
     const value = raw.paths?.[key] ?? fallback;
     paths[key] = Array.isArray(value) ? value.map((item) => resolve(root, item)) : resolve(root, value);

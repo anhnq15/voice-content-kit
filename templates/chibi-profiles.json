@@ -36,6 +36,26 @@
     }
   },
   {
+    "id": "4da8f455-98b2-4327-8eb7-cfba48e89793",
+    "name": "Chibi Bạc Hà",
+    "aliases": ["chibi-bac-ha"],
+    "poses": {
+      "neutral": "chibi/bac-ha/neutral.webp",
+      "point-left": "chibi/bac-ha/point-left.webp",
+      "point-right": "chibi/bac-ha/point-right.webp"
+    }
+  },
+  {
+    "id": "e81b72ce-fe39-4703-b2e5-1f8ac761d56e",
+    "name": "Chibi Hổ Phách",
+    "aliases": ["chibi-ho-phach"],
+    "poses": {
+      "neutral": "chibi/ho-phach/neutral.webp",
+      "point-left": "chibi/ho-phach/point-left.webp",
+      "point-right": "chibi/ho-phach/point-right.webp"
+    }
+  },
+  {
     "id": "57577a42-be00-40a5-be3e-d3f92b01e57c",
     "name": "Chibi Frame hướng dẫn",
     "poses": {

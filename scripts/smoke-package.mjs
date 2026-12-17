@@ -118,6 +118,13 @@ try {
   const mascot = await run(['chibi', 'check', ...config, '--profile', 'Chibi Compare A/B']);
   assert.equal(mascot.rig, 'chibi-2d-v1');
   assert.equal(mascot.views.length, 6);
+  const { profiles: chibiProfiles } = await run(['chibi', 'list', ...config]);
+  for (const [alias, name] of [['chibi-bac-ha', 'Chibi Bạc Hà'], ['chibi-ho-phach', 'Chibi Hổ Phách']]) {
+    const checked = await run(['chibi', 'check', ...config, '--profile', alias]);
+    assert.equal(checked.name, name);
+    assert.deepEqual(checked.poses, ['neutral', 'point-left', 'point-right']);
+    assert.ok(chibiProfiles.some((profile) => profile.id === checked.id && profile.name === name));
+  }
   assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;

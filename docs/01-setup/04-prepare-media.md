@@ -278,6 +278,8 @@ Luồng nhập plan dựng từ snapshot cục bộ. Kit vẫn cần profile gi�
 
 `--chibi-profile` nhận ID, tên hiển thị hoặc bí danh. Bộ Compare A/B đi kèm bí danh `chibi-compare-ab`, sáu ảnh góc nhìn và các lớp của rig `chibi-2d-v1`. Frame dùng ảnh pose vẫn hỗ trợ đường dẫn đến `profile.json` như trước.
 
+Trong Content Studio, chọn mẫu Frame, bật **Chibi** rồi chọn **Chibi Bạc Hà** (`chibi-bac-ha`) hoặc **Chibi Hổ Phách** (`chibi-ho-phach`). Cả hai có pose đứng, chỉ trái và chỉ phải. Để phối màu khung video, dùng `frame-compare-a-b-forest` với Bạc Hà và `frame-compare-a-b-sunset` với Hổ Phách.
+
 ```sh
 contentkit chibi list --config ./contentkit.yaml --json
 contentkit chibi check --config ./contentkit.yaml --profile chibi-compare-ab --json

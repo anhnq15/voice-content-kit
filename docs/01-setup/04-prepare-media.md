@@ -23,6 +23,12 @@ last_verified: 2026-12-14
 
 # Chuẩn bị media và render video
 
+## GitHub Trending với Repo Card
+
+Trong Studio, chọn **GitHub Trending → Slide → repo-card**. Khi đầu vào là snapshot GitHub Trending, Repo Card dùng các đoạn README từ nhiều mục trong giới hạn prompt, yêu cầu kịch bản có phần giải thích cơ chế và đối chiếu dòng lệnh với README. Mẫu cần từ 7 đến 14 cảnh và yêu cầu xem xét nguồn nếu README quá ngắn.
+
+Trước khi dựng hình, Voice Kit đo timeline từ WAV đã xử lý ở tốc độ giọng được chọn và cộng thời lượng outro. Một lượt thử có thể yêu cầu viết lại tối đa hai lần theo cấu hình mặc định. Artifact chỉ được bàn giao khi MP4 dài từ 150 đến dưới 180 giây. Nếu hết lượt sửa mà vẫn lệch mốc, Studio hiển thị lỗi yêu cầu xem xét.
+
 ## Yêu cầu
 
 | Capability | Công cụ và bản tham chiếu |

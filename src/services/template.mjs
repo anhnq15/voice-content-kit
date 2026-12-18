@@ -35,6 +35,7 @@ async function manifestAt(path) {
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (manifest.renderer.composition !== 'editorial-slides'
         || !manifest.assetsDir || manifest.renderer.chibi))
+      || (manifest.githubTrendingEditorial && !manifest.renderer?.repoCard)
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }

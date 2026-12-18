@@ -1,6 +1,7 @@
 schemaVersion: 1
 id: repo-card
-version: 1.0.0
+version: 1.1.0
+githubTrendingEditorial: true
 inputs: [url]
 languages: [vi]
 outputs: [script, metadata, video]

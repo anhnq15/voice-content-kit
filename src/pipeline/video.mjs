@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { atomicWrite, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
@@ -6,11 +6,14 @@ import { withRunLock } from '../services/lock.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
-import { buildRender, renderVersion } from '../services/media/render.mjs';
+import { buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
+import { probeOutroVideo } from '../services/media/frame-audio.mjs';
 import { mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
 import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
+import { CliError } from '../services/cli-v1.mjs';
+import { durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
 
 export async function videoState({ settings, reference, referenceHash, presenter }, runDir) {
   if (reference) {
@@ -35,6 +38,57 @@ async function withCapacity(cacheDir, name, work, signal) {
   return withRunLock(join(slots, name), work, { wait: true, signal });
 }
 
+async function loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal }) {
+  const { profile, tools, cacheDir } = settings;
+  const reference = settings.reference && join(dir, 'references', settings.reference.name);
+  if (reference && await hashFile(reference, signal) !== settings.reference.hash) {
+    throw new Error('Run reference snapshot hash mismatch');
+  }
+  const voiceKey = keyFor([1, await hashFile(batchHelper, signal), ffmpegHash, profile, fps,
+    settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration])]);
+  const voiceFiles = ['audio.wav', 'timing.json'];
+  const voice = await checkpoint(join(dir, 'media'), 'voice', voiceKey, voiceFiles, async (work) => {
+    const cached = await checkpoint(join(cacheDir, 'voice'), 'voice', voiceKey, voiceFiles,
+      (stageDir) => withCapacity(cacheDir, 'vieneu', async () => {
+        await checkFFmpeg();
+        await buildVoice({ plan, fps, profile, tools, reference, work: stageDir, env, signal });
+      }, signal), signal);
+    await Promise.all(voiceFiles.map((file) => copyFile(join(cached.dir, file), join(work, file))));
+  }, signal);
+  const wav = join(voice.dir, 'audio.wav');
+  const timing = verifyTimeline(plan, await readJson(join(voice.dir, 'timing.json')), fps, await audioSamples(wav));
+  return { voice, voiceKey, wav, timing };
+}
+
+function verifyFFmpeg(tools, expected, signal) {
+  return async () => {
+    if (await hashFile(tools.ffmpegBin, signal) !== expected) {
+      throw new Error('Pinned FFmpeg binary changed. Start an explicit render with the new runtime.');
+    }
+  };
+}
+
+export async function measureTrendingVideo(run, artifacts, config, template, plan, signal) {
+  return withMediaHostLock({ jobId: run.id, ownerKind: 'render', env: config.env, signal }, async (_lease, activeSignal) => {
+    const dir = artifacts.runPath(run.id);
+    const { settings } = run.video;
+    const env = mediaEnv(config, run.ai);
+    const renderer = { ...template.manifest.renderer, ...settings.geometry };
+    const { fps } = renderer;
+    const ffmpegHash = settings.ffmpegHash ?? await hashFile(settings.tools.ffmpegBin, activeSignal);
+    const checkFFmpeg = verifyFFmpeg(settings.tools, ffmpegHash, activeSignal);
+    const { timing } = await loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal });
+    const stage = await mkdtemp(join(dir, '.outro-'));
+    try {
+      const outroPath = await stageVerifiedAsset(template, renderer.repoCard.outroAssetId, stage);
+      const { outroFrames } = await probeOutroVideo(outroPath, renderer, settings.tools, { env, signal: activeSignal });
+      return { seconds: (timing.totalFrames + outroFrames) / fps, outroSeconds: outroFrames / fps };
+    } finally {
+      await rm(stage, { recursive: true, force: true });
+    }
+  });
+}
+
 export async function resumeVideo(
   run,
   artifacts,
@@ -44,7 +98,7 @@ export async function resumeVideo(
   const execute = async (activeSignal) => {
     const video = run.video;
     const { settings } = video;
-    const { tools, cacheDir, profile } = settings;
+    const { tools, cacheDir } = settings;
     const env = mediaEnv(config, run.ai);
     const dir = artifacts.runPath(run.id);
     const stage = async (state) => {
@@ -55,40 +109,22 @@ export async function resumeVideo(
     };
 
     try {
-      const { template } = await artifacts.snapshots(run);
+      const { template, source } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       const renderer = { ...template.manifest.renderer, ...settings.geometry };
       const { fps, composition } = renderer;
       const captionProfile = planDisablesCaptions(plan, template)
         ? { mode: 'disabled', language: plan.language }
         : settings.captions;
-      const reference = settings.reference && join(dir, 'references', settings.reference.name);
       const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
-      if (reference && await hashFile(reference) !== settings.reference.hash) {
-        throw new Error('Run reference snapshot hash mismatch');
-      }
 
       const ffmpegHash = settings.ffmpegHash ?? await hashFile(tools.ffmpegBin, activeSignal);
-      const checkFFmpeg = async () => {
-        if (await hashFile(tools.ffmpegBin, activeSignal) !== ffmpegHash) {
-          throw new Error('Pinned FFmpeg binary changed. Start an explicit render with the new runtime.');
-        }
-      };
+      const checkFFmpeg = verifyFFmpeg(tools, ffmpegHash, activeSignal);
 
       await stage('voice');
-      const voiceKey = keyFor([1, await hashFile(batchHelper, activeSignal), ffmpegHash, profile, fps,
-        settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration])]);
-      const voiceFiles = ['audio.wav', 'timing.json'];
-      const voice = await checkpoint(join(dir, 'media'), 'voice', voiceKey, voiceFiles, async (work) => {
-        const cached = await checkpoint(join(cacheDir, 'voice'), 'voice', voiceKey, voiceFiles,
-          (stageDir) => withCapacity(cacheDir, 'vieneu', async () => {
-            await checkFFmpeg();
-            await buildVoice({ plan, fps, profile, tools, reference, work: stageDir, env, signal: activeSignal });
-          }, activeSignal), activeSignal);
-        await Promise.all(voiceFiles.map((file) => copyFile(join(cached.dir, file), join(work, file))));
-      }, activeSignal);
-      const wav = join(voice.dir, 'audio.wav');
-      const timing = verifyTimeline(plan, await readJson(join(voice.dir, 'timing.json')), fps, await audioSamples(wav));
+      const { voiceKey, voice, wav, timing } = await loadVideoVoice({
+        dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal,
+      });
 
       await stage('captions');
       const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
@@ -140,6 +176,10 @@ export async function resumeVideo(
           throw new Error('Rendered outro metadata does not match narration timeline');
         }
         publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
+      }
+      if (usesTrendingEditorial(source, template) && !durationInRange(renderedMedia?.durationSeconds)) {
+        throw new CliError('trending_needs_review',
+          'Video GitHub Trending phải dài từ 150 đến dưới 180 giây. Cần xem lại lời đọc hoặc tốc độ giọng.', { exitCode: 3 });
       }
       const published = await publishArtifactV1({
         runId: run.id,

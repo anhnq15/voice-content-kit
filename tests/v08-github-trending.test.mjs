@@ -34,6 +34,55 @@ const fixtureContentPlan = {
   script: 'Đây là kịch bản nội dung tiếng Việt được tạo từ README chuẩn hóa của kho lưu trữ org/demo.',
 };
 
+test('Repo Card reads later README sections and revises a short GitHub Trending plan', async (t) => {
+  const command = 'npm install @org/demo';
+  const readme = [
+    '# Demo', 'Demo kiểm tra nội dung từ kho lưu trữ và đưa kết quả về quy trình review.',
+    '## Features', 'Demo phân tích đường dẫn nguồn và xác thực đầu ra. '.repeat(360),
+    '## Installation', '```sh', command, '```',
+    '## Quick start', 'Dùng Demo trước khi mở pull request để kiểm tra báo cáo và xem lỗi theo từng tệp.',
+    '## Limitations', 'The offline mode requires a previously downloaded repository.',
+  ].join('\n');
+  const fixture = await createFixtureHttpServer(t, async ({ host, res }) => {
+    res.setHeader('Content-Type', host === 'github.com' ? 'text/html' : 'text/plain');
+    res.end(host === 'github.com'
+      ? renderTrendingHtml([{ owner: 'org', repo: 'demo', description: 'Demo repository' }]) : readme);
+  });
+  const description = 'Demo kiểm tra đầu vào và trả báo cáo theo từng tệp để người duyệt xác định phần thay đổi cần xem lại.';
+  const scenes = [
+    { kind: 'repo', heading: 'Demo', repository: 'org/demo', subheading: 'Kiểm tra trước khi review' },
+    { kind: 'workflow', heading: 'Quy trình kiểm tra', steps: [
+      { title: 'Đầu vào', detail: 'Mã nguồn' }, { title: 'Đầu ra', detail: 'Báo cáo' },
+    ] },
+    { kind: 'code', heading: 'Cài đặt', lines: [command] },
+    ...['Tình huống', 'Thao tác', 'Kết quả', 'Giới hạn', 'Kết luận'].map((heading) => ({ kind: 'title', heading })),
+  ].map((layout, index) => ({
+    id: `scene-${index}`,
+    narration: `${layout.heading} ${Array(3).fill(description).join(' ')}`,
+    layout,
+  }));
+  const plan = {
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
+    metadata: fixtureContentPlan.metadata, scenes,
+  };
+  const gw = await createMockGateway(t, async ({ res, callIndex }) => {
+    const answer = { ...plan, scenes: callIndex === 1 ? [{ ...scenes[0], narration: 'Chỉ một cảnh.' }] : scenes };
+    res.end(JSON.stringify({ run_id: `repo-card-${callIndex}`, provider: 'codex', text: JSON.stringify(answer) }));
+  });
+  const project = await createTempProject(t, { baseUrl: gw.baseUrl });
+  const app = createApp(project.config, { source: { lookupFn: publicLookup, request: fixture.bridgeRequest } });
+  const { items: [item] } = await app.collect({ kind: 'github-trending', limit: 1 });
+  const request = { source: { kind: 'snapshot', value: item.snapshotId }, language: 'vi' };
+  await assert.rejects(app.generate({ ...request, template: 'editorial-chibi-vertical' }), /repo-card/);
+  assert.equal(gw.getCalls(), 0);
+  const run = await app.generate({ ...request, template: 'repo-card' });
+  assert.equal(run.state, 'completed');
+  assert.equal(gw.getCalls(), 2);
+  assert.match(gw.dispatches[0].body.prompt, /npm install @org\/demo/);
+  assert.match(gw.dispatches[0].body.prompt, /offline mode requires a previously downloaded repository/);
+  assert.match(gw.dispatches[1].body.prompt, /1 cảnh/);
+});
+
 function runCli(args, { cwd, env = {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cliPath, ...args], {

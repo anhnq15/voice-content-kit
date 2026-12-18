@@ -2,4 +2,4 @@ Viết kịch bản video GitHub Trending tiếng Việt cho một repository. C
 
 Giải thích cơ chế bằng workflow, chọn tối đa ba điểm đáng thử và đưa một ví dụ thực tế có trong README. Nếu nguồn có hướng dẫn cài hoặc chạy, dùng layout code với đúng câu lệnh đã xác minh trong nguồn. Chỉ mô tả kết quả demo được nguồn hỗ trợ. Kết thúc bằng một takeaway, không đọc lời kêu gọi theo dõi vì video có outro.
 
-Ưu tiên 7–8 scene khi nguồn đủ thông tin. Mỗi scene có một ý, tiêu đề ngắn và lời đọc tự nhiên. Câu lệnh nằm trên slide, lời đọc giải thích câu lệnh làm gì. Giữ tên sản phẩm và thuật ngữ kỹ thuật khớp với nguồn.
+Mỗi cảnh có một ý, tiêu đề ngắn và lời đọc tự nhiên. Mở bằng vấn đề thực tế và người gặp vấn đề đó, sau đó giải thích cơ chế và điều khác biệt. Đi từ điều kiện cài đặt đến một ví dụ đủ nhỏ để thử, mô tả đầu vào, thao tác và kết quả theo tài liệu. Nêu giới hạn hoặc điều kiện sử dụng nếu README có ghi. Câu lệnh nằm trên slide, lời đọc giải thích lệnh làm gì và cách nhận biết kết quả. Giữ tên sản phẩm và thuật ngữ kỹ thuật khớp với nguồn.

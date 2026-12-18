@@ -130,7 +130,7 @@ export async function renderVersion(composition = 'editorial-slides') {
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 
-async function stageVerifiedAsset(template, assetId, destDir) {
+export async function stageVerifiedAsset(template, assetId, destDir) {
   const key = template.assets[assetId];
   const data = template.files.get(key);
   if (!data || sha256(data) !== template.hashes[key]) {

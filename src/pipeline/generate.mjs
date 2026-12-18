@@ -7,6 +7,11 @@ import { atomicWrite, json, readBounded } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, decodePlan } from '../services/generation.mjs';
+import { CliError } from '../services/cli-v1.mjs';
+import {
+  assertTrendingSource, reviseTrendingDuration, TrendingRevision,
+  trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
+} from '../services/trending-editorial.mjs';
 import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
@@ -21,7 +26,7 @@ import {
   resolveSourceHash,
   resolveSourceKey,
 } from '../services/history-store.mjs';
-import { resumeVideo, videoState } from './video.mjs';
+import { measureTrendingVideo, resumeVideo, videoState } from './video.mjs';
 
 const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
   'binary_missing',
@@ -156,6 +161,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
 
     const { source: snapshot, template } = await artifacts.snapshots(run);
+    const editorial = usesTrendingEditorial(snapshot, template);
+    const tempo = run.video?.settings.profile.tempo ?? 1.5;
+    const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
+    const editorialError = () => new CliError('trending_needs_review',
+      `GitHub Trending cần xem xét lại kịch bản. ${run.generation.trendingFeedback}`, { exitCode: 3 });
     const candidates = Array.isArray(run.ai.candidates) && run.ai.candidates.length ? run.ai.candidates : [run.ai];
     const allowlist = new Set(run.ai.failoverAllowlist ?? config.aiRouting?.failoverAllowlist ?? DEFAULT_FAILOVER_ALLOWLIST);
     const maxFailovers = run.ai.maxFailovers ?? config.aiRouting?.maxFailovers ?? Math.max(0, candidates.length - 1);
@@ -282,9 +292,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan) => {
       let plan;
+      let count;
       try {
         plan = decodePlan(text, template);
+        if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured);
       } catch (error) {
+        if (editorial) return requestEditorialRevision(attempt, error);
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
           await artifacts.save(run);
@@ -293,9 +306,25 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         await update('failed', attempt, { code: 'invalid_plan' });
         return { committed: false, failover: false, error };
       }
+      if (editorial && run.video) {
+        // Verify the actual audio with the pinned voice before committing a plan or rendering frames.
+        const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, plan, signal);
+        try {
+          reviseTrendingDuration(seconds, outroSeconds, count);
+        } catch (error) {
+          run.generation.trendingMeasured = true;
+          return requestEditorialRevision(attempt, error);
+        }
+      }
       run.artifacts = await artifacts.commit(run, attempt, plan);
       await update('completed', attempt);
       return { committed: true, run };
+    };
+    const requestEditorialRevision = async (attempt, error) => {
+      run.generation.trendingFeedback = error instanceof TrendingRevision
+        ? error.message : `Bản trước chưa hợp lệ theo schema Slide. ${error.message.slice(0, 250)}`;
+      await update('failed', attempt, { code: 'trending_revision' });
+      return { committed: false, failover: false, error: editorialError() };
     };
 
     let startIndex = 0;
@@ -324,7 +353,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               if (outcome.failover) {
                 failoversUsed++;
                 startIndex = profileIndex + 1;
-              } else {
+              } else if (!editorial || revisionCount() > run.generation.repairAttempts) {
                 throw outcome.error;
               }
             } else if (decision.outcome === 'busy') {
@@ -393,14 +422,17 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     validateAnyToken(candidates, config.env);
 
-    for (let round = 0; round <= run.generation.repairAttempts; round++) {
-      const initialIndex = round === 0 ? startIndex : 0;
+    const firstRound = editorial ? revisionCount() : 0;
+    if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();
+    for (let round = firstRound; round <= run.generation.repairAttempts; round++) {
+      const initialIndex = round === firstRound ? startIndex : 0;
       candidateLoop: for (let index = initialIndex; index < candidates.length; index++) {
         signal?.throwIfAborted();
         const profile = candidates[index];
         const hasFallback = index + 1 < candidates.length;
         const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
-        const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0);
+        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback) : '';
+        const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0, guidance);
 
         let token;
         let attempt;
@@ -646,6 +678,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let snapshot;
     if (request.source.kind === 'snapshot') {
       snapshot = await source(request.source, options);
+      assertTrendingSource(snapshot, template);
       if (!template.manifest.inputs.includes(snapshot.kind)) {
         throw new Error('Template does not support the source kind');
       }
@@ -654,6 +687,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
+    const editorial = usesTrendingEditorial(snapshot, template);
 
     const workflowScope = normalizeWorkflowScope(options.workflowScope ?? config.dedup?.workflowScope);
     const dedupPolicy = normalizeDedupPolicy(options.dedupPolicy ?? config.dedup?.policy);
@@ -720,6 +754,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let id;
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
+        if (editorial) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),

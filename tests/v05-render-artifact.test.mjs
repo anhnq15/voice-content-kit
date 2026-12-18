@@ -119,7 +119,7 @@ if log_path:
 
 # Generate deterministic audible 24kHz mono WAV (0.28s per scene) with distinct frequency per mode.
 sr = 24000
-dur = 0.28
+dur = float(os.environ.get("VIENEU_STUB_SCENE_SECONDS", "0.28"))
 freq = 440.0 if ref_audio else (523.25 if args.voice else 392.0)
 n_samples = int(sr * dur)
 for idx, job in enumerate(jobs):
@@ -321,6 +321,48 @@ async function createV05Project(t, {
 function sha256Buffer(buf) {
   return createHash('sha256').update(buf).digest('hex');
 }
+
+test('GitHub Trending measures the WAV and outro before it accepts or exports an out-of-range plan', async (t) => {
+  const line = 'Demo kiểm tra đầu vào và giải thích từng bước để người dùng hiểu kết quả trong quy trình làm việc.';
+  const repository = 'org/demo';
+  const plan = {
+    ...v1Plan,
+    scenes: [
+      { kind: 'repo', heading: 'Demo', repository, subheading: 'Giới thiệu' },
+      { kind: 'workflow', heading: 'Quy trình', steps: [
+        { title: 'Đầu vào', detail: 'Dữ liệu' }, { title: 'Đầu ra', detail: 'Kết quả' },
+      ] },
+      ...['Ví dụ', 'Cách dùng', 'Kết quả', 'Giới hạn', 'Kết luận'].map((heading) => ({ kind: 'title', heading })),
+    ].map((layout, index) => ({
+      id: `trending-${index}`, narration: `${layout.heading} ${Array(3).fill(line).join(' ')}`, layout,
+    })),
+  };
+  delete plan.flow;
+  const gw = await createMockGateway(t, plan);
+  const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
+  const text = '# Demo\n\n' + Array(12).fill(line).join('\n\n');
+  const digest = sha256Buffer(Buffer.from(text));
+  for (const duration of [0.28, 31]) {
+    const proj = await createV05Project(t, { baseUrl: gw.baseUrl, useSharedCache: false });
+    const dir = join(dirname(proj.runsDir), 'snapshots');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${snapshotId}.json`), JSON.stringify({
+      schemaVersion: 1, snapshotId, kind: 'url', collector: 'github-trending', state: 'ready',
+      reader: 'github-readme', sourceKey: `github:${repository}`, sourceHash: digest, sha256: digest,
+      provenance: { repo: { displayName: repository } }, text,
+    }));
+    const before = gw.getCalls();
+    const result = await runCli([
+      'run', '--config', proj.configPath, '--template', 'repo-card', '--snapshot-id', snapshotId, '--json',
+    ], { cwd: proj.root, env: { ...proj.env, VIENEU_STUB_SCENE_SECONDS: String(duration) } });
+    const envelope = assertValidV1Envelope(result.stdout, result.code);
+    assert.equal(envelope.error?.code, 'trending_needs_review', result.stderr);
+    const measured = Number(envelope.error.message.match(/đo được ([\d.]+) giây/u)?.[1]);
+    assert.ok(duration < 1 ? measured < 150 : measured >= 180, envelope.error.message);
+    assert.equal(gw.getCalls() - before, 3);
+    assert.deepEqual(await listFilesRecursive(proj.exportRoot), []);
+  }
+});
 
 async function listFilesRecursive(dir) {
   const results = [];

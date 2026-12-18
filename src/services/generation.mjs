@@ -1,10 +1,11 @@
 import { parsePlanText } from '../adapters/ai.mjs';
 import { promptSchema } from '../contracts/index.mjs';
 import { validateTemplatePlan } from './template.mjs';
+import { selectReadmeEvidence } from './trending-editorial.mjs';
 
 const codePoints = (text) => Array.from(text);
 
-export function assemblePrompt(source, template, config, repairing) {
+export function assemblePrompt(source, template, config, repairing, editorial = '') {
   const library = template.frameLibrary;
   const chibi = library ? template.presentation.chibi && library.presenter === 'compare'
     : Boolean(template.manifest.renderer?.chibi);
@@ -28,6 +29,7 @@ export function assemblePrompt(source, template, config, repairing) {
   }
   const intro = [
     template.prompt.trim(),
+    ...(editorial ? [editorial] : []),
     ...(template.manifest.renderer?.composition === 'frame' && template.presentation?.chibi === false
       && (library?.presenter || template.framePack?.config.variant === 'chibi') ? [
         'Chibi đã tắt. Giữ nội dung, bố cục, trang và lời đọc của mẫu. Bỏ mọi trường chibi và các chỉ dẫn dành riêng cho nhân vật.',
@@ -66,14 +68,15 @@ export function assemblePrompt(source, template, config, repairing) {
   const capacity = config.maxPromptChars - codePoints(intro).length;
   if (capacity <= 0) throw new Error('Template instructions, examples and source provenance exhaust the prompt budget');
   const text = codePoints(source.text);
-  const included = text.slice(0, capacity).join('').trimEnd();
+  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
+  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
   if (!included) throw new Error('Prompt budget leaves no source text');
   const prompt = intro + included;
   return {
     prompt,
     promptChars: codePoints(prompt).length,
     promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: text.length - codePoints(included).length,
+    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length,
   };
 }
 

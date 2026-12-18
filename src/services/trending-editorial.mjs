@@ -1,0 +1,123 @@
+import { CliError } from './cli-v1.mjs';
+
+export const TRENDING_MIN_SECONDS = 150;
+export const TRENDING_LIMIT_SECONDS = 180;
+const TARGET_SECONDS = 165;
+const MIN_SCENES = 7;
+const MAX_SCENES = 14;
+const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
+
+export function usesTrendingEditorial(source, template) {
+  return source.collector === 'github-trending' && template.manifest.githubTrendingEditorial === true;
+}
+
+export function assertTrendingSource(source, template) {
+  if (source.collector !== 'github-trending') return;
+  if (!template.manifest.inputs.includes(source.kind) || template.manifest.id === 'editorial-chibi-vertical') {
+    throw new CliError('invalid_arguments', 'Mẫu video đã chọn không phù hợp với GitHub Trending. Hãy chọn Slide và mẫu repo-card.', {
+      exitCode: 2,
+    });
+  }
+  if (usesTrendingEditorial(source, template) && (source.reader !== 'github-readme' || words(source.text) < 120)) {
+    throw new CliError('source_needs_review', 'README chưa đủ dữ kiện để viết video GitHub Trending dài từ 150 đến dưới 180 giây. Cần xem xét nguồn.', {
+      exitCode: 3,
+    });
+  }
+}
+
+export function trendingPrompt(tempo, feedback) {
+  const targetWords = Math.round(TARGET_SECONDS * 2.5 * tempo);
+  return [
+    `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${MAX_SCENES} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
+    'Dùng dữ kiện từ nhiều đoạn README. Phải có cảnh workflow giải thích cơ chế và một tình huống dùng cụ thể. Nếu README có lệnh cài hoặc chạy, chép nguyên văn vào cảnh code. Nêu hạn chế có căn cứ khi nguồn đề cập.',
+    ...(feedback ? [`Sửa bản trước: ${feedback}`] : []),
+  ].join('\n');
+}
+
+function readmeSections(text) {
+  const sections = [];
+  let section = [];
+  let fence = '';
+  for (const line of text.split('\n')) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/u)?.[1]?.[0];
+    if (!fence && /^#{1,6}\s/u.test(line) && section.length) {
+      sections.push(section.join('\n').trim());
+      section = [];
+    }
+    section.push(line);
+    if (marker) fence = fence === marker ? '' : (fence || marker);
+  }
+  sections.push(section.join('\n').trim());
+  const nonempty = sections.filter(Boolean);
+  return nonempty.length > 1 ? nonempty : text.split(/\n\s*\n/u).map((block) => block.trim()).filter(Boolean);
+}
+
+export function selectReadmeEvidence(text, capacity) {
+  const points = Array.from(text);
+  if (points.length <= capacity) return { included: text, omitted: 0 };
+  const sections = readmeSections(text);
+  const ranked = sections.map((body, index) => {
+    const heading = body.split('\n', 1)[0];
+    const important = /^#{1,6}\s.*(?:install|setup|quick.start|usage|example|demo|limit|feature|workflow|how it works|cài đặt|ví dụ|giới hạn)/iu;
+    return { index, body, priority: Number(important.test(heading)) * 2 + Number(index === 0) };
+  }).sort((a, b) => b.priority - a.priority || a.index - b.index);
+  const selected = ranked.slice(0, Math.max(1, Math.floor(capacity / 200)));
+  let remaining = capacity - (selected.length - 1) * 2;
+  for (const [index, section] of selected.entries()) {
+    const allotment = Math.floor(remaining / (selected.length - index));
+    const chunk = Array.from(section.body).slice(0, allotment).join('');
+    // Preserve complete lines when possible, especially commands inside code blocks.
+    const newline = chunk.lastIndexOf('\n');
+    section.excerpt = (chunk.length < section.body.length && newline >= chunk.length / 2
+      ? chunk.slice(0, newline) : chunk).trimEnd();
+    section.size = Array.from(section.excerpt).length;
+    remaining -= section.size;
+  }
+  return {
+    included: selected.sort((a, b) => a.index - b.index).map(({ excerpt }) => excerpt).join('\n\n'),
+    omitted: points.length - selected.reduce((sum, { size }) => sum + size, 0),
+  };
+}
+
+export class TrendingRevision extends Error {}
+
+export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
+  const { scenes } = plan;
+  if (scenes.length < MIN_SCENES || scenes.length > MAX_SCENES) {
+    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${MAX_SCENES} cảnh với các ý riêng biệt.`);
+  }
+  const repository = source.provenance.repo?.displayName
+    ?? source.sourceKey.slice('github:'.length);
+  if (scenes[0].layout.repository.toLowerCase() !== repository.toLowerCase()
+      || !scenes.some(({ layout }) => layout.kind === 'workflow')) {
+    throw new TrendingRevision(`Mở đầu bằng đúng repo ${repository} và thêm cảnh workflow giải thích cơ chế.`);
+  }
+  const sourceLines = new Set(source.text.split('\n').map((line) => line.trim()));
+  const code = scenes.filter(({ layout }) => layout.kind === 'code').flatMap(({ layout }) => layout.lines);
+  const hasCommand = /^\s*(?:\$\s+)?(?:npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/mu.test(source.text);
+  if ((hasCommand && code.length === 0) || code.some((line) => !sourceLines.has(line.trim()))) {
+    throw new TrendingRevision('Thêm cảnh cài đặt hoặc chạy thử và chép nguyên văn các dòng lệnh từ README.');
+  }
+  const narration = scenes.map(({ narration }) => narration.trim());
+  if (new Set(narration.map((text) => text.toLowerCase())).size !== narration.length) {
+    throw new TrendingRevision('Viết lời đọc riêng cho từng cảnh, mỗi cảnh giải thích một ý mới.');
+  }
+  const count = narration.reduce((sum, text) => sum + words(text), 0);
+  const target = TARGET_SECONDS * 2.5 * tempo;
+  if (!measuredRevision && (count < target * 0.7 || count > target * 1.3)) {
+    throw new TrendingRevision(`Bản trước có ${count} tiếng lời đọc. Viết khoảng ${Math.round(target)} tiếng, bám dữ kiện và tránh lặp ý.`);
+  }
+  return count;
+}
+
+export function durationInRange(seconds) {
+  return seconds >= TRENDING_MIN_SECONDS && seconds < TRENDING_LIMIT_SECONDS;
+}
+
+export function reviseTrendingDuration(seconds, outroSeconds, count) {
+  if (durationInRange(seconds)) return;
+  const target = Math.round(count * (TARGET_SECONDS - outroSeconds) / (seconds - outroSeconds));
+  throw new TrendingRevision(
+    `Audio và outro đo được ${seconds.toFixed(1)} giây với ${count} tiếng. Sửa lời đọc về khoảng ${target} tiếng bằng cách ${seconds < TRENDING_MIN_SECONDS ? 'bổ sung dữ kiện hoặc giải thích ví dụ từ README' : 'bỏ ý trùng và rút gọn câu'}.`,
+  );
+}

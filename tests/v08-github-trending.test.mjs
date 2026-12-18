@@ -39,8 +39,8 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   const readme = [
     '# Demo', 'Demo kiểm tra nội dung từ kho lưu trữ và đưa kết quả về quy trình review.',
     '## Features', 'Demo phân tích đường dẫn nguồn và xác thực đầu ra. '.repeat(360),
-    '## Installation', '```sh', command, '```',
-    '## Quick start', 'Dùng Demo trước khi mở pull request để kiểm tra báo cáo và xem lỗi theo từng tệp.',
+    '## Installation', '```sh', `${command} # npm package`, '```',
+    '## Quick start', 'Chạy `/demo-check` trước khi mở pull request để kiểm tra báo cáo và xem lỗi theo từng tệp.',
     '## Limitations', 'The offline mode requires a previously downloaded repository.',
   ].join('\n');
   const fixture = await createFixtureHttpServer(t, async ({ host, res }) => {
@@ -54,7 +54,7 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     { kind: 'workflow', heading: 'Quy trình kiểm tra', steps: [
       { title: 'Đầu vào', detail: 'Mã nguồn' }, { title: 'Đầu ra', detail: 'Báo cáo' },
     ] },
-    { kind: 'code', heading: 'Cài đặt', lines: [command] },
+    { kind: 'code', heading: 'Cài đặt và chạy thử', lines: [command, '/demo-check'] },
     ...['Tình huống', 'Thao tác', 'Kết quả', 'Giới hạn', 'Kết luận'].map((heading) => ({ kind: 'title', heading })),
   ].map((layout, index) => ({
     id: `scene-${index}`,

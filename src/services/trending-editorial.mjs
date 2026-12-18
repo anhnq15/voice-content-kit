@@ -6,6 +6,8 @@ const TARGET_SECONDS = 165;
 const MIN_SCENES = 7;
 const MAX_SCENES = 14;
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
+const shellCommand = /^(?:npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
+const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
 
 export function usesTrendingEditorial(source, template) {
   return source.collector === 'github-trending' && template.manifest.githubTrendingEditorial === true;
@@ -81,6 +83,18 @@ export function selectReadmeEvidence(text, capacity) {
 
 export class TrendingRevision extends Error {}
 
+function documentedCode(text) {
+  const literals = Array.from(text.matchAll(/(?<!\x60)\x60([^\x60\n]+)\x60(?!\x60)/gu), (match) => match[1]);
+  const documented = new Set([...text.split('\n'), ...literals].map(stripShellPrompt));
+  for (const line of [...documented]) {
+    if (!shellCommand.test(line)) continue;
+    // Keep the command that precedes a shell comment when it has no quoted arguments.
+    const command = line.match(/^([^"'#\x60]+?)\s+#(?:\s|$)/u)?.[1];
+    if (command) documented.add(command);
+  }
+  return documented;
+}
+
 export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
   const { scenes } = plan;
   if (scenes.length < MIN_SCENES || scenes.length > MAX_SCENES) {
@@ -92,10 +106,10 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
       || !scenes.some(({ layout }) => layout.kind === 'workflow')) {
     throw new TrendingRevision(`Mở đầu bằng đúng repo ${repository} và thêm cảnh workflow giải thích cơ chế.`);
   }
-  const sourceLines = new Set(source.text.split('\n').map((line) => line.trim()));
+  const sourceLines = documentedCode(source.text);
   const code = scenes.filter(({ layout }) => layout.kind === 'code').flatMap(({ layout }) => layout.lines);
-  const hasCommand = /^\s*(?:\$\s+)?(?:npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/mu.test(source.text);
-  if ((hasCommand && code.length === 0) || code.some((line) => !sourceLines.has(line.trim()))) {
+  const hasCommand = [...sourceLines].some((line) => line.length <= 120 && shellCommand.test(line));
+  if ((hasCommand && code.length === 0) || code.some((line) => !sourceLines.has(stripShellPrompt(line)))) {
     throw new TrendingRevision('Thêm cảnh cài đặt hoặc chạy thử và chép nguyên văn các dòng lệnh từ README.');
   }
   const narration = scenes.map(({ narration }) => narration.trim());

@@ -63,6 +63,7 @@ const help = `contentkit <command>
   cleanup [--config PATH] --run-id ID --receipt PATH [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
   cleanup [--config PATH] --orphans [--now ISO] [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
   cleanup-orphans [--config PATH] [--now ISO] [--dry-run] [--json] [--request-id ID] [--correlation-id ID]
+  discard-video [--config PATH] --run-id ID --artifact-id ID --video-sha256 HASH --metadata-sha256 HASH [--json]
 `;
 
 const string = { type: 'string' };
@@ -350,6 +351,10 @@ async function main([command, ...args], ctx) {
       now: string,
       ...v1TrackedOptions,
     },
+    'discard-video': {
+      ...configOption, ...v1TrackedOptions, 'run-id': string, 'artifact-id': string,
+      'video-sha256': string, 'metadata-sha256': string,
+    },
   };
   if (!Object.hasOwn(definitions, command)) throw new Error(`Unknown command: ${command}`);
   const values = options(args, definitions[command]);
@@ -516,6 +521,17 @@ async function main([command, ...args], ctx) {
         dryRun: Boolean(values['dry-run']),
         signal: abort.signal,
         onEvent: onCleanupEvent,
+      });
+    }
+
+    if (command === 'discard-video') {
+      return await app.cleanup({
+        runId: required(values, 'run-id'),
+        discardArtifact: {
+          artifactId: required(values, 'artifact-id'),
+          artifactHashes: { mp4: required(values, 'video-sha256'), metadata: required(values, 'metadata-sha256') },
+        },
+        signal: abort.signal,
       });
     }
 
@@ -980,7 +996,7 @@ try {
     process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
     process.exitCode = (
       error instanceof CliError
-      && (error.code?.startsWith('lock_') || ['cleanup', 'cleanup-orphans'].includes(rawArgs[0]))
+      && (error.code?.startsWith('lock_') || ['cleanup', 'cleanup-orphans', 'discard-video'].includes(rawArgs[0]))
     ) ? error.exitCode : 1;
   }
 }

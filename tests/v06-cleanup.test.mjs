@@ -394,6 +394,39 @@ function buildValidReceipt(fixture, {
   };
 }
 
+test('discard-video verifies hashes and preview pins, removes owned media, and preserves inputs', async (t) => {
+  const ws = await setupWorkspace(t);
+  const snapshotId = 'snap-discard-input';
+  const run = await createRenderedRunFixture(ws, { snapshotId, userInputName: 'discard-source.md' });
+  const argv = ['discard-video', '--config', ws.configPath, '--run-id', run.runId, '--artifact-id', run.artifactId,
+    '--metadata-sha256', sha256(await readFile(run.publishMetaPath)), '--json', '--video-sha256'];
+  const call = async (hash) => {
+    const res = await runCli([...argv, hash], { cwd: ws.workDir });
+    return assertValidV1Envelope(res.stdout, res.code);
+  };
+  const hash = sha256(await readFile(run.videoPath));
+  const invalid = await call('0'.repeat(64));
+  assert.equal(invalid.error.code, 'artifact_hash_mismatch');
+  assert.equal(existsSync(run.videoPath), true);
+  const pin = await tryAcquireArtifactPin(ws.pinsDir, run.artifactId);
+  assert.ok(pin);
+  try {
+    const blocked = await call(hash);
+    assert.equal(blocked.error.code, 'artifact_pinned');
+    assert.equal(existsSync(run.videoPath), true);
+  } finally {
+    await pin.release();
+  }
+  const deleted = await call(hash);
+  assert.equal(deleted.data.state, 'cleaned');
+  assert.equal(existsSync(run.videoPath), false);
+  assert.equal(existsSync(run.publishMetaPath), false);
+  assert.equal(existsSync(run.manifestPath), false);
+  assert.equal(existsSync(join(ws.snapshotsDir, `${snapshotId}.json`)), true);
+  assert.equal(existsSync(join(ws.inputsDir, 'discard-source.md')), true);
+  assert.equal((await call(hash)).data.alreadyCleaned, true);
+});
+
 test('V06-A01: valid receipt with shared input referenced by 2 runs -> cleanup --dry-run lists owned toDelete and shared kept without mutating bytes, run state, or SQLite dedup', async (t) => {
   const ws = await setupWorkspace(t);
   const sharedSnapId = 'snap-shared-a01';

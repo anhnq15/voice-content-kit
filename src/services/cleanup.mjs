@@ -846,7 +846,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
     };
   }
 
-  async function buildCleanupInventory({ run, runId, receipt, verifiedArtifact, signal }) {
+  async function buildCleanupInventory({ run, runId, receipt, verifiedArtifact, signal, videoOnly = false }) {
     const runDir = artifacts.runPath(runId);
     const allowedRoots = await computeAllowedRoots(config, runId);
     const protectedZones = await buildProtectedZones(config, runDir);
@@ -933,6 +933,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
     for (const file of mediaFiles) {
       await recordDelete(file, 'checkpoint');
     }
+    if (videoOnly) return { toDelete, kept, allowedRoots, protectedZones };
 
     // 3. Run private reference copy (runs/<runId>/references/**) — NOT the original voice ref audio!
     const runRefFiles = await collectRegularFilesStrict(join(runDir, 'references'), {
@@ -1075,9 +1076,8 @@ export function createCleanupService(config, { artifacts, history } = {}) {
     run.cleanup = {
       state: 'cleaned',
       cleanedAt,
-      handoffId: receipt.handoffId,
+      ...(receipt.handoffId ? { handoffId: receipt.handoffId, receiptSha256 } : { discarded: true }),
       artifactId: receipt.artifactId,
-      receiptSha256,
       journalPath: jPath,
       deletedCount,
       keptCount,
@@ -1168,6 +1168,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
   async function cleanup({
     runId,
     receiptPath,
+    discardArtifact,
     dryRun = false,
     signal,
     onEvent,
@@ -1177,12 +1178,15 @@ export function createCleanupService(config, { artifacts, history } = {}) {
       throw new CliError('invalid_arguments', 'Invalid run ID', { exitCode: 2, retryable: false });
     }
 
-    // 1. Strictly verify receipt containment, schema, eligibility, targetDigest, and target evidence.
-    const verifiedReceipt = await verifyHandoffReceiptFile({
-      receiptPath,
-      receiptsDir,
-      cwd: config.cwd,
-    });
+    const videoOnly = Boolean(discardArtifact);
+    if (videoOnly && (receiptPath || !ARTIFACT_ID_RE.test(discardArtifact.artifactId)
+        || !SHA256_HEX_RE.test(discardArtifact.artifactHashes?.mp4)
+        || !SHA256_HEX_RE.test(discardArtifact.artifactHashes?.metadata))) {
+      throw new CliError('invalid_arguments', 'Discard requires the exact artifact ID and both artifact hashes', { exitCode: 2 });
+    }
+    const verifiedReceipt = videoOnly
+      ? { receipt: { ...discardArtifact, handoffId: null, targets: [], targetDigest: null }, receiptSha256: null }
+      : await verifyHandoffReceiptFile({ receiptPath, receiptsDir, cwd: config.cwd });
     const { receipt, receiptSha256 } = verifiedReceipt;
 
     // 2. Load run (verifying existence before taking locks or dry-running).
@@ -1228,6 +1232,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
         receipt,
         verifiedArtifact,
         signal,
+        videoOnly,
       });
       const pinned = await isArtifactPinned(pinsDir, receipt.artifactId);
 
@@ -1323,6 +1328,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
           receipt,
           verifiedArtifact,
           signal,
+          videoOnly,
         });
       }
 

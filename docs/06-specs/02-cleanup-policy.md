@@ -27,6 +27,8 @@ Kho media ghi checkpoint theo run và video xuất hoàn chỉnh dưới export 
 
 Studio ghi `cleanup_pending` từ receipt trước khi gọi dọn. Lệnh dọn theo nhật ký, chạy lại được khi bị ngắt và giữ bản ghi `cleaned`. Kiểm thao tác bằng dry-run và fixture sau restart trước khi bật timer hoặc tự xóa. Mốc cảnh báo đĩa đề xuất là dưới 20 GB trống. Giữ thêm khoảng trống theo số đo file tạm trên máy đích.
 
+Trong **Video & duyệt**, người vận hành có thể xác nhận xóa bản video chưa bàn giao. Voice Kit đối chiếu ID và hai hash của artifact, giữ khóa preview rồi dọn bản xuất và checkpoint media theo nhật ký. Lịch sinh nội dung và lịch đăng dẫn về đề xuất dọn của từng lượt dựng. Khi video đã bàn giao, Studio chỉ dọn sau khi kiểm receipt cho tất cả handoff đã biết của artifact. Lịch sử lượt dựng và chống trùng vẫn được lưu.
+
 ## Chống trùng
 
 SQLite giữ `sourceKey`, mode, ngôn ngữ, run, artifact và trạng thái. Voice Kit giữ chỗ trước khi gọi AI. Retry tiếp tục run cũ khi còn checkpoint; trùng giữa các mode phụ thuộc cấu hình lịch. Lịch sử dedup vẫn được dùng sau khi dọn media. [Đặc tả Voice Kit](01-voice-kit-v1.md) · [Bàn giao legacy bằng fixture](../07-implementation/07-milestones/05-m4-legacy-integration.md)

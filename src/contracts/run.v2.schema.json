@@ -102,11 +102,13 @@
     "cleanup": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["state", "cleanedAt", "handoffId", "artifactId", "journalPath"],
+      "required": ["state", "cleanedAt", "artifactId", "journalPath"],
+      "oneOf": [{ "required": ["handoffId"] }, { "required": ["discarded"] }],
       "properties": {
         "state": { "const": "cleaned" },
         "cleanedAt": { "type": "string" },
         "handoffId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "discarded": { "const": true },
         "artifactId": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
         "receiptSha256": { "$ref": "#/definitions/hash" },
         "journalPath": { "type": "string", "minLength": 1 },

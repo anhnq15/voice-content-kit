@@ -14,7 +14,7 @@ Mỗi bộ ảnh mẫu nằm ở `fixtures/visual-golden/<renderer>/<case>/`, tr
 | `assets` | Hai file runtime không nằm trong git của legacy (`public/avatar.webp`, `public/end-video.mp4`) kèm mã SHA-256, để biết lần chụp dùng đúng bản nào. |
 | `timing` | Nhịp của fixture: 30 fps, mỗi cảnh 150 frame (5 giây), 11 cảnh. |
 | `frames` | Danh sách `{ frame, file, note }`. `frame` là số thứ tự frame trong video, đếm từ 0. `note` ghi frame đó là giữa cảnh nào hoặc là điểm chuyển cảnh nào. |
-| `knownDifference` | Trường không bắt buộc, đặt trong từng phần tử của `frames`. Trường này ghi lý do khi frame mẫu chứa một lỗi của legacy mà kit cố ý không chép theo. Test vẫn đo SSIM và tạo ảnh diff cho frame đó, nhưng không đánh trượt vì frame này. Hiện chỉ frame 36 của Tour có trường này: legacy nạp trang vào browser intro mà thiếu Tailwind và `ds.css`, nên trang hiện ra không có style, còn kit hiện trang có style đầy đủ. |
+| `knownDifference` | Trường không bắt buộc, đặt trong từng phần tử của `frames`. Trường này ghi lý do khi frame mẫu chứa một lỗi của legacy mà kit cố ý không chép theo, hoặc một chỗ kit cố ý làm khác legacy. Test vẫn đo SSIM và tạo ảnh diff cho frame đó, nhưng không đánh trượt vì frame này. Với ba renderer Slide, Tour và Frame, hiện chỉ frame 36 của Tour có trường này: legacy nạp trang vào browser intro mà thiếu Tailwind và `ds.css`, nên trang hiện ra không có style, còn kit hiện trang có style đầy đủ. Các frame của thư viện Frame có trường này được liệt kê ở mục "Thư viện Frame" bên dưới. |
 
 Mỗi renderer có 8 frame: giữa 6 cảnh đại diện cho các loại bố cục (repo, bullets, workflow, code, workflow, title) và 2 điểm chuyển cảnh. Điểm chuyển cảnh lệch khỏi ranh giới cảnh một khoảng khác nhau theo renderer, vì hiệu ứng chuyển cảnh của mỗi renderer dài khác nhau: Slide lệch 4 frame (crossfade 8 frame), Tour lệch 12 frame (chuyển cảnh 800 ms) và Frame lệch 2 frame (lớp phủ fade 180 ms). Tour có thêm 4 frame để kiểm lớp trình bày của legacy: browser intro ở frame 36, dải chip chủ đề (chip rail) ở frame 525, phụ đề đang tô từ được đọc ở frame 825 và end card ở frame 1720. Để có browser intro, file `tour.legacy.json` của fixture khai báo `browserIntro` dài 1,5 giây. Legacy mặc định 5,2 giây, nhưng intro dài như vậy sẽ che frame 75, là frame giữa cảnh 1.
 
@@ -52,12 +52,18 @@ Lần chụp khác demo của legacy ở ba điểm:
 - A-roll. Demo để `__VIDEO_SRC__` rỗng. Script thay bằng một clip VP9 dài 2 giây dựng từ ảnh `fixtures/visual/frame-library/a-roll-poster.jpg`. URL A-roll trên S3 của kinetic-type cũng được thay bằng clip này.
 - Mạng. Font, Tailwind và GSAP được tải từ CDN đúng như pack khai báo, nên máy chụp cần có mạng.
 
-Phía kit, `npm run test:frame-library` dựng trang của từng pack bằng dữ liệu `sample` trong `pack.json`. `sample.data` là chữ gốc của pack, viết lại thành dữ liệu theo `bindings` của pack. Pack compare có thêm `sample.presenter`, là timeline presenter gốc. Test mở trang trong cùng bản Chrome, tua bằng clock của kit (`runtime/frame-library-clock.js`), chụp màn hình rồi so SSIM với ảnh mẫu.
+Phía kit, lệnh `npm run test:frame-library` dựng trang của từng pack bằng dữ liệu `sample` trong `pack.json`. `sample.data` là chữ gốc của pack, viết lại thành dữ liệu theo `bindings` của pack. Pack compare có thêm `sample.presenter`, là timeline presenter gốc. Test mở trang trong cùng bản Chrome, tua bằng clock của kit (`runtime/frame-library-clock.js`), chụp màn hình rồi so SSIM với ảnh mẫu.
 
 Lệnh chụp lại:
 
 ```sh
 node scripts/capture-legacy-golden.mjs frame-library <pack|all> --legacy ../create-video-from-md/my-ai-news-video
 ```
+
+Ngưỡng đạt vẫn là SSIM 0,90 cho mỗi ảnh. Có ba pack mang `knownDifference`:
+
+- `frame-ads-chibi`, frame 216: demo của legacy tự đổi qua ba chiến dịch mẫu, mỗi chiến dịch 4 giây, nên ở giây 7,2 đang hiện chiến dịch thứ hai. Kit chỉ hiện chiến dịch mà dữ liệu của cảnh chọn, suốt cả cảnh.
+- `frame-play-mode`, cả ba frame: lớp nền và lớp A-roll của pack ghi timeline vào `window.__timelines` trước khi biến này được tạo, nên trên trang legacy hai lớp này báo lỗi và đứng yên. Kit tạo `window.__timelines` trước, như runtime Hyperframes, nên hai lớp chạy đúng thiết kế.
+- `vfx-text-cursor`, frame 38: kit gõ dần chữ theo tốc độ `speed_cps` mà template khai báo, còn trang legacy hiện cả câu ngay từ đầu. Ở mốc 25% kit vẫn đang gõ.
 
 Khi chụp lại, script giữ các trường `knownDifference` đã ghi trong `golden.json`.

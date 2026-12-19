@@ -27,7 +27,7 @@ Kiểm qua CLI độc lập và Studio dùng store fixture. Chạy `npm test`, `
 
 ## Tiến độ
 
-Đã hoàn tất cả ba phần.
+Đã hoàn tất cả ba phần ở mức hợp đồng. Nghiệm thu của task này chỉ kiểm schema, số frame, track âm thanh và việc hai frame có khác nhau hay không, trên clip thu nhỏ 360×640 ở 3 đến 6 fps. Nghiệm thu không so hình với video của Voice UI gốc, nên không bắt được các lỗi giao diện như panel kế bên lộ vào khung HTML Tour, Slide là bản rút gọn của legacy, iframe Frame bị cắt ở y≈640 và các pack thư viện mất A-roll. Các lỗi này được sửa và nghiệm thu bằng so hình SSIM với ảnh mẫu legacy ở 1080×1920 trong task [Khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi](02-ui-parity-and-chibi.md).
 
 - **Frame:** danh mục 28 ID nối với GitHub Trending ở đường tạo video và lưu lịch. `contentkit templates preview` trả về trang gallery HTML từ chính pack, danh mục có tên và nhóm (Frame thường, Compare A/B, Quảng cáo Chibi). Studio có gallery với poster, preview chuyển động và chọn xoay vòng trong nhóm, lưu ID đã chốt. `test:frame-library` render cả 28 ID, Compare A/B có và không Chibi, mẫu promo có SFX, và phát lại từ snapshot. Mẫu Kinetic Type xuất MP4 150 giây 1080×1920 có tiếng.
 - **Slide:** 15 loại cảnh có trong schema, renderer và prompt. Ba cách viết `editorial-vertical` (Slide thường), `slide-mixed-a` và `slide-algorithm` giới hạn đúng loại cảnh. `tests/v14-template-parity.test.mjs` render đủ loại cảnh, kiểm khung hình code, terminal và chart, chạy nguồn GitHub Trending có và không có số liệu, và từ chối số liệu biểu đồ ngoài README.

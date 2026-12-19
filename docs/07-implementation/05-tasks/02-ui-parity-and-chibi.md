@@ -14,6 +14,9 @@ sources:
   - src/services/media/tour-pack.mjs
   - src/services/media/generated-tour.mjs
   - src/services/generation.mjs
+  - src/services/media/presenter-zone.mjs
+  - runtime/layout-audit.mjs
+  - src/services/media/tour-design.mjs
 last_verified: 2026-12-19
 ---
 
@@ -112,15 +115,15 @@ Task [01-video-template-parity](01-video-template-parity.md) ghi "Đã hoàn t�
 - Produces: `ssim(a: string, b: string): Promise<number>`.
 - Produces: `assertMatchesGolden(videoPath: string, goldenDir: string, { threshold = 0.90 }): Promise<{ frame: number, ssim: number, diff?: string }[]>`. Hàm đọc `golden.json`, gồm `{ legacySha, command, frames: [{ frame, file, note }] }`.
 
-- [ ] **Bước 1:** viết test `ssim của cùng một ảnh bằng 1` và `ssim của ảnh đen so với ảnh mẫu nhỏ hơn 0,5`. Dùng một PNG mẫu sinh bằng `ffmpeg -f lavfi -i color`.
-- [ ] **Bước 2:** chạy `node --test tests/v15-visual-baseline.test.mjs`. Kết quả mong đợi: FAIL vì chưa có `tests/support/visual.mjs`.
-- [ ] **Bước 3:** cài `extractFrames`, `ssim` và `assertMatchesGolden`. Đọc giá trị `All:` từ stderr của `ffmpeg -lavfi ssim -f null -`. Ảnh diff tạo bằng `ffmpeg -lavfi blend=all_mode=difference`.
-- [ ] **Bước 4:** cài `scripts/capture-legacy-golden.mjs <renderer> <case> --legacy ../create-video-from-md/my-ai-news-video`:
+- [x] **Bước 1:** viết test `ssim của cùng một ảnh bằng 1` và `ssim của ảnh đen so với ảnh mẫu nhỏ hơn 0,5`. Dùng một PNG mẫu sinh bằng `ffmpeg -f lavfi -i color`.
+- [x] **Bước 2:** chạy `node --test tests/v15-visual-baseline.test.mjs`. Kết quả mong đợi: FAIL vì chưa có `tests/support/visual.mjs`.
+- [x] **Bước 3:** cài `extractFrames`, `ssim` và `assertMatchesGolden`. Đọc giá trị `All:` từ stderr của `ffmpeg -lavfi ssim -f null -`. Ảnh diff tạo bằng `ffmpeg -lavfi blend=all_mode=difference`.
+- [x] **Bước 4:** cài `scripts/capture-legacy-golden.mjs <renderer> <case> --legacy ../create-video-from-md/my-ai-news-video`:
   - Script kiểm `git rev-parse HEAD` của legacy phải bằng `87f26b2`, khác thì dừng.
   - Script chạy lệnh render của legacy cho fixture tương ứng, rồi cắt frame theo danh sách trong `golden.json`.
   - Script không ghi gì vào thư mục legacy, ngoại trừ thư mục output mà legacy vốn dùng.
-- [ ] **Bước 5:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 6:** commit với message `test: add golden-frame SSIM harness against legacy renders`.
+- [x] **Bước 5:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 6:** commit với message `test: add golden-frame SSIM harness against legacy renders`.
 
 ### Task 0.2: Fixture nội dung chung cho cả bốn renderer
 
@@ -132,12 +135,12 @@ Task [01-video-template-parity](01-video-template-parity.md) ghi "Đã hoàn t�
 **Interfaces:**
 - Produces: `legacyToPlan(kind: 'slide'|'tour'|'frame', legacyConfig: object): object` trả về plan hợp lệ theo schema của kit. Mục đích là để legacy và kit render cùng một nội dung.
 
-- [ ] **Bước 1:** viết test `legacyToPlan giữ nguyên narration, thứ tự cảnh và dữ kiện layout của 3 fixture`. Test so từng `narration` và `layout.kind` tương ứng.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài `legacyToPlan`. Trường nào schema của kit chưa có thì để lại cho Task 2.1 mở rộng schema. Trong lúc chờ, script ghi các trường đó vào `unmapped` và test chỉ cảnh báo.
-- [ ] **Bước 4:** chụp ảnh mẫu bằng Task 0.1 cho cả 3 fixture, mỗi fixture 8 frame (giữa mỗi cảnh và 2 điểm chuyển cảnh). Commit ảnh mẫu.
-- [ ] **Bước 5:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 6:** commit với message `test: add shared visual fixtures and legacy golden frames`.
+- [x] **Bước 1:** viết test `legacyToPlan giữ nguyên narration, thứ tự cảnh và dữ kiện layout của 3 fixture`. Test so từng `narration` và `layout.kind` tương ứng.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài `legacyToPlan`. Trường nào schema của kit chưa có thì để lại cho Task 2.1 mở rộng schema. Trong lúc chờ, script ghi các trường đó vào `unmapped` và test chỉ cảnh báo.
+- [x] **Bước 4:** chụp ảnh mẫu bằng Task 0.1 cho cả 3 fixture, mỗi fixture 8 frame (giữa mỗi cảnh và 2 điểm chuyển cảnh). Commit ảnh mẫu.
+- [x] **Bước 5:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 6:** commit với message `test: add shared visual fixtures and legacy golden frames`.
 
 ### Task 0.3: Hợp đồng vùng presenter và bước audit bố cục
 
@@ -152,11 +155,11 @@ Task [01-video-template-parity](01-video-template-parity.md) ghi "Đã hoàn t�
 - Produces: `auditPage(page, { chibi: boolean }): Promise<{ boxes: Record<id, Box>, violations: { id, reason }[] }>`. `reason` thuộc một trong các giá trị `overlaps-presenter-band`, `outside-viewport`, `hidden`, `too-small`.
 - Produces: `CliError('layout_violation', …)`, kèm danh sách vi phạm để phần sinh nội dung gửi lại cho AI sửa.
 
-- [ ] **Bước 1:** viết test `trang có bullet tràn xuống y=1600 trả về overlaps-presenter-band khi chibi bật và không lỗi khi chibi tắt`. Viết thêm test `phần tử display:none trả về hidden`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài `auditPage`. Hàm đo `getBoundingClientRect` của mọi `[id]` và mọi phần tử chứa chữ nằm trong tile đang xét. Hàm chờ `document.fonts.ready` xong rồi mới đo.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat: shared presenter zone contract and Chromium layout audit`.
+- [x] **Bước 1:** viết test `trang có bullet tràn xuống y=1600 trả về overlaps-presenter-band khi chibi bật và không lỗi khi chibi tắt`. Viết thêm test `phần tử display:none trả về hidden`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài `auditPage`. Hàm đo `getBoundingClientRect` của mọi `[id]` và mọi phần tử chứa chữ nằm trong tile đang xét. Hàm chờ `document.fonts.ready` xong rồi mới đo.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat: shared presenter zone contract and Chromium layout audit`.
 
 ---
 
@@ -178,11 +181,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Produces: `compileTourCss(html: string): Promise<string>`. Hàm trả về CSS gồm `ds.css`, `@font-face` dạng data URL và các utility Tailwind mà trang thực sự dùng.
 - Produces: `injectTourDesign(html: string, theme: 'repo'|'stat'|'terminal'): Promise<string>`.
 
-- [ ] **Bước 1:** viết test `trang dùng class ds-eyebrow và aspect-[9/16] render ra font Be Vietnam Pro và tile cao 1920`. Test đo trong Chromium: `getComputedStyle(h1).fontFamily` chứa `Be Vietnam Pro`, `document.fonts.check('900 40px "Be Vietnam Pro"')` trả về true, và tile có `height === 1920`.
-- [ ] **Bước 2:** chạy `node --test tests/v10-html-tour.test.mjs`. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài `compileTourCss` bằng API của `tailwindcss`, lấy chính HTML làm nguồn class. Cài `injectTourDesign`: chèn `<style>` vào trang và đặt `data-theme` lên `<html>`.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS. Chạy thêm `npm run test:pack` để chắc chắn font và Tailwind có trong tarball.
-- [ ] **Bước 5:** commit với message `feat(tour): port ds.css, Be Vietnam Pro and precompiled Tailwind into tour pages`.
+- [x] **Bước 1:** viết test `trang dùng class ds-eyebrow và aspect-[9/16] render ra font Be Vietnam Pro và tile cao 1920`. Test đo trong Chromium: `getComputedStyle(h1).fontFamily` chứa `Be Vietnam Pro`, `document.fonts.check('900 40px "Be Vietnam Pro"')` trả về true, và tile có `height === 1920`.
+- [x] **Bước 2:** chạy `node --test tests/v10-html-tour.test.mjs`. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài `compileTourCss` bằng API của `tailwindcss`, lấy chính HTML làm nguồn class. Cài `injectTourDesign`: chèn `<style>` vào trang và đặt `data-theme` lên `<html>`.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS. Chạy thêm `npm run test:pack` để chắc chắn font và Tailwind có trong tarball.
+- [x] **Bước 5:** commit với message `feat(tour): port ds.css, Be Vietnam Pro and precompiled Tailwind into tour pages`.
 
 ### Task 1.2: Trang nhiều tile 9:16 và camera hard cut như legacy
 
@@ -197,11 +200,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Consumes: `injectTourDesign` (Task 1.1).
 - Produces: scene của tour có thêm `tileId: string`.
 
-- [ ] **Bước 1:** viết test `tour 3 tile: mỗi cảnh chỉ thấy đúng tile của nó`. Ở frame giữa mỗi cảnh, đo phần khung ngoài tile hiện tại: chênh lệch màu so với nền dưới 2%. Thêm ca `assertMatchesGolden` với `fixtures/visual-golden/tour/mattpocock-skills`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê trong phần Files.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS, SSIM ≥ 0,90 so với ảnh mẫu legacy ở chế độ không Chibi.
-- [ ] **Bước 5:** commit với message `fix(tour): full 9:16 tiles with hard-cut camera, hide inactive tiles`.
+- [x] **Bước 1:** viết test `tour 3 tile: mỗi cảnh chỉ thấy đúng tile của nó`. Ở frame giữa mỗi cảnh, đo phần khung ngoài tile hiện tại: chênh lệch màu so với nền dưới 2%. Thêm ca `assertMatchesGolden` với `fixtures/visual-golden/tour/mattpocock-skills`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê trong phần Files.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS, SSIM ≥ 0,90 so với ảnh mẫu legacy ở chế độ không Chibi.
+- [x] **Bước 5:** commit với message `fix(tour): full 9:16 tiles with hard-cut camera, hide inactive tiles`.
 
 ### Task 1.3: Port prompt sinh trang và bước kiểm tra trang của legacy
 
@@ -217,11 +220,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Consumes: `auditPage` (Task 0.3), `injectTourDesign` (Task 1.1).
 - Produces: `assembleTourPagePrompt(source, template, config, repairing, { theme, chibi, violations })`.
 
-- [ ] **Bước 1:** viết test `prompt trang chứa recipe tile và luật pb-96; khi chibi bật thì prompt nói rõ dải y≥1536 phải trống`. Viết thêm test `trang có stat và unit chung một hàng baseline bị từ chối rồi sửa lại một lần`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(tour): port legacy page and camera prompts with layout validation`.
+- [x] **Bước 1:** viết test `prompt trang chứa recipe tile và luật pb-96; khi chibi bật thì prompt nói rõ dải y≥1536 phải trống`. Viết thêm test `trang có stat và unit chung một hàng baseline bị từ chối rồi sửa lại một lần`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(tour): port legacy page and camera prompts with layout validation`.
 
 ### Task 1.4: Đổi `repo-tour` sang trang AI chế độ repo
 
@@ -232,11 +235,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/media/render.mjs`. Run cũ có `renderer.version` cũ thì render bằng runtime đã ghim, hoặc báo `renderer_version_mismatch`.
 - Test: `tests/v08-github-trending.test.mjs`, `tests/v10-html-tour.test.mjs`.
 
-- [ ] **Bước 1:** viết test `repo-tour sinh trang có tile intro GitHub với owner/repo, stars, forks khớp nguồn`. Viết thêm test `resume run repo-tour tạo trước thay đổi không trộn plan cũ với trang mới`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS. Render fixture `mattpocock-skills` ở 1080×1920, 30 fps, và so với ảnh mẫu legacy.
-- [ ] **Bước 5:** commit với message `feat(repo-tour): generate repository tour pages like legacy repo mode`.
+- [x] **Bước 1:** viết test `repo-tour sinh trang có tile intro GitHub với owner/repo, stars, forks khớp nguồn`. Viết thêm test `resume run repo-tour tạo trước thay đổi không trộn plan cũ với trang mới`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS. Render fixture `mattpocock-skills` ở 1080×1920, 30 fps, và so với ảnh mẫu legacy.
+- [x] **Bước 5:** commit với message `feat(repo-tour): generate repository tour pages like legacy repo mode`.
 
 ### Task 1.5: Port lớp trình bày của HtmlTour
 
@@ -250,11 +253,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 **Interfaces:**
 - Produces: các props `branding`, `topics`, `repoLabels` và `browserIntro` của composition `html-tour`, cùng tên trường với `contents.tour.generated.json` của legacy.
 
-- [ ] **Bước 1:** thêm 4 frame vào `golden.json` của tour: intro, chip rail, phụ đề đang tô từ, end card. Viết test so SSIM cho 4 frame này.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** port các component, chỉ sửa đường import. Không chỉnh giao diện.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS, cả 12 frame đạt SSIM ≥ 0,90.
-- [ ] **Bước 5:** commit với message `feat(tour): port legacy HtmlTour presentation layer`.
+- [x] **Bước 1:** thêm 4 frame vào `golden.json` của tour: intro, chip rail, phụ đề đang tô từ, end card. Viết test so SSIM cho 4 frame này.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** port các component, chỉ sửa đường import. Không chỉnh giao diện.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS, cả 12 frame đạt SSIM ≥ 0,90.
+- [x] **Bước 5:** commit với message `feat(tour): port legacy HtmlTour presentation layer`.
 
 ### Task 1.6: Chibi trong HTML Tour theo vùng presenter
 
@@ -264,11 +267,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/generation.mjs`. Camera prompt khi Chibi bật nhận danh sách ID phần tử con trong từng tile để chọn `highlight`.
 - Test: `tests/v10-html-tour.test.mjs`.
 
-- [ ] **Bước 1:** viết test `tour có chibi: vùng y<1536 giống ảnh mẫu không chibi (SSIM ≥ 0,95 trên vùng crop 1080×1536)`. Viết thêm test `mũi tên kết thúc trong hộp của phần tử được trỏ` và `target bị ẩn thì pose về neutral, không có mũi tên`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(tour): place Chibi in the presenter band and point at measured elements`.
+- [x] **Bước 1:** viết test `tour có chibi: vùng y<1536 giống ảnh mẫu không chibi (SSIM ≥ 0,95 trên vùng crop 1080×1536)`. Viết thêm test `mũi tên kết thúc trong hộp của phần tử được trỏ` và `target bị ẩn thì pose về neutral, không có mũi tên`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(tour): place Chibi in the presenter band and point at measured elements`.
 
 ---
 
@@ -281,11 +284,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `scripts/legacy-config-to-plan.mjs`. Bỏ danh sách `unmapped`.
 - Test: `tests/m1.test.mjs`, `tests/v14-template-parity.test.mjs`.
 
-- [ ] **Bước 1:** viết test `legacyToPlan('slide') không còn trường unmapped` và `plan cũ không có trường mới vẫn hợp lệ`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** sửa schema.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(slide): extend slide-plan schema with legacy role, motion and hero fields`.
+- [x] **Bước 1:** viết test `legacyToPlan('slide') không còn trường unmapped` và `plan cũ không có trường mới vẫn hợp lệ`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** sửa schema.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(slide): extend slide-plan schema with legacy role, motion and hero fields`.
 
 ### Task 2.2: Port SlideVideo của legacy làm renderer Slide
 
@@ -299,11 +302,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 **Interfaces:**
 - Produces: `planToSlideProps(plan, renderer, style): SlideVideoProps`, đặt trong `runtime/legacy/slide/adapter.mjs`.
 
-- [ ] **Bước 1:** viết test `slide mattpocock-skills khớp ảnh mẫu legacy` cho 8 frame. Viết thêm test `15 loại cảnh render bằng component legacy`: kiểm `data-slide-kind` trên DOM.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** port. Chỉ sửa đường import và adapter.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS, SSIM ≥ 0,90.
-- [ ] **Bước 5:** commit với message `feat(slide): render slides with the ported legacy SlideVideo`.
+- [x] **Bước 1:** viết test `slide mattpocock-skills khớp ảnh mẫu legacy` cho 8 frame. Viết thêm test `15 loại cảnh render bằng component legacy`: kiểm `data-slide-kind` trên DOM.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** port. Chỉ sửa đường import và adapter.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS, SSIM ≥ 0,90.
+- [x] **Bước 5:** commit với message `feat(slide): render slides with the ported legacy SlideVideo`.
 
 ### Task 2.3: Port prompt Slide
 
@@ -314,11 +317,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/template.mjs`. Thêm validator cho các luật của prompt: từ 6 đến 12 slide, tiêu đề tối đa 9 từ, bullet tối đa 12 từ, tối đa 5 bullet, không 3 slide liên tiếp cùng loại, `punch` không quá 1/3 số slide. Khi vi phạm, AI được sửa lại một lần.
 - Test: `tests/v14-template-parity.test.mjs`.
 
-- [ ] **Bước 1:** viết test `plan có 3 slide bullets liên tiếp bị từ chối với thông báo nêu đúng luật`. Viết thêm test `số và đơn vị bị tách dòng bị từ chối`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài validator và chép prompt.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(slide): port legacy slide prompts and enforce per-slide content rules`.
+- [x] **Bước 1:** viết test `plan có 3 slide bullets liên tiếp bị từ chối với thông báo nêu đúng luật`. Viết thêm test `số và đơn vị bị tách dòng bị từ chối`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài validator và chép prompt.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(slide): port legacy slide prompts and enforce per-slide content rules`.
 
 ### Task 2.4: Chibi trong Slide theo vùng presenter
 
@@ -328,11 +331,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/generation.mjs`. Prompt liệt kê `targetId` hợp lệ cho từng loại cảnh.
 - Test: `tests/v14-template-parity.test.mjs`.
 
-- [ ] **Bước 1:** viết test `slide có chibi: vùng y<1536 khớp ảnh mẫu không chibi (SSIM ≥ 0,95)`. Viết thêm test `highlight step-3 làm mũi tên kết thúc trong hộp đo được của step 3`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê. Thay mũi tên `top 61%` cố định bằng tọa độ đo trong Remotion qua `ref`.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(slide): Chibi on every slide kind with measured highlight targets`.
+- [x] **Bước 1:** viết test `slide có chibi: vùng y<1536 khớp ảnh mẫu không chibi (SSIM ≥ 0,95)`. Viết thêm test `highlight step-3 làm mũi tên kết thúc trong hộp đo được của step 3`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê. Thay mũi tên `top 61%` cố định bằng tọa độ đo trong Remotion qua `ref`.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(slide): Chibi on every slide kind with measured highlight targets`.
 
 ---
 
@@ -344,14 +347,14 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Test: `tests/v11-frame-renderer.test.mjs`, thêm ca mới.
 - Sửa: chưa biết file nào, phụ thuộc vào nguyên nhân tìm được.
 
-- [ ] **Bước 1:** viết test `repo-frame 1080×1920: pixel tại (540, 1000) thuộc panel, không phải màu nền #163453`. Chạy bằng plan của fixture `mattpocock-skills`.
-- [ ] **Bước 2:** chạy test. Nếu FAIL, lỗi vẫn còn: tìm nguyên nhân bằng superpowers:systematic-debugging, ghi lại nguyên nhân trong commit message, rồi sửa. Nếu PASS, lỗi chỉ có ở cấu hình canary cũ: kiểm geometry trong `config/trending-modes-e9baad9-8208db4` trên `anhnq-sv` và ghi kết luận vào mục Hiện trạng.
-- [ ] **Bước 3:** chạy `npm test` và `npm run test:frame-library`. Kết quả mong đợi: PASS.
-- [ ] **Bước 4:** commit với message `fix(frame): <nguyên nhân đã xác định>`.
+- [x] **Bước 1:** viết test `repo-frame 1080×1920: pixel tại (540, 1000) thuộc panel, không phải màu nền #163453`. Chạy bằng plan của fixture `mattpocock-skills`.
+- [x] **Bước 2:** chạy test. Nếu FAIL, lỗi vẫn còn: tìm nguyên nhân bằng superpowers:systematic-debugging, ghi lại nguyên nhân trong commit message, rồi sửa. Nếu PASS, lỗi chỉ có ở cấu hình canary cũ: kiểm geometry trong `config/trending-modes-e9baad9-8208db4` trên `anhnq-sv` và ghi kết luận vào mục Hiện trạng.
+- [x] **Bước 3:** chạy `npm test` và `npm run test:frame-library`. Kết quả mong đợi: PASS.
+- [x] **Bước 4:** commit với message `fix(frame): <nguyên nhân đã xác định>`.
 
 ### Task 3.2: Khôi phục luồng sinh HTML riêng cho từng frame của legacy
 
-**Cần anh quyết trước khi làm** (xem câu hỏi cuối tài liệu). Nếu chọn khôi phục:
+Đã chọn khôi phục luồng sinh HTML riêng cho từng frame.
 
 **Files:**
 - Tạo: `templates/frame-ai/`. Template này sinh HTML cho từng frame bằng `prompts/frame-html.md` và `prompts/input-to-frames.md` của legacy, chép nguyên.
@@ -359,11 +362,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `templates/repo-frame/`. Đổi sang `frame-ai` chế độ repo, có GitHub hook và `browserIntro`. Bỏ `repo-page.mjs` sau bước này.
 - Test: `tests/v11-frame-renderer.test.mjs`.
 
-- [ ] **Bước 1:** viết test `frame-ai sinh 3 frame có bố cục khác nhau và qua audit`. Viết thêm test `repo-frame khớp ảnh mẫu legacy` và `nội dung có giá hoặc lời kêu gọi mua bị bộ lọc chặn`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài 3 pha, giữ checkpoint và resume như các pha AI hiện có (`attemptId`, `dispatch_unknown`).
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(frame): restore per-frame AI HTML with story and UI review`.
+- [x] **Bước 1:** viết test `frame-ai sinh 3 frame có bố cục khác nhau và qua audit`. Viết thêm test `repo-frame khớp ảnh mẫu legacy` và `nội dung có giá hoặc lời kêu gọi mua bị bộ lọc chặn`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài 3 pha, giữ checkpoint và resume như các pha AI hiện có (`attemptId`, `dispatch_unknown`).
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(frame): restore per-frame AI HTML with story and UI review`.
 
 ### Task 3.3: Chibi trong Frame theo vùng presenter
 
@@ -373,11 +376,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `runtime/frame.jsx`. Mũi tên dùng hộp đã đo (`measureElementBoxes` đã có sẵn).
 - Test: `tests/v13-frame-chibi.test.mjs`.
 
-- [ ] **Bước 1:** viết test `frame có chibi: auditPage không có overlaps-presenter-band` và `vùng y<1536 khớp bản không chibi (SSIM ≥ 0,95)`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(frame): Chibi in the presenter band with audited page layout`.
+- [x] **Bước 1:** viết test `frame có chibi: auditPage không có overlaps-presenter-band` và `vùng y<1536 khớp bản không chibi (SSIM ≥ 0,95)`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(frame): Chibi in the presenter band with audited page layout`.
 
 ---
 
@@ -389,9 +392,9 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `scripts/capture-legacy-golden.mjs`. Thêm chế độ `frame-library`. Script render `library/index.html` của từng pack bằng dữ liệu mẫu trong `pack.json`, theo đúng cách legacy dùng (`render-frame.mjs`), rồi chụp 3 frame ở 25%, 50% và 90% timeline.
 - Test: `tests/frame-library-media.mjs`.
 
-- [ ] **Bước 1:** viết test `28 pack khớp ảnh mẫu ở dữ liệu mẫu (SSIM ≥ 0,90)`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL ở các pack có lỗi đã liệt kê trong phần Hiện trạng. Ghi danh sách pack fail vào commit message.
-- [ ] **Bước 3:** commit ảnh mẫu và test với message `test(frame-library): golden frames for all 28 packs`.
+- [x] **Bước 1:** viết test `28 pack khớp ảnh mẫu ở dữ liệu mẫu (SSIM ≥ 0,90)`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL ở các pack có lỗi đã liệt kê trong phần Hiện trạng. Ghi danh sách pack fail vào commit message.
+- [x] **Bước 3:** commit ảnh mẫu và test với message `test(frame-library): golden frames for all 28 packs`.
 
 ### Task 4.2: Bỏ các bước làm sai hình trong `frame-library.mjs`
 
@@ -403,9 +406,9 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `templates/frame-library/NOTICE.md`. Ghi đúng các thay đổi so với bản gốc: đổi khung sang 1080×1920, dịch nội dung, đổi font, đổi thời lượng. Bổ sung nguồn gốc của 13 pack đang thiếu.
 - Test: `tests/frame-library-media.mjs`.
 
-- [ ] **Bước 1:** dùng các ca fail của Task 4.1 làm test đỏ.
-- [ ] **Bước 2:** sửa từng mục. Mỗi mục một commit, message theo dạng `fix(frame-library): <mục>`.
-- [ ] **Bước 3:** chạy `npm run test:frame-library`. Kết quả mong đợi: 28/28 pack đạt SSIM ≥ 0,90.
+- [x] **Bước 1:** dùng các ca fail của Task 4.1 làm test đỏ.
+- [x] **Bước 2:** sửa từng mục. Mỗi mục một commit, message theo dạng `fix(frame-library): <mục>`.
+- [x] **Bước 3:** chạy `npm run test:frame-library`. Kết quả mong đợi: 28/28 pack đạt SSIM ≥ 0,90.
 
 ### Task 4.3: Giới hạn tỉ lệ kéo giãn timeline
 
@@ -416,11 +419,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 **Interfaces:**
 - Produces: `libraryClock(sceneSeconds, packSeconds): { rate: number, holdFrom?: number }`. `rate` nằm trong khoảng [0,5; 2]. Cảnh dài hơn `2 × packSeconds` thì phát hết timeline rồi giữ frame cuối. Cảnh ngắn hơn `0,5 × packSeconds` thì phát đoạn đầu với rate 2.
 
-- [ ] **Bước 1:** viết test `libraryClock(1.4, 15).rate === 2` và `libraryClock(150, 15)` trả về `rate` bằng 0,5 kèm `holdFrom`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài `libraryClock`.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `fix(frame-library): bound timeline stretch to 0.5–2x`.
+- [x] **Bước 1:** viết test `libraryClock(1.4, 15).rate === 2` và `libraryClock(150, 15)` trả về `rate` bằng 0,5 kèm `holdFrom`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài `libraryClock`.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `fix(frame-library): bound timeline stretch to 0.5–2x`.
 
 ### Task 4.4: Chibi cho pack của thư viện
 
@@ -429,11 +432,11 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/media/settings.mjs`. Chỉ cho bật Chibi với pack đã khai báo `presenterZone` và qua audit. Các pack khác trả về lỗi `chibi_unsupported_for_pack`, không vẽ đè lên pack.
 - Test: `tests/frame-library-media.mjs`.
 
-- [ ] **Bước 1:** viết test `bật chibi cho frame-swiss-grid trả lỗi chibi_unsupported_for_pack` và `compare-a-b có chibi qua audit`.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
-- [ ] **Bước 3:** cài các thay đổi đã liệt kê.
-- [ ] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 5:** commit với message `feat(frame-library): allow Chibi only on packs that declare a presenter zone`.
+- [x] **Bước 1:** viết test `bật chibi cho frame-swiss-grid trả lỗi chibi_unsupported_for_pack` và `compare-a-b có chibi qua audit`.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: FAIL.
+- [x] **Bước 3:** cài các thay đổi đã liệt kê.
+- [x] **Bước 4:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 5:** commit với message `feat(frame-library): allow Chibi only on packs that declare a presenter zone`.
 
 ---
 
@@ -441,22 +444,58 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 
 ### Task 5.1: Nghiệm thu trên `anhnq-sv`
 
-- [ ] **Bước 1:** cài bản mới bằng `npm run test:pack`, rồi chép tarball lên `anhnq-sv`.
-- [ ] **Bước 2:** chạy `node --test tests/v15-visual-baseline.test.mjs` trên Ubuntu. Kết quả mong đợi: các ảnh đạt SSIM ≥ 0,98 so với ảnh render trên macOS.
+- [x] **Bước 1:** cài bản mới bằng `npm run test:pack`, rồi chép tarball lên `anhnq-sv`.
+- [x] **Bước 2:** chạy `node --test tests/v15-visual-baseline.test.mjs` trên Ubuntu. Kết quả mong đợi: các ảnh đạt SSIM ≥ 0,98 so với ảnh render trên macOS.
 - [ ] **Bước 3:** qua Studio, render `repo-card`, `repo-tour`, `repo-frame` và một pack thư viện cho repo `mattpocock/skills`, mỗi loại có và không có Chibi. Ghi `ffprobe` và contact sheet vào `docs/07-implementation/07-milestones/`.
 
 ### Task 5.2: Ca biên của Chibi trên cả bốn renderer
 
-- [ ] **Bước 1:** viết test `target bị ẩn hoặc ngoài khung thì pose về neutral và không có mũi tên`, áp dụng cho Tour, Slide, Frame và thư viện.
-- [ ] **Bước 2:** chạy test. Kết quả mong đợi: PASS.
-- [ ] **Bước 3:** commit.
+- [x] **Bước 1:** viết test `target bị ẩn hoặc ngoài khung thì pose về neutral và không có mũi tên`, áp dụng cho Tour, Slide, Frame và thư viện.
+- [x] **Bước 2:** chạy test. Kết quả mong đợi: PASS.
+- [x] **Bước 3:** commit.
 
 ### Task 5.3: Cập nhật tài liệu
 
-- [ ] **Bước 1:** sửa `01-video-template-parity.md`. Ghi rõ nghiệm thu của task đó chỉ kiểm hợp đồng, và dẫn sang tài liệu này.
-- [ ] **Bước 2:** thêm dòng V15 (so hình) và V16 (vùng presenter) vào `docs/07-implementation/02-status.md`, kèm SHA và kết quả.
-- [ ] **Bước 3:** cập nhật `docs/01-setup/04-prepare-media.md`, phần Chibi theo vùng presenter.
-- [ ] **Bước 4:** commit với message `docs: record visual parity and presenter zone acceptance`.
+- [x] **Bước 1:** sửa `01-video-template-parity.md`. Ghi rõ nghiệm thu của task đó chỉ kiểm hợp đồng, và dẫn sang tài liệu này.
+- [x] **Bước 2:** thêm dòng V15 (so hình) và V16 (vùng presenter) vào `docs/07-implementation/02-status.md`, kèm SHA và kết quả.
+- [x] **Bước 3:** cập nhật `docs/01-setup/04-prepare-media.md`, phần Chibi theo vùng presenter.
+- [x] **Bước 4:** commit với message `docs: record visual parity and presenter zone acceptance`.
+
+## Tiến độ và sai khác so với kế hoạch
+
+Cập nhật ngày 2026-12-19. Phần 0 đến Phần 5 đã làm trên nhánh `feat/ui-parity-chibi`, từ commit `453ff1a` đến commit cuối của nhánh. Mỗi task có commit riêng, message theo dạng đã ghi ở bước cuối của task. Các chỗ làm khác kế hoạch được ghi dưới đây kèm lý do.
+
+### Phần 0 và Phần 1
+
+- Task 1.4: lượt dựng tạo trước khi đổi renderer không được render bằng runtime cũ đã ghim. Kit ghi phiên bản hợp đồng renderer vào `video.settings.rendererContract` và từ chối lượt dựng có phiên bản khác bằng lỗi `renderer_version_mismatch`, là nhánh "báo rõ cần sinh lại" của kế hoạch. Phiên bản hiện tại: `html-tour` 2, `editorial-slides` 2, `frame` 2, `ads-video` 1.
+- Task 1.5: frame 36 của ảnh mẫu Tour mang `knownDifference`. Legacy nạp trang vào browser intro mà thiếu Tailwind và `ds.css`, nên ảnh mẫu là trang chưa có style. Kit hiện trang có style.
+- Task 1.6: một tile được audit riêng bằng `auditPage` với `root` là tile đó. Đích của Chibi thuộc tile khác thì không có hộp đo và Chibi đứng `neutral`. Camera plan không bị từ chối khi `targetId` thuộc tile khác.
+
+### Phần 2
+
+- Task 2.1: code giữ giới hạn 120 ký tự mỗi dòng thay vì 60 như kế hoạch ghi, để plan cũ và fixture legacy vẫn hợp lệ. Số dòng tối đa nâng lên 14 đúng kế hoạch.
+- Task 2.2: cảnh `repo` dùng hero tiêu đề của legacy. Cảnh `flow` vẫn là cảnh riêng của kit, vẽ bằng token của theme legacy (`runtime/slide-flow.jsx`). Font mono `Menlo` rơi về JetBrains Mono đóng gói trên máy không có Menlo.
+- Task 2.3: commit có message `Use legacy slide prompts verbatim for slide templates`, khác message kế hoạch ghi. Template khai báo `promptFormat: legacy-slides`, kit gửi prompt legacy nguyên văn và luôn có ít nhất một vòng sửa khi plan vi phạm luật của prompt.
+- Task 5.2 phát hiện thêm một lỗi của Task 2.4: ở frame đầu của cảnh, phần tử chưa hiện (độ mờ 0) vẫn được đo, nên Chibi chỉ vào chỗ trống. Bản sửa nằm trong commit `d83aeb1`.
+
+### Phần 3
+
+- Task 3.1: lỗi tái hiện được ở khung 360×640 của bản canary, không tái hiện ở 1080×1920. Nguyên nhân ghi ở mục Hiện trạng, phần Frame.
+- Task 3.2: đã chọn khôi phục. Luồng `frame-ai` có bốn pha AI có checkpoint: plan, review câu chuyện, HTML từng frame, review giao diện. `repo-page.mjs` đã bị xoá. Ảnh mẫu `repo-frame` đạt SSIM từ 0,900 đến 0,976 trên macOS, trong đó frame 602 chỉ đạt 0,9003.
+- Task 3.3: Chibi của trang Frame AI chỉ hiện khi lượt render chọn một profile Chibi. Cue của từng cảnh lấy từ trang: phần tử có `data-presenter-target` và `id` thì Chibi chỉ vào đó, không có thì đứng `neutral`. Pack `frame-chibi` và fixture A/B giữ bố cục đã khai báo, các pack không khai báo dùng `PRESENTER_ZONE`.
+
+### Phần 4
+
+- Task 4.1: ảnh mẫu được chụp từ trang demo mà gallery của legacy dùng (`buildFrameTemplatePreviewHtml`), không qua `render-frame.mjs`. Script thay `__VIDEO_DURATION__` bằng `seconds` của kit và thay A-roll rỗng bằng một clip mẫu 2 giây. Ba pack mang `knownDifference`: `frame-ads-chibi` frame 216, `frame-play-mode` cả ba frame, `vfx-text-cursor` frame 38.
+- Task 4.2: pack A-roll dùng poster trung tính do pack khai báo khi template chưa có clip. Ngoài các mục kế hoạch liệt kê, hai lỗi khác được sửa: trang khai báo UTF-8 sau runtime nội tuyến nên `vfx-text-cursor` hiện chữ lỗi mã hoá, và `vfx-text-cursor` mất xuống dòng cùng dòng ghi nguồn.
+- Task 4.4: `pack.json` khai báo `presenterZone: { "selector": ".presenter-stage" }` hoặc `presenterZone: "none"`, thay cho `presenter: none` như kế hoạch ghi, vì trường `presenter` đã dùng cho loại nhân vật (`compare`, `ads`). Bước audit đo phần ảnh nhân vật không trong suốt và báo lý do `overlaps-presenter-zone`. Lỗi `chibi_unsupported_for_pack` được báo ở cả bước sinh (`presentation.chibi`) và bước preflight (`--chibi-profile`).
+- Trong Phần 4, `NOTICE.md` ghi nguồn của các pack lấy từ frontend-slides và huashu-design (MIT) nhưng chưa kèm văn bản giấy phép. Task 5.3 thêm `templates/frame-library/LICENSE-MIT-frontend-slides` và `templates/frame-library/LICENSE-MIT-huashu-design`.
+
+### Phần 5
+
+- Task 5.1: bản kiểm thử được chép lên `anhnq-sv` bằng `git archive` thay cho tarball của `npm run test:pack`, vì tarball không có `tests/` và `fixtures/`. Bản cài, Studio và service trên máy không bị đụng tới. Lần chạy tìm ra ba lỗi phụ thuộc máy và đã sửa: chữ thường của trang Tour lấy font hệ thống (`083e83b`), chín pack thư viện dừng animation khi máy bật "Reduce motion" (`2e86f2c`, kèm ảnh mẫu chụp lại của chín pack), và mũi tên của end card lấy font hệ thống (`2a35f88`). Frame 525 và 1575 của ảnh mẫu Tour được ghi `knownDifference`, vì ảnh mẫu vẽ chữ thường bằng SF Pro của Mac. Sau các bản sửa, mọi test so hình đạt trên Ubuntu trừ frame 1720 của Tour (end card, 0,8903), do video outro 1440×2560 được Chromium thu nhỏ khác nhau giữa hai máy. Mục tiêu 0,98 giữa Ubuntu và macOS ở bước 2 chỉ đạt với HTML Tour; Slide và `repo-frame` ở mức 0,93 đến 0,99 dù bố cục giống nhau. Bước 3, render qua Studio, chưa làm vì phạm vi của lượt này không cho đụng tới Studio trên máy. Kết quả chi tiết nằm ở [biên bản nghiệm thu trên `anhnq-sv`](../07-milestones/07-ui-parity-anhnq-sv.md).
+- Task 5.2: ca "đích bị ẩn hoặc ngoài khung" không áp dụng được cho pack thư viện, vì pack compare và ads không có đích để trỏ. Thay vào đó, test kiểm hai việc ở mức render: trang pack có chữ dưới ảnh nhân vật thì render dừng với `layout_violation`, và `frame-ads-chibi` render với profile Chibi chỉ đổi phần sân khấu nhân vật. Với Slide, test tìm ra lỗi phần tử chưa hiện vẫn được trỏ tới, đã ghi ở Phần 2. Với Tour, đích nằm ngoài khung thật sự chỉ xảy ra khi `targetId` thuộc tile khác, vì bước sinh trang đã chặn chữ nằm ngoài tile.
+- Task 5.3: ngoài các file kế hoạch liệt kê, tài liệu cập nhật thêm `fixtures/visual-golden/README.md`, `docs/07-implementation/05-tasks/00-README.md`, `docs/07-implementation/07-milestones/` và `templates/frame-library/NOTICE.md`.
 
 ## Ngoài phạm vi
 

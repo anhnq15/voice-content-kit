@@ -74,6 +74,10 @@ MIT-licensed skill into an animated timeline; the `provenance` block of each
 - `frame-pentagram-stat` ← huashu-design, `assets/showcases/ppt/ppt-pentagram.html`
 - `frame-takram-organic` ← huashu-design, `assets/showcases/ppt/ppt-takram.html`
 
+The MIT license texts of both sources ship next to this notice:
+`LICENSE-MIT-frontend-slides` (Copyright (c) 2025 Zara Zhang) and
+`LICENSE-MIT-huashu-design` (Copyright (c) 2026 alchaincyf).
+
 create-video-from-md translated their on-screen copy to Vietnamese.
 
 ## create-video-from-md templates
@@ -139,7 +143,9 @@ that the result still looks the same.
 
 Licenses:
 
-- Apache-2.0 and MIT terms are included alongside this notice. Refer to each
+- Apache-2.0 and MIT terms are included alongside this notice
+  (`LICENSE-Apache-2.0`, `LICENSE-MIT-Nate-Herk`, `LICENSE-MIT-Tailwind`,
+  `LICENSE-MIT-frontend-slides`, `LICENSE-MIT-huashu-design`). Refer to each
   pack's original `library/template.html-video.yaml` for upstream provenance.
 - The Compare A/B poses and Ads Chibi illustrations come from the pinned source
   checkout and retain their original terms.

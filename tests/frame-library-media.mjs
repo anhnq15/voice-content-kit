@@ -347,6 +347,13 @@ test('NOTICE gives the source of every pack and the changes the kit made', async
     assert.ok(notice.includes(change), `NOTICE.md records: ${change}`);
   }
   assert.doesNotMatch(notice, /Redistributed unmodified|HTML \+ composition files unchanged/);
+  // The MIT sources of the nexu-io packs ship their license text with the kit.
+  for (const [file, holder] of [['LICENSE-MIT-frontend-slides', 'Zara Zhang'], ['LICENSE-MIT-huashu-design', 'alchaincyf']]) {
+    assert.ok(notice.includes(`\`${file}\``), `NOTICE.md names ${file}`);
+    const text = await readFile(join(library, file), 'utf8');
+    assert.match(text, new RegExp(`^MIT License\\n\\nCopyright \\(c\\) \\d{4} ${holder}`, 'u'));
+    assert.match(text, /The above copyright notice and this permission notice shall be included/u);
+  }
 });
 
 const chibiPacks = catalog.filter((id) => id.startsWith('frame-compare-a-b') || id === 'frame-ads-chibi');

@@ -9,7 +9,8 @@ sources:
   - docs/07-implementation/07-milestones/04-m3-release.md
   - docs/07-implementation/07-milestones/05-m4-legacy-integration.md
   - docs/07-implementation/07-milestones/06-ubuntu-arm64-acceptance.md
-last_verified: 2026-12-14
+  - docs/07-implementation/07-milestones/07-ui-parity-anhnq-sv.md
+last_verified: 2026-12-19
 ---
 
 # Bằng chứng nghiệm thu Voice Content Kit
@@ -19,5 +20,6 @@ last_verified: 2026-12-14
 - [M2 · Media](03-m2-video.md) ghi TTS, caption và Slide headless.
 - [M3 · Phát hành](04-m3-release.md) ghi gói cài và phép thử. [Ubuntu ARM64 trong OrbStack](06-ubuntu-arm64-acceptance.md) ghi lại ca trên máy ảo.
 - [M4 · Tích hợp legacy](05-m4-legacy-integration.md) ghi fixture bridge và bàn giao scheduler.
+- [So hình và vùng presenter trên `anhnq-sv`](07-ui-parity-anhnq-sv.md) ghi kết quả SSIM của Slide, HTML Tour, `repo-frame` và thư viện Frame trên máy render Ubuntu, cùng ba lỗi phụ thuộc máy đã sửa.
 
 [Trạng thái](../02-status.md) tóm tắt phạm vi đã có bằng chứng theo từng mốc.

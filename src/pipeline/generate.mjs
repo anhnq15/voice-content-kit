@@ -161,6 +161,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
 
     const { source: snapshot, template } = await artifacts.snapshots(run);
+    if (run.video) assertTrendingSource(snapshot, template, true);
     const editorial = usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
@@ -322,7 +323,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
     const requestEditorialRevision = async (attempt, error) => {
       run.generation.trendingFeedback = error instanceof TrendingRevision
-        ? error.message : `Bản trước chưa hợp lệ theo schema Slide. ${error.message.slice(0, 250)}`;
+        ? error.message : `Bản trước chưa hợp lệ theo cấu trúc kịch bản. ${error.message.slice(0, 250)}`;
       await update('failed', attempt, { code: 'trending_revision' });
       return { committed: false, failover: false, error: editorialError() };
     };

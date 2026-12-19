@@ -13,7 +13,7 @@ import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/st
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
 import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
-import { durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
+import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
 
 export async function videoState({ settings, reference, referenceHash, presenter }, runDir) {
   if (reference) {
@@ -108,8 +108,9 @@ export async function resumeVideo(
       onVideoStage?.(state);
     };
 
+    const { template, source } = await artifacts.snapshots(run);
+    assertTrendingSource(source, template, true);
     try {
-      const { template, source } = await artifacts.snapshots(run);
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       const renderer = { ...template.manifest.renderer, ...settings.geometry };
       const { fps, composition } = renderer;

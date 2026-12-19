@@ -86,5 +86,20 @@
       "#benefit-1, #benefit-2, #benefit-3": "benefits",
       "#product": "product"
     }
+  },
+  "sample": {
+    "data": {
+      "eyebrow": "THỜI TRANG · NEW DROP",
+      "headline": "MẶC ĐẸP\nTHEO CHẤT RIÊNG",
+      "description": "Phom hiện đại, dễ phối và thoải mái suốt ngày dài.",
+      "benefits": [
+        "Chất liệu mềm",
+        "Dễ phối đồ",
+        "Phom thoải mái"
+      ],
+      "product": "BỘ SƯU TẬP MỚI",
+      "persona": "fashion",
+      "presenterPosition": "right"
+    }
   }
 }

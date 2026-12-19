@@ -34,5 +34,11 @@
       ".hook-motion-graphics, .swiss-title, .vignelli-title": "headline",
       ".hook-wrote-themselves, .figma-footer, .carson-line-2, .wes-text-top, .vignelli-subtitle": "emphasis"
     }
+  },
+  "sample": {
+    "data": {
+      "headline": "đồ họa\nchuyển động",
+      "emphasis": "tự viết nên chính mình?"
+    }
   }
 }

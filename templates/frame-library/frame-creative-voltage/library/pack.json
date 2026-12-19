@@ -53,5 +53,17 @@
       ".script": "script",
       ".caption": "caption"
     }
+  },
+  "sample": {
+    "data": {
+      "meta": "// CHẾ ĐỘ SÁNG TẠO · BẬT",
+      "display_lines": [
+        "Dựng",
+        "mọi",
+        "video."
+      ],
+      "script": "để nó chuyển động",
+      "caption": "html-video · creative voltage"
+    }
   }
 }

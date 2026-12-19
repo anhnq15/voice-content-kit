@@ -83,5 +83,17 @@
       "at": 8.3,
       "volume": 0.2
     }
-  ]
+  ],
+  "sample": {
+    "data": {
+      "problem": "Quản lý",
+      "product": "DEVTOOL",
+      "benefits": [
+        "Lên kế hoạch",
+        "Xây dựng",
+        "Giám sát"
+      ],
+      "cta": "Bắt đầu ngay — devtool.app"
+    }
+  }
 }

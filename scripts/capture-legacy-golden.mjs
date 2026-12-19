@@ -3,6 +3,14 @@
 // golden frames listed in fixtures/visual-golden/<renderer>/<case>/golden.json.
 //
 //   node scripts/capture-legacy-golden.mjs <slide|tour|frame> <case> --legacy <path> [--work <dir>] [--keep]
+//   node scripts/capture-legacy-golden.mjs frame-library <pack|all> --legacy <path> [--work <dir>] [--keep]
+//
+// frame-library mode shoots each Frame library pack from the legacy pack itself
+// (templates/frame/<pack>), the way legacy shows a pack: the Voice UI template
+// demo (src/voice/frame-template-preview.mjs) mounts its compositions and seeks
+// GSAP timelines and CSS animations. Frames are taken at 25%, 50% and 90% of
+// the kit pack's timeline (pack.json seconds). A-roll packs get a fixture
+// talking-head clip for __VIDEO_SRC__ (legacy leaves it empty in the demo).
 //
 // The legacy checkout must be at LEGACY_SHA. Its tracked files are exported with
 // `git archive HEAD` into a scratch directory, so uncommitted edits in the
@@ -15,8 +23,10 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
+import { capturePage, launchBrowser } from '../tests/support/page-capture.mjs';
 import { extractFrames } from '../tests/support/visual.mjs';
 
 export const LEGACY_SHA = '87f26b2';
@@ -169,12 +179,174 @@ export async function captureGolden({ renderer, name, legacy, work: workArg, kee
   }
 }
 
+export const FRAME_LIBRARY_POINTS = [0.25, 0.5, 0.9];
+const FRAME_LIBRARY = join(REPO, 'templates', 'frame-library');
+const A_ROLL_POSTER = join(REPO, 'fixtures', 'visual', 'frame-library', 'a-roll-poster.jpg');
+// Remote A-roll clips some upstream packs reference; the golden uses the fixture clip instead.
+const REMOTE_A_ROLL = /https:\/\/gen-os-static\.s3\.us-east-2\.amazonaws\.com\/[^"']+\.mp4/g;
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.webm': 'video/webm',
+  '.json': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+};
+
+export async function frameLibraryPacks() {
+  const entries = await readdir(FRAME_LIBRARY, { withFileTypes: true });
+  return entries.filter((entry) => entry.isDirectory() && existsSync(join(FRAME_LIBRARY, entry.name, 'library', 'pack.json')))
+    .map(({ name }) => name).sort();
+}
+
+/** Golden frame times of a pack: 25%, 50% and 90% of its kit timeline. */
+export function frameLibraryTimes(seconds) {
+  return FRAME_LIBRARY_POINTS.map((point) => Math.round(seconds * point * 1000) / 1000);
+}
+
+/** Serve one legacy pack directory plus the demo page and the fixture A-roll clip. */
+async function servePack(dir, routes) {
+  const server = createServer(async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    try {
+      if (!resolve(join(dir, path)).startsWith(resolve(dir))) throw new Error('outside');
+      const body = routes[path] ?? await readFile(join(dir, path));
+      res.writeHead(200, { 'Content-Type': CONTENT_TYPES[extname(path)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+/** Everything the page shows is loaded: stylesheets, every declared font face and A-roll clips. */
+function legacyReady() {
+  return (async () => {
+    if (document.readyState !== 'complete') await new Promise((done) => addEventListener('load', done, { once: true }));
+    await document.fonts.ready;
+    const faces = [];
+    document.fonts.forEach((face) => faces.push(face.load().catch(() => {})));
+    await Promise.all(faces);
+    await document.fonts.ready;
+    for (const video of document.querySelectorAll('video[src]')) {
+      if (video.readyState >= 2) continue;
+      await new Promise((done) => {
+        video.addEventListener('loadeddata', done, { once: true });
+        video.addEventListener('error', done, { once: true });
+        setTimeout(done, 5000);
+      });
+    }
+    await new Promise((done) => setTimeout(done, 300));
+  })();
+}
+
+/**
+ * The demo seeks the timelines of its compositions. Packs that register a
+ * timeline of their own (compare, ads) play it from t0 in render-frame.mjs
+ * (startRenderTimelines restarts every window.__timelines entry), so those
+ * are paused and put at the same time here.
+ */
+function legacySeek(seconds) {
+  window.__frameTemplatePreview.seek(seconds);
+  const hosted = new Set([...document.querySelectorAll('[data-composition-id]')].map((element) => element.getAttribute('data-composition-id')));
+  for (const [id, timeline] of Object.entries(window.__timelines ?? {})) {
+    if (hosted.has(id) || typeof timeline?.seek !== 'function') continue;
+    timeline.pause();
+    timeline.seek(seconds, false);
+  }
+}
+
+export async function captureFrameLibraryGolden({ packs, legacy, work: workArg, keep = false }) {
+  const legacyRoot = resolve(legacy);
+  const head = await git(legacyRoot, ['rev-parse', 'HEAD']);
+  if (!head.startsWith(LEGACY_SHA)) throw new Error(`legacy checkout is at ${head}, expected ${LEGACY_SHA}`);
+  const work = workArg ? resolve(workArg) : await mkdtemp(join(tmpdir(), 'legacy-golden-'));
+  await mkdir(work, { recursive: true });
+  const browser = await launchBrowser();
+  const results = [];
+  try {
+    await exportLegacy(legacyRoot, work);
+    const preview = await import(pathToFileURL(join(work, 'src', 'voice', 'frame-template-preview.mjs')).href);
+    const clip = join(work, 'a-roll.webm');
+    await run('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-loop', '1', '-i', A_ROLL_POSTER, '-t', '2', '-r', '30',
+      '-c:v', 'libvpx-vp9', '-lossless', '1', '-pix_fmt', 'yuv420p', clip]);
+    const clipBytes = await readFile(clip);
+    for (const id of packs) {
+      const dir = join(work, 'templates', 'frame', id);
+      const meta = await readJson(join(dir, 'template.json'));
+      const { seconds } = await readJson(join(FRAME_LIBRARY, id, 'library', 'pack.json'));
+      const aRoll = (html) => html.replaceAll('__VIDEO_SRC__', '/__a-roll.webm').replace(REMOTE_A_ROLL, '/__a-roll.webm');
+      const entryHtml = aRoll(await readFile(join(dir, meta.entry), 'utf8'));
+      const compositionHtmlBySrc = {};
+      for (const src of preview.frameTemplateCompositionSources(entryHtml)) {
+        const file = join(dirname(join(dir, meta.entry)), src);
+        if (existsSync(file)) compositionHtmlBySrc[src] = aRoll(await readFile(file, 'utf8'));
+      }
+      // The demo infers its length from data-duration attributes, which for packs that use
+      // __VIDEO_DURATION__ is the first fixed sub-composition only (1.86 s for swiss-grid).
+      // The golden plays the pack for the length the kit gives it, as __VIDEO_DURATION__ intends.
+      const { durationSec } = preview.inspectFrameTemplatePreview({ entryHtml, meta });
+      const html = preview.buildFrameTemplatePreviewHtml({ entryHtml, compositionHtmlBySrc, durationSec: seconds });
+      const entryUrl = `/${meta.entry.replace(/[^/]+$/, '')}__golden-demo.html`;
+      await writeFile(join(dir, entryUrl), html);
+      const { server, base } = await servePack(dir, { '/__a-roll.webm': clipBytes });
+      const goldenDir = join(REPO, 'fixtures', 'visual-golden', 'frame-library', id);
+      await mkdir(goldenDir, { recursive: true });
+      const previous = existsSync(join(goldenDir, 'golden.json')) ? await readJson(join(goldenDir, 'golden.json')) : { frames: [] };
+      try {
+        const times = frameLibraryTimes(seconds);
+        const files = await capturePage(browser, `${base}${entryUrl}?autoplay=0`, times, goldenDir, {
+          prepare: legacyReady, seek: legacySeek,
+          name: (time) => `frame-${String(Math.round(time * 30)).padStart(6, '0')}.png`,
+        });
+        for (const file of files) await compressPng(file);
+        const frames = times.map((time, index) => {
+          const frame = Math.round(time * 30);
+          const kept = previous.frames.find((entry) => entry.frame === frame);
+          return {
+            frame, seconds: time, file: `frame-${String(frame).padStart(6, '0')}.png`,
+            note: `${Math.round(FRAME_LIBRARY_POINTS[index] * 100)}% of the ${seconds}s pack timeline`,
+            ...(kept?.knownDifference && { knownDifference: kept.knownDifference }),
+          };
+        });
+        const result = {
+          legacySha: head,
+          command: `Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/${id}, seeked with __frameTemplatePreview.seek(t) and every other window.__timelines entry at t`,
+          renderer: 'frame-library',
+          case: id,
+          capturedAt: new Date().toISOString(),
+          source: 'git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them',
+          legacyDurationSec: durationSec,
+          seconds,
+          ...(/__a-roll\.webm/.test(html) && { aRoll: 'fixtures/visual/frame-library/a-roll-poster.jpg as a 2 s VP9 clip for __VIDEO_SRC__ and remote A-roll URLs' }),
+          frames,
+        };
+        await writeJson(join(goldenDir, 'golden.json'), result);
+        results.push({ id, goldenDir, frames: frames.length });
+        console.log(`[capture] ${id}: ${frames.length} frame(s) at ${times.join(', ')}s`);
+      } finally {
+        server.close();
+      }
+    }
+    return results;
+  } finally {
+    await browser.close({ silent: true });
+    if (!keep) await rm(work, { recursive: true, force: true });
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const option = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
   const [renderer, name] = args.filter((arg, index) => !arg.startsWith('--') && !['--legacy', '--work'].includes(args[index - 1]));
   const legacy = option('--legacy') ?? join(REPO, '..', 'create-video-from-md', 'my-ai-news-video');
   try {
+    if (renderer === 'frame-library') {
+      const packs = name === 'all' ? await frameLibraryPacks() : [name];
+      const results = await captureFrameLibraryGolden({ packs, legacy, work: option('--work'), keep: args.includes('--keep') });
+      console.log(`[capture] ${results.length} pack(s) → fixtures/visual-golden/frame-library/`);
+      process.exit(0);
+    }
     const { goldenDir, result, video } = await captureGolden({ renderer, name, legacy, work: option('--work'), keep: args.includes('--keep') });
     console.log(`[capture] ${result.frames.length} golden frame(s) → ${goldenDir}`);
     if (args.includes('--keep')) console.log(`[capture] legacy render kept at ${video}`);

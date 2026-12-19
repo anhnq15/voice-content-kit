@@ -55,5 +55,49 @@
       "h1": "title",
       ".kicker:first-child": "subtitle"
     }
+  },
+  "sample": {
+    "data": {
+      "title": "Người dùng AI agent bứt phá theo hai nhịp sau 2024 — nhịp đầu nhờ Claude / GPT trên đám mây, nhịp sau nhờ CLI agent chạy cục bộ.",
+      "subtitle": "TOÀN CẦU · NGƯỜI DÙNG HÀNG THÁNG · 2018–2026",
+      "data": [
+        {
+          "label": "'18",
+          "value": 17.78
+        },
+        {
+          "label": "'19",
+          "value": 26.67
+        },
+        {
+          "label": "'20",
+          "value": 44.44
+        },
+        {
+          "label": "'21",
+          "value": 71.11
+        },
+        {
+          "label": "'22",
+          "value": 115.56
+        },
+        {
+          "label": "'23",
+          "value": 177.78
+        },
+        {
+          "label": "'24",
+          "value": 266.67
+        },
+        {
+          "label": "'25",
+          "value": 400
+        },
+        {
+          "label": "'26",
+          "value": 586.67
+        }
+      ]
+    }
   }
 }

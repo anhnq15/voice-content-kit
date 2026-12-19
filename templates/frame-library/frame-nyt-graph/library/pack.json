@@ -82,5 +82,37 @@
       ".key-item:last-child .key-text": "lineLabel",
       ".key-item:first-child .key-text": "barLabel"
     }
+  },
+  "sample": {
+    "data": {
+      "title": "Doanh thu và tỷ lệ chuyển đổi",
+      "subtitle": "Th1–Th6 2024, đơn vị: ngàn USD",
+      "barLabel": "Doanh thu",
+      "lineLabel": "Tỷ lệ chuyển đổi",
+      "labels": [
+        "Th1",
+        "Th2",
+        "Th3",
+        "Th4",
+        "Th5",
+        "Th6"
+      ],
+      "values": [
+        8,
+        12,
+        15,
+        11,
+        18,
+        22
+      ],
+      "rates": [
+        2.1,
+        2.8,
+        3.2,
+        2.9,
+        3.8,
+        4.2
+      ]
+    }
   }
 }

@@ -41,5 +41,12 @@
       "h1 + p": "subheadline",
       ".chip": "cta"
     }
+  },
+  "sample": {
+    "data": {
+      "headline": "HTML đẹp nhất là\nkhi bạn quên mất\nnó là HTML.",
+      "subheadline": "HTML Anything · 75 mẫu đẳng cấp thế giới · không cần API key",
+      "cta": "HTML ANYTHING · LIQUID HERO\n2026 · 1080 × 1920"
+    }
   }
 }

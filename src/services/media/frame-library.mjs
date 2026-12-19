@@ -226,6 +226,28 @@ function prepareMarkup($, owner, pack, data, depth = 0) {
 
 function preparePage(template, window, timing, cues, chibiImages, gallery = false) {
   const { frameLibrary: pack, presentation } = template;
+  const segments = pack.presenter === 'compare' && presentation.chibi
+    ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
+      at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
+      state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
+    }))
+    : [];
+  return libraryPage(template, window.data, segments, chibiImages, gallery);
+}
+
+/**
+ * The pack page filled with the pack's own sample (pack.json `sample`: the
+ * upstream copy as data, plus the upstream presenter timeline for compare
+ * packs). Golden-frame tests compare it with the legacy pack.
+ */
+export function frameSamplePage(template, { chibiImages } = {}) {
+  const { sample } = template.frameLibrary;
+  if (!sample?.data) throw new Error(`Frame library pack has no sample: ${template.manifest.id}`);
+  return libraryPage(template, sample.data, template.presentation.chibi ? sample.presenter ?? [] : [], chibiImages);
+}
+
+function libraryPage(template, input, segments, chibiImages, gallery = false) {
+  const { frameLibrary: pack, presentation } = template;
   const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
   if (pack.character) {
     const snapshot = chibiImages?.motion;
@@ -235,12 +257,6 @@ function preparePage(template, window, timing, cues, chibiImages, gallery = fals
       $(`#skin-${part}`).attr('href', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);
     }
   }
-  const segments = pack.presenter === 'compare' && presentation.chibi
-    ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
-      at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
-      state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
-    }))
-    : [];
   if (pack.presenter && !presentation.chibi) $('.presenter-stage img').removeAttr('src');
   if (pack.presenter && presentation.chibi && chibiImages) {
     const spriteNames = pack.presenter === 'compare'
@@ -252,12 +268,12 @@ function preparePage(template, window, timing, cues, chibiImages, gallery = fals
     }
   }
   if (pack.presenter === 'compare') {
-    setCopy($, '#card-a .tech-mark', [...window.data.sideA.title][0]);
-    setCopy($, '#card-b .tech-mark', [...window.data.sideB.title][0]);
-    $('.comparison-board').attr('aria-label', `${window.data.sideA.title} và ${window.data.sideB.title}`);
+    setCopy($, '#card-a .tech-mark', [...input.sideA.title][0]);
+    setCopy($, '#card-b .tech-mark', [...input.sideB.title][0]);
+    $('.comparison-board').attr('aria-label', `${input.sideA.title} và ${input.sideB.title}`);
   }
   const data = pack.presenter === 'ads' && !presentation.chibi
-    ? { ...window.data, presenterPosition: 'center' } : window.data;
+    ? { ...input, presenterPosition: 'center' } : input;
   prepareMarkup($, pack.entry, pack, data);
   const scripts = `window.__kitInput = ${scriptJSON(data)}; window.__kitPresenter = ${scriptJSON(segments)};
     window.__hvPlayed = true; window.__timelines = {};

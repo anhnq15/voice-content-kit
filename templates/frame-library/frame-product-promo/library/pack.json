@@ -56,5 +56,17 @@
       ".tagline": "cta",
       ".url-text": "product"
     }
+  },
+  "sample": {
+    "data": {
+      "intro": "Thiết kế không giới hạn",
+      "benefits": [
+        "Nút/Chính",
+        "Card/Sản phẩm",
+        "Nav/Tiêu đề"
+      ],
+      "cta": "Không có thứ gì vĩ đại được tạo ra một mình.",
+      "product": "devtool.app"
+    }
   }
 }

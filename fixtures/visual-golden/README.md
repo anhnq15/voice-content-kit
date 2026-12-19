@@ -41,3 +41,23 @@ Cần chụp lại khi legacy đổi giao diện, hoặc khi fixture trong `fixt
 Muốn đổi danh sách frame thì sửa `frames` trong `golden.json`, giữ trường `note`, rồi chạy lại bước 2.
 
 Render Frame của legacy là quay thời gian thực bằng Playwright, nên điểm chuyển cảnh có thể lệch một hai frame giữa các lần chụp. Slide và Tour render bằng Remotion nên lần nào cũng ra cùng một kết quả.
+
+## Thư viện Frame
+
+Ảnh mẫu của 28 pack thư viện nằm ở `fixtures/visual-golden/frame-library/<pack>/`. Mỗi pack có 3 ảnh, chụp ở 25%, 50% và 90% thời lượng mà kit dành cho pack, tức trường `seconds` trong `pack.json`. Ảnh được chụp từ chính pack gốc của legacy (`templates/frame/<pack>`), không đi qua code của kit. Script dựng trang demo bằng `buildFrameTemplatePreviewHtml` của Voice UI, cũng là trang mà gallery của legacy hiển thị. Trang demo gắn các composition con, rồi tua timeline GSAP và animation CSS tới thời điểm cần chụp. Pack compare và ads tự đăng ký timeline vào `window.__timelines`. Script tua cả các timeline này tới cùng thời điểm, giống cách `render-frame.mjs` phát mọi timeline từ t0.
+
+Lần chụp khác demo của legacy ở ba điểm:
+
+- Thời lượng. Demo tự suy thời lượng từ thuộc tính `data-duration`. Với pack dùng `__VIDEO_DURATION__`, giá trị suy ra chỉ là độ dài của composition con đầu tiên, ví dụ swiss-grid chỉ được 1,86 giây. Script thay `__VIDEO_DURATION__` bằng `seconds` của kit. `golden.json` ghi cả hai giá trị, trong `legacyDurationSec` và `seconds`.
+- A-roll. Demo để `__VIDEO_SRC__` rỗng. Script thay bằng một clip VP9 dài 2 giây dựng từ ảnh `fixtures/visual/frame-library/a-roll-poster.jpg`. URL A-roll trên S3 của kinetic-type cũng được thay bằng clip này.
+- Mạng. Font, Tailwind và GSAP được tải từ CDN đúng như pack khai báo, nên máy chụp cần có mạng.
+
+Phía kit, `npm run test:frame-library` dựng trang của từng pack bằng dữ liệu `sample` trong `pack.json`. `sample.data` là chữ gốc của pack, viết lại thành dữ liệu theo `bindings` của pack. Pack compare có thêm `sample.presenter`, là timeline presenter gốc. Test mở trang trong cùng bản Chrome, tua bằng clock của kit (`runtime/frame-library-clock.js`), chụp màn hình rồi so SSIM với ảnh mẫu.
+
+Lệnh chụp lại:
+
+```sh
+node scripts/capture-legacy-golden.mjs frame-library <pack|all> --legacy ../create-video-from-md/my-ai-news-video
+```
+
+Khi chụp lại, script giữ các trường `knownDifference` đã ghi trong `golden.json`.

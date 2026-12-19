@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { frameGalleryPage } from '../src/services/media/frame-library.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
+import { compareLibraryPack } from './support/frame-library-golden.mjs';
+import { launchBrowser } from './support/page-capture.mjs';
 
 const catalog = [
   'frame-ads-chibi', 'frame-bold-poster', 'frame-bold-signal', 'frame-build-minimal',
@@ -19,6 +21,7 @@ const catalog = [
   'frame-warm-grain', 'vfx-text-cursor',
 ];
 const library = fileURLToPath(new URL('../templates/frame-library/', import.meta.url));
+const goldens = fileURLToPath(new URL('../fixtures/visual-golden/frame-library/', import.meta.url));
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 
 const fixtureVoice = `#!/usr/bin/env node
@@ -135,4 +138,25 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     }
   }
   assert.equal(gatewayCalls, 34);
+});
+
+test('28 packs match the golden frames of the legacy pack at their sample data (SSIM >= 0.90)', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-frame-library-golden-'));
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(work, { recursive: true, force: true });
+  });
+  const failing = [];
+  const scores = [];
+  for (const id of catalog) {
+    const results = await compareLibraryPack(browser, await resolveTemplate(join(library, id)), join(goldens, id), join(work, id));
+    scores.push(...results.map(({ ssim }) => ssim));
+    for (const { frame, ssim, diff, knownDifference } of results) {
+      t.diagnostic(`${id} frame ${frame}: ssim ${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`);
+      if (diff && !knownDifference) failing.push(`${id} frame ${frame}: ssim ${ssim.toFixed(4)} (diff ${diff})`);
+    }
+  }
+  t.diagnostic(`ssim min ${Math.min(...scores).toFixed(4)} avg ${(scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(4)}`);
+  assert.deepEqual(failing, [], `packs below SSIM 0.90:\n${failing.join('\n')}`);
 });

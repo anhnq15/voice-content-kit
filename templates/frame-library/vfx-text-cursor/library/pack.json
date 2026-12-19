@@ -34,5 +34,10 @@
     "source/index.html": {
       ".typing-copy": "text"
     }
+  },
+  "sample": {
+    "data": {
+      "text": "Markdown chỉ là bước trung gian của tác giả,\nHTML mới là\nhình thái cuối cùng của độc giả"
+    }
   }
 }

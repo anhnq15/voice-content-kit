@@ -53,5 +53,20 @@
       ".stat-label": "labels",
       ".stat-value": "figures"
     }
+  },
+  "sample": {
+    "data": {
+      "title": "HYPERFRAMES",
+      "labels": [
+        "CẦN ĐỒ HỌA ĐỘNG",
+        "MẤT SỰ CHÚ Ý CỦA KHÁN GIẢ",
+        "THIẾU KỸ NĂNG CHỈNH SỬA"
+      ],
+      "figures": [
+        "47%",
+        "62%",
+        "3 TRÊN 4"
+      ]
+    }
   }
 }

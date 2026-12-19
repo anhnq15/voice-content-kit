@@ -53,5 +53,17 @@
       ".role": "role",
       ".brand-tr": "brand"
     }
+  },
+  "sample": {
+    "data": {
+      "quote_lines": [
+        "Một agent.",
+        "Cân mọi engine",
+        "video HTML."
+      ],
+      "name": "html-video",
+      "role": "Tầng meta cho coding agent",
+      "brand": "nexu.io"
+    }
   }
 }

@@ -1,0 +1,31 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-kinetic-type, seeked with __frameTemplatePreview.seek(t) and every other window.__timelines entry at t",
+  "renderer": "frame-library",
+  "case": "frame-kinetic-type",
+  "capturedAt": "2026-12-19T13:00:08.635Z",
+  "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
+  "legacyDurationSec": 15,
+  "seconds": 15,
+  "aRoll": "fixtures/visual/frame-library/a-roll-poster.jpg as a 2 s VP9 clip for __VIDEO_SRC__ and remote A-roll URLs",
+  "frames": [
+    {
+      "frame": 113,
+      "seconds": 3.75,
+      "file": "frame-000113.png",
+      "note": "25% of the 15s pack timeline"
+    },
+    {
+      "frame": 225,
+      "seconds": 7.5,
+      "file": "frame-000225.png",
+      "note": "50% of the 15s pack timeline"
+    },
+    {
+      "frame": 405,
+      "seconds": 13.5,
+      "file": "frame-000405.png",
+      "note": "90% of the 15s pack timeline"
+    }
+  ]
+}

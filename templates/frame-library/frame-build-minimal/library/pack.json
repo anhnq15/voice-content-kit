@@ -41,5 +41,12 @@
       ".hero": "hero",
       ".desc": "desc"
     }
+  },
+  "sample": {
+    "data": {
+      "eyebrow": "Trợ lý thiết kế",
+      "hero": "Tiến hoá",
+      "desc": "Mỗi lần sử dụng là một bước tiến hoá.\nTừ thủ công, đến trợ giúp, đến tự hoàn thiện."
+    }
   }
 }

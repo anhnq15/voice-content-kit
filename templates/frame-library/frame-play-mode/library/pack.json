@@ -53,5 +53,20 @@
       ".stat-label": "points",
       ".stat-number": "figures"
     }
+  },
+  "sample": {
+    "data": {
+      "title": "HYPERFRAMES",
+      "points": [
+        "CẦN ĐỒ HỌA ĐỘNG",
+        "MẤT KHÁN GIẢ VÌ NỘI DUNG TĨNH",
+        "KHÔNG CÓ KỸ NĂNG CHỈNH SỬA"
+      ],
+      "figures": [
+        "47%",
+        "62%",
+        "75%"
+      ]
+    }
   }
 }

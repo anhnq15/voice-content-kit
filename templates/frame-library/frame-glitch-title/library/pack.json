@@ -34,5 +34,11 @@
       "h1": "title",
       "p.mono": "subtitle"
     }
+  },
+  "sample": {
+    "data": {
+      "title": "MẤT TÍN\n_HIỆU",
+      "subtitle": "04 · DỮ_LIỆU_LỖI · đang chờ khôi phục"
+    }
   }
 }

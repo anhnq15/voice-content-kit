@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "aRoll": {
     "poster": "assets/a-roll-poster.jpg"
   },

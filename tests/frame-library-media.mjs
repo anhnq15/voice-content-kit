@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { frameGalleryPage, frameLibrarySound, frameSamplePage } from '../src/services/media/frame-library.mjs';
 import { libraryClock, libraryTimeAt } from '../runtime/frame-timeline.mjs';
+import { auditLibraryPresenter } from '../runtime/layout-audit.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
 import { compareLibraryPack } from './support/frame-library-golden.mjs';
 import { kitClockSeek, launchBrowser } from './support/page-capture.mjs';
@@ -92,7 +93,8 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     source: { kind: 'text', value: `Dữ liệu mẫu cho ${template}.` },
   });
 
-  await assert.rejects(app.generate(request('frame-warm-grain', true)), /presentation.chibi=true/);
+  await assert.rejects(app.generate(request('frame-swiss-grid', true)), { code: 'chibi_unsupported_for_pack' });
+  await assert.rejects(app.generate(request('frame-warm-grain', true)), { code: 'chibi_unsupported_for_pack' });
   assert.equal(gatewayCalls, 0);
 
   for (const template of catalog) {
@@ -106,6 +108,9 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
         assert.equal(generated.presentation.chibi, chibi ?? (compare || template === 'frame-ads-chibi'));
         assert.match(prompt, /"data":\{"type":"object","additionalProperties":false/);
         if (chibi === false) assert.doesNotMatch(prompt, /chibiPose|Chibi segments|point-left|point-right|presenterTimeline/);
+        if (template === 'frame-swiss-grid') {
+          await assert.rejects(app.render(generated.id, { chibiProfile: 'chibi-bac-ha' }), { code: 'chibi_unsupported_for_pack' });
+        }
         const customChibi = template === 'frame-compare-a-b' && chibi === undefined;
         const run = await app.render(generated.id, customChibi ? { chibiProfile: 'chibi-bac-ha' } : undefined);
         assert.equal(run.video.state, 'completed');
@@ -230,6 +235,56 @@ test('NOTICE gives the source of every pack and the changes the kit made', async
     assert.ok(notice.includes(change), `NOTICE.md records: ${change}`);
   }
   assert.doesNotMatch(notice, /Redistributed unmodified|HTML \+ composition files unchanged/);
+});
+
+const chibiPacks = catalog.filter((id) => id.startsWith('frame-compare-a-b') || id === 'frame-ads-chibi');
+
+test('every pack declares a presenter zone or none; only packs with a zone offer Chibi', async () => {
+  for (const id of catalog) {
+    const { presenterZone, presentation } = JSON.parse(await readFile(join(library, id, 'library', 'pack.json'), 'utf8'));
+    if (chibiPacks.includes(id)) assert.deepEqual(presenterZone, { selector: '.presenter-stage' }, id);
+    else assert.equal(presenterZone, 'none', id);
+    assert.equal(presentation.modes.includes(true), chibiPacks.includes(id), id);
+  }
+});
+
+test('compare-a-b and ads packs with Chibi pass the presenter audit; text in the zone does not', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-presenter-audit-'));
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(work, { recursive: true, force: true });
+  });
+  for (const id of chibiPacks) {
+    const template = await resolveTemplate(join(library, id));
+    assert.equal(template.presentation.chibi, true);
+    await writeFile(join(work, `${id}.html`), frameSamplePage(template));
+    const page = await browser.newPage({ context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {} });
+    try {
+      await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+      await page.goto({ url: pathToFileURL(join(work, `${id}.html`)).href, timeout: 30000 });
+      for (const point of [0.25, 0.5, 0.9]) {
+        await page.evaluate(kitClockSeek, template.frameLibrary.seconds * point);
+        const { zone, violations } = await auditLibraryPresenter(page, template.frameLibrary.presenterZone);
+        assert.ok(zone && zone.width > 0 && zone.height > 0, `${id}: the presenter art is measured`);
+        assert.deepEqual(violations, [], `${id} at ${point}`);
+      }
+      if (id === 'frame-compare-a-b') {
+        const { zone } = await auditLibraryPresenter(page, template.frameLibrary.presenterZone);
+        await page.evaluate(({ x, y }) => {
+          const note = document.createElement('p');
+          note.id = 'stray-note';
+          note.textContent = 'Chữ lạc vào vùng presenter';
+          note.style.cssText = `position:absolute;left:${x}px;top:${y + 20}px;margin:0;font-size:32px;z-index:9`;
+          document.body.append(note);
+        }, zone);
+        const { violations } = await auditLibraryPresenter(page, template.frameLibrary.presenterZone);
+        assert.deepEqual(violations.map(({ id: element, reason }) => `${element}:${reason}`), ['stray-note:overlaps-presenter-zone']);
+      }
+    } finally {
+      await page.close();
+    }
+  }
 });
 
 const aRollPacks = ['frame-kinetic-type', 'frame-play-mode', 'frame-swiss-grid', 'frame-vignelli', 'frame-warm-grain'];

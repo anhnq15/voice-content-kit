@@ -50,7 +50,15 @@ export function prepareFrameLibrary(manifest, files) {
       throw new Error(`Invalid Frame library Chibi rig slots: ${manifest.id}`);
     }
   }
+  // presenterZone: { selector } of the element that holds the presenter, or "none" (the default):
+  // Chibi is only drawn on packs that declare a zone.
+  const zone = pack.presenterZone ?? 'none';
+  if (zone !== 'none' && !(zone && typeof zone === 'object' && typeof zone.selector === 'string' && zone.selector.trim())) {
+    throw new Error(`Invalid Frame library presenterZone ("none" or { selector }): ${manifest.id}`);
+  }
+  if (modes.includes(true) && zone === 'none') throw new Error(`Frame library Chibi needs a presenter zone: ${manifest.id}`);
   if (modes.includes(true)) {
+    if (load(library.html)(zone.selector).length !== 1) throw new Error(`Missing presenter zone ${zone.selector}: ${manifest.id}`);
     const poses = {
       compare: ['neutral', 'a', 'b'],
       ads: ['fashion', 'beauty', 'tech'],
@@ -305,6 +313,8 @@ export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) 
       seconds,
       ...(playback && { playback }),
       ...(template.presentation.chibi && presenter === 'compare' && { captionBottom: 105 }),
+      ...(template.presentation.chibi && typeof template.frameLibrary.presenterZone === 'object'
+        && { presenterZone: template.frameLibrary.presenterZone }),
     },
   };
 }

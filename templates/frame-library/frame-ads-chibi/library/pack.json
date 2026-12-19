@@ -9,6 +9,9 @@
       true
     ]
   },
+  "presenterZone": {
+    "selector": ".presenter-stage"
+  },
   "presenter": "ads",
   "schema": {
     "type": "object",

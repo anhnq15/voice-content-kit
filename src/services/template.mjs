@@ -647,6 +647,13 @@ export function selectPresentation(template, request) {
   const chibi = request.chibi ?? template.presentation?.chibi
     ?? (possible.length > 1 && !defaultChibi ? defaultChibi : undefined);
   if (chibi === undefined) return template;
+  if (chibi && template.frameLibrary && typeof template.frameLibrary.presenterZone !== 'object') {
+    throw new CliError('chibi_unsupported_for_pack',
+      `Frame library pack ${template.manifest.id} declares no presenter zone, so Chibi is unavailable for it`, {
+        exitCode: 3, retryable: false,
+        details: { template: template.manifest.id, reason: 'chibi_unsupported_for_pack' },
+      });
+  }
   if (!possible.includes(chibi)) {
     throw new CliError('capability_unavailable',
       `Template ${template.manifest.id} does not support presentation.chibi=${chibi}`, {

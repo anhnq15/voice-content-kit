@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { auditPage, MIN_SIZE } from './layout-audit.mjs';
+import { auditLibraryPresenter, auditPage, MIN_SIZE } from './layout-audit.mjs';
 import { auditFramePage } from '../src/services/media/frame-ai.mjs';
 
 const [action, bundleDir, inputFile, outputLocation, browserExecutable] = process.argv.slice(2);
@@ -42,7 +42,8 @@ if (action === 'bundle') {
   process.on('SIGTERM', cancel);
   let browser;
   try {
-    if (inputProps.generatedTour || (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi)) {
+    if (inputProps.generatedTour || (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi)
+        || inputProps.library?.presenterZone) {
       browser = await openBrowser('chrome', { browserExecutable });
       options.puppeteerInstance = browser;
       await auditPages(browser, bundleDir, inputProps);
@@ -72,7 +73,46 @@ async function auditPages(browser, bundleDir, inputProps) {
   if (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi && inputProps.scenes.some(({ chibi }) => chibi)) {
     results.frame = await auditFramePages(browser, bundleDir, inputProps.scenes);
   }
+  if (inputProps.library?.presenterZone) {
+    results.library = await auditLibraryPages(browser, bundleDir, inputProps.scenes, inputProps.library);
+  }
   return results;
+}
+
+/**
+ * Frame library pages shown with Chibi: at 25%, 50% and 90% of the pack
+ * timeline, no text outside the pack's presenter zone may sit under the
+ * presenter art, and the art stays in frame (runtime/layout-audit.mjs).
+ */
+async function auditLibraryPages(browser, bundleDir, scenes, { presenterZone, seconds }) {
+  const failed = [];
+  for (const { id } of scenes) {
+    const page = await browser.newPage({
+      context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
+    });
+    try {
+      await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+      await page.goto({ url: pathToFileURL(join(bundleDir, 'public', 'kit-frame', `${id}.html`)).href, timeout: 10000 });
+      for (const point of [0.25, 0.5, 0.9]) {
+        await page.evaluate((time) => new Promise((resolve, reject) => {
+          const onMessage = ({ data }) => {
+            if (data?.type !== 'contentkit.frame.ready' || data.id !== 'audit') return;
+            window.removeEventListener('message', onMessage);
+            if (data.error) reject(new Error(data.error));
+            else resolve();
+          };
+          window.addEventListener('message', onMessage);
+          window.postMessage({ type: 'contentkit.frame.seek', id: 'audit', seconds: time }, '*');
+        }), seconds * point);
+        const { violations } = await auditLibraryPresenter(page, presenterZone);
+        failed.push(...violations.map((entry) => `${id}/${entry.id} (${entry.reason})`));
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  if (failed.length) throw new Error(`layout_violation: Frame library content meets the presenter: ${[...new Set(failed)].join(', ')}`);
+  return { pages: scenes.length };
 }
 
 /**

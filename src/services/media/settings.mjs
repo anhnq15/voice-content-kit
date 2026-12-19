@@ -146,6 +146,11 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   let presenter;
   const { character, presenter: libraryPresenter } = template.frameLibrary ?? {};
   if (chibiProfile) {
+    if (template.frameLibrary && !character && typeof template.frameLibrary.presenterZone !== 'object') {
+      throw new CliError('chibi_unsupported_for_pack',
+        `Frame library pack ${template.manifest.id} declares no presenter zone, so a Chibi profile cannot be drawn on it`,
+        { exitCode: 3, retryable: false, details: { template: template.manifest.id, reason: 'chibi_unsupported_for_pack' } });
+    }
     const libraryChibi = libraryPresenter && template.presentation?.chibi;
     if (!character && !libraryChibi && !template.manifest.renderer.chibi) {
       throw new CliError('invalid_arguments', 'Enable Chibi on a supported template to select a Chibi profile', { exitCode: 2, retryable: false });

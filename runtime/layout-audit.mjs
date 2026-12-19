@@ -86,3 +86,92 @@ export async function auditPage(page, { chibi = false, root, width, height, zone
     bandY: zone.band.y, bandHeight: zone.band.height, minSize,
   });
 }
+
+/**
+ * Runs inside a Frame library page. The presenter zone is the part of the
+ * frame the visible presenter art covers: the opaque pixels of each visible
+ * <img> in the stage, mapped through object-fit: contain and object-position.
+ * Text outside the stage must stay clear of it, and it must stay in frame.
+ */
+async function presenterAuditInPage({ selector, width, height }) {
+  if (document.fonts?.ready) await document.fonts.ready;
+  const stage = document.querySelector(selector);
+  if (!stage) return { zone: null, violations: [{ id: selector, reason: 'hidden' }] };
+  const visible = (element) => {
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    return typeof element.checkVisibility === 'function'
+      ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+  };
+  const opaqueBox = (image) => {
+    const box = image.getBoundingClientRect();
+    const { naturalWidth: nw, naturalHeight: nh } = image;
+    if (!nw || !nh) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = nw;
+    canvas.height = nh;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, nw, nh);
+    let left = nw;
+    let top = nh;
+    let right = -1;
+    let bottom = -1;
+    for (let y = 0; y < nh; y += 1) {
+      for (let x = 0; x < nw; x += 1) {
+        if (data[(y * nw + x) * 4 + 3] > 16) {
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+      }
+    }
+    if (right < 0) return null;
+    const style = getComputedStyle(image);
+    const scale = style.objectFit === 'contain' ? Math.min(box.width / nw, box.height / nh) : 1;
+    const sx = style.objectFit === 'contain' ? scale : box.width / nw;
+    const sy = style.objectFit === 'contain' ? scale : box.height / nh;
+    const [px, py] = style.objectPosition.split(' ').map((value) => (value.endsWith('%') ? Number.parseFloat(value) / 100 : 0.5));
+    const offsetX = box.x + (box.width - nw * sx) * px;
+    const offsetY = box.y + (box.height - nh * sy) * py;
+    return { x: offsetX + left * sx, y: offsetY + top * sy, width: (right - left + 1) * sx, height: (bottom - top + 1) * sy };
+  };
+  const boxes = [...stage.querySelectorAll('img')].filter(visible).map(opaqueBox).filter(Boolean);
+  if (!boxes.length) return { zone: null, violations: [] };
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  const zone = { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
+  const violations = [];
+  if (zone.x < -0.5 || zone.y < -0.5 || zone.x + zone.width > width + 0.5 || zone.y + zone.height > height + 0.5) {
+    violations.push({ id: selector, reason: 'outside-viewport', box: zone });
+  }
+  const hasText = (element) => Array.from(element.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+  let index = 0;
+  for (const element of document.body.querySelectorAll('*')) {
+    if (stage.contains(element) || ['SCRIPT', 'STYLE'].includes(element.tagName) || !hasText(element) || !visible(element)) continue;
+    index += 1;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    if (rect.x < zone.x + zone.width && rect.x + rect.width > zone.x && rect.y < zone.y + zone.height && rect.y + rect.height > zone.y) {
+      violations.push({
+        id: element.id || `text-${index}`, reason: 'overlaps-presenter-zone',
+        box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        text: element.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
+      });
+    }
+  }
+  return { zone, violations };
+}
+
+/**
+ * Presenter audit of a Frame library page with Chibi (pack.json presenterZone,
+ * e.g. { selector: '.presenter-stage' }). Resolves with
+ * { zone: Box | null, violations: { id, reason, box, text? }[] } where reason is
+ * overlaps-presenter-zone (text outside the stage under the presenter art),
+ * outside-viewport (the art leaves the frame) or hidden (no stage).
+ */
+export async function auditLibraryPresenter(page, presenterZone, { width = 1080, height = 1920 } = {}) {
+  if (!presenterZone || typeof presenterZone !== 'object') throw new Error('auditLibraryPresenter needs a pack presenter zone');
+  return page.evaluate(presenterAuditInPage, { selector: presenterZone.selector, width, height });
+}

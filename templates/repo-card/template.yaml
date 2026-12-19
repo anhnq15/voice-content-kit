@@ -19,3 +19,6 @@ renderer:
     backgroundAssetId: background
     avatarAssetId: avatar
     outroAssetId: channel-outro
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right

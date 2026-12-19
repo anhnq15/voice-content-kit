@@ -7,7 +7,7 @@ import { repoCaption } from './repo-caption.mjs';
 
 const githubMark = 'M8 0C3.58 0 0 3.64 0 8.13c0 3.59 2.29 6.64 5.47 7.71.4.08.55-.18.55-.39 0-.19-.01-.84-.01-1.53-2.01.38-2.53-.5-2.69-.96-.09-.23-.48-.96-.82-1.15-.28-.15-.67-.52-.01-.53.72.05 1.1.74 1.1.74.63 1.09 1.65.77 2.05.59.06-.46.26-.77.46-.95-1.6-.18-3.29-.82-3.29-3.61 0-.79.28-1.44.74-1.95-.08-.18-.32-.93.08-1.93 0 0 .61-.2 2 .75a6.75 6.75 0 0 1 3.64 0c1.39-.95 2-.75 2-.75.4 1 .16 1.75.08 1.93.46.51.74 1.16.74 1.95 0 2.8-1.69 3.43-3.3 3.61.26.23.49.67.49 1.35 0 .98-.01 1.77-.01 2.01 0 .21.14.47.55.39A8.15 8.15 0 0 0 16 8.13C16 3.64 12.42 0 8 0Z';
 
-function RepoCard({ layout, cue, assets, branding, style, sceneFrame, sample, unit }) {
+function RepoCard({ layout, cue, assets, branding, chibi, style, sceneFrame, sample, unit }) {
   const { fps } = useVideoConfig();
   const enter = interpolate(sceneFrame, [0, Math.round(fps * 0.4)], [0, 1], { extrapolateRight: 'clamp' });
   const logoScale = spring({ frame: sceneFrame, fps, durationInFrames: Math.round(fps * 0.65),
@@ -19,13 +19,14 @@ function RepoCard({ layout, cue, assets, branding, style, sceneFrame, sample, un
     border: '1px solid #a9bad43d', boxShadow: '0 18px 65px #020614a0',
   };
   const caption = repoCaption(cue, sample);
+  const pointing = layout.kind === 'workflow' || layout.kind === 'code';
   return (
     <AbsoluteFill style={{ color: '#f4f7fb', background: '#080d19', fontFamily: 'Be Vietnam Pro' }}>
       <Img src={staticFile(assets[branding.backgroundAssetId])}
         style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: 0.5 }} />
       <div style={{ position: 'absolute', inset: 0,
         background: 'radial-gradient(ellipse at 50% 45%, #33457c40, #0a102ae0 80%)' }} />
-      <main style={{ position: 'absolute', inset: '12% 8% 24%', display: 'flex', flexDirection: 'column',
+      <main style={{ position: 'absolute', inset: chibi ? '10% 8% 34%' : '12% 8% 24%', display: 'flex', flexDirection: 'column',
         justifyContent: 'center', opacity: enter, transform: `translateY(${(1 - enter) * unit * 0.035}px)` }}>
         <div style={panel}>
           {layout.kind === 'repo' && (
@@ -78,6 +79,12 @@ function RepoCard({ layout, cue, assets, branding, style, sceneFrame, sample, un
       <Img src={staticFile(assets[branding.avatarAssetId])} alt=""
         style={{ position: 'absolute', right: '6%', bottom: '5%', width: '14%', aspectRatio: '1',
           borderRadius: '50%', objectFit: 'cover', border: '1px solid #9caad092' }} />
+      {chibi && [chibi.neutralAssetId, chibi.pointRightAssetId].map((id, index) => (
+        <Img key={id} src={staticFile(assets[id])} alt=""
+          style={{ position: 'absolute', left: '38%', width: '24%', height: '16%', bottom: '17%',
+            objectFit: 'contain', objectPosition: 'center bottom', opacity: index === Number(pointing) ? 1 : 0,
+            filter: `drop-shadow(0 0 ${unit * 0.009}px ${accent})` }} />
+      ))}
       {cue && <div style={{ position: 'absolute', bottom: '11%', left: '8%', right: '8%', textAlign: 'center',
         fontSize: unit * 0.033, lineHeight: 1.45, fontWeight: 700, overflowWrap: 'anywhere' }}>
         <span style={{ background: '#141c2eee', padding: '0.25em 0.55em', borderRadius: 9, boxDecorationBreak: 'clone' }}>
@@ -154,7 +161,7 @@ function Slides({ scenes, timing, cues, assets, style, flow, renderer }) {
   const unit = Math.min(width, height);
   if (renderer.repoCard) {
     const sceneFrame = frame - Math.floor(timing.scenes[index].startSample * fps / timing.sampleRate);
-    return <RepoCard layout={layout} cue={cue} assets={assets} branding={renderer.repoCard}
+    return <RepoCard layout={layout} cue={cue} assets={assets} branding={renderer.repoCard} chibi={renderer.chibi}
       style={style} sceneFrame={Math.max(0, sceneFrame)} sample={sample} unit={unit} />;
   }
   return (

@@ -195,7 +195,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     if (sha256(data) !== template.hashes[template.assets[id]]) throw new Error(`Template asset changed: ${id}`);
     await writeFile(join(serve, 'public', file), data);
   }
-  if (isFrame && chibiImages && props.renderer.chibi) {
+  if (chibiImages && props.renderer.chibi) {
     const slots = { neutralAssetId: 'neutral', pointLeftAssetId: 'point-left', pointRightAssetId: 'point-right' };
     for (const [key, id] of Object.entries(props.renderer.chibi)) {
       const image = chibiImages[slots[key]] ?? chibiImages.neutral;

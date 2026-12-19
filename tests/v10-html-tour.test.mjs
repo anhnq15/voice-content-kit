@@ -234,15 +234,20 @@ test('repo-tour and repo-frame render the same repository storyboard as HTML wit
     };
     const planFile = join(p.root, 'repository.json');
     await writeFile(planFile, JSON.stringify(storyboard));
-    for (const [id, composition] of [['repo-tour', 'html-tour'], ['repo-frame', 'frame']]) {
+    const profilePath = join(p.root, 'custom-chibi.json');
+    await cp(new URL('../templates/repo-tour/assets/chibi-neutral.webp', import.meta.url), join(p.root, 'pose.webp'));
+    await writeFile(profilePath, JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'pose.webp' } }));
+    for (const [id, composition] of [['repo-card', 'editorial-slides'], ['repo-tour', 'html-tour'], ['repo-frame', 'frame']]) {
       const pack = join(p.root, id);
       await cp(new URL(`../templates/${id}/`, import.meta.url), pack, { recursive: true });
       const file = join(pack, 'template.yaml');
       const yaml = await readFile(file, 'utf8');
       await writeFile(file, yaml.replace('width: 1080', 'width: 360').replace('height: 1920', 'height: 640'));
-      const result = await succeeded(p.start(['render', '--plan', planFile, '--template-path', pack]).result);
+      const result = await succeeded(p.start(['render', '--plan', planFile, '--template-path', pack,
+        '--chibi', 'true', '--chibi-profile', profilePath]).result);
       const state = await jsonFile(join(p.runs, result.runId, 'run.json'));
       assert.equal(state.video.settings.renderer, composition);
+      assert.equal(state.video.settings.chibiProfile.name, 'Chibi kiểm thử');
       assert.equal(state.video.media.outroApplied, true);
       assert.equal(state.video.media.hasAudio, true);
       const timing = await jsonFile(join(state.video.checkpoints.voice.dir, 'timing.json'));

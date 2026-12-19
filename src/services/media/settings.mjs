@@ -141,9 +141,8 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   let presenter;
   const character = template.frameLibrary?.character;
   if (chibiProfile) {
-    const renderer = template.manifest.renderer;
-    if (!character && (renderer.composition !== 'frame' || !(template.presentation?.chibi ?? Boolean(renderer.chibi)))) {
-      throw new CliError('invalid_arguments', 'Enable Chibi on a Frame template to select a Chibi profile', { exitCode: 2, retryable: false });
+    if (!character && !template.manifest.renderer.chibi) {
+      throw new CliError('invalid_arguments', 'Enable Chibi on a supported template to select a Chibi profile', { exitCode: 2, retryable: false });
     }
     presenter = await resolveChibiProfile(config, chibiProfile, { rig: character?.rig });
   } else if (character && !pinnedChibiProfile) {

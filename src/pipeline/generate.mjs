@@ -447,7 +447,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const profile = candidates[index];
         const hasFallback = index + 1 < candidates.length;
         const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
-        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback) : '';
+        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
         const { prompt, ...size } = tourPagePhase
           ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0)
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance);

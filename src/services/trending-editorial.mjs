@@ -6,7 +6,7 @@ const TARGET_SECONDS = 165;
 const MIN_SCENES = 7;
 const MAX_SCENES = 14;
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
-const shellCommand = /^(?:npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
+const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
 const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
 
 export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
@@ -40,11 +40,15 @@ export function assertTrendingSource(source, template, video = false) {
   }
 }
 
-export function trendingPrompt(tempo, feedback) {
+export function trendingPrompt(tempo, feedback, sourceText = '') {
   const targetWords = Math.round(TARGET_SECONDS * 2.5 * tempo);
+  const commands = [...documentedCode(sourceText)].filter((line) => line.length <= 120 && shellCommand.test(line)).slice(0, 4);
   return [
     `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${MAX_SCENES} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
     'Dùng dữ kiện từ nhiều đoạn README. Phải có cảnh workflow giải thích cơ chế và một tình huống dùng cụ thể. Nếu README có lệnh cài hoặc chạy, chép nguyên văn vào cảnh code. Nêu hạn chế có căn cứ khi nguồn đề cập.',
+    ...(commands.length ? [
+      `Chọn ít nhất một lệnh sau cho cảnh cài đặt hoặc chạy thử. Chép nguyên văn, kể cả tên gói và đối số mẫu: ${JSON.stringify(commands)}`,
+    ] : []),
     ...(feedback ? [`Sửa bản trước: ${feedback}`] : []),
   ].join('\n');
 }

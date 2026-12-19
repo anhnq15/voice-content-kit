@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
 import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -114,6 +115,25 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   await assert.rejects(app.generate({ ...chart }, { workflowScope: 'invalid-chart' }), /Chỉ điền số liệu biểu đồ/);
   nativeData.data[1].value = 7;
   assert.equal((await app.generate(chart)).state, 'completed');
+});
+
+test('Trending accepts documented plugin installers and preserves exact command evidence in the prompt', () => {
+  const command = 'claude plugin install sample-plugin@official';
+  const source = {
+    sourceKey: 'github:org/sample',
+    provenance: { repo: { displayName: 'org/sample' } },
+    text: `# Demo\nUse the installer for your editor.\n\n\`\`\`sh\n${command}\n\`\`\`\n`,
+  };
+  const plan = { scenes: [
+    { kind: 'repo', repository: 'org/sample' },
+    { kind: 'workflow' },
+    { kind: 'code', lines: [command] },
+    ...Array.from({ length: 4 }, () => ({ kind: 'title' })),
+  ].map((layout, index) => ({ layout, narration: `Một ví dụ ở cảnh ${index}.` })) };
+  assert.ok(validateTrendingPlan(plan, source, 1.5, true) > 0);
+  assert.ok(trendingPrompt(1.5, '', source.text).includes(command));
+  plan.scenes[2].layout.lines = ['claude plugin install different-plugin@official'];
+  assert.throws(() => validateTrendingPlan(plan, source, 1.5, true), /chép nguyên văn/u);
 });
 
 function runCli(args, { cwd, env = {} } = {}) {

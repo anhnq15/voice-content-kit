@@ -33,6 +33,19 @@
     }
     window.gsap.ticker.sleep();
   }
+  // Boxes (page pixels) of every visible element with an id, for the presenter pointer.
+  function measure() {
+    const boxes = {};
+    for (const element of document.querySelectorAll('[id]')) {
+      const visible = typeof element.checkVisibility === 'function'
+        ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+      const rect = element.getBoundingClientRect();
+      if (visible && rect.width > 0 && rect.height > 0) {
+        boxes[element.id] = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+      }
+    }
+    return boxes;
+  }
   async function ready() {
     await pageReady;
     await fontsReady;
@@ -75,7 +88,8 @@
     try {
       await ready();
       seek(data.seconds);
-      parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds }, '*');
+      parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds,
+        ...(data.measure && { boxes: measure() }) }, '*');
     } catch (error) {
       parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds, error: error.message }, '*');
     }

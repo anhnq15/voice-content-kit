@@ -612,6 +612,12 @@ async function auditAtEnd(page, { chibi }) {
   return auditPage(page, { chibi, width: 1080, height: 1920 });
 }
 
+/** Audit one loaded frame page at its final hold: the blocking violations and the boxes of its ids. */
+export async function auditFramePage(page, { chibi = false } = {}) {
+  const audit = await auditAtEnd(page, { chibi });
+  return { boxes: audit.boxes, violations: audit.violations.filter((entry) => BLOCKING.has(entry.reason) && !backdrop(entry)) };
+}
+
 /**
  * Load prepared frame pages in Chromium and report blocking layout violations
  * (text past the frame edge, or into the presenter band while Chibi is on),
@@ -632,8 +638,7 @@ export async function auditFramePages(pages, { browserExecutable, chibi = false 
       try {
         await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
         await page.goto({ url: pathToFileURL(file).href, timeout: 20000 });
-        const audit = await auditAtEnd(page, { chibi });
-        results[id] = { boxes: audit.boxes, violations: audit.violations.filter((entry) => BLOCKING.has(entry.reason) && !backdrop(entry)) };
+        results[id] = await auditFramePage(page, { chibi });
       } finally {
         await page.close();
       }
@@ -766,8 +771,36 @@ export async function decodeFrameUiReview(text, template, config, options) {
 
 // ----------------------------------------------------------------- plan ----
 
+/**
+ * Presenter cue of a frame page: point at the element the page marks with
+ * data-presenter-target (it must have an id), otherwise stand neutral.
+ */
+export function presenterCue(html) {
+  const $ = load(html ?? '');
+  const targetId = $('[data-presenter-target][id]').first().attr('id');
+  return targetId ? { pose: 'point-right', highlight: { targetId } } : { pose: 'neutral' };
+}
+
+/** Give every scene of a frame-ai plan the presenter cue of its page (Chibi on). */
+export function withPresenter(plan, pages) {
+  return { ...plan, scenes: plan.scenes.map((scene) => ({ ...scene, chibi: presenterCue(pages.get(scene.page)) })) };
+}
+
+/** A presenter highlight must name an element of the scene's own page. */
+export function validateFrameAiPlan(template, plan, location) {
+  const { pages } = template.frameAi;
+  for (const [index, scene] of plan.scenes.entries()) {
+    if (scene.chibi && !template.manifest.renderer?.chibi) throw new Error(`${location}/scenes/${index}/chibi requires template renderer/chibi`);
+    if (scene.chibi?.segments) throw new Error(`${location}/scenes/${index}/chibi/segments are not available for generated Frame pages`);
+    const targetId = scene.chibi?.highlight?.targetId;
+    if (targetId && pages && !load(pages.get(scene.page) ?? '')(`[id="${targetId}"]`).length) {
+      throw new Error(`${location}/scenes/${index}/chibi/highlight/targetId ${targetId} is not an element of page ${scene.page}`);
+    }
+  }
+}
+
 /** The frame-plan/v1 plan of a reviewed legacy frame config: one scene per frame, drawn by its page. */
-export function framePlanFromConfig(config) {
+export function framePlanFromConfig(config, { chibi = false, pages } = {}) {
   const clean = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
   const title = clean(config.tiktokMetadata?.title ?? config.title, 'Frame video');
   const tags = Array.isArray(config.tiktokMetadata?.hashtags) ? config.tiktokMetadata.hashtags : [];
@@ -786,6 +819,7 @@ export function framePlanFromConfig(config) {
         ...(frame.captionStyle && { style: frame.captionStyle }), ...(frame.safeZoneProfile && { safeZoneProfile: frame.safeZoneProfile }),
       } } : {}),
       ...(frame.transition && { transition: typeof frame.transition === 'string' ? { kind: frame.transition } : frame.transition }),
+      ...(chibi && { chibi: presenterCue(pages?.get(frame.id)) }),
     })),
   };
 }

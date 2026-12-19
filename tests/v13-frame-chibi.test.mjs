@@ -666,3 +666,105 @@ test('V13-A05: installed tarball renders built-in frame-chibi outside checkout w
   assert.equal(resolved.manifest.id, 'frame-chibi');
   assert.equal(resolved.examples.length, 1);
 });
+
+// ---------------------------------------------------------------------------
+// Task 3.3: Chibi in the presenter band for frame-ai pages (repo-frame).
+const visualFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+const templatesRoot = fileURLToPath(new URL('../templates/', import.meta.url));
+const fixturePage = (id) => readFile(join(visualFixture, 'frame-pages', `${id}.html`), 'utf8');
+
+test('frame-ai with Chibi: the audit rejects a page that reaches into the presenter band and the HTML prompt reserves it', async () => {
+  const { resolveTemplate } = await import('../src/services/template.mjs');
+  const { assembleFrameHtmlPrompt, validateFrameHtml } = await import('../src/services/media/frame-ai.mjs');
+  const template = await resolveTemplate(join(templatesRoot, 'repo-frame'));
+  const browserExecutable = await findBrowser(process.env);
+  const frame = { id: 'skill-workflow', role: 'mechanism', layout: 'steps', brief: 'Frame skill-workflow: các bước.', narration: 'Các bước.' };
+  const clean = await fixturePage('skill-workflow');
+  assert.deepEqual(await validateFrameHtml(clean, template, frame, { audit: { browserExecutable, chibi: true } }), []);
+  const crowded = clean.replace('</main>', '<p id="band-note" style="position:absolute;left:300px;top:1600px;font-size:40px">Ghi chú trong dải presenter</p></main>');
+  assert.deepEqual(await validateFrameHtml(crowded, template, frame, { audit: { browserExecutable, chibi: false } }), []);
+  const errors = await validateFrameHtml(crowded, template, frame, { audit: { browserExecutable, chibi: true } });
+  assert.deepEqual(errors, ['band-note: overlaps-presenter-band ("Ghi chú trong dải presenter")']);
+  const { prompt } = assembleFrameHtmlPrompt(template, frame, { chibi: true });
+  assert.match(prompt, /## PRESENTER\nChibi is on\. The presenter band y ≥ 1536 of the 1080×1920 frame/u);
+  assert.match(prompt, /unique lowercase id/u);
+  assert.match(prompt, /data-presenter-target/u);
+  assert.doesNotMatch(assembleFrameHtmlPrompt(template, frame).prompt, /## PRESENTER/u);
+  // A pack that declares no Chibi placement stands Chibi in the presenter zone; a declared placement stays.
+  const { PRESENTER_ZONE } = await import('../src/services/media/presenter-zone.mjs');
+  const zoned = chibiLayoutGeometry({}, 1080, 1920, PRESENTER_ZONE);
+  assert.deepEqual([zoned.placement, zoned.left, zoned.top, zoned.width, zoned.height], ['presenter-zone', 24, 1550, 240, 360]);
+  assert.equal(chibiLayoutGeometry({ placement: 'left', heightPx: 450 }, 1080, 1920, PRESENTER_ZONE).placement, 'left');
+});
+
+async function renderRepoFrame(t, { frames, pages, chibi, env }) {
+  const { renderSlidePlan } = await import('./support/slide-render.mjs');
+  const config = JSON.parse(await readFile(join(visualFixture, 'frame.legacy.json'), 'utf8'));
+  const chosen = frames.map((id) => config.frames.find((frame) => frame.id === id));
+  return renderSlidePlan(t, {
+    // Captions off: the page above the band is compared; with Chibi the caption moves into the band.
+    plan: { ...config, captions: { enabled: false }, frames: chosen, pages }, template: 'repo-frame',
+    sceneSeconds: Object.fromEntries(frames.map((id) => [id, 2])), env,
+    ...(chibi && {
+      setup: async (_pack, root) => {
+        await cp(join(templatesRoot, 'repo-frame', 'assets', 'chibi-neutral.webp'), join(root, 'neutral.webp'));
+        await cp(join(templatesRoot, 'repo-frame', 'assets', 'chibi-point-right.webp'), join(root, 'point-right.webp'));
+        await writeFile(join(root, 'chibi.json'), JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'neutral.webp', 'point-right': 'point-right.webp' } }));
+      },
+      args: ['--chibi', 'true', '--chibi-profile', 'chibi.json'],
+    }),
+  });
+}
+
+async function cropAbove(file, out, height = 1536) {
+  await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', `crop=1080:${height}:0:0`, out]);
+  return out;
+}
+
+test('frame-ai with Chibi: y<1536 matches the render without Chibi and the arrow ends in the measured target', { timeout: 900_000 }, async (t) => {
+  const { extractFrames, ssim } = await import('./support/visual.mjs');
+  const frames = ['repo-intro', 'skill-workflow', 'takeaway'];
+  const pages = Object.fromEntries(await Promise.all(frames.map(async (id) => [id, await fixturePage(id)])));
+  // The step the narration is about, and a target the page hides: the pose falls back to neutral.
+  pages['skill-workflow'] = pages['skill-workflow'].replace('<li id="step-2"', '<li id="step-2" data-presenter-target');
+  pages.takeaway = pages.takeaway.replace('</main>', '<p id="gone" data-presenter-target style="display:none">Ẩn</p></main>');
+  assert.match(pages['skill-workflow'], /id="step-2" data-presenter-target/u);
+  const probe = join(await mkdtemp(join(tmpdir(), 'contentkit-frame-probe-')), 'probe.jsonl');
+  t.after(() => rm(join(probe, '..'), { recursive: true, force: true }));
+  const plain = await renderRepoFrame(t, { frames, pages, chibi: false });
+  assert.equal(plain.code, 0, JSON.stringify(plain.output) + plain.stderr);
+  const withChibi = await renderRepoFrame(t, { frames, pages, chibi: true, env: { CONTENTKIT_RENDER_PROBE: probe } });
+  assert.equal(withChibi.code, 0, JSON.stringify(withChibi.output) + withChibi.stderr);
+  const plan = JSON.parse(await readFile(join(withChibi.root, 'data/runs', withChibi.state.id, 'generation', 'plan.json'), 'utf8'));
+  assert.deepEqual(plan.scenes.map(({ chibi }) => chibi), [
+    { pose: 'neutral' }, { pose: 'point-right', highlight: { targetId: 'step-2' } }, { pose: 'point-right', highlight: { targetId: 'gone' } },
+  ]);
+  const middles = [45, 105, 165];
+  const dir = process.env.CONTENTKIT_VISUAL_OUT ?? await mkdtemp(join(tmpdir(), 'contentkit-frame-chibi-'));
+  if (!process.env.CONTENTKIT_VISUAL_OUT) t.after(() => rm(dir, { recursive: true, force: true }));
+  const a = await extractFrames(plain.video, middles, join(dir, 'plain'));
+  const b = await extractFrames(withChibi.video, middles, join(dir, 'chibi'));
+  for (const [index, frame] of middles.entries()) {
+    const score = await ssim(await cropAbove(a[index], join(dir, `plain-${frame}.png`)), await cropAbove(b[index], join(dir, `chibi-${frame}.png`)));
+    t.diagnostic(`frame ${frame}: y<1536 ssim ${score.toFixed(4)}`);
+    assert.ok(score >= 0.95, `frame ${frame}: y<1536 ssim ${score} < 0.95`);
+  }
+  const lines = (await readFile(probe, 'utf8')).trim().split('\n').map((line) => JSON.parse(line)).filter(({ presenter }) => presenter);
+  const at = (frame) => lines.find((line) => line.frame === frame)?.presenter;
+  const step = at(105);
+  assert.equal(step.targetId, 'step-2');
+  assert.ok(step.box && step.arrow, JSON.stringify(step));
+  const { end } = step.arrow;
+  assert.ok(end.x >= step.box.x && end.x <= step.box.x + step.box.width && end.y >= step.box.y && end.y <= step.box.y + step.box.height, JSON.stringify(step));
+  assert.deepEqual([at(45).box, at(45).arrow], [null, null]);
+  const hidden = at(165);
+  assert.equal(hidden.targetId, 'gone');
+  assert.deepEqual([hidden.box, hidden.arrow, hidden.pose], [null, null, 'neutral']);
+});
+
+test('frame-ai with Chibi: a page that reaches into the presenter band stops the render with layout_violation', { timeout: 300_000 }, async (t) => {
+  const page = (await fixturePage('repo-intro')).replace('</main>', '<p id="band-note" style="position:absolute;left:300px;top:1600px;font-size:40px">Ghi chú</p></main>');
+  const result = await renderRepoFrame(t, { frames: ['repo-intro'], pages: { 'repo-intro': page }, chibi: true });
+  assert.notEqual(result.code, 0);
+  assert.match(result.output.error.message, /layout_violation: Frame content reaches into the presenter band: repo-intro\/band-note/u);
+});

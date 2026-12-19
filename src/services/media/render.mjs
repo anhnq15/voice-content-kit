@@ -38,6 +38,7 @@ async function legacySources() {
     .sort((a, b) => (a.href < b.href ? -1 : 1));
 }
 const frameSources = [
+  ...presenterSources,
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
@@ -62,7 +63,8 @@ const rendererVersion = '4.0.548';
  *   editorial-slides 1  kit slide layouts
  *   editorial-slides 2  the legacy SlideVideo (runtime/legacy/slide) with the legacy plan fields
  *   frame 1  pack pages; repo-frame slide storyboards drawn as repo-page panels
- *   frame 2  repo-frame and frame-ai plans drawn by per-frame AI pages, seeked GSAP timelines
+ *   frame 2  repo-frame and frame-ai plans drawn by per-frame AI pages, seeked GSAP timelines,
+ *            Chibi in the presenter zone pointing at measured page elements
  */
 export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 2, 'html-tour': 2, frame: 2, 'ads-video': 1 });
 
@@ -144,7 +146,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(plan.flow && { flow: plan.flow }),
     ...(renderer.composition === 'editorial-slides' && legacySlideProps(plan)),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
-    ...((template.tourTargets || template.tourPages || (renderer.composition === 'editorial-slides' && renderer.chibi))
+    ...((template.tourTargets || template.tourPages || (['editorial-slides', 'frame'].includes(renderer.composition) && renderer.chibi))
       && { presenterZone: PRESENTER_ZONE }),
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),

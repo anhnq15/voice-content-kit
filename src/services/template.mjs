@@ -8,7 +8,7 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
-import { frameAiDesign } from './media/frame-ai.mjs';
+import { frameAiDesign, validateFrameAiPlan } from './media/frame-ai.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
@@ -419,6 +419,7 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/scenes/data requires a Frame library template`);
   }
   if (template.framePack) resolveFrameScenes(plan, template, location);
+  if (template.frameAi) validateFrameAiPlan(template, plan, location);
   return plan;
 }
 

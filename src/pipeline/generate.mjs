@@ -11,7 +11,7 @@ import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import {
   assembleFrameHtmlPrompt, assembleFramePlanPrompt, assembleFrameStoryPrompt, assembleFrameUiReviewPrompt,
   decodeFrameHtml, decodeFramePlan, decodeFrameStory, decodeFrameUiReview, FRAME_AI_CODES, frameAiStep,
-  framePlanFromConfig, importFramePages, validateFrameNarrativeContract,
+  framePlanFromConfig, importFramePages, validateFrameNarrativeContract, withPresenter,
 } from '../services/media/frame-ai.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import {
@@ -434,7 +434,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
       let plan;
       try {
-        plan = validateTemplatePlan(template, framePlanFromConfig(state.config), 'response');
+        // Reviewed pages: the snapshot pages with the UI review fixes written in this step.
+        const pages = new Map(template.frameAi.pages);
+        for (const id of Object.keys(state.pages)) {
+          if (state.pages[id].attemptId === attempt.id) pages.set(id, await readBounded(pageFile(id), 4_000_000).then(String));
+        }
+        plan = validateTemplatePlan({ ...template, frameAi: { ...template.frameAi, pages } },
+          framePlanFromConfig(state.config, { chibi: frameChibi(), pages }), 'response');
       } catch (error) {
         await update('failed', attempt, { code: 'invalid_plan' });
         return { committed: false, failover: false, error };
@@ -997,7 +1003,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
     const imported = template.frameAi && Array.isArray(input?.frames) ? importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };
-    const plan = imported ? validateTemplatePlan(template, imported.plan, 'plan') : template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
+    let plan = imported ? validateTemplatePlan(template, imported.plan, 'plan') : template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
       ? mapLegacyTourPlan(input, template)
       : template.framePack && !template.frameLibrary && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
         ? mapLegacyFramePlan(input, template)
@@ -1007,6 +1013,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const media = await preflight(config, template, {
       ...options, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
     });
+    // Chibi on an imported frame config: each page's data-presenter-target is what the presenter points at.
+    if (imported && media.presenter && template.manifest.renderer.chibi) plan = validateTemplatePlan(template, withPresenter(plan, imported.pages), 'plan');
     if (media.settings.publishMeta) {
       buildPublishMeta(plan, media.settings.publishMeta);
     }

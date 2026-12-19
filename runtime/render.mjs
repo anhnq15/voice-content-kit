@@ -2,6 +2,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditPage, MIN_SIZE } from './layout-audit.mjs';
+import { auditFramePage } from '../src/services/media/frame-ai.mjs';
 
 const [action, bundleDir, inputFile, outputLocation, browserExecutable] = process.argv.slice(2);
 if (action === 'bundle') {
@@ -41,7 +42,7 @@ if (action === 'bundle') {
   process.on('SIGTERM', cancel);
   let browser;
   try {
-    if (inputProps.generatedTour) {
+    if (inputProps.generatedTour || (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi)) {
       browser = await openBrowser('chrome', { browserExecutable });
       options.puppeteerInstance = browser;
       await auditPages(browser, bundleDir, inputProps);
@@ -68,7 +69,33 @@ if (action === 'bundle') {
 async function auditPages(browser, bundleDir, inputProps) {
   const results = {};
   if (inputProps.generatedTour) results.tour = await auditTourPage(browser, bundleDir, inputProps.scenes);
+  if (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi && inputProps.scenes.some(({ chibi }) => chibi)) {
+    results.frame = await auditFramePages(browser, bundleDir, inputProps.scenes);
+  }
   return results;
+}
+
+/**
+ * Generated Frame pages shown with Chibi keep the presenter band y >= 1536
+ * clear at their final hold; a page that reaches into it stops the render.
+ */
+async function auditFramePages(browser, bundleDir, scenes) {
+  const band = [];
+  for (const id of new Set(scenes.filter(({ chibi }) => chibi).map(({ page }) => page))) {
+    const page = await browser.newPage({
+      context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
+    });
+    try {
+      await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+      await page.goto({ url: pathToFileURL(join(bundleDir, 'public', 'kit-frame', `${id}.html`)).href, timeout: 10000 });
+      const { violations } = await auditFramePage(page, { chibi: true });
+      band.push(...violations.filter(({ reason }) => reason === 'overlaps-presenter-band').map((entry) => `${id}/${entry.id}`));
+    } finally {
+      await page.close();
+    }
+  }
+  if (band.length) throw new Error(`layout_violation: Frame content reaches into the presenter band: ${band.join(', ')}`);
+  return { pages: band };
 }
 
 async function auditTourPage(browser, bundleDir, scenes) {

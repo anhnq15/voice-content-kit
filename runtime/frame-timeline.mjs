@@ -405,7 +405,17 @@ export function frameChibiStateAt(frame, window, cues = [], timing = null) {
  * Deterministic Chibi presenter stage geometry in 1080x1920 design coordinates.
  * Guarantees safe spacing from cards, explainer text, and caption safe zones.
  */
-export function chibiLayoutGeometry(chibiLayout = {}, designWidth = 1080, designHeight = 1920) {
+export function chibiLayoutGeometry(chibiLayout = {}, designWidth = 1080, designHeight = 1920, zone = null) {
+  // A pack that declares no placement puts Chibi in the shared presenter zone (PRESENTER_ZONE.chibi).
+  if (!chibiLayout?.placement && zone) {
+    const { x: left, y, width, height } = zone.chibi;
+    const top = y + designHeight - 1920;
+    return {
+      placement: 'presenter-zone', left, top, width, height, bottom: designHeight - top - height,
+      rightFinger: { x: left + width * 0.88, y: top + height * 0.15 },
+      leftFinger: { x: left + width * 0.12, y: top + height * 0.15 },
+    };
+  }
   const placement = chibiLayout?.placement ?? 'left';
   if (placement === 'bottom-center') {
     const height = chibiLayout?.heightPx ?? 360;

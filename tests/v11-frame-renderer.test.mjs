@@ -965,3 +965,26 @@ exec ${shQuote(browser)} "$@"
   assert.equal(afterDepState.video.checkpoints.voice.key, beforeStateA.video.checkpoints.voice.key);
   assert.notEqual(afterDepState.video.checkpoints.render.key, beforeStateA.video.checkpoints.render.key);
 });
+
+// Task 3.1: the scaled Frame iframe must fill the whole video, at the canonical
+// 1080x1920 and at the 360x640 geometry the repo-frame canary rendered with.
+const visualFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+for (const [width, height] of [[1080, 1920], [360, 640]]) {
+  test(`repo-frame ${width}x${height}: pixel at (540, 1000) of the 1080x1920 design belongs to the panel, not the #163453 backdrop`, { timeout: 600_000 }, async (t) => {
+    const { renderSlidePlan } = await import('./support/slide-render.mjs');
+    const full = JSON.parse(await readFile(join(visualFixture, 'plan.json'), 'utf8'));
+    const plan = { ...full, scenes: full.scenes.slice(0, 2) };
+    const result = await renderSlidePlan(t, {
+      plan, template: 'repo-frame', sceneSeconds: Object.fromEntries(plan.scenes.map(({ id }) => [id, 1])),
+      manifest: (text) => text.replace(/width: \d+/u, `width: ${width}`).replace(/height: \d+/u, `height: ${height}`),
+    });
+    assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
+    const scale = width / 1080;
+    const frame = await captureFrame(result.video, 20, { width, height });
+    const [x, y] = [Math.round(540 * scale), Math.round(1000 * scale)];
+    const backdrop = [0x16, 0x34, 0x53];
+    const pixel = rgbAt(frame, x, y, width);
+    const distance = Math.hypot(...pixel.map((channel, index) => channel - backdrop[index]));
+    assert.ok(distance > 24, `pixel ${JSON.stringify(pixel)} at (${x}, ${y}) is the #163453 backdrop: the page is clipped`);
+  });
+}

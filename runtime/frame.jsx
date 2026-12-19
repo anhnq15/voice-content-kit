@@ -83,6 +83,11 @@ function FramePage({ page, designWidth, designHeight, scale, highlightTargetId, 
         }, cancelRender);
       }}
       style={{
+        // Out of the AbsoluteFill flex column: as a flex item the 1920px-tall iframe shrank to the
+        // video height (640px at 360x640) before the scale, so only the top third of the page showed.
+        position: 'absolute',
+        left: 0,
+        top: 0,
         width: designWidth,
         height: designHeight,
         display: 'block',
@@ -135,6 +140,7 @@ function LibraryPage({ page, seconds, designWidth, designHeight, scale }) {
         seek();
       }}
       style={{
+        position: 'absolute', left: 0, top: 0,
         width: designWidth, height: designHeight, display: 'block', border: 0,
         transformOrigin: '0 0', transform: `scale(${scale})`,
       }}

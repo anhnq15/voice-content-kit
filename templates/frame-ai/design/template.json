@@ -1,0 +1,20 @@
+{
+  "id": "frame-swiss-grid",
+  "name": "Swiss Grid",
+  "description": "Structured grid layout\n",
+  "tags": [
+    "swiss",
+    "grid",
+    "minimal",
+    "corporate",
+    "typography"
+  ],
+  "entry": "index.html",
+  "inputsSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "inputsExamples": [],
+  "resolution": {"width": 1080, "height": 1920},
+  "vietnameseReady": true
+}

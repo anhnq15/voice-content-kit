@@ -1,7 +1,8 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
+  AbsoluteFill, Composition, IFrame, Img, registerRoot, Sequence, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
+import { BrowserIntro } from './legacy/shared/BrowserIntro';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
 import { repoCaption } from './repo-caption.mjs';
@@ -414,7 +415,15 @@ function FrameChibiOverlay({
   );
 }
 
-function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style, library }) {
+/** Frames of the legacy browser intro over the first frame: its duration, at most the frame less 0.2 s (frame-browser-intro.mjs). */
+function browserIntroFramesFor(intro, firstWindow, fps) {
+  if (!intro?.url) return 0;
+  const requested = Number.isFinite(intro.durationSeconds) ? intro.durationSeconds : 3.2;
+  const available = (firstWindow.endFrame - firstWindow.startFrame) / fps;
+  return Math.round(Math.max(1.2, Math.min(requested, Math.max(1.2, available - 0.2))) * fps);
+}
+
+function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style, library, browserIntro }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const scale = width / 1080;
@@ -428,6 +437,9 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const librarySeconds = library && Math.min(library.seconds - 0.0001,
     library.playback === 'real-time' ? localFrame / fps
       : localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds);
+  // frame-ai pages run GSAP timelines: the page clock is seeked to the time since the frame started, as legacy recorded it.
+  const scripted = Boolean(frameConfig?.scripted);
+  const introFrames = browserIntroFramesFor(browserIntro, windows[0], fps);
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
@@ -461,11 +473,11 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
 
   return (
     <AbsoluteFill style={{ background: hasChibi ? effectiveStyle.background : '#08090d', overflow: 'hidden', pointerEvents: 'none' }}>
-      {library ? (
+      {library || scripted ? (
         <LibraryPage
-          key={window.id}
-          page={window.id}
-            seconds={librarySeconds}
+          key={library ? window.id : window.page}
+          page={library ? window.id : window.page}
+          seconds={library ? librarySeconds : localFrame / fps}
           designWidth={designWidth}
           designHeight={designHeight}
           scale={scale}
@@ -510,6 +522,13 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         fps={fps}
         scale={scale}
       />
+      {introFrames > 0 && (
+        <Sequence durationInFrames={introFrames}>
+          <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: '0 0', width: designWidth, height: designHeight }}>
+            <BrowserIntro intro={browserIntro} theme="repo" durationInFrames={introFrames} />
+          </AbsoluteFill>
+        </Sequence>
+      )}
       <BrandingOverlay seed={window.id} branding={branding} assets={assets} scale={scale} />
       {code && <pre style={{ position: 'absolute', left: '5%', right: '5%', top: '8%',
         margin: 0, padding: 24 * scale, borderRadius: 18 * scale, color: '#a9f4dc', background: '#071524ef',

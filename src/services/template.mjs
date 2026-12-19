@@ -8,6 +8,7 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
+import { frameAiDesign } from './media/frame-ai.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
@@ -32,19 +33,25 @@ async function manifestAt(path) {
   const { slideStyle, tourTheme } = manifest;
   // A repository Tour is a generated Tour in repo mode; repoCard carries its branding and outro.
   const repoTour = Boolean(tourTheme && manifest.repoMode);
-  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard && !repoTour;
+  // A repository Frame writes one AI page per frame in legacy repo mode (frameAi).
+  const frameAi = Boolean(manifest.frameAi);
+  const repoFrame = frameAi && Boolean(manifest.repoMode);
+  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard && !repoTour && !repoFrame;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer))
       || (hasVideo && manifest.outputSchema !== (repoVideo ? 'slide-plan/v1' : rendererSchema[manifest.renderer.composition]))
       || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || (!manifest.assetsDir && !tourTheme)))
-      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
+      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary && !frameAi)))
+      || (frameAi && (manifest.outputSchema !== 'frame-plan/v1' || manifest.renderer?.composition !== 'frame' || manifest.frameLibrary
+        || hasFrameDeps || tourTheme || manifest.examples?.length))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
-        || (!repoVideo && !repoTour && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
-      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle && !repoTour) || !manifest.inputs.includes('url')))
-      || ((manifest.repoMode || manifest.repoPrompts) && !tourTheme)
+        || (!repoVideo && !repoTour && !repoFrame && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
+      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle && !repoTour && !repoFrame) || !manifest.inputs.includes('url')))
+      || ((manifest.repoMode || manifest.repoPrompts) && !tourTheme && !frameAi)
+      || (repoFrame && manifest.repoPrompts?.length !== 2)
       || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
       || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
         || (manifest.assetsDir && !repoTour && !manifest.renderer?.chibi) || manifest.examples?.length))
@@ -261,6 +268,27 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
       tourPrompts.repoPrompts.push(text);
     }
   }
+  // Per-frame AI HTML (frame-ai): the legacy plan and frame prompts and the design template the pages copy.
+  let frameAi;
+  if (manifest.frameAi) {
+    const { planPrompt, htmlPrompt, design, adFilter = false } = manifest.frameAi;
+    const designRoot = relative(root, resolve(root, design)).split(sep).join('/');
+    async function visitDesign(dir, depth = 0) {
+      if (depth > 4) throw new Error('Frame design directory exceeds depth limit');
+      for (const item of (await readdir(await localPackPath(root, dir), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const file = `${dir}/${item.name}`;
+        if (item.isDirectory()) await visitDesign(file, depth + 1);
+        else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
+        else throw new Error(`Invalid Frame design resource: ${file}`);
+      }
+    }
+    await visitDesign(designRoot);
+    frameAi = {
+      planPrompt: await add(planPrompt, 128_000), htmlPrompt: await add(htmlPrompt, 128_000), adFilter,
+      design: frameAiDesign({ ...manifest, frameAi: { ...manifest.frameAi, design: designRoot } }, files),
+    };
+    if (!frameAi.planPrompt.trim() || !frameAi.htmlPrompt.trim()) throw new Error(`${path}/frameAi prompts must not be empty`);
+  }
   let frameLibrary;
   if (manifest.frameLibrary) {
     async function visitLibrary(dir, depth = 0) {
@@ -290,7 +318,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     pages: new Map([['layout', frameLibrary.html]]),
     config: mergeFrameConfig([manifest.renderer.frame]),
     rulesDigest: sha256(raw),
-  } : manifest.outputSchema === 'frame-plan/v1'
+  } : manifest.outputSchema === 'frame-plan/v1' && !frameAi
     ? prepareFramePack({
       manifest,
       virtualFiles,
@@ -317,6 +345,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     ...(tourPages && { tourPages }),
     ...(framePack && { framePack, assetOwners, dependencies: resolvedDeps.map((dep) => dep.manifest.id) }),
     ...(adsPack && { adsPack }),
+    ...(frameAi && { frameAi }),
   };
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
@@ -348,7 +377,9 @@ export function validateTemplatePlan(template, plan, location) {
     resolveAdsPlan(plan, template, location);
     return plan;
   }
-  validatePlan(outputSchema, plan, template.assetIds, location);
+  // A frame-ai scene is drawn by the page generated for it, not by a template asset.
+  const pageIds = template.frameAi ? new Set([...template.assetIds, ...(template.frameAi.pages?.keys() ?? [])]) : template.assetIds;
+  validatePlan(outputSchema, plan, pageIds, location);
   if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi && !renderer.repoCard)) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }

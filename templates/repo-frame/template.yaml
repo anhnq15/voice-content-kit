@@ -1,13 +1,19 @@
 schemaVersion: 1
 id: repo-frame
-version: 1.0.0
+version: 2.0.0
 githubTrendingEditorial: true
+repoMode: true
 inputs: [url]
 languages: [vi]
 outputs: [script, metadata, video]
-prompt: script-prompt.md
-outputSchema: slide-plan/v1
+prompt: input-to-frames.md
+repoPrompts: [repo-input.md, github-repo-intro.md]
+outputSchema: frame-plan/v1
 assetsDir: assets
+frameAi:
+  planPrompt: input-to-frames.md
+  htmlPrompt: frame-html.md
+  design: design
 renderer:
   kind: remotion
   composition: frame
@@ -22,9 +28,3 @@ renderer:
   chibi:
     neutralAssetId: chibi-neutral
     pointRightAssetId: chibi-point-right
-  frame:
-    chibiLayout:
-      placement: bottom-center
-    transition:
-      kind: fade
-      durationMs: 180

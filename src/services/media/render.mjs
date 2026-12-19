@@ -7,7 +7,7 @@ import { appendFrameOutro, buildFrameAudioPlan, mixBackgroundMusic, mixFrameAudi
 import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
-import { repositoryPages } from './repo-page.mjs';
+import { frameAiRender } from './frame-ai.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
 import { PRESENTER_ZONE } from './presenter-zone.mjs';
@@ -22,14 +22,13 @@ const entries = {
   frame: new URL('../../../runtime/frame.jsx', import.meta.url),
   'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
-const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
 const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
 const timelineSource = new URL('../../../runtime/legacy-timeline.mjs', import.meta.url);
 const presenterSources = [new URL('../../../runtime/presenter.jsx', import.meta.url), new URL('../../../runtime/tour-presenter.mjs', import.meta.url)];
 const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource, ...presenterSources];
 const legacyDir = new URL('../../../runtime/legacy/', import.meta.url);
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url),
-  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, ...presenterSources, repoPagesSource];
+  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, ...presenterSources];
 
 /** Every file of the ported legacy presentation layer, in a stable order. */
 async function legacySources() {
@@ -44,7 +43,8 @@ const frameSources = [
   new URL('./frame-audio.mjs', import.meta.url),
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
-  repoPagesSource,
+  new URL('./frame-ai.mjs', import.meta.url),
+  new URL('./chibi-ad-content.mjs', import.meta.url),
 ];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
@@ -61,13 +61,16 @@ const rendererVersion = '4.0.548';
  *   html-tour 2  generated pages of 9:16 tiles with the legacy HtmlTour presentation layer
  *   editorial-slides 1  kit slide layouts
  *   editorial-slides 2  the legacy SlideVideo (runtime/legacy/slide) with the legacy plan fields
+ *   frame 1  pack pages; repo-frame slide storyboards drawn as repo-page panels
+ *   frame 2  repo-frame and frame-ai plans drawn by per-frame AI pages, seeked GSAP timelines
  */
-export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 2, 'html-tour': 2, frame: 1, 'ads-video': 1 });
+export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 2, 'html-tour': 2, frame: 2, 'ads-video': 1 });
 
 /** The contract a template's plans are written for. */
 export function rendererContractFor(template) {
   const { composition } = template.manifest.renderer;
   if (composition === 'html-tour' && template.manifest.outputSchema !== 'tour-plan/v1') return 1;
+  if (composition === 'frame' && template.manifest.outputSchema !== 'frame-plan/v1') return 1;
   return RENDERER_CONTRACTS[composition];
 }
 
@@ -94,11 +97,10 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const repo = renderer.repoCard && renderer.composition === 'frame'
-    ? repositoryPages(plan, template, renderer, style) : null;
+  const frameAi = template.frameAi ? frameAiRender(plan, template, renderer, style) : null;
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
-    : renderer.composition === 'frame' ? repo : null;
+    : frameAi;
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
   const assets = { ...ads?.assets };
   if (!ads) {
@@ -229,7 +231,7 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 
 export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
-  const legacy = ['html-tour', 'editorial-slides'].includes(composition) ? await legacySources() : [];
+  const legacy = ['html-tour', 'editorial-slides', 'frame'].includes(composition) ? await legacySources() : [];
   const sources = [entries[composition], repoCaptionSource, ...extra, ...legacy];
   if (backgroundMusic && composition !== 'frame') {
     sources.push(new URL('./frame-audio.mjs', import.meta.url), new URL('../../../runtime/frame-timeline.mjs', import.meta.url));

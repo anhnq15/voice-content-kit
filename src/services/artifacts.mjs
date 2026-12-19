@@ -82,6 +82,22 @@ export function createArtifactService(root) {
     return id;
   }
 
+  // frame-ai pages live beside run.json; each must match its recorded hash and the attempt that wrote it.
+  const FRAME_PAGE_CODES = new Set(['frame_html_completed', 'frame_review_completed', 'imported_plan']);
+  async function attachFramePages(run, template, records) {
+    const pages = new Map();
+    for (const [id, { sha256: hash, attemptId }] of Object.entries(records)) {
+      const attempt = run.attempts.find((entry) => entry.id === attemptId && FRAME_PAGE_CODES.has(entry.code)
+        && (entry.state === 'completed' || entry.code === 'frame_review_completed'));
+      const html = (await readBounded(join(runPath(run.id), 'frame-ai', `${id}.html`), 4_000_000)).toString('utf8');
+      if (!/^[a-z][a-z0-9-]{0,63}$/u.test(id) || !attempt || sha256(html) !== hash) {
+        throw new Error(`Run generated Frame page snapshot hash or attempt mismatch: ${id}`);
+      }
+      pages.set(id, html);
+    }
+    return { ...template, frameAi: { ...template.frameAi, pages } };
+  }
+
   async function snapshots(run) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
@@ -90,6 +106,9 @@ export function createArtifactService(root) {
     if (sha256(json(source)) !== run.sourceHash || sha256(source.text) !== source.sha256 || template.hash !== run.templateHash) {
       throw new Error('Run source or template snapshot hash mismatch');
     }
+    const framePages = run.generation.frameAi?.pages;
+    if (template.frameAi) return { source, template: await attachFramePages(run, template, framePages ?? {}) };
+    if (framePages) throw new Error('Run generated Frame pages need a frame-ai template snapshot');
     const page = run.generation.tourPage;
     if (!page) return { source, template };
     const attempt = run.attempts.find(({ id, code, state }) =>

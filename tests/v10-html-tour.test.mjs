@@ -246,14 +246,22 @@ test('Slide and Frame render the repository storyboard with a custom Chibi profi
     const profilePath = join(p.root, 'custom-chibi.json');
     await cp(new URL('../templates/repo-tour/assets/chibi-neutral.webp', import.meta.url), join(p.root, 'neutral.webp'));
     await writeFile(profilePath, JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'neutral.webp' } }));
-    // repo-tour now writes an AI page from the repository source (v14), not this storyboard.
-    for (const [id, composition] of [['repo-card', 'editorial-slides'], ['repo-frame', 'frame']]) {
+    // repo-tour now writes an AI page from the repository source (v14), not this storyboard; repo-frame
+    // draws per-frame pages (v11), here two frames of the mattpocock-skills legacy config with their pages.
+    const visual = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+    const config = JSON.parse(await readFile(join(visual, 'frame.legacy.json'), 'utf8'));
+    const frames = [{ ...config.frames[0], id: 'repo-intro' }, { ...config.frames[4], id: 'install-claude' }];
+    const framePlan = join(p.root, 'frames.json');
+    await writeFile(framePlan, JSON.stringify({ ...config, frames, pages: Object.fromEntries(await Promise.all(frames.map(async ({ id }) =>
+      [id, await readFile(join(visual, 'frame-pages', `${id}.html`), 'utf8')]))) }));
+    for (const [id, composition, planPath, sceneIds] of [['repo-card', 'editorial-slides', planFile, ['repo', 'code']],
+      ['repo-frame', 'frame', framePlan, ['repo-intro', 'install-claude']]]) {
       const pack = join(p.root, id);
       await cp(new URL(`../templates/${id}/`, import.meta.url), pack, { recursive: true });
       const file = join(pack, 'template.yaml');
       const yaml = await readFile(file, 'utf8');
       await writeFile(file, yaml.replace('width: 1080', 'width: 360').replace('height: 1920', 'height: 640'));
-      const result = await succeeded(p.start(['render', '--plan', planFile, '--template-path', pack,
+      const result = await succeeded(p.start(['render', '--plan', planPath, '--template-path', pack,
         '--chibi', 'true', '--chibi-profile', profilePath]).result);
       const state = await jsonFile(join(p.runs, result.runId, 'run.json'));
       assert.equal(state.video.settings.renderer, composition);
@@ -261,7 +269,7 @@ test('Slide and Frame render the repository storyboard with a custom Chibi profi
       assert.equal(state.video.media.outroApplied, true);
       assert.equal(state.video.media.hasAudio, true);
       const timing = await jsonFile(join(state.video.checkpoints.voice.dir, 'timing.json'));
-      assert.deepEqual(timing.scenes.map(({ sceneId }) => sceneId), ['repo', 'code']);
+      assert.deepEqual(timing.scenes.map(({ sceneId }) => sceneId), sceneIds);
       const first = await captureFrame(state.video.output, 5, { width: 360, height: 640 });
       const second = await captureFrame(state.video.output, 27, { width: 360, height: 640 });
       assert.notDeepEqual(first, second);

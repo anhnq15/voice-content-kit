@@ -721,13 +721,16 @@ async function cropAbove(file, out, height = 1536) {
   return out;
 }
 
-test('frame-ai with Chibi: y<1536 matches the render without Chibi and the arrow ends in the measured target', { timeout: 900_000 }, async (t) => {
+test('frame-ai with Chibi: y<1536 matches the render without Chibi, the arrow ends in the measured target, hidden or off-frame targets stay neutral', { timeout: 900_000 }, async (t) => {
   const { extractFrames, ssim } = await import('./support/visual.mjs');
   const frames = ['repo-intro', 'skill-workflow', 'takeaway'];
   const pages = Object.fromEntries(await Promise.all(frames.map(async (id) => [id, await fixturePage(id)])));
   // The step the narration is about, and a target the page hides: the pose falls back to neutral.
   pages['skill-workflow'] = pages['skill-workflow'].replace('<li id="step-2"', '<li id="step-2" data-presenter-target');
   pages.takeaway = pages.takeaway.replace('</main>', '<p id="gone" data-presenter-target style="display:none">Ẩn</p></main>');
+  // Task 5.2: a target left of the frame at the measured time (e.g. before a slide-in entrance) also leaves Chibi neutral.
+  pages['repo-intro'] = pages['repo-intro'].replace('</main>',
+    '<p id="away" data-presenter-target style="position:absolute;left:-900px;top:400px;margin:0;font-size:40px">Ngoài khung</p></main>');
   assert.match(pages['skill-workflow'], /id="step-2" data-presenter-target/u);
   const probe = join(await mkdtemp(join(tmpdir(), 'contentkit-frame-probe-')), 'probe.jsonl');
   t.after(() => rm(join(probe, '..'), { recursive: true, force: true }));
@@ -737,7 +740,8 @@ test('frame-ai with Chibi: y<1536 matches the render without Chibi and the arrow
   assert.equal(withChibi.code, 0, JSON.stringify(withChibi.output) + withChibi.stderr);
   const plan = JSON.parse(await readFile(join(withChibi.root, 'data/runs', withChibi.state.id, 'generation', 'plan.json'), 'utf8'));
   assert.deepEqual(plan.scenes.map(({ chibi }) => chibi), [
-    { pose: 'neutral' }, { pose: 'point-right', highlight: { targetId: 'step-2' } }, { pose: 'point-right', highlight: { targetId: 'gone' } },
+    { pose: 'point-right', highlight: { targetId: 'away' } }, { pose: 'point-right', highlight: { targetId: 'step-2' } },
+    { pose: 'point-right', highlight: { targetId: 'gone' } },
   ]);
   const middles = [45, 105, 165];
   const dir = process.env.CONTENTKIT_VISUAL_OUT ?? await mkdtemp(join(tmpdir(), 'contentkit-frame-chibi-'));
@@ -756,7 +760,9 @@ test('frame-ai with Chibi: y<1536 matches the render without Chibi and the arrow
   assert.ok(step.box && step.arrow, JSON.stringify(step));
   const { end } = step.arrow;
   assert.ok(end.x >= step.box.x && end.x <= step.box.x + step.box.width && end.y >= step.box.y && end.y <= step.box.y + step.box.height, JSON.stringify(step));
-  assert.deepEqual([at(45).box, at(45).arrow], [null, null]);
+  const away = at(45);
+  assert.equal(away.targetId, 'away');
+  assert.deepEqual([away.box, away.arrow, away.pose], [null, null, 'neutral']);
   const hidden = at(165);
   assert.equal(hidden.targetId, 'gone');
   assert.deepEqual([hidden.box, hidden.arrow, hidden.pose], [null, null, 'neutral']);

@@ -576,7 +576,8 @@ function presenterCamera(chibi) {
   const segments = [
     { pose: 'point-right', highlight: { targetId: 'square-1' } },
     { pose: 'point-right', highlight: { targetId: 'ghost' } },
-    { pose: 'neutral' },
+    // Task 5.2: square-1 lives in tile 1, outside the frame while scene 3 shows tile 3.
+    { pose: 'point-right', highlight: { targetId: 'square-1' } },
   ].map((cue, index) => ({
     id: ['mot', 'hai', 'ba'][index], scene: ['mot', 'hai', 'ba'][index], motion: 'still', narration: `Đây là ô số ${index + 1}.`,
     caption: `Ô ${index + 1}`, anchorTag: `s${index + 1}`, zoom: 'fit', ...(chibi && { chibi: cue }),
@@ -619,7 +620,7 @@ test('presenterArrow ends inside the box of the element it points at', () => {
   assert.ok(arrow.start.x >= chibi.x && arrow.start.x <= chibi.x + chibi.width && arrow.start.y >= chibi.y);
 });
 
-test('tour with Chibi keeps y<1536 like the page without Chibi, points at the measured element and falls back when it is hidden',
+test('tour with Chibi keeps y<1536 like the page without Chibi, points at the measured element and falls back when it is hidden or off-frame',
   { timeout: 900_000 }, async (t) => {
     const plain = await renderPresenterTour(t, false);
     assert.equal(plain.code, 0, JSON.stringify(plain.output) + plain.stderr);
@@ -632,11 +633,11 @@ test('tour with Chibi keeps y<1536 like the page without Chibi, points at the me
       await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', 'crop=1080:1536:0:0', out]);
       return out;
     };
-    // Scenes 2 (hidden target) and 3 (neutral) draw no arrow: the page area matches the render without Chibi.
+    // Scenes 2 (hidden target) and 3 (target in another tile, off-frame) draw no arrow: the page area matches the render without Chibi.
     for (const frame of [75, 120]) {
       assert.ok(await ssim(await crop(chibi.video, frame, `c${frame}`), await crop(plain.video, frame, `p${frame}`)) >= 0.95, `frame ${frame}`);
     }
-    const [one, two] = await Promise.all([30, 75].map((frame) => captureFrame(chibi.video, frame, { width: 1080, height: 1920 })));
+    const [one, two, three] = await Promise.all([30, 75, 120].map((frame) => captureFrame(chibi.video, frame, { width: 1080, height: 1920 })));
     // The presenter stands in its corner of the band.
     assert.ok(patchLevel(one, { x: 100, y: 1650 }) > 0.05, 'Chibi is drawn at PRESENTER_ZONE.chibi');
     // Scene 1 draws the arrow from the hand to square-1; scene 2 (hidden target) draws none.
@@ -644,5 +645,8 @@ test('tour with Chibi keeps y<1536 like the page without Chibi, points at the me
     const middle = { x: Math.round((arrow.start.x + arrow.end.x) / 2) - 20, y: Math.round((arrow.start.y + arrow.end.y) / 2) - 20 };
     assert.ok(patchLevel(one, middle) > 0.01, 'arrow drawn toward the measured element');
     assert.ok(patchLevel(two, middle) < 0.005, 'no arrow toward a hidden element');
+    // Scene 3 names square-1 of tile 1, which is off-frame there: no arrow, and tile 3 shows unchanged.
+    assert.ok(patchLevel(three, middle) < 0.005, 'no arrow toward an element outside the frame');
+    closeRgb(rgbAt(three, 540, 960, 1080), tileColors[2], 20);
     closeRgb(rgbAt(two, 540, 960, 1080), tileColors[1], 20);
   });

@@ -813,6 +813,12 @@ test('slide with Chibi keeps y<1536 like the slide without Chibi and points at t
   assert.deepEqual(arrow, JSON.parse(JSON.stringify(presenterArrow(box, PRESENTER_ZONE))));
   // Neutral scenes draw no arrow.
   assert.ok(frames.filter(({ frame }) => frame === 225).every(({ presenter }) => !presenter.arrow));
+  // Task 5.2: on the first frame of scene 3 step 3 has not popped in yet (opacity 0).
+  // A target the viewer cannot see leaves Chibi neutral, with no box and no arrow.
+  const unseen = frames.find(({ frame }) => frame === 300)?.presenter;
+  assert.ok(unseen, 'presenter probe at frame 300');
+  assert.equal(unseen.targetId, 'step-3');
+  assert.deepEqual([unseen.box, unseen.arrow], [null, null], JSON.stringify(unseen));
   // The arrow is drawn: its midpoint differs from the render without Chibi.
   const [withArrow, without] = await Promise.all([chibi.video, plain.video].map((video, index) => extractFrames(video, [375], join(dir, `arrow-${index}`))));
   const mid = { x: Math.round((arrow.start.x + arrow.end.x) / 2), y: Math.round((arrow.start.y + arrow.end.y) / 2) };

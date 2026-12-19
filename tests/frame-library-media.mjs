@@ -44,9 +44,11 @@ if (args.includes('--check')) {
   }
 }`;
 
-test('Frame library catalog, gateway, offline layouts, narration, captions and snapshot recovery', async (t) => {
-  const work = await mkdtemp(join(tmpdir(), 'contentkit-frame-library-'));
-  t.after(() => rm(work, { recursive: true, force: true }));
+/**
+ * An app over the built-in templates (and `<work>/templates`) with the fixture voice and a
+ * fake gateway that answers every prompt with `answer()`. `onPrompt` sees each prompt.
+ */
+async function libraryApp(work, answer, onPrompt = () => {}) {
   const voice = join(work, 'voice.cjs');
   await writeFile(voice, fixtureVoice, { mode: 0o700 });
   const configPath = join(work, 'contentkit.yaml');
@@ -67,14 +69,37 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
   const config = await loadConfig(configPath, {
     cwd: work, env: { ...process.env, [ENV_LOCK_FILE]: join(work, 'host.lock'), [ENV_LOCK_STATE_DIR]: join(work, 'lock-state') },
   });
+  return createApp(config, { fetch: async (_url, req) => {
+    onPrompt(JSON.parse(req.body).messages.at(-1).content);
+    return Response.json({ choices: [{ message: { content: JSON.stringify(answer()) } }] });
+  } });
+}
+
+const libraryRequest = (template, chibi) => ({
+  template,
+  language: 'vi',
+  ...(chibi === undefined ? {} : { presentation: { chibi } }),
+  source: { kind: 'text', value: `Dữ liệu mẫu cho ${template}.` },
+});
+
+/** One video frame as raw RGB bytes (1080x1920). */
+async function videoFrame(video, frame) {
+  const { stdout } = await promisify(execFile)('ffmpeg', ['-nostdin', '-v', 'error', '-i', video,
+    '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+  { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
+  return stdout;
+}
+
+test('Frame library catalog, gateway, offline layouts, narration, captions and snapshot recovery', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-frame-library-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
   let plan;
   let prompt;
   let gatewayCalls = 0;
-  const app = createApp(config, { fetch: async (_url, req) => {
+  const app = await libraryApp(work, () => plan, (text) => {
     gatewayCalls += 1;
-    prompt = JSON.parse(req.body).messages.at(-1).content;
-    return Response.json({ choices: [{ message: { content: JSON.stringify(plan) } }] });
-  } });
+    prompt = text;
+  });
   const installed = await app.listTemplates();
   assert.deepEqual(installed.filter(({ path }) => path.startsWith(library)).map(({ id }) => id), catalog);
   const details = (await app.listTemplates({ details: true })).filter(({ framePreview }) => framePreview);
@@ -86,12 +111,7 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     assert.match(html, /contentkit\.gallery\.play/u);
     assert.match(html, /Content-Security-Policy/u);
   }
-  const request = (template, chibi) => ({
-    template,
-    language: 'vi',
-    ...(chibi === undefined ? {} : { presentation: { chibi } }),
-    source: { kind: 'text', value: `Dữ liệu mẫu cho ${template}.` },
-  });
+  const request = libraryRequest;
 
   await assert.rejects(app.generate(request('frame-swiss-grid', true)), { code: 'chibi_unsupported_for_pack' });
   await assert.rejects(app.generate(request('frame-warm-grain', true)), { code: 'chibi_unsupported_for_pack' });
@@ -196,6 +216,66 @@ test('a Chibi profile replaces only the presenter of the selected ads persona', 
   assert.equal($('#presenter-fashion').attr('src'), `data:image/png;base64,${profile.toString('base64')}`);
   assert.ok($('#presenter-beauty').attr('src') === await art('beauty'), 'beauty keeps its own art');
   assert.ok($('#presenter-tech').attr('src') === await art('tech'), 'tech keeps its own art');
+});
+
+// Task 5.2: the persona fix reaches the video only when a run picks a Chibi profile, because
+// preflight resolves the profile images only then. Render the pack both ways and compare.
+test('frame-ads-chibi rendered with a Chibi profile changes only the selected persona in the presenter stage', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-ads-profile-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const plan = await json(join(library, 'frame-ads-chibi', 'plan.json'));
+  assert.equal(plan.scenes[0].data.persona, 'fashion');
+  const app = await libraryApp(work, () => plan);
+  const generated = await app.generate(libraryRequest('frame-ads-chibi'));
+  assert.equal(generated.presentation.chibi, true);
+  const videoAt = async (options) => {
+    const run = await app.render(generated.id, options);
+    assert.equal(run.video.state, 'completed');
+    const media = await json(join(run.video.checkpoints.render.dir, 'media.json'));
+    return { run, frame: await videoFrame(join(run.video.checkpoints.render.dir, 'video.mp4'), Math.floor(media.frames / 2)) };
+  };
+  const own = await videoAt(undefined);
+  assert.equal(own.run.video.settings.chibiProfile, undefined, 'no profile: the persona keeps its own art');
+  const profiled = await videoAt({ chibiProfile: 'chibi-bac-ha' });
+  assert.equal(profiled.run.video.settings.chibiProfile.name, 'Chibi Bạc Hà');
+  // Pixels that differ between the two renders: the profile art replaces the fashion persona,
+  // inside the stage on the right (x >= 590, y 845-1745) and its drop shadow; nothing else moves.
+  let changed = 0;
+  let outside = 0;
+  for (let index = 0; index < own.frame.length; index += 3) {
+    const delta = Math.abs(own.frame[index] - profiled.frame[index]) + Math.abs(own.frame[index + 1] - profiled.frame[index + 1])
+      + Math.abs(own.frame[index + 2] - profiled.frame[index + 2]);
+    if (delta < 60) continue;
+    changed += 1;
+    const x = (index / 3) % 1080;
+    const y = Math.floor(index / 3 / 1080);
+    if (x < 490 || y < 745 || y > 1860) outside += 1;
+  }
+  t.diagnostic(`${changed} px changed, ${outside} outside the stage`);
+  assert.ok(changed > 20000, `the profile art is drawn in the stage (${changed} px changed)`);
+  assert.ok(outside / changed < 0.01, `only the presenter stage changes (${outside} of ${changed} px outside)`);
+});
+
+// Task 5.2: Chibi on a library pack is audited at render time. Text the pack places under the
+// presenter art stops the render with layout_violation instead of drawing Chibi over it.
+test('a library page with Chibi whose text meets the presenter art stops the render with layout_violation', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-library-violation-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const pack = join(work, 'templates', 'frame-compare-stray');
+  await cp(join(library, 'frame-compare-a-b'), pack, { recursive: true });
+  await writeFile(join(pack, 'template.yaml'),
+    (await readFile(join(pack, 'template.yaml'), 'utf8')).replace(/^id: .*$/mu, 'id: frame-compare-stray'));
+  const page = join(pack, 'library', 'index.html');
+  await writeFile(page, (await readFile(page, 'utf8')).replace('<div class="safe-bottom"',
+    '<p id="stray-note" style="position:absolute;left:400px;top:1480px;margin:0;font-size:32px;color:#fff;z-index:9">Chữ lạc vào vùng presenter</p>\n      <div class="safe-bottom"'));
+  const plan = await json(join(pack, 'plan.json'));
+  const app = await libraryApp(work, () => plan);
+  const generated = await app.generate(libraryRequest('frame-compare-stray'));
+  assert.equal(generated.presentation.chibi, true);
+  await assert.rejects(app.render(generated.id), (error) => {
+    assert.match(error.message, /layout_violation: Frame library content meets the presenter: [^\n]*stray-note \(overlaps-presenter-zone\)/u);
+    return true;
+  });
 });
 
 test('swiss-grid and vignelli bring their own Helvetica stand-in instead of the host fonts', async (t) => {

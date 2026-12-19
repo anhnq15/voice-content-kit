@@ -72,9 +72,12 @@ function measureTarget(slideId, targetId) {
   const scale = frame.width / LEGACY_OUTPUT.w;
   const rect = node.getBoundingClientRect();
   const box = { x: (rect.left - frame.left) / scale, y: (rect.top - frame.top) / scale, width: rect.width / scale, height: rect.height / scale };
-  const style = getComputedStyle(node);
+  // Not yet popped in (opacity 0 on it or an ancestor) counts as hidden, as in the Frame clock's measure().
+  const visible = typeof node.checkVisibility === 'function'
+    ? node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    : getComputedStyle(node).visibility !== 'hidden';
   const inside = box.x >= -0.5 && box.y >= -0.5 && box.x + box.width <= LEGACY_OUTPUT.w + 0.5 && box.y + box.height <= LEGACY_OUTPUT.h + 0.5;
-  if (style.visibility === 'hidden' || box.width < MIN_TARGET || box.height < MIN_TARGET || !inside) return null;
+  if (!visible || box.width < MIN_TARGET || box.height < MIN_TARGET || !inside) return null;
   return Object.fromEntries(Object.entries(box).map(([key, value]) => [key, Math.round(value * 100) / 100]));
 }
 

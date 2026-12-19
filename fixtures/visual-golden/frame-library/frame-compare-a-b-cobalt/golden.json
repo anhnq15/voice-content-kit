@@ -1,9 +1,9 @@
 {
   "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
-  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-compare-a-b-cobalt, seeked with __frameTemplatePreview.seek(t) and every other window.__timelines entry at t",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-compare-a-b-cobalt, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
   "renderer": "frame-library",
   "case": "frame-compare-a-b-cobalt",
-  "capturedAt": "2026-12-19T12:59:37.653Z",
+  "capturedAt": "2026-12-19T13:19:08.593Z",
   "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
   "legacyDurationSec": 13.5,
   "seconds": 13.5,

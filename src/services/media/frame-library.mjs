@@ -11,7 +11,7 @@ const gsap = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
 const clock = readFileSync(new URL('../../../runtime/frame-library-clock.js', import.meta.url), 'utf8');
 const types = {
   '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.mp4': 'video/mp4',
 };
 const ajv = new Ajv({ allErrors: true });
 
@@ -152,18 +152,17 @@ function bindFields($, pack, owner, data) {
 function prepareMarkup($, owner, pack, data, depth = 0) {
   if (depth > 8) throw new Error('Frame library composition nesting exceeds limit');
   bindFields($, pack, owner, data);
-  // Sound belongs to the pipeline mixer. Source-video placeholders are decorative backdrops.
+  // Sound belongs to the pipeline mixer.
   $('audio, iframe, base, object, embed, [data-composition-src$="/captions.html"]').remove();
+  // A-roll: the pack's own <video> stays, with the clip the pack declares (pack.json aRoll.video)
+  // or, without one, the pack's poster frame. Remote or placeholder sources are never loaded.
   $('video').each((_, element) => {
-    const { id, class: className, style, ...attributes } = element.attribs;
-    const backdrop = $('<div>').attr('aria-hidden', 'true');
-    for (const [name, value] of Object.entries({ id, class: className, style })) {
-      if (value !== undefined) backdrop.attr(name, value);
-    }
-    for (const [name, value] of Object.entries(attributes)) {
-      if (name.startsWith('data-')) backdrop.attr(name, value);
-    }
-    $(element).replaceWith(backdrop);
+    const video = $(element);
+    const { poster, video: clip } = pack.aRoll ?? {};
+    if (!poster) throw new Error(`Frame library A-roll needs aRoll.poster in pack.json: ${owner}`);
+    video.removeAttr('src').removeAttr('autoplay').removeAttr('crossorigin').removeAttr('loop')
+      .attr({ muted: '', playsinline: '', preload: 'auto', poster: assetURL(pack, 'pack.json', poster) });
+    if (clip) video.attr('src', assetURL(pack, 'pack.json', clip));
   });
   $('link, meta[http-equiv]').remove();
   $('script[src]').each((_, element) => {
@@ -267,7 +266,7 @@ function libraryPage(template, input, segments, chibiImages, gallery = false) {
   $('head').prepend(
     $('<meta>').attr({
       'http-equiv': 'Content-Security-Policy',
-      content: "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
+      content: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:;${pack.aRoll?.video ? ' media-src data:;' : ''} base-uri 'none'; form-action 'none'`,
     }),
     $('<script>').html(scriptText(scripts)),
     $('<script>').html(scriptText(gsap)),

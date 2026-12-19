@@ -241,18 +241,23 @@ function legacyReady() {
 }
 
 /**
- * The demo seeks the timelines of its compositions. Packs that register a
- * timeline of their own (compare, ads) play it from t0 in render-frame.mjs
- * (startRenderTimelines restarts every window.__timelines entry), so those
- * are paused and put at the same time here.
+ * The demo seeks only the timelines of its data-composition-src hosts and of
+ * the first root composition. Every other timeline a pack registers (inline
+ * sub-compositions such as play-mode's background and A-roll layers, and the
+ * compare and ads timelines) plays from t0 in render-frame.mjs, where
+ * startRenderTimelines restarts every window.__timelines entry; those are
+ * paused and put at the same time here.
  */
 function legacySeek(seconds) {
   window.__frameTemplatePreview.seek(seconds);
-  const hosted = new Set([...document.querySelectorAll('[data-composition-id]')].map((element) => element.getAttribute('data-composition-id')));
+  const root = document.querySelector('[data-composition-id]:not([data-composition-src])');
+  const seeked = new Set([...document.querySelectorAll('[data-composition-src]')].map((host) => host.getAttribute('data-composition-id')));
+  if (root) seeked.add(root.getAttribute('data-composition-id'));
   for (const [id, timeline] of Object.entries(window.__timelines ?? {})) {
-    if (hosted.has(id) || typeof timeline?.seek !== 'function') continue;
+    if (seeked.has(id) || typeof timeline?.seek !== 'function') continue;
+    const start = Number(document.querySelector(`[data-composition-id="${CSS.escape(id)}"]`)?.getAttribute('data-start') ?? 0) || 0;
     timeline.pause();
-    timeline.seek(seconds, false);
+    timeline.seek(Math.max(0, seconds - start), false);
   }
 }
 
@@ -311,7 +316,7 @@ export async function captureFrameLibraryGolden({ packs, legacy, work: workArg, 
         });
         const result = {
           legacySha: head,
-          command: `Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/${id}, seeked with __frameTemplatePreview.seek(t) and every other window.__timelines entry at t`,
+          command: `Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/${id}, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t`,
           renderer: 'frame-library',
           case: id,
           capturedAt: new Date().toISOString(),

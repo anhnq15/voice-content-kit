@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { frameGalleryPage, frameSamplePage } from '../src/services/media/frame-library.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
 import { compareLibraryPack } from './support/frame-library-golden.mjs';
-import { launchBrowser } from './support/page-capture.mjs';
+import { kitClockSeek, launchBrowser } from './support/page-capture.mjs';
 
 const catalog = [
   'frame-ads-chibi', 'frame-bold-poster', 'frame-bold-signal', 'frame-build-minimal',
@@ -147,6 +149,50 @@ test('every pack page declares UTF-8 before the inlined runtime, so __kitInput t
     assert.ok(charset >= 0 && charset < html.indexOf('<script'), `${id}: <meta charset> must come before the first script`);
     assert.ok(charset < 1024, `${id}: <meta charset> must sit in the first 1024 bytes`);
   }
+});
+
+const aRollPacks = ['frame-kinetic-type', 'frame-play-mode', 'frame-swiss-grid', 'frame-vignelli', 'frame-warm-grain'];
+
+test('A-roll packs keep their <video>: the pack poster, or a local clip the pack declares, seeked with the page clock', async (t) => {
+  for (const id of aRollPacks) {
+    const html = frameSamplePage(await resolveTemplate(join(library, id)));
+    assert.ok(/<video\b[^>]*\bposter="data:image\/jpeg;base64,/.test(html), `${id}: A-roll shows the pack poster`);
+    assert.ok(!/<video\b[^>]*\bsrc=/.test(html), `${id}: no clip declared, no src`);
+  }
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-a-roll-'));
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(work, { recursive: true, force: true });
+  });
+  const pack = join(work, 'frame-warm-grain');
+  await cp(join(library, 'frame-warm-grain'), pack, { recursive: true });
+  await promisify(execFile)('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=540x960:r=30:d=4',
+    '-c:v', 'libvpx-vp9', '-b:v', '300k', '-pix_fmt', 'yuv420p', join(pack, 'library', 'assets', 'a-roll.webm')]);
+  const manifest = JSON.parse(await readFile(join(pack, 'library', 'pack.json'), 'utf8'));
+  manifest.aRoll.video = 'assets/a-roll.webm';
+  await writeFile(join(pack, 'library', 'pack.json'), JSON.stringify(manifest));
+  const html = frameSamplePage(await resolveTemplate(pack));
+  assert.ok(/<video\b[^>]*\bsrc="data:video\/webm;base64,/.test(html), 'the declared clip is inlined');
+  assert.ok(/media-src data:/.test(html), 'the CSP admits the inlined clip');
+  await writeFile(join(work, 'page.html'), html);
+  const state = await (async () => {
+    const page = await browser.newPage({ context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {} });
+    try {
+      await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+      await page.goto({ url: pathToFileURL(join(work, 'page.html')).href, timeout: 30000 });
+      await page.evaluate(kitClockSeek, 2.5);
+      return await page.evaluate(() => {
+        const video = document.querySelector('video');
+        return { readyState: video.readyState, currentTime: video.currentTime, paused: video.paused };
+      });
+    } finally {
+      await page.close();
+    }
+  })();
+  assert.ok(state.readyState >= 2, 'the clip has a decoded frame');
+  assert.ok(Math.abs(state.currentTime - 2.5) < 0.05, `the clip follows the page clock (${state.currentTime})`);
+  assert.equal(state.paused, true);
 });
 
 test('28 packs match the golden frames of the legacy pack at their sample data (SSIM >= 0.90)', async (t) => {

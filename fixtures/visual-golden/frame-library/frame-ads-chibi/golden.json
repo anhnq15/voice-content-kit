@@ -1,9 +1,9 @@
 {
   "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
-  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-ads-chibi, seeked with __frameTemplatePreview.seek(t) and every other window.__timelines entry at t",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-ads-chibi, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
   "renderer": "frame-library",
   "case": "frame-ads-chibi",
-  "capturedAt": "2026-12-19T12:59:22.383Z",
+  "capturedAt": "2026-12-19T13:18:53.308Z",
   "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
   "legacyDurationSec": 8,
   "seconds": 8,

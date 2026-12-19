@@ -1,6 +1,7 @@
 import { parsePlanText } from '../adapters/ai.mjs';
 import { promptSchema } from '../contracts/index.mjs';
-import { validateTemplatePlan } from './template.mjs';
+import { slideContentViolations, validateTemplatePlan } from './template.mjs';
+import { legacySlidesToPlan } from './legacy-slides.mjs';
 import { generatedTourPage, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
@@ -80,8 +81,65 @@ function withSource(intro, outro, source, config, fixedChars) {
     omittedSourceChars: text.length - codePoints(included).length };
 }
 
+// The Vietnamese language directive legacy gen-config.mjs put before the slide prompt.
+const LEGACY_SLIDE_LANG = [
+  '# OUTPUT LANGUAGE = vi',
+  '',
+  'TARGET LANG: vi',
+  '',
+  'All text fields (narration, caption, heading, bullets, quiz options,',
+  'workflow labels, comparison points, tiktokMetadata.title,',
+  'tiktokMetadata.description, top-level title) are in Vietnamese.',
+  'Technical terms in standard English',
+  'spelling stay as-is (JOIN, Redis, P95, etc.). Top-level `lang` field',
+  'must be `"vi"`.',
+  '',
+  '---',
+  '',
+].join('\n');
+
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp)$/iu;
+
+/**
+ * Slide templates with promptFormat legacy-slides send the legacy slide prompt
+ * (script-to-slides.md, algo-to-slides.md, plus stickman-to-slides.md as a style
+ * override) the way legacy gen-config.mjs did: language directive, prompt,
+ * Available images, then the source. The answer is a legacy slide config. The
+ * fixed prompt text does not count against the prompt budget.
+ */
+function assembleLegacySlidePrompt(source, template, config, repairing, editorial) {
+  const fixed = [template.prompt.trim(), template.stylePrompt?.trim()].filter(Boolean).join('\n\n');
+  const images = [...template.assetIds].filter((id) => IMAGE_EXTENSIONS.test(template.assets[id] ?? ''))
+    .filter((id) => !Object.values(template.manifest.renderer?.chibi ?? {}).includes(id))
+    .map((id) => `- images/${id}${template.assets[id].match(IMAGE_EXTENSIONS)[0].toLowerCase()} — ${id}`);
+  const imageBlock = images.length ? ['## Available images', '',
+    'You MAY add `image` slides ONLY when one of these images genuinely fits a slide\'s idea. Set `data.src` to `images/<filename>` exactly (copy from this list), and still write `narration`. Never invent a filename.',
+    '', images.join('\n')].join('\n') : '';
+  const correction = repairing ? [
+    `[CORRECTION — previous attempt failed]\n${config.planFeedback ?? 'The previous answer did not match the schema.'}`,
+    'Re-emit the full JSON object and fix every rule listed above.',
+  ] : [];
+  const intro = [
+    ...(editorial ? [editorial] : []),
+    `Source provenance: ${JSON.stringify(promptProvenance(source.provenance))}`,
+    LEGACY_SLIDE_LANG + fixed,
+    ...(imageBlock ? [imageBlock] : []),
+    ...correction,
+  ].join('\n\n') + '\n\n';
+  const capacity = config.maxPromptChars - (codePoints(intro).length - codePoints(fixed).length);
+  if (capacity <= 0) throw new Error('Slide instructions exhaust the prompt budget');
+  const text = codePoints(source.text);
+  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
+  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
+  if (!included) throw new Error('Prompt budget leaves no source text');
+  const prompt = intro + included;
+  return { prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length };
+}
+
 export function assemblePrompt(source, template, config, repairing, editorial = '') {
   if (template.tourTargets && template.cameraPrompt) return assembleTourCameraPrompt(source, template, config, repairing);
+  if (template.manifest.promptFormat === 'legacy-slides') return assembleLegacySlidePrompt(source, template, config, repairing, editorial);
   const library = template.frameLibrary;
   const renderer = template.manifest.renderer;
   const chibi = library ? template.presentation.chibi && library.presenter === 'compare'
@@ -179,7 +237,24 @@ export function decodePlan(text, template, { repo } = {}) {
   if (template.tourTargets && Array.isArray(plan?.segments)) {
     plan = mapLegacyCameraPlan(plan, template, { repo: template.manifest.repoMode ? repo : undefined });
   }
+  if (template.manifest.promptFormat === 'legacy-slides' && Array.isArray(plan?.slides)) return decodeLegacySlides(plan, template);
   return validateTemplatePlan(template, template.tourTargets ? mapGeneratedTourPlan(plan, template) : plan, 'response');
+}
+
+/**
+ * A legacy slide config answer: map it to slide-plan/v1, then hold it to the
+ * per-slide rules of the legacy prompt. Every broken rule is one line of the
+ * error, which the repair round hands back to the AI.
+ */
+function decodeLegacySlides(answer, template) {
+  const { plan, unmapped } = legacySlidesToPlan(answer);
+  const overflow = unmapped.filter(({ path, value }) => Array.isArray(value) && /\.(nodes|items|lines|points|options)$/u.test(path))
+    .map(({ scene, path, value }) => `${scene}: ${path} has ${value.length} item(s) more than the slide can show. Shorten the list.`);
+  if (overflow.length) throw new Error(overflow.join('\n'));
+  validateTemplatePlan(template, plan, 'response');
+  const issues = slideContentViolations(plan);
+  if (issues.length) throw new Error(issues.join('\n'));
+  return plan;
 }
 
 export function scriptFor(plan) {

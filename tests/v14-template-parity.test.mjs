@@ -629,3 +629,109 @@ test('a slide run pinned to the earlier editorial-slides renderer is refused ins
     }
   }
 });
+
+// Task 2.3: the legacy slide prompts and their per-slide rules.
+const legacyPromptFile = (name) => readFile(new URL(`../../create-video-from-md/my-ai-news-video/prompts/${name}`, import.meta.url), 'utf8')
+  .catch(() => null);
+
+/** A legacy-format answer (prompts/script-to-slides.md schema) of `types`, one slide each. */
+function legacyAnswer(types, edit = (slides) => slides) {
+  const data = {
+    title: { heading: 'Mở đầu ngắn', subheading: 'Giới thiệu nhanh' },
+    bullets: { heading: 'Ba ý chính', items: [{ text: 'Một ý', status: 'none' }, { text: 'Hai ý', status: 'ok' }] },
+    workflow: { heading: 'Luồng xử lý', nodes: [{ id: 'a', label: 'Nhận', sub: 'Nhận dữ liệu', status: 'ok' }, { id: 'b', label: 'Ghi', status: 'pending' }],
+      edges: [{ from: 'a', to: 'b' }] },
+    code: { heading: 'Mã nguồn', lang: 'ts', lines: ['const a = 1;', 'run(a);'] },
+    stat: { value: 40, unit: '%', label: 'Giảm độ trễ' },
+    comparison: { heading: 'So sánh', left: { title: 'Cũ', points: ['Chậm'] }, right: { title: 'Mới', points: ['Nhanh'] } },
+  };
+  return {
+    lang: 'vi', title: 'Mẫu', fps: 30, captions: { enabled: true },
+    tiktokMetadata: { title: 'Mẫu', hashtags: ['kit'], description: 'Mô tả mẫu.' },
+    slides: edit(types.map((type, index) => ({
+      id: `slide-${index + 1}`, type, role: index === 0 ? 'hook' : index === types.length - 1 ? 'takeaway' : 'context',
+      motion: index === 0 ? 'punch' : 'standard', narration: `Lời đọc của cảnh số ${index + 1}.`, caption: `Lời đọc của cảnh số ${index + 1}.`,
+      estSeconds: 3, data: structuredClone(data[type]),
+    }))),
+  };
+}
+
+test('slide templates use the legacy slide prompts verbatim with the target language', async () => {
+  const cases = [
+    ['editorial-vertical', ['script-to-slides.md']],
+    ['slide-mixed-a', ['script-to-slides.md', 'stickman-to-slides.md']],
+    ['slide-algorithm', ['algo-to-slides.md']],
+  ];
+  for (const [id, files] of cases) {
+    const template = await loadTemplate(id);
+    const { prompt } = assemblePrompt(generatedSource, template, generatedConfig, false);
+    assert.match(prompt, /^TARGET LANG: vi$/mu, id);
+    for (const file of files) {
+      const legacy = await legacyPromptFile(file);
+      if (legacy) assert.ok(prompt.includes(legacy.trim()), `${id} carries ${file} verbatim`);
+    }
+    assert.ok(prompt.trimEnd().endsWith(generatedSource.text), id);
+  }
+  const mixed = assemblePrompt(generatedSource, await loadTemplate('slide-mixed-a'), generatedConfig, false).prompt;
+  assert.match(mixed, /# Mixed visual direction/u);
+  assert.match(assemblePrompt(generatedSource, await loadTemplate('slide-algorithm'), generatedConfig, false).prompt, /7-Beat Algorithm Storytelling Arc/u);
+  // An image asset is offered the legacy way, as images/<file> in an Available images list.
+  assert.match(assemblePrompt(generatedSource, await loadTemplate('editorial-vertical'), generatedConfig, false).prompt,
+    /## Available images\n[\s\S]*- images\/domain-card\.png/u);
+});
+
+test('a legacy slide answer is mapped to the kit plan and checked against the prompt rules', async () => {
+  const template = await loadTemplate('editorial-vertical');
+  const good = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison']);
+  const plan = decodePlan(JSON.stringify(good), template);
+  assert.deepEqual(plan.scenes.map(({ layout }) => layout.kind), ['title', 'bullets', 'workflow', 'code', 'stat', 'comparison']);
+  assert.equal(plan.scenes[0].motion, 'punch');
+  assert.deepEqual(plan.scenes[2].layout.edges, [{ from: 'a', to: 'b' }]);
+
+  const consecutive = legacyAnswer(['title', 'bullets', 'bullets', 'bullets', 'code', 'comparison']);
+  assert.throws(() => decodePlan(JSON.stringify(consecutive), template), /Cảnh 2, 3, 4 cùng loại bullets\. Luật: không dùng 3 slide liên tiếp cùng loại\./u);
+  assert.throws(() => decodePlan(JSON.stringify(legacyAnswer(['title', 'bullets', 'code', 'comparison'])), template),
+    /4 slide\. Luật: từ 6 đến 12 slide\./u);
+  const long = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison'], (slides) => {
+    slides[1].data.heading = 'Một hai ba bốn năm sáu bảy tám chín mười';
+    slides[1].data.items.push(...['Ba', 'Bốn', 'Năm', 'Sáu'].map((text) => ({ text, status: 'none' })));
+    slides[1].data.items[0].text = 'một hai ba bốn năm sáu bảy tám chín mười mười một mười hai';
+    slides[2].motion = 'punch';
+    slides[3].motion = 'punch';
+    return slides;
+  });
+  const message = (() => { try { decodePlan(JSON.stringify(long), template); } catch (error) { return error.message; } return ''; })();
+  assert.match(message, /tiêu đề tối đa 9 từ/u);
+  assert.match(message, /tối đa 5 bullet/u);
+  assert.match(message, /bullet tối đa 12 từ/u);
+  assert.match(message, /punch tối đa một phần ba số slide/u);
+});
+
+test('a number split from its unit is rejected with the atomic-unit rule', async () => {
+  const template = await loadTemplate('editorial-vertical');
+  const split = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison'], (slides) => {
+    slides[4].data = { value: 9.9, label: 'MB RAM mỗi phiên' };
+    return slides;
+  });
+  assert.throws(() => decodePlan(JSON.stringify(split), template), /cảnh 5 \(slide-5\): số và đơn vị nằm trên hai dòng/u);
+  const inline = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison'], (slides) => {
+    slides[1].data.items = [{ text: 'Bộ nhớ 9.9', status: 'none' }, { text: 'MB mỗi phiên', status: 'none' }];
+    return slides;
+  });
+  assert.throws(() => decodePlan(JSON.stringify(inline), template), /số và đơn vị nằm trên hai dòng/u);
+  const kept = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison'], (slides) => {
+    slides[4].data = { value: 9.9, unit: 'MB', label: 'RAM mỗi phiên' };
+    return slides;
+  });
+  assert.ok(decodePlan(JSON.stringify(kept), template));
+});
+
+test('a legacy slide answer that breaks a rule is repaired once with the rule in the prompt', { timeout: 120_000 }, async (t) => {
+  const bad = legacyAnswer(['title', 'bullets', 'bullets', 'bullets', 'code', 'comparison']);
+  const good = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison']);
+  const p = await project(t, [bad, good]);
+  const { code, output, stderr } = await p.cliRun(['generate', '--template', 'editorial-vertical', '--text', 'Nội dung kiểm thử cho slide.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 2);
+  assert.match(p.prompts[1], /Cảnh 2, 3, 4 cùng loại bullets\. Luật: không dùng 3 slide liên tiếp cùng loại\./u);
+});

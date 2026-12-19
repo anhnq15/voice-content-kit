@@ -47,7 +47,10 @@ async function manifestAt(path) {
       || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
       || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
         || (manifest.assetsDir && !repoTour && !manifest.renderer?.chibi) || manifest.examples?.length))
-      || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
+      || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')
+      || ((manifest.promptFormat || manifest.stylePrompt) && (manifest.outputSchema !== 'slide-plan/v1'
+        || manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi))
+      || (manifest.stylePrompt && manifest.promptFormat !== 'legacy-slides')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
   if (manifest.renderer?.chibi && !manifest.assetsDir && !hasFrameDeps) {
@@ -244,6 +247,11 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     tourPrompts[key] = await add(manifest[key], 128_000);
     if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
   }
+  // Slide templates in the legacy prompt format may add a style override (legacy stickman-to-slides.md).
+  if (manifest.stylePrompt) {
+    tourPrompts.stylePrompt = await add(manifest.stylePrompt, 128_000);
+    if (!tourPrompts.stylePrompt.trim()) throw new Error(`${path}/${manifest.stylePrompt} is empty`);
+  }
   if (manifest.repoPrompts) {
     tourPrompts.repoPrompts = [];
     for (const name of manifest.repoPrompts) {
@@ -373,6 +381,75 @@ export function validateTemplatePlan(template, plan, location) {
   }
   if (template.framePack) resolveFrameScenes(plan, template, location);
   return plan;
+}
+
+// --- legacy slide prompt rules (prompts/script-to-slides.md "Output rules") ---
+
+const words = (text) => String(text ?? '').trim().split(/\s+/u).filter(Boolean).length;
+// Measurement units that legacy treats as one display token with their number ("9.9 MB", "48.7 ms", "99.9%").
+const UNIT = '(?:%|‰|×|x|ms|µs|ns|s|sec|min|h|KB|MB|GB|TB|PB|kB|Kb|Mb|Gb|KiB|MiB|GiB|TiB|k|K|M|B|px|fps|Hz|kHz|MHz|GHz|°C|°F|USD|VND|đ)';
+const LEADING_UNIT = new RegExp(`^\\s*${UNIT}(?![\\p{L}\\p{N}])`, 'u');
+const SPLIT_INSIDE = new RegExp(`\\d\\s*\\n\\s*${UNIT}(?![\\p{L}\\p{N}])`, 'u');
+const TRAILING_NUMBER = /\d(?:[.,]\d+)?\s*$/u;
+const legacyType = (kind) => (kind === 'repo' ? 'title' : kind);
+
+/** Visible text of a layout, in reading order. */
+function layoutTexts(layout) {
+  const text = (value) => (typeof value === 'string' ? value : value?.text);
+  switch (layout.kind) {
+    case 'bullets': return [layout.heading, ...layout.items.map(text)];
+    case 'workflow': return [layout.heading, ...layout.steps.flatMap(({ title, detail }) => [title, detail])];
+    case 'timeline': return [layout.heading, ...layout.items.flatMap(({ time, label, sub }) => [time, label, sub])];
+    case 'comparison': return [layout.heading, layout.left.title, ...layout.left.points, layout.right.title, ...layout.right.points];
+    case 'quiz': return [layout.heading, ...layout.options.map(text)];
+    case 'stat': return [layout.tag, layout.label, layout.sub];
+    case 'chart': return [layout.heading, ...layout.items.map(({ label }) => label)];
+    default: return [layout.heading, layout.subheading];
+  }
+}
+
+/**
+ * The per-slide rules of the legacy slide prompts: 6–12 slides, headings of at
+ * most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
+ * slides of one type, `punch` on at most a third of the slides, and a number
+ * kept on one line with its unit. Returns one Vietnamese line per broken rule.
+ */
+export function slideContentViolations(plan) {
+  const { scenes } = plan;
+  const issues = [];
+  const at = (index) => `cảnh ${index + 1} (${scenes[index].id})`;
+  if (scenes.length < 6 || scenes.length > 12) issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ 6 đến 12 slide.`);
+  for (const [index, { layout }] of scenes.entries()) {
+    if (layout.heading && words(layout.heading) > 9) {
+      issues.push(`${at(index)}: tiêu đề "${layout.heading}" có ${words(layout.heading)} từ. Luật: tiêu đề tối đa 9 từ.`);
+    }
+    if (layout.kind === 'bullets') {
+      if (layout.items.length > 5) issues.push(`${at(index)}: có ${layout.items.length} bullet. Luật: tối đa 5 bullet.`);
+      for (const item of layout.items) {
+        const text = typeof item === 'string' ? item : item.text;
+        if (words(text) > 12) issues.push(`${at(index)}: bullet "${text}" có ${words(text)} từ. Luật: bullet tối đa 12 từ.`);
+      }
+    }
+    const texts = layoutTexts(layout).filter(Boolean);
+    const split = texts.some((text) => SPLIT_INSIDE.test(text))
+      || texts.some((text, position) => position > 0 && TRAILING_NUMBER.test(texts[position - 1]) && LEADING_UNIT.test(text))
+      || (layout.kind === 'stat' && !layout.unit && [layout.label, layout.sub].some((text) => text && LEADING_UNIT.test(text)));
+    if (split) issues.push(`${at(index)}: số và đơn vị nằm trên hai dòng. Luật: giữ số và đơn vị đo thành một cụm trên cùng một dòng (ví dụ 9.9 MB), phần mô tả để ở nhãn riêng.`);
+  }
+  // One line per run of three or more slides of the same legacy type.
+  for (let start = 0; start < scenes.length;) {
+    const kind = legacyType(scenes[start].layout.kind);
+    let end = start;
+    while (end + 1 < scenes.length && legacyType(scenes[end + 1].layout.kind) === kind) end++;
+    if (end - start >= 2) {
+      const numbers = Array.from({ length: end - start + 1 }, (_, offset) => start + offset + 1).join(', ');
+      issues.push(`Cảnh ${numbers} cùng loại ${kind}. Luật: không dùng 3 slide liên tiếp cùng loại.`);
+    }
+    start = end + 1;
+  }
+  const punch = scenes.filter(({ motion }) => motion === 'punch').length;
+  if (punch * 3 > scenes.length) issues.push(`Có ${punch}/${scenes.length} slide motion punch. Luật: punch tối đa một phần ba số slide.`);
+  return issues;
 }
 
 function presentationModes(manifest, library) {

@@ -261,9 +261,11 @@ test('legacy accepts settled complete text when the server leaves SSE open', asy
 test('repair is bounded and truncation preserves full source snapshot', async (t) => {
   const { config } = await project(t, { generation: { maxPromptChars: 5000, repairAttempts: 1 } });
   const value = 'Việt Nam 🙌 '.repeat(1500);
+  // The legacy slide prompt is fixed text; the budget bounds everything else, source included.
+  const fixed = [...(await readFile(new URL('../templates/editorial-vertical/script-prompt.md', import.meta.url), 'utf8')).trim()].length;
   let calls = 0;
   const app = createApp(config, { fetch: async (_url, { body }) => {
-    assert.ok([...JSON.parse(body).prompt].length <= 5000);
+    assert.ok([...JSON.parse(body).prompt].length - fixed <= 5000);
     calls++;
     return jsonResponse({ run_id: `request-${calls}`, provider: 'codex', text: calls === 1 ? '{}' : JSON.stringify(fixturePlan) });
   } });

@@ -10,6 +10,8 @@
     "languages": { "const": ["vi"] },
     "outputs": { "type": "array", "uniqueItems": true, "minItems": 2, "items": { "enum": ["script", "metadata", "video"] } },
     "prompt": { "type": "string", "minLength": 1 },
+    "promptFormat": { "enum": ["legacy-slides"] },
+    "stylePrompt": { "type": "string", "minLength": 1 },
     "examples": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string", "minLength": 1 } },
     "title": { "type": "string", "minLength": 1, "maxLength": 100 },
     "slideStyle": { "enum": ["standard", "mixed-a", "algorithm"] },

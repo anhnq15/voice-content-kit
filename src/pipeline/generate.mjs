@@ -170,7 +170,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
     // A rejected Tour page is regenerated once with the validation error, as legacy gen-html-page did.
-    const repairRounds = tourPagePhase ? Math.max(1, run.generation.repairAttempts) : run.generation.repairAttempts;
+    // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
+    const legacySlides = template.manifest.promptFormat === 'legacy-slides';
+    const repairRounds = tourPagePhase || legacySlides ? Math.max(1, run.generation.repairAttempts) : run.generation.repairAttempts;
     const editorial = usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
@@ -315,6 +317,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
+        if (legacySlides) run.generation = { ...run.generation, planFeedback: error.message.slice(0, 4000) };
         if (tourPagePhase) {
           run.generation = { ...run.generation, tourPageFeedback: {
             message: error.message.slice(0, 2000), ...(error.details?.violations && { violations: error.details.violations.slice(0, 40) }),

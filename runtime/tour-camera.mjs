@@ -13,22 +13,13 @@ export function tourWindows(scenes, timing) {
   }));
 }
 
-export function tourPresenterArea({ width, height }) {
-  const left = Math.round(width * 0.27);
-  const top = Math.round(height * 0.09);
-  return {
-    left, top, width: width - left - Math.round(width * 0.05),
-    height: height - top - Math.round(height * 0.22),
-  };
-}
-
 export function tourCameraAtFrame(frame, windows, camera, output) {
   const scene = windows.find(({ endFrame }) => frame < endFrame) ?? windows.at(-1);
   const { id, viewport, focus, startFrame, endFrame, motion } = scene;
   const centerX = focus.x + focus.width / 2;
   const centerY = focus.y + focus.height / 2;
-  const fitViewport = output.contain ? Math.min : Math.max;
-  const viewportScale = fitViewport(output.width / viewport.width, output.height / viewport.height);
+  // The page always covers the frame; the presenter stands over it in the presenter band.
+  const viewportScale = Math.max(output.width / viewport.width, output.height / viewport.height);
   const padding = camera.padding ?? TOUR_CAMERA_DEFAULTS.fitPadding;
   const fit = Math.min((output.width - 2 * padding) / focus.width,
     (output.height - 2 * padding) / focus.height, 2.5);

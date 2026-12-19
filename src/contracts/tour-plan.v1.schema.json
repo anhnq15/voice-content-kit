@@ -78,7 +78,7 @@
             "required": ["pose"],
             "properties": {
               "pose": { "enum": ["neutral", "point-right"] },
-              "highlight": { "$ref": "#/definitions/box" }
+              "highlight": { "oneOf": [{ "$ref": "#/definitions/box" }, { "type": "object", "additionalProperties": false, "required": ["targetId"], "properties": { "targetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } } }] }
             }
           },
           "focus": {

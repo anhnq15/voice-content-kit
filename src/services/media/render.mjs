@@ -10,6 +10,7 @@ import { resolveTourScenes } from './tour-pack.mjs';
 import { repositoryPages } from './repo-page.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
+import { PRESENTER_ZONE } from './presenter-zone.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { checkpoint, hashFile, hashTree, keyFor } from './store.mjs';
@@ -136,6 +137,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(template.manifest.slideStyle && { slideStyle: template.manifest.slideStyle }),
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
+    ...((template.tourTargets || template.tourPages) && { presenterZone: PRESENTER_ZONE }),
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),

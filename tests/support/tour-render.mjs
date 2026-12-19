@@ -79,7 +79,7 @@ export function evenSceneSeconds(ids, { fps = 30, sceneFrames = 150 } = {}) {
  * Resolves with { output, state, root, prompts }.
  */
 export async function renderGeneratedTour(t, {
-  html, plan, sceneSeconds, theme = 'repo', manifest = (text) => text, args = [], template = 'html-tour-generated', snapshot,
+  html, plan, sceneSeconds, theme = 'repo', manifest = (text) => text, args = [], template = 'html-tour-generated', snapshot, setup,
 }) {
   const root = await mkdtemp(join(tmpdir(), 'contentkit-tour-render-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -93,6 +93,7 @@ export async function renderGeneratedTour(t, {
   // A fixed theme: no round-robin over tourThemes.
   await writeFile(yamlFile, manifest((await readFile(yamlFile, 'utf8')).replace(/^tourTheme: .*$/mu, `tourTheme: ${theme}`)
     .replace(/^tourThemes: .*\n/mu, '')));
+  await setup?.(pack, root);
   const pythonBin = join(root, 'voice.cjs');
   await writeFile(pythonBin, fakeSpeech, { mode: 0o700 });
   const gateway = await fakeGateway(t, { html, plan });

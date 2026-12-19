@@ -3,7 +3,10 @@
 // runtime/legacy (see runtime/legacy/NOTICE.md). This file only adapts kit
 // render props to the props of those components; it adds no visuals.
 import React from 'react';
-import { AbsoluteFill, OffthreadVideo, Sequence, staticFile } from 'remotion';
+import { AbsoluteFill, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import { cameraAtFrame, shutterBell, SHUTTER_PEAK_OPACITY, pickActiveSegmentIdx, transitionInfoAtFrame } from './legacy/HtmlTour/focus-math';
+import { TourPresenter } from './html-tour.jsx';
+import { boxOnScreen } from './tour-presenter.mjs';
 import { CameraStage } from './legacy/HtmlTour/CameraStage';
 import { CursorOverlay } from './legacy/HtmlTour/CursorOverlay';
 import { AnnotationInk } from './legacy/HtmlTour/AnnotationInk';
@@ -44,7 +47,26 @@ function captionTokens(cues, timing) {
   }));
 }
 
-export function LegacyTour({ scenes, camera, timing, cues, assets, branding, topics, repoLabels, browserIntro, outro }) {
+/**
+ * Kit addition (presenter zone, Task 1.6): Chibi stands in PRESENTER_ZONE.chibi
+ * and points at the box measured for chibi.highlight.targetId, seen through the
+ * same camera transform CameraStage applies.
+ */
+function LegacyPresenter({ scenes, segments, viewport, padding, transitionFrames, fps, kenBurns, renderer, assets, style, zone }) {
+  const frame = useCurrentFrame();
+  const index = pickActiveSegmentIdx(frame, segments);
+  const scene = scenes[index];
+  if (!scene?.chibi) return null;
+  const transform = cameraAtFrame(frame, segments, { viewport, output: LEGACY_OUTPUT, padding, transitionFrames, fps, kenBurns });
+  const box = scene.chibi.box;
+  const screen = box && boxOnScreen({ x: scene.focus.x + box.x, y: scene.focus.y + box.y, width: box.width, height: box.height }, transform);
+  const transition = transitionInfoAtFrame(frame, segments, transitionFrames);
+  const shutter = transition.kind === 'none' ? 0 : shutterBell(transition.progress) * SHUTTER_PEAK_OPACITY[transition.kind];
+  return <TourPresenter cue={scene.chibi} zone={zone} renderer={renderer} assets={assets} style={style} shutter={shutter} unit={1}
+    highlight={screen && { left: screen.x, top: screen.y, width: screen.width, height: screen.height }} />;
+}
+
+export function LegacyTour({ scenes, camera, timing, cues, assets, branding, topics, repoLabels, browserIntro, outro, renderer, style, presenterZone }) {
   const { fps } = timing;
   const windows = legacyWindows(scenes, timing);
   const segmentsTotalFrames = timing.totalFrames;
@@ -67,6 +89,8 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
   const intro = browserIntro ? { ...browserIntro, page: browserIntro.page ?? htmlPage } : undefined;
   const avatar = branding?.avatar;
   const bodyFrames = Math.max(introFrames, segmentsTotalFrames) + endVideoFrames;
+  const presenting = Boolean(renderer?.chibi && presenterZone && scenes.some(({ chibi }) => chibi));
+  const transitionFrames = Math.round((camera.transitionMs / 1000) * fps);
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       {intro && introFrames > 0 ? (
@@ -86,7 +110,7 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
           </Sequence>
           <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 10 }}>
             <CameraStage htmlPage={htmlPage} iframeViewport={viewport} segments={segments}
-              transitionFrames={Math.round((camera.transitionMs / 1000) * fps)} padding={padding} fps={fps}
+              transitionFrames={transitionFrames} padding={padding} fps={fps}
               kenBurns={camera.kenBurns} theme={camera.theme ?? 'repo'} />
           </Sequence>
           <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 14 }}>
@@ -111,10 +135,25 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
           {cues.length ? scenes.map((scene, index) => windows[index].durationInFrames > 0 ? (
             <Sequence key={`caption-${scene.id}`} from={windows[index].fromFrame}
               durationInFrames={windows[index].durationInFrames} style={{ zIndex: 12 }}>
-              <NarrationCaption text={scene.narration} durationInFrames={windows[index].durationInFrames}
-                captions={tokens} startFrame={windows[index].fromFrame} />
+              {presenting ? (
+                // With Chibi the caption moves right of the presenter (PRESENTER_ZONE.caption).
+                <div style={{ position: 'absolute', top: 0, bottom: 0, left: presenterZone.caption.x, width: presenterZone.caption.width }}>
+                  <NarrationCaption text={scene.narration} durationInFrames={windows[index].durationInFrames}
+                    captions={tokens} startFrame={windows[index].fromFrame} />
+                </div>
+              ) : (
+                <NarrationCaption text={scene.narration} durationInFrames={windows[index].durationInFrames}
+                  captions={tokens} startFrame={windows[index].fromFrame} />
+              )}
             </Sequence>
           ) : null) : null}
+          {presenting ? (
+            <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 14 }}>
+              <LegacyPresenter scenes={scenes} segments={segments} viewport={viewport} padding={padding}
+                transitionFrames={transitionFrames} fps={fps} kenBurns={camera.kenBurns} renderer={renderer}
+                assets={assets} style={style} zone={presenterZone} />
+            </Sequence>
+          ) : null}
           {repoLabels && Object.keys(repoLabels).length > 0 ? (
             <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 13 }}>
               <RepoLabelOverlay segments={legacySegments} windows={windows} repoLabels={repoLabels} />

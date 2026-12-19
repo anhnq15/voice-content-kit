@@ -98,6 +98,23 @@ async function auditTourPage(browser, bundleDir, scenes) {
     if (failed.length) {
       throw new Error(`layout_violation: Generated Tour focus is hidden or outside the viewport: ${failed.map(({ selector, reason }) => `${selector} (${reason})`).join(', ')}`);
     }
+    // Presenter zone: a tile shown with Chibi keeps the band y >= 1536 clear, and Chibi points at the
+    // measured box of its target. A target that is hidden, outside the tile or too small makes the
+    // pose fall back to neutral with no arrow.
+    const band = [];
+    for (const scene of scenes) {
+      if (!scene.chibi || !scene.tileId) continue;
+      const tile = await auditPage(page, { chibi: true, root: `#${scene.tileId}`, width: 1080, height: 1920 });
+      band.push(...tile.violations.filter(({ reason }) => reason === 'overlaps-presenter-band').map((entry) => ({ ...entry, tile: scene.tileId })));
+      const targetId = scene.chibi.highlight?.targetId;
+      if (!targetId) continue;
+      const box = tile.boxes[targetId];
+      const unusable = !box || tile.violations.some(({ id, reason }) => id === targetId && reason !== 'overlaps-presenter-band');
+      scene.chibi = unusable ? { pose: 'neutral' } : { ...scene.chibi, box };
+    }
+    if (band.length) {
+      throw new Error(`layout_violation: Tour content reaches into the presenter band: ${[...new Set(band.map(({ tile, id }) => `${tile}/${id}`))].join(', ')}`);
+    }
     return audit;
   } finally {
     await page.close();

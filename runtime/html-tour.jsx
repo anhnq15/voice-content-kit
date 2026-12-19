@@ -4,7 +4,8 @@ import {
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
 import { repoCaption } from './repo-caption.mjs';
-import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
+import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
+import { presenterArrow } from './tour-presenter.mjs';
 import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
 
 function applyFocus(doc, scene) {
@@ -86,41 +87,32 @@ function Snapshot({ scene, scale, x, y }) {
   </div>;
 }
 
-function TourPresenter({ shot, area, renderer, assets, style, shutter }) {
-  const cue = shot.scene.chibi;
+/**
+ * Chibi in the shared presenter zone, drawn in 1080x1920 units and scaled to
+ * the output. `highlight` is the on-screen box (output pixels) it points at.
+ */
+export function TourPresenter({ cue, highlight, zone, renderer, assets, style, shutter, unit }) {
   if (!cue) return null;
-  const pointing = cue.pose === 'point-right';
-  const target = cue.highlight ?? (pointing ? shot.scene.focus : null);
-  const highlight = target && tourHighlightAtShot(shot, target, area);
-  const height = Math.min(area.left * 0.92 * 1.5, renderer.height * 0.29);
-  const width = height / 1.5;
-  const left = (area.left - width) / 2;
-  const top = renderer.height * 0.45;
-  const stroke = renderer.width * 0.004;
-  const fingerX = left + width * 0.88;
-  const fingerY = top + height * 0.15;
-  const dx = highlight ? highlight.left - fingerX : 0;
-  const dy = highlight ? highlight.top + highlight.height / 2 - fingerY : 0;
-  return (
-    <>
+  const pointing = cue.pose === 'point-right' && Boolean(highlight);
+  const { chibi } = zone;
+  const target = highlight && { x: highlight.left / unit, y: highlight.top / unit, width: highlight.width / unit, height: highlight.height / unit };
+  const arrow = pointing && presenterArrow(target, zone);
+  const stroke = 4;
+  return <AbsoluteFill aria-hidden style={{ pointerEvents: 'none' }}>
+    <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '0 0', transform: `scale(${unit})` }}>
       {[renderer.chibi.neutralAssetId, renderer.chibi.pointRightAssetId].map((id, index) => (
         <Img key={id} alt="" src={staticFile(assets[id])}
-          style={{ position: 'absolute', width, height, left, top, objectFit: 'contain',
-            opacity: index === Number(pointing) ? 1 : 0,
-            filter: `drop-shadow(0 0 ${stroke * 2}px ${style.accent})` }} />
+          style={{ position: 'absolute', left: chibi.x, top: chibi.y, width: chibi.width, height: chibi.height, objectFit: 'contain',
+            objectPosition: 'center bottom', opacity: index === Number(pointing) ? 1 : 0, filter: `drop-shadow(0 0 8px ${style.accent})` }} />
       ))}
-      {highlight && (
-        <div aria-hidden style={{ position: 'absolute', ...highlight, boxSizing: 'border-box',
-          border: `${stroke}px solid ${style.accent}`, borderRadius: stroke * 3,
-          boxShadow: `0 0 ${stroke}px ${style.background}`, opacity: 1 - shutter }} />
-      )}
-      {pointing && highlight && (
-        <div aria-hidden style={{ position: 'absolute', left: fingerX, top: fingerY,
-          width: Math.hypot(dx, dy), height: stroke * 0.55, background: style.accent,
-          transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%', opacity: 1 - shutter }} />
-      )}
-    </>
-  );
+      {target && <div style={{ position: 'absolute', left: target.x, top: target.y, width: target.width, height: target.height,
+        boxSizing: 'border-box', border: `${stroke}px solid ${style.accent}`, borderRadius: 12, opacity: 1 - shutter }} />}
+      {pointing && <>
+        <div style={{ position: 'absolute', left: arrow.start.x, top: arrow.start.y, width: arrow.length, height: stroke,
+          background: style.accent, transform: `rotate(${arrow.angle}rad)`, transformOrigin: '0 50%', opacity: 1 - shutter }} />
+      </>}
+    </div>
+  </AbsoluteFill>;
 }
 
 function TourMarks({ shot, area, frame, accent }) {
@@ -165,30 +157,27 @@ function HtmlTour(props) {
   </AbsoluteFill>;
 }
 
-function StaticTour({ scenes, camera, timing, cues, renderer, assets, style }) {
+function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, presenterZone }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const windows = useMemo(() => tourWindows(scenes, timing), [scenes, timing]);
-  const area = renderer.chibi && scenes.some(({ chibi }) => chibi) ? tourPresenterArea({ width, height }) : null;
-  const shot = tourCameraAtFrame(frame, windows, camera, area ? { ...area, contain: true } : { width, height });
+  const presenting = renderer.chibi && scenes.some(({ chibi }) => chibi);
+  const output = { left: 0, top: 0, width, height };
+  const shot = tourCameraAtFrame(frame, windows, camera, { width, height });
   const { page, viewport } = shot.scene;
   const shutter = tourShutterAtFrame(frame, windows, camera.transitionMs, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
   const caption = renderer.repoCard && repoCaption(cue, sample);
   const unit = Math.min(width, height);
-  const snapshot = <>
+  const box = shot.scene.chibi?.highlight;
+  const highlight = box && 'x' in box ? tourHighlightAtShot(shot, box, output) : null;
+  return <AbsoluteFill style={{ background: 'black', overflow: 'hidden', pointerEvents: 'none' }}>
     <Snapshot key={`${page}:${viewport.width}:${viewport.height}`} {...shot} />
-    <TourMarks shot={shot} area={area ?? { width, height }} frame={frame} accent={style.accent} />
+    <TourMarks shot={shot} area={output} frame={frame} accent={style.accent} />
     {shutter > 0 && <AbsoluteFill style={{ background: 'black', opacity: shutter }} />}
-  </>;
-  return <AbsoluteFill style={{ background: area ? style.background : 'black', overflow: 'hidden', pointerEvents: 'none' }}>
-    {area ? <>
-      <div style={{ position: 'absolute', ...area, overflow: 'hidden', borderRadius: unit * 0.015 }}>
-        {snapshot}
-      </div>
-      <TourPresenter shot={shot} area={area} renderer={renderer} assets={assets} style={style} shutter={shutter} />
-    </> : snapshot}
+    {presenting && <TourPresenter cue={shot.scene.chibi} highlight={highlight} zone={presenterZone} renderer={renderer}
+      assets={assets} style={style} shutter={shutter} unit={width / 1080} />}
     {cue && <div style={{ position: 'absolute', bottom: '6%', left: '8%', right: '8%', textAlign: 'center',
       color: 'white', fontFamily: 'Be Vietnam Pro', fontSize: unit * 0.037, fontWeight: 700,
       lineHeight: 1.3, maxHeight: '23%', overflow: 'hidden' }}>

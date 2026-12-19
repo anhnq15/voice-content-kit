@@ -46,7 +46,7 @@ async function manifestAt(path) {
       || ((manifest.repoMode || manifest.repoPrompts) && !tourTheme)
       || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
       || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
-        || (manifest.assetsDir && !repoTour) || manifest.examples?.length))
+        || (manifest.assetsDir && !repoTour && !manifest.renderer?.chibi) || manifest.examples?.length))
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }

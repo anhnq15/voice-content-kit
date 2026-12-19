@@ -56,6 +56,11 @@ function assembleTourCameraPrompt(source, template, config, repairing) {
   const intro = [
     template.cameraPrompt.trim(),
     'Camera phase. Anchor every segment to one tile tag from the outline. Each tile fills the 1080×1920 video frame.',
+    ...(template.manifest.renderer?.chibi ? [
+      'PRESENTER: when Chibi is enabled for this video, give every segment chibi: {"pose": "neutral" | "point-right"}. '
+        + 'With point-right add highlight: {"targetId": "<id>"} naming one element of the anchored tile from this list: '
+        + JSON.stringify(Object.fromEntries((template.tourTiles ?? []).map(({ id, children }) => [id, children]))),
+    ] : []),
     ...(repairing ? ['The prior response was invalid. Produce a new JSON object that follows the output schema exactly.'] : []),
     'TARGET LANG: vi',
     '[SCRIPT START]',

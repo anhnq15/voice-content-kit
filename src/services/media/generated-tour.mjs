@@ -237,7 +237,7 @@ export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
         id, narration: segment.narration,
         ...(segment.caption && { caption: segment.caption }),
         ...(segment.scene && { group: String(segment.scene).slice(0, 100) }),
-        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus']
+        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus', 'chibi']
           .filter((key) => segment[key] !== undefined).map((key) => [key, segment[key]])),
         focus: { selector: `#${tileFor(segment)}` },
       };

@@ -18,12 +18,14 @@ import { promptSchema, validate } from '../src/contracts/index.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { audioSamples } from '../src/services/media/voice.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
-import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
+import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
 import { openBrowser } from '@remotion/renderer';
 import { generatedTourPage } from '../src/services/media/generated-tour.mjs';
 import { compileTourCss, injectTourDesign } from '../src/services/media/tour-design.mjs';
 import { evenSceneSeconds, renderGeneratedTour } from './support/tour-render.mjs';
-import { assertMatchesGolden } from './support/visual.mjs';
+import { assertMatchesGolden, extractFrames, ssim } from './support/visual.mjs';
+import { presenterArrow } from '../runtime/tour-presenter.mjs';
+import { PRESENTER_ZONE } from '../src/services/media/presenter-zone.mjs';
 
 const exec = promisify(execFile);
 const fixture = fileURLToPath(new URL('../fixtures/v1/html-tour', import.meta.url));
@@ -203,18 +205,20 @@ test('HTML Tour chibi renders one stable snapshot with the active box following 
   const timing = await jsonFile(join(state.video.checkpoints.voice.dir, 'timing.json'));
   const dimensions = { width: 1080, height: 1920 };
   const windows = tourWindows(chibiPlan.scenes, timing);
-  const area = tourPresenterArea(dimensions);
+  // The page covers the whole frame at its own scale; Chibi stands over it in the presenter band.
+  const area = { left: 0, top: 0, ...dimensions };
   const transforms = [];
   for (const [index, scene] of windows.entries()) {
     const frame = scene.startFrame + 2;
-    const shot = tourCameraAtFrame(frame, windows, chibiPlan.camera, { ...area, contain: true });
+    const shot = tourCameraAtFrame(frame, windows, chibiPlan.camera, dimensions);
     assert.equal(shot.scene.id, scene.id);
     transforms.push([shot.scale, shot.x, shot.y]);
     const pixels = await captureFrame(state.video.output, frame, dimensions);
     for (const [targetIndex, target] of windows.entries()) {
       const box = tourHighlightAtShot(shot, target.chibi.highlight, area);
       const x = Math.round(box.left + box.width * 0.7);
-      const y = Math.round(box.top + 2);
+      // The active box carries the accent border; elsewhere sample inside the card, past its 2px page border.
+      const y = Math.round(box.top + (index === targetIndex ? 2 : 10));
       const expected = index === targetIndex ? [137, 234, 209] : [255, 254, 250];
       closeRgb(rgbAt(pixels, x, y, dimensions.width), expected, 18);
     }
@@ -553,3 +557,84 @@ test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x19
   t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
   assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36]);
 });
+
+// Chibi on a generated Tour: the page keeps scale 1, the presenter stands in PRESENTER_ZONE.chibi
+// and points at the measured box of chibi.highlight.targetId.
+function presenterPage() {
+  return threeTilePage().replace('<section id="tile-2" data-tour-tile class="relative aspect-[9/16] w-[1080px] shrink-0 bg-black">',
+    '<section id="tile-2" data-tour-tile class="relative aspect-[9/16] w-[1080px] shrink-0 bg-black"><p id="ghost" style="display:none">Ẩn</p>');
+}
+function presenterCamera(chibi) {
+  const segments = [
+    { pose: 'point-right', highlight: { targetId: 'square-1' } },
+    { pose: 'point-right', highlight: { targetId: 'ghost' } },
+    { pose: 'neutral' },
+  ].map((cue, index) => ({
+    id: ['mot', 'hai', 'ba'][index], scene: ['mot', 'hai', 'ba'][index], motion: 'still', narration: `Đây là ô số ${index + 1}.`,
+    caption: `Ô ${index + 1}`, anchorTag: `s${index + 1}`, zoom: 'fit', ...(chibi && { chibi: cue }),
+  }));
+  return { title: 'Ba ô', tiktokTitle: 'Ba ô màu', tiktokHashtags: [], tiktokDescription: 'Ba ô màu', segments };
+}
+const chibiManifest = (text) => text.replace('renderer: {kind: remotion, composition: html-tour, width: 1080, height: 1920, fps: 30}',
+  'assetsDir: assets\nrenderer:\n  kind: remotion\n  composition: html-tour\n  width: 1080\n  height: 1920\n  fps: 30\n'
+  + '  chibi: {neutralAssetId: chibi-neutral, pointRightAssetId: chibi-point-right}');
+
+async function renderPresenterTour(t, chibi) {
+  const ids = ['mot', 'hai', 'ba'];
+  return renderGeneratedTour(t, {
+    html: presenterPage(), plan: presenterCamera(chibi), sceneSeconds: evenSceneSeconds(ids, { sceneFrames: 45 }),
+    manifest: chibiManifest, setup: async (pack, root) => {
+      await cp(new URL('../templates/repo-tour/assets/', import.meta.url), join(pack, 'assets'), { recursive: true });
+      await cp(new URL('../templates/repo-tour/assets/chibi-neutral.webp', import.meta.url), join(root, 'neutral.webp'));
+      await writeFile(join(root, 'profile.json'), JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'neutral.webp' } }));
+    },
+    args: chibi ? ['--chibi', 'true', '--chibi-profile', 'profile.json'] : [],
+  });
+}
+
+function patchLevel(frame, { x, y, size = 40, width = 1080 }) {
+  let sum = 0;
+  for (let row = y; row < y + size; row += 1) {
+    for (let column = x; column < x + size; column += 1) {
+      const start = (row * width + column) * 3;
+      sum += frame[start] + frame[start + 1] + frame[start + 2];
+    }
+  }
+  return sum / (size * size * 3 * 255);
+}
+
+test('presenterArrow ends inside the box of the element it points at', () => {
+  const box = { x: 360, y: 780, width: 360, height: 360 };
+  const arrow = presenterArrow(box, PRESENTER_ZONE);
+  assert.ok(arrow.end.x > box.x && arrow.end.x < box.x + box.width && arrow.end.y > box.y && arrow.end.y < box.y + box.height);
+  const chibi = PRESENTER_ZONE.chibi;
+  assert.ok(arrow.start.x >= chibi.x && arrow.start.x <= chibi.x + chibi.width && arrow.start.y >= chibi.y);
+});
+
+test('tour with Chibi keeps y<1536 like the page without Chibi, points at the measured element and falls back when it is hidden',
+  { timeout: 900_000 }, async (t) => {
+    const plain = await renderPresenterTour(t, false);
+    assert.equal(plain.code, 0, JSON.stringify(plain.output) + plain.stderr);
+    const chibi = await renderPresenterTour(t, true);
+    assert.equal(chibi.code, 0, JSON.stringify(chibi.output) + chibi.stderr);
+    const dir = join(chibi.root, 'crops');
+    const crop = async (video, frame, name) => {
+      const [file] = await extractFrames(video, [frame], join(dir, name));
+      const out = join(dir, `${name}.png`);
+      await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', 'crop=1080:1536:0:0', out]);
+      return out;
+    };
+    // Scenes 2 (hidden target) and 3 (neutral) draw no arrow: the page area matches the render without Chibi.
+    for (const frame of [75, 120]) {
+      assert.ok(await ssim(await crop(chibi.video, frame, `c${frame}`), await crop(plain.video, frame, `p${frame}`)) >= 0.95, `frame ${frame}`);
+    }
+    const [one, two] = await Promise.all([30, 75].map((frame) => captureFrame(chibi.video, frame, { width: 1080, height: 1920 })));
+    // The presenter stands in its corner of the band.
+    assert.ok(patchLevel(one, { x: 100, y: 1650 }) > 0.05, 'Chibi is drawn at PRESENTER_ZONE.chibi');
+    // Scene 1 draws the arrow from the hand to square-1; scene 2 (hidden target) draws none.
+    const arrow = presenterArrow({ x: 360, y: 780, width: 360, height: 360 }, PRESENTER_ZONE);
+    const middle = { x: Math.round((arrow.start.x + arrow.end.x) / 2) - 20, y: Math.round((arrow.start.y + arrow.end.y) / 2) - 20 };
+    assert.ok(patchLevel(one, middle) > 0.01, 'arrow drawn toward the measured element');
+    assert.ok(patchLevel(two, middle) < 0.005, 'no arrow toward a hidden element');
+    closeRgb(rgbAt(two, 540, 960, 1080), tileColors[1], 20);
+  });

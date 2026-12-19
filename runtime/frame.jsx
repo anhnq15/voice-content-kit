@@ -4,6 +4,7 @@ import {
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
+import { repoCaption } from './repo-caption.mjs';
 import {
   brandingPosition,
   captionStyleFor,
@@ -424,6 +425,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
+  const repoWords = renderer?.repoCard && repoCaption(cue, sample);
   const captions = captionStyleFor(window, frameConfig?.captions);
   const captionOpts = library?.captionBottom
     ? { ...captions, bottomPx: library.captionBottom, maxLines: 2 }
@@ -501,7 +503,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         scale={scale}
       />
       <BrandingOverlay seed={window.id} branding={branding} assets={assets} scale={scale} />
-      <CaptionOverlay cue={cue} options={captionOpts} scale={scale} />
+      <CaptionOverlay cue={repoWords ? { ...cue, text: repoWords.words.join(' ') } : cue} options={captionOpts} scale={scale} />
     </AbsoluteFill>
   );
 }

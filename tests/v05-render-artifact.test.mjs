@@ -342,7 +342,7 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
   const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
   const text = '# Demo\n\n' + Array(12).fill(line).join('\n\n');
   const digest = sha256Buffer(Buffer.from(text));
-  for (const duration of [0.28, 31]) {
+  for (const [template, duration] of [['repo-card', 0.28], ['repo-tour', 0.28], ['repo-frame', 0.28], ['repo-frame', 31]]) {
     const proj = await createV05Project(t, { baseUrl: gw.baseUrl, useSharedCache: false });
     const dir = join(dirname(proj.runsDir), 'snapshots');
     await mkdir(dir, { recursive: true });
@@ -353,7 +353,7 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
     }));
     const before = gw.getCalls();
     const result = await runCli([
-      'run', '--config', proj.configPath, '--template', 'repo-card', '--snapshot-id', snapshotId, '--json',
+      'run', '--config', proj.configPath, '--template', template, '--snapshot-id', snapshotId, '--json',
     ], { cwd: proj.root, env: { ...proj.env, VIENEU_STUB_SCENE_SECONDS: String(duration) } });
     const envelope = assertValidV1Envelope(result.stdout, result.code);
     assert.equal(envelope.error?.code, 'trending_needs_review', result.stderr);

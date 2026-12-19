@@ -7,6 +7,7 @@ import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, 
 import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
+import { repositoryPages } from './repo-page.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
@@ -19,20 +20,23 @@ const entries = {
   frame: new URL('../../../runtime/frame.jsx', import.meta.url),
   'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
-const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url)];
+const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
+const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
+const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url), repoPagesSource];
 const frameSources = [
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
+  repoPagesSource,
 ];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
 
-export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages) {
+export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style) {
   const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
@@ -40,8 +44,12 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
-  const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true }) : null;
+  const repo = renderer.repoCard && renderer.composition !== 'editorial-slides'
+    ? repositoryPages(plan, template, renderer, style) : null;
+  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true })
+    : renderer.composition === 'html-tour' ? repo : null;
+  const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
+    : renderer.composition === 'frame' ? repo : null;
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
   const assets = { ...ads?.assets };
   if (!ads) {
@@ -50,7 +58,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
       imageIds.add(renderer.repoCard.backgroundAssetId);
       imageIds.add(renderer.repoCard.avatarAssetId);
     }
-    if (frame?.frameConfig.branding.avatarAssetId) {
+    if (frame?.frameConfig.branding?.avatarAssetId) {
       imageIds.add(frame.frameConfig.branding.avatarAssetId);
     }
     for (const { layout } of (tour || frame) ? [] : plan.scenes) {
@@ -79,7 +87,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     scenes: plan.scenes,
     cues: captions.cues,
     ...(plan.flow && { flow: plan.flow }),
-    ...(tour && { ...tour, camera: plan.camera }),
+    ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
@@ -126,7 +134,7 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 
 export async function renderVersion(composition = 'editorial-slides') {
   const extra = { 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
-  const sources = [entries[composition], ...extra];
+  const sources = [entries[composition], repoCaptionSource, ...extra];
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 
@@ -142,9 +150,11 @@ export async function stageVerifiedAsset(template, assetId, destDir) {
 }
 
 export async function buildRender({ plan, template, wav, timing, captions, chibiImages, settings, work, env, signal, version }) {
-  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages);
+  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
+    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style,
+  );
   const isFrame = props.renderer.composition === 'frame';
-  const slideOutroId = props.renderer.repoCard?.outroAssetId;
+  const repoOutroId = props.renderer.repoCard?.outroAssetId;
 
   // Stage & preflight Frame audio/outro assets strictly inside this run's isolated work dir BEFORE launching Chromium.
   const frameMediaDir = isFrame ? join(work, 'frame-media') : null;
@@ -204,8 +214,8 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
   const input = join(work, 'props.json');
   const silent = join(work, 'video-only.mp4');
   const final = join(work, 'video.mp4');
-  if (slideOutroId) {
-    stagedOutro = await stageVerifiedAsset(template, slideOutroId, work);
+  if (repoOutroId) {
+    stagedOutro = await stageVerifiedAsset(template, repoOutroId, frameMediaDir ?? work);
     outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
   }
   await writeFile(input, json({ ...props, style: settings.style }));
@@ -257,7 +267,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
       bodyDurationSeconds: timing.totalFrames / props.renderer.fps,
       outroFrames: outroInfo?.outroFrames ?? 0,
       outroApplied: Boolean(outroInfo),
-      outroAssetId: outroInfo ? outro.assetId : null,
+      outroAssetId: outroInfo ? (repoOutroId ?? outro?.assetId) : null,
       audioMix: audioPlan,
     }));
     await rm(frameMediaDir, { recursive: true, force: true });
@@ -277,7 +287,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     const probe = await probeVideo(final, props.renderer, probeTiming, settings.tools, { env, signal });
     await writeFile(join(work, 'media.json'), json({
       ...probe,
-      ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: slideOutroId,
+      ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: repoOutroId,
         bodyFrames: timing.totalFrames, bodyDurationSeconds: timing.totalFrames / props.renderer.fps }),
     }));
   }

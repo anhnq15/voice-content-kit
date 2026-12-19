@@ -33,6 +33,7 @@ const help = `contentkit <command>
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
+          [--only-new --template ID --workflow-scope SCOPE --dedup-policy POLICY]
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
@@ -319,6 +320,9 @@ async function main([command, ...args], ctx) {
       'readme-base-url': string,
       template: string,
       action: string,
+      'only-new': boolean,
+      'workflow-scope': string,
+      'dedup-policy': string,
       ...v1TrackedOptions,
     },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
@@ -467,6 +471,7 @@ async function main([command, ...args], ctx) {
             ...(values['readme-base-url'] !== undefined ? { readmeBaseUrl: values['readme-base-url'] } : {}),
             ...(values.template !== undefined ? { template: values.template } : {}),
             ...(values.action !== undefined ? { action: values.action } : {}),
+            ...(values['only-new'] ? { onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'] } : {}),
           };
         } else {
           const parsedCollector = await parseCollectorCliInput(values, config.cwd);
@@ -477,6 +482,7 @@ async function main([command, ...args], ctx) {
         const collectorOnlyFlags = [
           'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
           'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
+          'only-new', 'workflow-scope', 'dedup-policy',
         ].filter((key) => values[key] !== undefined);
         if (collectorOnlyFlags.length > 0) {
           throw new CliError(

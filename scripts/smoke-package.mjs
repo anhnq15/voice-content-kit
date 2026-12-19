@@ -111,7 +111,7 @@ try {
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
     'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'frame-story-mascot',
-    'html-tour-chibi', 'repo-card', check.id,
+    'html-tour-chibi', 'repo-card', 'repo-frame', 'repo-tour', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
   const compare = join(installed, 'templates', 'frame-library', 'frame-compare-a-b');
@@ -128,7 +128,8 @@ try {
   assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi', 'repo-card']) {
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',
+    'repo-card', 'repo-frame', 'repo-tour']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);
   }

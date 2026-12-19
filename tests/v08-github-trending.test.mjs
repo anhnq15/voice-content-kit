@@ -43,10 +43,11 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     '## Quick start', 'Chạy `/demo-check` trước khi mở pull request để kiểm tra báo cáo và xem lỗi theo từng tệp.',
     '## Limitations', 'The offline mode requires a previously downloaded repository.',
   ].join('\n');
-  const fixture = await createFixtureHttpServer(t, async ({ host, res }) => {
+  const fixture = await createFixtureHttpServer(t, async ({ host, url, res }) => {
     res.setHeader('Content-Type', host === 'github.com' ? 'text/html' : 'text/plain');
     res.end(host === 'github.com'
-      ? renderTrendingHtml([{ owner: 'org', repo: 'demo', description: 'Demo repository' }]) : readme);
+      ? renderTrendingHtml([{ owner: 'org', repo: url.startsWith('/trending/python') ? 'next' : 'demo', description: 'Demo repository' }])
+      : readme);
   });
   const description = 'Demo kiểm tra đầu vào và trả báo cáo theo từng tệp để người duyệt xác định phần thay đổi cần xem lại.';
   const scenes = [
@@ -81,6 +82,16 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   assert.match(gw.dispatches[0].body.prompt, /npm install @org\/demo/);
   assert.match(gw.dispatches[0].body.prompt, /offline mode requires a previously downloaded repository/);
   assert.match(gw.dispatches[1].body.prompt, /1 cảnh/);
+  for (const template of ['repo-tour', 'repo-frame']) {
+    const projected = await app.generate({ ...request, template });
+    assert.equal(projected.state, 'completed');
+    assert.equal(projected.sourceKey, 'github:org/demo');
+  }
+  const next = await app.collect({ kind: 'github-trending', limit: 1, action: 'render', template: 'repo-frame', onlyNew: true });
+  assert.equal(next.items[0].sourceKey, 'github:org/next');
+  assert.equal(next.items[0].provenance.window, 'daily:python');
+  assert.equal(next.provenance.alreadyUsedCount, 1);
+  assert.equal(gw.getCalls(), 4);
 });
 
 function runCli(args, { cwd, env = {} } = {}) {

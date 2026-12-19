@@ -26,16 +26,19 @@ async function manifestAt(path) {
     frame: 'frame-plan/v1',
     'ads-video': 'ads-plan/v1',
   };
+  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
-      || (hasVideo !== Boolean(manifest.renderer)) || (hasVideo && manifest.outputSchema !== rendererSchema[manifest.renderer.composition])
+      || (hasVideo !== Boolean(manifest.renderer))
+      || (hasVideo && manifest.outputSchema !== (repoVideo ? 'slide-plan/v1' : rendererSchema[manifest.renderer.composition]))
       || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || !manifest.assetsDir))
       || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
-      || (manifest.renderer?.repoCard && (manifest.renderer.composition !== 'editorial-slides'
-        || !manifest.assetsDir || manifest.renderer.chibi))
-      || (manifest.githubTrendingEditorial && !manifest.renderer?.repoCard)
+      || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
+        || (!repoVideo && manifest.renderer.composition !== 'editorial-slides')
+        || (manifest.renderer.composition === 'editorial-slides' && manifest.renderer.chibi)))
+      || (manifest.githubTrendingEditorial && (!repoVideo || !manifest.inputs.includes('url')))
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
@@ -312,7 +315,7 @@ export function validateTemplatePlan(template, plan, location) {
     return plan;
   }
   validatePlan(outputSchema, plan, template.assetIds, location);
-  if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi)) {
+  if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi && !renderer.repoCard)) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (outputSchema === 'slide-plan/v1') {
@@ -335,7 +338,8 @@ export function validateTemplatePlan(template, plan, location) {
 function presentationModes(manifest, library) {
   if (library) return library.presentation;
   const enabled = Boolean(manifest.renderer?.chibi);
-  return { modes: enabled && manifest.renderer.composition === 'frame' ? [false, true] : [enabled], default: enabled };
+  const optional = enabled && (manifest.renderer.composition === 'frame' || manifest.githubTrendingEditorial);
+  return { modes: optional ? [false, true] : [enabled], default: enabled };
 }
 
 export async function listTemplates(config, { details = false } = {}) {
@@ -373,7 +377,8 @@ export async function listTemplates(config, { details = false } = {}) {
         presentation: framePresentation(JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)), id),
       } : null;
       const presentation = presentationModes(entry.manifest, pack);
-      entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation });
+      entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation,
+        ...(entry.manifest.githubTrendingEditorial && { githubTrendingEditorial: true }) });
     }
   }
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version));
@@ -440,6 +445,7 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
       template: template.manifest.id,
       version: template.manifest.version,
       renderer: template.manifest.renderer?.kind ?? null,
+      ...(template.manifest.githubTrendingEditorial && { githubTrendingEditorial: true }),
       ...(template.frameLibrary && {
         presentation: template.presentation, chibiModes: template.frameLibrary.presentation.modes,
       }),
@@ -473,20 +479,21 @@ export function selectPresentation(template, request) {
         details: { template: template.manifest.id, reason: 'presentation_unsupported' },
       });
   }
-  const hideNativeFrame = !chibi && template.manifest.renderer?.composition === 'frame'
-    && Boolean(template.manifest.renderer.chibi);
-  const examples = !chibi && (hideNativeFrame || template.frameLibrary?.presenter === 'compare')
+  const hideNative = !chibi && Boolean(template.manifest.renderer?.chibi)
+    && (template.manifest.renderer.composition === 'frame' || template.manifest.githubTrendingEditorial);
+  const examples = !chibi && (hideNative || template.frameLibrary?.presenter === 'compare')
     ? template.examples.map((example) => ({
       ...example, scenes: example.scenes.map(({ chibi, ...scene }) => scene),
     }))
     : template.examples;
   const presentation = { chibi };
   let manifest = template.manifest;
-  if (hideNativeFrame) {
+  if (hideNative) {
     const { chibi: _poses, ...renderer } = manifest.renderer;
     manifest = { ...manifest, renderer };
   }
-  return { ...template, manifest, examples, presentation, ...(hideNativeFrame && { nativeChibiDisabled: true }),
+  return { ...template, manifest, examples, presentation,
+    ...(hideNative && manifest.renderer.composition === 'frame' && { nativeChibiDisabled: true }),
     hash: sha256(JSON.stringify([template.hash, presentation])) };
 }
 

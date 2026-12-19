@@ -108,7 +108,7 @@ export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);
   const requests = createRequestIndex(config.paths.runsDir);
   const history = createHistoryStore(config);
-  const source = createSourceService(config, dependencies.source);
+  const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved });
   const cleanupService = createCleanupService(config, { artifacts, history });
   const pipeline = createPipeline(config, {
     artifacts,

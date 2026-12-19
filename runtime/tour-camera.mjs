@@ -44,6 +44,15 @@ export function tourCameraAtFrame(frame, windows, camera, output) {
     y = clampY(y + centerY * (scale - zoom) + dy * 24 * amount, zoom);
     scale = zoom;
   }
+  const previous = windows[windows.indexOf(scene) - 1];
+  if (camera.panFrames && previous?.page === scene.page && frame - startFrame < camera.panFrames) {
+    const origin = tourCameraAtFrame(previous.endFrame - 1, [previous], { ...camera, panFrames: 0 }, output);
+    const progress = Math.max(0, (frame - startFrame) / camera.panFrames);
+    const eased = progress * progress * (3 - 2 * progress);
+    scale = origin.scale + (scale - origin.scale) * eased;
+    x = origin.x + (x - origin.x) * eased;
+    y = origin.y + (y - origin.y) * eased;
+  }
   return { scene, scale, x, y };
 }
 

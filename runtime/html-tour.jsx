@@ -3,6 +3,7 @@ import {
   AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
+import { repoCaption } from './repo-caption.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
 
 function applyFocus(doc, focusId) {
@@ -96,6 +97,7 @@ function HtmlTour({ scenes, camera, timing, cues, renderer, assets, style }) {
   const shutter = tourShutterAtFrame(frame, windows, camera.transitionMs, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
+  const caption = renderer.repoCard && repoCaption(cue, sample);
   const unit = Math.min(width, height);
   const snapshot = <>
     <Snapshot key={`${page}:${viewport.width}:${viewport.height}`} {...shot} />
@@ -112,7 +114,7 @@ function HtmlTour({ scenes, camera, timing, cues, renderer, assets, style }) {
       color: 'white', fontFamily: 'Be Vietnam Pro', fontSize: unit * 0.037, fontWeight: 700,
       lineHeight: 1.3, maxHeight: '23%', overflow: 'hidden' }}>
       <span style={{ background: '#101419', padding: '0.18em 0.45em', boxDecorationBreak: 'clone', overflowWrap: 'anywhere' }}>
-        {cue.text}
+        {caption ? caption.words.join(' ') : cue.text}
       </span>
     </div>}
   </AbsoluteFill>;

@@ -1,0 +1,24 @@
+schemaVersion: 1
+id: repo-tour
+version: 1.0.0
+githubTrendingEditorial: true
+inputs: [url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+outputSchema: slide-plan/v1
+assetsDir: assets
+renderer:
+  kind: remotion
+  composition: html-tour
+  width: 1080
+  height: 1920
+  fps: 30
+  repoCard:
+    label: '@anhnq41'
+    backgroundAssetId: background
+    avatarAssetId: avatar
+    outroAssetId: channel-outro
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right

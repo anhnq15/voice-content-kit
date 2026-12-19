@@ -581,6 +581,14 @@ export function createHistoryStore(configOrDbPath) {
     `).get(dedupKey, workflowScope, sourceKey) ?? null;
   }
 
+  function isReserved({ workflowScope = defaultWorkflowScope, dedupPolicy = defaultPolicy, sourceKey, templateId, language }) {
+    const scope = normalizeWorkflowScope(workflowScope);
+    const policy = normalizeDedupPolicy(dedupPolicy);
+    const dedupKey = computeDedupKey({ workflowScope: scope, dedupPolicy: policy, sourceKey, templateId, language });
+    return Boolean(withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) =>
+      db && hasTable(db, 'run_history') && findActiveCollision(db, { workflowScope: scope, dedupPolicy: policy, dedupKey, sourceKey })));
+  }
+
   function reserve({
     runId,
     requestId = null,
@@ -1234,6 +1242,7 @@ export function createHistoryStore(configOrDbPath) {
   return {
     dbPath,
     reserve,
+    isReserved,
     updateStatus,
     syncRun,
     recordArtifact,

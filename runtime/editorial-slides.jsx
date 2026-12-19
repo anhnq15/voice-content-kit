@@ -3,6 +3,7 @@ import { AbsoluteFill, Composition, Img, interpolate, registerRoot, spring, stat
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/900.css';
+import { repoCaption } from './repo-caption.mjs';
 
 const githubMark = 'M8 0C3.58 0 0 3.64 0 8.13c0 3.59 2.29 6.64 5.47 7.71.4.08.55-.18.55-.39 0-.19-.01-.84-.01-1.53-2.01.38-2.53-.5-2.69-.96-.09-.23-.48-.96-.82-1.15-.28-.15-.67-.52-.01-.53.72.05 1.1.74 1.1.74.63 1.09 1.65.77 2.05.59.06-.46.26-.77.46-.95-1.6-.18-3.29-.82-3.29-3.61 0-.79.28-1.44.74-1.95-.08-.18-.32-.93.08-1.93 0 0 .61-.2 2 .75a6.75 6.75 0 0 1 3.64 0c1.39-.95 2-.75 2-.75.4 1 .16 1.75.08 1.93.46.51.74 1.16.74 1.95 0 2.8-1.69 3.43-3.3 3.61.26.23.49.67.49 1.35 0 .98-.01 1.77-.01 2.01 0 .21.14.47.55.39A8.15 8.15 0 0 0 16 8.13C16 3.64 12.42 0 8 0Z';
 
@@ -17,10 +18,7 @@ function RepoCard({ layout, cue, assets, branding, style, sceneFrame, sample, un
     padding: unit * 0.052, borderRadius: unit * 0.034, background: '#101928d9',
     border: '1px solid #a9bad43d', boxShadow: '0 18px 65px #020614a0',
   };
-  const words = cue?.text.trim().split(/\s+/u) ?? [];
-  const wordIndex = cue ? Math.min(words.length - 1,
-    Math.floor(words.length * (sample - cue.startSample) / (cue.endSample - cue.startSample))) : 0;
-  const wordStart = Math.floor(wordIndex / 6) * 6;
+  const caption = repoCaption(cue, sample);
   return (
     <AbsoluteFill style={{ color: '#f4f7fb', background: '#080d19', fontFamily: 'Be Vietnam Pro' }}>
       <Img src={staticFile(assets[branding.backgroundAssetId])}
@@ -83,8 +81,8 @@ function RepoCard({ layout, cue, assets, branding, style, sceneFrame, sample, un
       {cue && <div style={{ position: 'absolute', bottom: '11%', left: '8%', right: '8%', textAlign: 'center',
         fontSize: unit * 0.033, lineHeight: 1.45, fontWeight: 700, overflowWrap: 'anywhere' }}>
         <span style={{ background: '#141c2eee', padding: '0.25em 0.55em', borderRadius: 9, boxDecorationBreak: 'clone' }}>
-          {words.slice(wordStart, wordStart + 6).map((word, index) => (
-            <React.Fragment key={wordStart + index}><span style={{ color: wordStart + index === wordIndex ? accent : undefined }}>{word}</span>{' '}</React.Fragment>
+          {caption.words.map((word, index) => (
+            <React.Fragment key={index}><span style={{ color: index === caption.active ? accent : undefined }}>{word}</span>{' '}</React.Fragment>
           ))}
         </span>
       </div>}

@@ -492,7 +492,7 @@ function buildExcerpt(text) {
 
 export function createSourceService(config, dependencies = {}) {
   const {
-    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser,
+    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved,
   } = dependencies;
   const snapshotsDir = join(dirname(config.paths.runsDir), 'snapshots');
   let active = 0;
@@ -913,6 +913,7 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectGitHubTrending(input, {
         config,
         snapshotsDir,
+        isReserved,
         readPageSafe: (targetUrl, reqSignal) => withUrlBudget(() => readPage(targetUrl, {
           lookupFn,
           request,

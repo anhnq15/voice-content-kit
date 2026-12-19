@@ -217,6 +217,42 @@ test('HTML Tour chibi renders one stable snapshot with the active box following 
   assert.equal(new Set(transforms.map((transform) => JSON.stringify(transform))).size, 1);
 });
 
+test('repo-tour and repo-frame render the same repository storyboard as HTML with independent renderers and an outro',
+  { timeout: 180_000 }, async (t) => {
+    const p = await project(t);
+    const storyboard = {
+      schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
+      metadata: { title: 'Demo GitHub Trending', description: 'Repo fixture', hashtags: ['#GitHub'] },
+      scenes: [
+        { id: 'repo', narration: 'Đây là kho demo dùng trong lượt thử.', layout: {
+          kind: 'repo', heading: 'Demo HTML <script>', repository: 'org/demo', subheading: 'Một snapshot riêng.',
+        } },
+        { id: 'code', narration: 'Chạy lệnh được mô tả trong tài liệu.', layout: {
+          kind: 'code', heading: 'Cài đặt', lines: ['npm install @org/demo'],
+        } },
+      ],
+    };
+    const planFile = join(p.root, 'repository.json');
+    await writeFile(planFile, JSON.stringify(storyboard));
+    for (const [id, composition] of [['repo-tour', 'html-tour'], ['repo-frame', 'frame']]) {
+      const pack = join(p.root, id);
+      await cp(new URL(`../templates/${id}/`, import.meta.url), pack, { recursive: true });
+      const file = join(pack, 'template.yaml');
+      const yaml = await readFile(file, 'utf8');
+      await writeFile(file, yaml.replace('width: 1080', 'width: 360').replace('height: 1920', 'height: 640'));
+      const result = await succeeded(p.start(['render', '--plan', planFile, '--template-path', pack]).result);
+      const state = await jsonFile(join(p.runs, result.runId, 'run.json'));
+      assert.equal(state.video.settings.renderer, composition);
+      assert.equal(state.video.media.outroApplied, true);
+      assert.equal(state.video.media.hasAudio, true);
+      const timing = await jsonFile(join(state.video.checkpoints.voice.dir, 'timing.json'));
+      assert.deepEqual(timing.scenes.map(({ sceneId }) => sceneId), ['repo', 'code']);
+      const first = await captureFrame(state.video.output, 5, { width: 360, height: 640 });
+      const second = await captureFrame(state.video.output, 27, { width: 360, height: 640 });
+      assert.notDeepEqual(first, second);
+    }
+  });
+
 test('V10 renders the legacy camera and caption timeline with local HTML, font, image and WAV', { timeout: 120_000 }, async (t) => {
   const p = await project(t);
   const legacyPath = join(p.root, 'legacy.json');

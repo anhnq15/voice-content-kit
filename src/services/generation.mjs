@@ -7,8 +7,9 @@ const codePoints = (text) => Array.from(text);
 
 export function assemblePrompt(source, template, config, repairing, editorial = '') {
   const library = template.frameLibrary;
+  const renderer = template.manifest.renderer;
   const chibi = library ? template.presentation.chibi && library.presenter === 'compare'
-    : Boolean(template.manifest.renderer?.chibi);
+    : Boolean(renderer?.chibi && !renderer.repoCard);
   const schema = promptSchema(template.manifest.outputSchema, {
     chibi, frameLibrary: Boolean(library), repoCard: Boolean(template.manifest.renderer?.repoCard),
   });

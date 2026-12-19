@@ -678,7 +678,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let snapshot;
     if (request.source.kind === 'snapshot') {
       snapshot = await source(request.source, options);
-      assertTrendingSource(snapshot, template);
+      assertTrendingSource(snapshot, template, video);
       if (!template.manifest.inputs.includes(snapshot.kind)) {
         throw new Error('Template does not support the source kind');
       }
@@ -698,7 +698,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let lineage = null;
     if (history) {
       const separatePresentation = template.frameLibrary?.presenter === 'compare'
-        || (template.presentation?.chibi === false && (template.frameLibrary?.presenter === 'ads' || template.nativeChibiDisabled));
+          || (template.presentation?.chibi === false && (template.frameLibrary?.presenter === 'ads'
+            || (template.nativeChibiDisabled && !editorial)));
       const reservation = history.reserve({
         runId,
         requestId: options.commandRequestId ?? null,
@@ -794,7 +795,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       return await artifacts.lock(id, async () => {
         const run = await artifacts.load(id);
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
-        const { template } = await artifacts.snapshots(run);
+        const { template, source: snapshot } = await artifacts.snapshots(run);
+        assertTrendingSource(snapshot, template, true);
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
         const media = await preflight(config, template, {
           ...options,

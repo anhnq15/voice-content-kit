@@ -9,18 +9,22 @@ const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
 const shellCommand = /^(?:npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
 const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
 
+export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
+
 export function usesTrendingEditorial(source, template) {
   return source.collector === 'github-trending' && template.manifest.githubTrendingEditorial === true;
 }
 
-export function assertTrendingSource(source, template) {
+export function assertTrendingSource(source, template, video = false) {
   if (source.collector !== 'github-trending') return;
-  if (!template.manifest.inputs.includes(source.kind) || template.manifest.id === 'editorial-chibi-vertical') {
-    throw new CliError('invalid_arguments', 'Mẫu video đã chọn không phù hợp với GitHub Trending. Hãy chọn Slide và mẫu repo-card.', {
+  if (!template.manifest.inputs.includes(source.kind) || (video && !usesTrendingEditorial(source, template))
+      || template.manifest.id === 'editorial-chibi-vertical') {
+    throw new CliError('invalid_arguments',
+      'GitHub Trending dùng repo-card (Slide), repo-tour (HTML Tour) hoặc repo-frame (Frame).', {
       exitCode: 2,
     });
   }
-  if (usesTrendingEditorial(source, template) && (source.reader !== 'github-readme' || words(source.text) < 120)) {
+  if (usesTrendingEditorial(source, template) && !trendingReadmeReady(source.reader, source.text)) {
     throw new CliError('source_needs_review', 'README chưa đủ dữ kiện để viết video GitHub Trending dài từ 150 đến dưới 180 giây. Cần xem xét nguồn.', {
       exitCode: 3,
     });
@@ -105,6 +109,17 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
   if (scenes[0].layout.repository.toLowerCase() !== repository.toLowerCase()
       || !scenes.some(({ layout }) => layout.kind === 'workflow')) {
     throw new TrendingRevision(`Mở đầu bằng đúng repo ${repository} và thêm cảnh workflow giải thích cơ chế.`);
+  }
+  const repo = source.provenance.repo;
+  if (repo) {
+    const layout = scenes[0].layout;
+    layout.repository = repository;
+    if (typeof repo.language === 'string' && repo.language.length <= 28) layout.language = repo.language;
+    else delete layout.language;
+    for (const key of ['stars', 'forks']) {
+      if (Number.isSafeInteger(repo[key]) && repo[key] >= 0) layout[key] = repo[key];
+      else delete layout[key];
+    }
   }
   const sourceLines = documentedCode(source.text);
   const code = scenes.filter(({ layout }) => layout.kind === 'code').flatMap(({ layout }) => layout.lines);

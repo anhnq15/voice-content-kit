@@ -3,10 +3,13 @@ import { load } from 'cheerio';
 import { CliError } from '../cli-v1.mjs';
 import { sha256 } from '../files.mjs';
 import { checkTemplateCapability } from '../template.mjs';
+import { trendingReadmeReady } from '../trending-editorial.mjs';
 
 export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
 export const DEFAULT_README_BASE_URL = 'https://raw.githubusercontent.com';
 export const DEFAULT_WINDOWS = Object.freeze(['daily', 'weekly', 'monthly']);
+const LANGUAGE_WINDOWS = ['daily:python', 'daily:typescript', 'daily:javascript', 'daily:rust', 'daily:go',
+  'weekly:python', 'weekly:typescript'];
 export const DEFAULT_LIMIT = 5;
 export const DEFAULT_MIN_READABLE_CHARS = 80;
 export const DEFAULT_MIN_DESCRIPTION_CHARS = 80;
@@ -181,8 +184,12 @@ export function parseGitHubTrendingHtml(html) {
 
     const description = normalizeText(row.find('p').first().text()).replace(/\s+/g, ' ').trim();
     const language = normalizeText(row.find('[itemprop="programmingLanguage"]').first().text()) || null;
-    const starsRaw = row.find('a[href$="/stargazers"]').first().text().replace(/[^0-9]/g, '');
-    const stars = starsRaw ? Number.parseInt(starsRaw, 10) : 0;
+    const count = (suffix) => {
+      const digits = row.find(`a[href$="/${suffix}"]`).first().text().replace(/[^0-9]/g, '');
+      return digits ? Number.parseInt(digits, 10) : null;
+    };
+    const stars = count('stargazers') ?? 0;
+    const forks = count('forks');
 
     items.push({
       ...canonical,
@@ -190,6 +197,7 @@ export function parseGitHubTrendingHtml(html) {
       description,
       language,
       stars,
+      ...(forks !== null && { forks }),
       rawHref: href.trim(),
     });
   });
@@ -214,7 +222,9 @@ export function normalizeGitHubTrendingInput(input = {}, config = {}) {
     ? rawLanguage.trim().toLowerCase()
     : null;
 
-  const windows = normalizeWindows(input.windows !== undefined ? input.windows : cfg.windows, language);
+  const fallback = language ? DEFAULT_WINDOWS : [...DEFAULT_WINDOWS, ...LANGUAGE_WINDOWS];
+  const requestedWindows = input.windows !== undefined ? input.windows : cfg.windows;
+  const windows = normalizeWindows(requestedWindows ?? fallback, language);
   const trendingBaseUrl = assertHttpBaseUrl(
     input.trendingBaseUrl ?? cfg.trendingBaseUrl ?? DEFAULT_TRENDING_BASE_URL,
     'trendingBaseUrl',
@@ -249,6 +259,7 @@ export function normalizeGitHubTrendingInput(input = {}, config = {}) {
     readmePaths,
     template,
     action,
+    ...(input.onlyNew && { onlyNew: true, workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy }),
   };
 }
 
@@ -325,17 +336,19 @@ export async function collectGitHubTrending(input, ctx) {
     formatSnapshotItem,
     buildExcerpt,
     pageLimit,
+    isReserved,
     signal,
   } = ctx;
 
   signal?.throwIfAborted();
   const normalized = normalizeGitHubTrendingInput(input, config);
+  const video = ['run', 'render'].includes(normalized.action);
   const collectionFetchedAt = new Date().toISOString();
 
   let selection = null;
   if (normalized.template || normalized.action) {
     const capability = normalized.template
-      ? await checkTemplateCapability(normalized.template, config, { requireVideo: normalized.action === 'run' })
+      ? await checkTemplateCapability(normalized.template, config, { requireVideo: video })
       : null;
     selection = {
       template: normalized.template,
@@ -348,6 +361,7 @@ export async function collectGitHubTrending(input, ctx) {
   const items = [];
   const windowsProvenance = [];
   let readyCount = 0;
+  let alreadyUsedCount = 0;
 
   for (const spec of normalized.windows) {
     signal?.throwIfAborted();
@@ -405,6 +419,12 @@ export async function collectGitHubTrending(input, ctx) {
       }
       seen.add(candidate.sourceKey);
       windowEntry.newCandidatesAdded += 1;
+      if (normalized.onlyNew && selection?.capability?.githubTrendingEditorial
+          && isReserved?.({ sourceKey: candidate.sourceKey, templateId: selection.capability.template,
+            workflowScope: normalized.workflowScope, dedupPolicy: normalized.dedupPolicy, language: 'vi' })) {
+        alreadyUsedCount += 1;
+        continue;
+      }
 
       const itemFetchedAt = new Date().toISOString();
       const readme = await fetchRepoReadme(candidate, normalized, ctx);
@@ -436,6 +456,11 @@ export async function collectGitHubTrending(input, ctx) {
 
       if (Buffer.byteLength(text, 'utf8') > pageLimit) {
         throw new Error('Normalized source exceeds byte limit');
+      }
+      if (state === 'ready' && video && selection?.capability?.githubTrendingEditorial
+          && !trendingReadmeReady(reader, text)) {
+        state = 'needs_review';
+        reasonCode = 'readme_insufficient_for_trending_video';
       }
 
       const sourceHash = sha256(text);
@@ -491,6 +516,7 @@ export async function collectGitHubTrending(input, ctx) {
             url: candidate.canonicalUrl,
             language: candidate.language,
             stars: candidate.stars,
+            ...(candidate.forks !== undefined && { forks: candidate.forks }),
             description: candidate.description,
           },
           window: spec.window,
@@ -552,6 +578,7 @@ export async function collectGitHubTrending(input, ctx) {
       readyCount,
       collectedCount: items.length,
       needsReviewCount,
+      ...(alreadyUsedCount > 0 && { alreadyUsedCount }),
       configuredWindows: normalized.windows.map((entry) => entry.window),
       windows: windowsProvenance,
       shortfall,

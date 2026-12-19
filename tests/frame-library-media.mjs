@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
-import { frameGalleryPage } from '../src/services/media/frame-library.mjs';
+import { frameGalleryPage, frameSamplePage } from '../src/services/media/frame-library.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
 import { compareLibraryPack } from './support/frame-library-golden.mjs';
 import { launchBrowser } from './support/page-capture.mjs';
@@ -138,6 +138,15 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     }
   }
   assert.equal(gatewayCalls, 34);
+});
+
+test('every pack page declares UTF-8 before the inlined runtime, so __kitInput text is not sniffed as Latin-1', async () => {
+  for (const id of catalog) {
+    const html = frameSamplePage(await resolveTemplate(join(library, id)));
+    const charset = html.search(/<meta charset="utf-8">/i);
+    assert.ok(charset >= 0 && charset < html.indexOf('<script'), `${id}: <meta charset> must come before the first script`);
+    assert.ok(charset < 1024, `${id}: <meta charset> must sit in the first 1024 bytes`);
+  }
 });
 
 test('28 packs match the golden frames of the legacy pack at their sample data (SSIM >= 0.90)', async (t) => {

@@ -287,6 +287,10 @@ function libraryPage(template, input, segments, chibiImages, gallery = false) {
     $('<script>').html(scriptText(scripts)),
     $('<script>').html(scriptText(gsap)),
   );
+  // The inlined runtime is ~70 kB: declare the charset first, inside the 1024-byte prescan,
+  // or Chromium sniffs the page and may read UTF-8 strings in scripts as Latin-1.
+  $('meta[charset]').remove();
+  $('head').prepend($('<meta>').attr('charset', 'utf-8'));
   $('body').append($('<script>').html(scriptText(clock)));
   if (pack.presenter && !presentation.chibi) {
     const adLayout = pack.presenter === 'ads' ? `

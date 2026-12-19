@@ -180,6 +180,18 @@ export function scriptFor(plan) {
   return [`# ${plan.metadata.title}`, ...plan.scenes.map(({ narration }) => narration)].join('\n\n') + '\n';
 }
 
+/** The legacy repo-mode block of verified repository facts (gen-html-page fetchGitHubRepoContext). */
+function repositoryData(source) {
+  const repo = source.provenance?.repo ?? {};
+  const line = (label, value) => (value === undefined || value === null || value === '' ? [] : [`${label}: ${value}`]);
+  return ['# PRE-FETCHED GITHUB REPOSITORY DATA', '',
+    ...line('Repository', repo.displayName ?? source.sourceKey?.replace(/^github:/u, '')),
+    ...line('URL', repo.url ?? source.provenance?.repoUrl), ...line('Owner', repo.owner),
+    ...line('Description', repo.description), ...line('Language', repo.language),
+    ...line('Stars', repo.stars), ...line('Forks', repo.forks),
+    '', 'The README follows between [SCRIPT START] and [SCRIPT END].'].join('\n');
+}
+
 /**
  * Page phase of a generated Tour: the legacy page prompt (script-to-html.md)
  * followed by the TARGET LANG / TARGET THEME directives, the presenter band
@@ -198,6 +210,7 @@ export function assembleTourPagePrompt(source, template, config, repairing, { th
       + 'Each tile is a section with id tile-N and the classes aspect-[9/16] w-[1080px]. '
       + 'Wrap code lines in spans with data-line starting at 1 inside pre. '
       + 'Answer with the HTML document, or with one JSON object whose only field html holds it.',
+    ...(template.repoPrompts ? [...template.repoPrompts.map((text) => text.trim()), repositoryData(source)] : []),
     ...(chibi ? ['PRESENTER: Chibi is on. In every tile the presenter band y ≥ 1536 (the pb-96 strip at the bottom of the '
       + '1080×1920 tile) must stay empty: no text, card, badge or decoration may reach into it. '
       + 'Give every element the presenter may point at (heading, bullet, step, stat, code block) a unique lowercase id.'] : []),
@@ -212,13 +225,14 @@ export function assembleTourPagePrompt(source, template, config, repairing, { th
  * tile is also measured in Chromium; text past the tile edge, or into the
  * presenter band while Chibi is on, raises layout_violation for a repair round.
  */
-export async function decodeTourPage(text, template, { theme, audit } = {}) {
+export async function decodeTourPage(text, template, { theme, audit, repo } = {}) {
   // The legacy page prompt answers with the raw document; the kit envelope is { html }.
   const raw = /^\s*(?:```(?:html)?\s*)?<!doctype html/iu.test(text)
     ? text.trim().replace(/^```(?:html)?\s*/iu, '').replace(/```\s*$/u, '').trim() : null;
   const payload = raw ? { html: raw } : parsePlanText(text);
   if (!payload || Object.keys(payload).length !== 1) throw new Error('Tour page response must contain only html');
-  const page = await generatedTourPage(payload.html, { theme: theme ?? template.manifest.tourTheme });
+  const page = await generatedTourPage(payload.html, { theme: theme ?? template.manifest.tourTheme,
+    ...(template.manifest.repoMode && { repo: repo ?? {} }) });
   if (audit?.browserExecutable) await assertTourLayout(page, audit);
   return payload.html;
 }

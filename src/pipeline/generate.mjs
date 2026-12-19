@@ -306,7 +306,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       let html;
       try {
         if (tourPagePhase) {
-          html = await decodeTourPage(text, template, { theme: run.generation.tourTheme, audit: {
+          html = await decodeTourPage(text, template, { theme: run.generation.tourTheme, repo: snapshot.provenance?.repo, audit: {
             browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
             chibi: Boolean(run.video?.settings?.chibiProfile),
           } });

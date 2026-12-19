@@ -1,12 +1,17 @@
 schemaVersion: 1
 id: repo-tour
-version: 1.0.0
+version: 2.0.0
 githubTrendingEditorial: true
+tourTheme: repo
+repoMode: true
 inputs: [url]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md
-outputSchema: slide-plan/v1
+pagePrompt: page-prompt.md
+cameraPrompt: camera-prompt.md
+repoPrompts: [repo-input.md, github-repo-intro.md]
+outputSchema: tour-plan/v1
 assetsDir: assets
 renderer:
   kind: remotion

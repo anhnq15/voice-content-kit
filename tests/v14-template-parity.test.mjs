@@ -466,3 +466,67 @@ test('A tile whose text runs past the tile fails the Chromium layout audit and i
   assert.match(p.prompts[1], /\[CORRECTION — previous attempt failed\]/u);
   assert.match(p.prompts[1], /long-result: outside-viewport \("Kết quả hiển thị ngay sau khi chạy lệnh"\)/u);
 });
+
+const repoFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+async function repoTourProject(t, responses) {
+  const p = await project(t, responses);
+  const source = JSON.parse(await readFile(join(repoFixture, 'source.json'), 'utf8'));
+  const dir = join(p.root, 'data', 'snapshots');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, `${source.snapshotId}.json`), JSON.stringify(source));
+  return { p, snapshotId: source.snapshotId };
+}
+const fixturePage = async () => (await readFile(join(repoFixture, 'tour.page.html'), 'utf8'))
+  .replace(/\s*<script src="[^"]*tailwind-browser\.js"><\/script>/u, '')
+  .replace(/\s*<link rel="stylesheet" href="[^"]*ds\.css">/u, '');
+function repoCamera(tiles) {
+  return {
+    title: 'mattpocock/skills', tiktokTitle: 'Khi AI viết code sai ý bạn', tiktokHashtags: ['github', 'agentskills'],
+    tiktokDescription: 'Điểm trọng tâm\nBộ skills của Matt Pocock.\n\nNguồn\nhttps://github.com/mattpocock/skills',
+    segments: Array.from({ length: tiles }, (_, index) => ({
+      id: `tile-${index + 1}`, scene: index ? 'body' : 'intro', role: index ? 'mechanism' : 'hook', motion: 'subtle',
+      narration: `Ý thứ ${index + 1} của repo.`, caption: `Ý ${index + 1}`, estSeconds: 2, anchorTag: `s${index + 1}`, zoom: 'fit',
+    })),
+  };
+}
+
+test('repo-tour writes a GitHub intro tile whose owner/repo, stars and forks match the source', { timeout: 300_000 }, async (t) => {
+  const page = await fixturePage();
+  const wrongStars = page.replace('★ 352.3k sao', '★ 120k sao');
+  const { p, snapshotId } = await repoTourProject(t, [{ html: wrongStars }, { html: page }, repoCamera(11)]);
+  const { code, output, stderr } = await p.cliRun(['generate', '--template', 'repo-tour', '--snapshot-id', snapshotId]);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 3);
+  for (const marker of ['# INPUT MODE: GITHUB REPOSITORIES', '# VISUAL CONTRACT: GITHUB REPOSITORY INTRO',
+    '# PRE-FETCHED GITHUB REPOSITORY DATA', 'mattpocock/skills', 'Stars: 352271', 'Forks: 29872', 'TARGET THEME: repo']) {
+    assert.ok(p.prompts[0].includes(marker), marker);
+  }
+  assert.match(p.prompts[1], /GitHub intro tile must show 352\.3k stars and 29\.9k forks/u);
+  const state = JSON.parse(await readFile(join(p.runs, output.data.id ?? output.data.runId, 'run.json'), 'utf8'));
+  assert.match(state.generation.tourPage.html, /github-repo-name[^>]*>mattpocock\/skills</u);
+  const plan = JSON.parse(await readFile(join(p.runs, state.id, 'generation', 'plan.json'), 'utf8'));
+  assert.equal(plan.scenes[0].tileId, 'tile-1');
+  assert.equal(plan.camera.theme, 'repo');
+});
+
+test('A repo-tour run from the former renderer is not rendered with the new Tour runtime', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, []);
+  const old = join(p.root, 'old-repo-tour');
+  await cp(join(templates, 'repo-tour'), old, { recursive: true });
+  // The repo-tour manifest before the AI page flow: a slide storyboard drawn as panels by repo-page.mjs.
+  await writeFile(join(old, 'template.yaml'), stringify({
+    schemaVersion: 1, id: 'repo-tour', version: '1.0.0', githubTrendingEditorial: true, inputs: ['url'], languages: ['vi'],
+    outputs: ['script', 'metadata', 'video'], prompt: 'script-prompt.md', outputSchema: 'slide-plan/v1', assetsDir: 'assets',
+    renderer: { kind: 'remotion', composition: 'html-tour', width: 1080, height: 1920, fps: 30,
+      repoCard: { label: '@kit', backgroundAssetId: 'background', avatarAssetId: 'avatar', outroAssetId: 'channel-outro' } },
+  }));
+  const storyboard = join(p.root, 'storyboard.json');
+  await writeFile(storyboard, JSON.stringify({
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
+    scenes: [{ id: 'repo', narration: 'Kho demo.', layout: { kind: 'repo', heading: 'Demo', repository: 'org/demo', subheading: 'Một kho.' } }],
+  }));
+  const { code, output } = await p.cliRun(['render', '--plan', storyboard, '--template-path', old]);
+  assert.notEqual(code, 0);
+  assert.equal(output.error.code, 'renderer_version_mismatch', JSON.stringify(output));
+  assert.match(output.error.message, /renderer/u);
+});

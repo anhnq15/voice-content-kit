@@ -1,3 +1,4 @@
+import { rendererContractFor } from './render.mjs';
 import { stat } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { regularFile, resolveExecutable, runProcess } from '../../adapters/process.mjs';
@@ -231,6 +232,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
       profile: selected,
       renderer: template.manifest.renderer.composition,
+      rendererContract: rendererContractFor(template),
       outputSchema: template.manifest.outputSchema,
       ...(Object.keys(geometry).length && { geometry }),
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),

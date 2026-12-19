@@ -28,8 +28,10 @@ async function manifestAt(path) {
     frame: 'frame-plan/v1',
     'ads-video': 'ads-plan/v1',
   };
-  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard;
   const { slideStyle, tourTheme } = manifest;
+  // A repository Tour is a generated Tour in repo mode; repoCard carries its branding and outro.
+  const repoTour = Boolean(tourTheme && manifest.repoMode);
+  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard && !repoTour;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer))
@@ -39,11 +41,12 @@ async function manifestAt(path) {
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
-        || (!repoVideo && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
-      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle) || !manifest.inputs.includes('url')))
+        || (!repoVideo && !repoTour && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
+      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle && !repoTour) || !manifest.inputs.includes('url')))
+      || ((manifest.repoMode || manifest.repoPrompts) && !tourTheme)
       || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
       || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
-        || manifest.assetsDir || manifest.examples?.length))
+        || (manifest.assetsDir && !repoTour) || manifest.examples?.length))
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
@@ -240,6 +243,14 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     if (!manifest.tourTheme) throw new Error(`${path}/${key} requires tourTheme`);
     tourPrompts[key] = await add(manifest[key], 128_000);
     if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
+  }
+  if (manifest.repoPrompts) {
+    tourPrompts.repoPrompts = [];
+    for (const name of manifest.repoPrompts) {
+      const text = await add(name, 64_000);
+      if (!text.trim()) throw new Error(`${path}/${name} is empty`);
+      tourPrompts.repoPrompts.push(text);
+    }
   }
   let frameLibrary;
   if (manifest.frameLibrary) {

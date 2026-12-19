@@ -25,7 +25,35 @@ export function tourViewportFor(tileCount) {
  * unique lowercase ID. Pages written with the legacy prompt mark tiles as
  * `section#tile-N`; those are stamped with data-tour-tile here.
  */
-export async function generatedTourPage(html, { theme }) {
+/** Compact count as the legacy repo badges print it: 352271 → 352.3k, 29872 → 29.9k. */
+export function compactCount(value) {
+  if (!Number.isFinite(value)) return null;
+  if (value < 1000) return String(value);
+  const [divisor, suffix] = value >= 1e6 ? [1e6, 'M'] : [1e3, 'k'];
+  return `${(value / divisor).toFixed(1).replace(/\.0$/u, '')}${suffix}`;
+}
+
+/**
+ * Repo mode (legacy gen-html-page --repo): the first tile is the GitHub intro,
+ * with the GitHub mark, the exact owner/repo and the source's star and fork counts.
+ */
+function assertRepositoryIntro($, repo) {
+  const first = $('[data-tour-tile]').first();
+  if (!first.find('.github-intro').length || !first.find('.github-repo-name').length || !first.find('svg').length) {
+    throw new Error('GitHub repo input requires the first tile to contain .github-intro, .github-repo-name, and an inline <svg> GitHub mark');
+  }
+  const name = first.find('.github-repo-name').first().text().trim();
+  if (repo.displayName && name.toLowerCase() !== repo.displayName.toLowerCase()) {
+    throw new Error(`GitHub intro tile must name the repository ${repo.displayName}, not ${name}`);
+  }
+  const text = first.text().replace(/\s+/gu, ' ');
+  const counts = [['stars', repo.stars], ['forks', repo.forks]].filter(([, value]) => Number.isSafeInteger(value));
+  if (counts.some(([, value]) => !text.toLowerCase().includes(compactCount(value).toLowerCase()))) {
+    throw new Error(`GitHub intro tile must show ${counts.map(([label, value]) => `${compactCount(value)} ${label}`).join(' and ')} from the source`);
+  }
+}
+
+export async function generatedTourPage(html, { theme, repo }) {
   if (typeof html !== 'string' || Buffer.byteLength(html) > maxPageBytes
       || !/^\s*(?:<!doctype html>\s*)?<html[\s>]/iu.test(html) || !/<\/html>\s*$/iu.test(html)) {
     throw new Error('Tour page must be a complete HTML document under 100 KB');
@@ -57,6 +85,7 @@ export async function generatedTourPage(html, { theme }) {
     targets.set(`#${id}`, node.text().trim().replace(/\s+/gu, ' ').slice(0, 360));
   });
   if (tiles.length < 2 || tiles.length > maxTiles) throw new Error(`Tour page requires 2 to ${maxTiles} tiles`);
+  if (repo) assertRepositoryIntro($, repo);
   return { pages, targets, tiles, viewport: tourViewportFor(tiles.length) };
 }
 

@@ -86,7 +86,8 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   assert.match(gw.dispatches[0].body.prompt, /npm install @org\/demo/);
   assert.match(gw.dispatches[0].body.prompt, /offline mode requires a previously downloaded repository/);
   assert.match(gw.dispatches[1].body.prompt, /1 cảnh/);
-  for (const template of ['repo-tour', 'repo-frame']) {
+  // repo-tour generates an AI page in repo mode; its prompts are covered in v14.
+  for (const template of ['repo-frame']) {
     const projected = await app.generate({ ...request, template });
     assert.equal(projected.state, 'completed');
     assert.equal(projected.sourceKey, 'github:org/demo');
@@ -109,7 +110,7 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     const result = await app.collect({ kind: 'github-trending', limit: 1, action: 'render', template, onlyNew: true, presentation: { chibi } });
     assert.equal(result.items[0].sourceKey, chibi ? 'github:org/demo' : 'github:org/next');
   }
-  assert.equal(gw.getCalls(), 5);
+  assert.equal(gw.getCalls(), 4);
   const chart = { ...request, template: 'frame-data-chart-nyt' };
   nativeData = { title: 'Kết quả kiểm tra', data: [{ label: 'Hợp lệ', value: 12 }, { label: 'Cần xem lại', value: 7000000 }] };
   await assert.rejects(app.generate({ ...chart }, { workflowScope: 'invalid-chart' }), /Chỉ điền số liệu biểu đồ/);

@@ -9,6 +9,7 @@ import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { repositoryPages } from './repo-page.mjs';
 import { runProcess } from '../../adapters/process.mjs';
+import { CliError } from '../cli-v1.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { checkpoint, hashFile, hashTree, keyFor } from './store.mjs';
@@ -37,6 +38,39 @@ const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
 
+/**
+ * Contract between a run's plan/page and the renderer that draws it. A run
+ * stores the contract it was prepared for (video.settings.rendererContract);
+ * a run from an earlier contract is refused instead of being drawn by a
+ * renderer that reads its plan differently. Bump a composition's number when
+ * its plan or page format changes meaning.
+ *   html-tour 1  slide storyboards drawn as repo-page panels, single-screen generated pages
+ *   html-tour 2  generated pages of 9:16 tiles with the legacy HtmlTour presentation layer
+ */
+export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 1, 'html-tour': 2, frame: 1, 'ads-video': 1 });
+
+/** The contract a template's plans are written for. */
+export function rendererContractFor(template) {
+  const { composition } = template.manifest.renderer;
+  if (composition === 'html-tour' && template.manifest.outputSchema !== 'tour-plan/v1') return 1;
+  return RENDERER_CONTRACTS[composition];
+}
+
+/** Refuse to render a run whose pinned contract differs from the installed renderer. */
+export function assertRendererContract(settings, template) {
+  const composition = template.manifest.renderer.composition;
+  const current = RENDERER_CONTRACTS[composition];
+  // Runs prepared before contracts were pinned used contract 1.
+  const pinned = settings.rendererContract ?? 1;
+  if (pinned !== current || rendererContractFor(template) !== current) {
+    throw new CliError('renderer_version_mismatch',
+      `Lượt dựng này được tạo cho renderer ${composition} phiên bản ${Math.min(pinned, rendererContractFor(template))}, `
+      + `bản cài hiện tại là phiên bản ${current}. Hãy tạo lượt dựng mới để sinh lại kịch bản và trang.`, {
+        exitCode: 3, retryable: false, details: { composition, pinned, current },
+      });
+  }
+}
+
 export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style) {
   const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
@@ -45,10 +79,9 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const repo = renderer.repoCard && renderer.composition !== 'editorial-slides'
+  const repo = renderer.repoCard && renderer.composition === 'frame'
     ? repositoryPages(plan, template, renderer, style) : null;
-  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true })
-    : renderer.composition === 'html-tour' ? repo : null;
+  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
     : renderer.composition === 'frame' ? repo : null;
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;

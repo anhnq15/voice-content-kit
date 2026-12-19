@@ -48,6 +48,10 @@ try {
     'templates/html-tour-chibi/examples/plan.json',
     'templates/slide-mixed-a/template.yaml', 'templates/slide-algorithm/script-prompt.md',
     'templates/html-tour-generated/template.yaml',
+    'templates/frame-ai/template.yaml', 'templates/frame-ai/frame-html.md', 'templates/frame-ai/input-to-frames.md',
+    'templates/frame-ai/design/index.html', 'templates/frame-ai/design/assets/swiss-grid.svg',
+    'templates/repo-frame/design/template.json', 'templates/repo-frame/github-repo-intro.md',
+    'src/services/media/frame-ai.mjs', 'src/services/media/chibi-ad-content.mjs', 'runtime/frame-library-clock.js',
     'templates/frame-chibi/template.yaml',
     'templates/frame-chibi/script-prompt.md',
     'templates/frame-chibi/assets/api-flow.html',
@@ -124,7 +128,7 @@ try {
   });
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
-    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'frame-story-mascot',
+    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-ai', 'frame-chibi', 'frame-story-mascot',
     'html-tour-chibi', 'html-tour-generated', 'repo-card', 'repo-frame', 'repo-tour', 'slide-algorithm', 'slide-mixed-a', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
@@ -144,7 +148,7 @@ try {
     /contentkit\.gallery\.play/u);
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-ai', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',
     'repo-card', 'repo-frame', 'repo-tour']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);

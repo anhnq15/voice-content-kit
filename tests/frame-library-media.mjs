@@ -193,6 +193,16 @@ test('swiss-grid and vignelli bring their own Helvetica stand-in instead of the 
   }
 });
 
+test('NOTICE gives the source of every pack and the changes the kit made', async () => {
+  const notice = await readFile(join(library, 'NOTICE.md'), 'utf8');
+  const missing = catalog.filter((id) => !notice.includes(`\`${id}\``));
+  assert.deepEqual(missing, [], 'every pack is named in NOTICE.md');
+  for (const change of ['1080×1920', 'Vietnamese', 'pack.json', 'seconds', 'Arimo', 'A-roll', 'captions']) {
+    assert.ok(notice.includes(change), `NOTICE.md records: ${change}`);
+  }
+  assert.doesNotMatch(notice, /Redistributed unmodified|HTML \+ composition files unchanged/);
+});
+
 const aRollPacks = ['frame-kinetic-type', 'frame-play-mode', 'frame-swiss-grid', 'frame-vignelli', 'frame-warm-grain'];
 
 test('A-roll packs keep their <video>: the pack poster, or a local clip the pack declares, seeked with the page clock', async (t) => {

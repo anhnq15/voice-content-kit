@@ -100,8 +100,10 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
         assert.equal(generated.presentation.chibi, chibi ?? (compare || template === 'frame-ads-chibi'));
         assert.match(prompt, /"data":\{"type":"object","additionalProperties":false/);
         if (chibi === false) assert.doesNotMatch(prompt, /chibiPose|Chibi segments|point-left|point-right|presenterTimeline/);
-        const run = await app.render(generated.id);
+        const customChibi = template === 'frame-compare-a-b' && chibi === undefined;
+        const run = await app.render(generated.id, customChibi ? { chibiProfile: 'chibi-bac-ha' } : undefined);
         assert.equal(run.video.state, 'completed');
+        if (customChibi) assert.equal(run.video.settings.chibiProfile.name, 'Chibi Bạc Hà');
         const render = run.video.checkpoints.render;
         assert.ok(render.hashes['video.mp4']);
         const timing = await json(join(run.video.checkpoints.voice.dir, 'timing.json'));

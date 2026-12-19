@@ -139,9 +139,10 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     throw new CliError('invalid_arguments', 'Video size and FPS overrides are available for Slide templates', { exitCode: 2, retryable: false });
   }
   let presenter;
-  const character = template.frameLibrary?.character;
+  const { character, presenter: libraryPresenter } = template.frameLibrary ?? {};
   if (chibiProfile) {
-    if (!character && !template.manifest.renderer.chibi) {
+    const libraryChibi = libraryPresenter && template.presentation?.chibi;
+    if (!character && !libraryChibi && !template.manifest.renderer.chibi) {
       throw new CliError('invalid_arguments', 'Enable Chibi on a supported template to select a Chibi profile', { exitCode: 2, retryable: false });
     }
     presenter = await resolveChibiProfile(config, chibiProfile, { rig: character?.rig });

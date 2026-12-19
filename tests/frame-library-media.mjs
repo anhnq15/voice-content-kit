@@ -164,6 +164,35 @@ test('a Chibi profile replaces only the presenter of the selected ads persona', 
   assert.ok($('#presenter-tech').attr('src') === await art('tech'), 'tech keeps its own art');
 });
 
+test('swiss-grid and vignelli bring their own Helvetica stand-in instead of the host fonts', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-helvetica-'));
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(work, { recursive: true, force: true });
+  });
+  for (const id of ['frame-swiss-grid', 'frame-vignelli']) {
+    await writeFile(join(work, `${id}.html`), frameSamplePage(await resolveTemplate(join(library, id))));
+    const page = await browser.newPage({ context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {} });
+    try {
+      await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+      await page.goto({ url: pathToFileURL(join(work, `${id}.html`)).href, timeout: 30000 });
+      await page.evaluate(kitClockSeek, 1);
+      const faces = await page.evaluate(async () => {
+        await document.fonts.load('700 40px Helvetica', 'HYPERFRAMES Đồ họa');
+        await document.fonts.load('400 40px "Helvetica Neue"', 'HYPERFRAMES Đồ họa');
+        await document.fonts.load('400 40px Arial', 'HYPERFRAMES Đồ họa');
+        return [...document.fonts].filter(({ status }) => status === 'loaded').map(({ family, weight }) => `${family.replace(/"/g, '')} ${weight}`);
+      });
+      for (const family of ['Helvetica', 'Helvetica Neue', 'Arial']) {
+        assert.ok(faces.some((face) => face.startsWith(`${family} `)), `${id}: ${family} is a bundled face (${faces.join(', ')})`);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 const aRollPacks = ['frame-kinetic-type', 'frame-play-mode', 'frame-swiss-grid', 'frame-vignelli', 'frame-warm-grain'];
 
 test('A-roll packs keep their <video>: the pack poster, or a local clip the pack declares, seeked with the page clock', async (t) => {

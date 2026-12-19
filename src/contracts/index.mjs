@@ -68,6 +68,38 @@ export function validate(name, value, location = name) {
   return value;
 }
 
+/**
+ * Optional fields slide-plan/v1 holds for plans written in the legacy slide
+ * format (generation reads those through src/services/legacy-slides.mjs). The
+ * kit's own slide prompt keeps its shorter schema without them.
+ */
+const LEGACY_SLIDE_FIELDS = {
+  scene: ['role', 'motion', 'theme', 'focusText', 'sourceRef'],
+  title: ['eyebrow', 'badge', 'badges', 'command', 'stat'],
+  repo: ['eyebrow', 'badge', 'badges', 'command', 'stat'],
+  image: ['fit', 'motion'],
+};
+
+function pruneLegacySlideFields(prompt) {
+  const scene = prompt.properties.scenes.items.properties;
+  for (const key of LEGACY_SLIDE_FIELDS.scene) delete scene[key];
+  pruneLegacyDefinitions(prompt.definitions);
+}
+
+function pruneLegacyDefinitions(definitions) {
+  for (const kind of ['title', 'repo', 'image']) {
+    for (const key of LEGACY_SLIDE_FIELDS[kind]) delete definitions[kind]?.properties[key];
+  }
+  if (definitions.bullets) definitions.bullets.properties.items.items = { $ref: '#/definitions/shortText' };
+  if (definitions.quiz) definitions.quiz.properties.options.items = { $ref: '#/definitions/shortText' };
+  if (definitions.workflow) {
+    delete definitions.workflow.properties.edges;
+    for (const key of ['id', 'status']) delete definitions.workflow.properties.steps.items.properties[key];
+  }
+  if (definitions.timeline) delete definitions.timeline.properties.items.items.properties.emoji;
+  return definitions;
+}
+
 export function promptSchema(name, { chibi = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
@@ -79,6 +111,9 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
     if (!assets && kinds.includes('image')) kinds.splice(kinds.indexOf('image'), 1);
     if (chibi) prompt.required.push('flow');
     else delete prompt.properties.flow;
+    // The hero skin, caption switch and browser intro come from the template and the source.
+    for (const key of ['hero', 'captions', 'browserIntro']) delete prompt.properties[key];
+    pruneLegacySlideFields(prompt);
     const definitions = new Set(['id', 'text', 'shortText', ...kinds, ...(chibi ? ['flow'] : [])]);
     const layout = prompt.properties.scenes.items.properties.layout;
     layout.oneOf = layout.oneOf.filter(({ $ref }) => kinds.includes($ref.split('/').at(-1)));
@@ -133,7 +168,7 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
   }
   const mergedDefinitions = {
     ...(prompt.definitions ?? {}),
-    ...Object.fromEntries(definitions.map((key) => [key, slide.definitions[key]])),
+    ...pruneLegacyDefinitions(Object.fromEntries(definitions.map((key) => [key, structuredClone(slide.definitions[key])]))),
     ...(chibi && name === 'tour-plan/v1' && { box: prompt.definitions.box }),
   };
   return {
@@ -142,6 +177,16 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
       ...(['tour-plan/v1', 'frame-plan/v1', 'ads-plan/v1'].includes(name) && { narration: slide.properties.narration }) },
     definitions: mergedDefinitions,
   };
+}
+
+/** Workflow step ids (default step-N) are unique and every edge joins two of them. */
+export function workflowStepIds(layout) {
+  return layout.steps.map((step, index) => step.id ?? `step-${index + 1}`);
+}
+
+function workflowEdgesValid(layout) {
+  const ids = workflowStepIds(layout);
+  return new Set(ids).size === ids.length && (layout.edges ?? []).every(({ from, to }) => ids.includes(from) && ids.includes(to));
 }
 
 export function validatePlan(name, plan, assetIds, location) {
@@ -167,6 +212,7 @@ export function validatePlan(name, plan, assetIds, location) {
       layout?.kind === 'code' && layout.highlight?.some((line) => line > layout.lines.length),
       layout?.kind === 'terminal' && layout.highlight > 1 + (layout.output?.length ?? 0),
       layout?.kind === 'stickman' && layout.prop === 'panel' && ![layout.panelKind, layout.panelTitle, layout.panelLines].every(Boolean),
+      layout?.kind === 'workflow' && !workflowEdgesValid(layout),
       layout?.kind === 'chart' && layout.chart === 'donut'
         && (layout.items.some(({ value }) => value < 0) || !layout.items.some(({ value }) => value > 0)),
     ].some(Boolean)) throw new Error(`${location}/scenes/${index}/layout contains invalid references or chart values`);

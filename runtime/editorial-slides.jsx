@@ -55,7 +55,7 @@ function RepoCard({ layout, cue, assets, branding, chibi, style, sceneFrame, sam
           )}
           {layout.kind === 'bullets' && <ul style={{ fontSize: unit * 0.036, lineHeight: 1.35,
             paddingLeft: '1.2em', marginBottom: 0 }}>{layout.items.map((item, index) => (
-              <li key={index} style={{ marginBottom: '0.55em', overflowWrap: 'anywhere' }}>{item}</li>
+              <li key={index} style={{ marginBottom: '0.55em', overflowWrap: 'anywhere' }}>{typeof item === 'string' ? item : item.text}</li>
             ))}</ul>}
           {layout.kind === 'workflow' && <div style={{ marginTop: unit * 0.03, display: 'grid', gap: unit * 0.015 }}>
             {layout.steps.map(({ title, detail }, index) => (
@@ -184,7 +184,7 @@ function Slides({ scenes, timing, cues, assets, style, flow, renderer, slideStyl
         )}
         {layout.kind === 'bullets' && (
           <ul style={{ fontSize: unit * 0.034, lineHeight: 1.35, paddingLeft: '1.2em', overflowWrap: 'anywhere' }}>
-            {layout.items.map((item, i) => <li key={i} style={{ marginBottom: '0.35em' }}>{item}</li>)}
+            {layout.items.map((item, i) => <li key={i} style={{ marginBottom: '0.35em' }}>{typeof item === 'string' ? item : item.text}</li>)}
           </ul>
         )}
         <SlideBody layout={layout} assets={assets} unit={unit} style={style} progress={progress} />

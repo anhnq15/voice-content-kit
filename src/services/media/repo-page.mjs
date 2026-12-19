@@ -24,7 +24,7 @@ function visual(layout, template) {
       return `<ol class="workflow">${layout.steps.map(({ title, detail }) =>
         `<li><strong>${escape(title)}</strong><span>${escape(detail)}</span></li>`).join('')}</ol>`;
     case 'bullets':
-      return `<ul>${layout.items.map((item) => `<li>${escape(item)}</li>`).join('')}</ul>`;
+      return `<ul>${layout.items.map((item) => `<li>${escape(typeof item === 'string' ? item : item.text)}</li>`).join('')}</ul>`;
     case 'image':
       return `<img src="${image(template, layout.assetId)}" alt="${escape(layout.alt)}">`;
     default:

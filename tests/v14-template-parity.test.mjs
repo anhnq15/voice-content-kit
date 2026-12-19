@@ -530,3 +530,19 @@ test('A repo-tour run from the former renderer is not rendered with the new Tour
   assert.equal(output.error.code, 'renderer_version_mismatch', JSON.stringify(output));
   assert.match(output.error.message, /renderer/u);
 });
+
+test("legacyToPlan('slide') leaves no unmapped field and keeps role, motion, workflow edges and hero counts", async () => {
+  const { legacyToPlan } = await import('../scripts/legacy-config-to-plan.mjs');
+  const config = JSON.parse(await readFile(new URL('../fixtures/visual/mattpocock-skills/slide.legacy.json', import.meta.url), 'utf8'));
+  const plan = legacyToPlan('slide', config);
+  assert.deepEqual(plan.unmapped, []);
+  assert.equal(plan.hero, 'repo-card');
+  assert.equal(plan.captions, true);
+  assert.deepEqual(plan.scenes.map(({ role, motion }) => [role, motion]), config.slides.map(({ role, motion }) => [role, motion]));
+  const workflow = plan.scenes.find(({ id }) => id === 'skill-workflow').layout;
+  assert.deepEqual(workflow.edges, config.slides[2].data.edges);
+  assert.deepEqual(workflow.steps.map(({ id, status }) => [id, status]), config.slides[2].data.nodes.map(({ id, status }) => [id, status]));
+  // A bullet with the legacy default status 'none' and no emoji stays a plain string.
+  assert.equal(plan.scenes[1].layout.items[0], 'Agent hiểu sai yêu cầu');
+  assert.deepEqual(plan.scenes[4].layout.lines, ['claude plugin install mattpocock-skills@claude-plugins-official']);
+});

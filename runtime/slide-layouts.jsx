@@ -112,7 +112,7 @@ export function SlideBody({ layout, assets, unit, style, progress }) {
     case 'quiz':
       body = <div style={stack}>{layout.options.map((option, index) => <div key={index} style={{ ...panel,
         borderLeft: progress > 0.62 && index + 1 === layout.answer ? `0.18em solid ${style.accent}` : undefined,
-      }}>{String.fromCharCode(65 + index)} · {option}</div>)}
+      }}>{option.key ?? String.fromCharCode(65 + index)} · {option.text ?? option}</div>)}
       {layout.explanation && progress > 0.62 && <div>{layout.explanation}</div>}</div>;
       break;
     case 'stat':

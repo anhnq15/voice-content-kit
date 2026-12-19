@@ -29,6 +29,15 @@
       }
     },
     "flow": { "$ref": "#/definitions/flow" },
+    "hero": { "enum": ["repo-card", "big-stat", "terminal"] },
+    "captions": { "type": "boolean" },
+    "browserIntro": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": {
+      "url": { "type": "string", "pattern": "^https://", "maxLength": 400 },
+      "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "stars": { "oneOf": [{ "type": "string", "maxLength": 40 }, { "type": "integer", "minimum": 0 }] },
+      "forks": { "oneOf": [{ "type": "string", "maxLength": 40 }, { "type": "integer", "minimum": 0 }] },
+      "durationSeconds": { "type": "number", "minimum": 1.5, "maximum": 8 }
+    } },
     "scenes": {
       "type": "array",
       "minItems": 1,
@@ -40,6 +49,11 @@
         "properties": {
           "id": { "$ref": "#/definitions/id" },
           "narration": { "$ref": "#/definitions/text" },
+          "role": { "enum": ["hook", "context", "problem", "mechanism", "evidence", "example", "takeaway", "cta"] },
+          "motion": { "enum": ["calm", "standard", "punch"] },
+          "theme": { "enum": ["default", "breaking", "release", "tip", "warning"] },
+          "focusText": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "sourceRef": { "type": "string", "minLength": 1, "maxLength": 240 },
           "layout": { "oneOf": [{ "$ref": "#/definitions/title" }, { "$ref": "#/definitions/bullets" }, { "$ref": "#/definitions/image" }, { "$ref": "#/definitions/flowLayout" }, { "$ref": "#/definitions/repo" }, { "$ref": "#/definitions/workflow" }, { "$ref": "#/definitions/code" }, { "$ref": "#/definitions/comparison" }, { "$ref": "#/definitions/quiz" }, { "$ref": "#/definitions/stat" }, { "$ref": "#/definitions/timeline" }, { "$ref": "#/definitions/chart" }, { "$ref": "#/definitions/logos" }, { "$ref": "#/definitions/stickman" }, { "$ref": "#/definitions/terminal" }, { "$ref": "#/definitions/kinetic" }, { "$ref": "#/definitions/sketch" }] }
         }
       }
@@ -56,7 +70,15 @@
       "properties": {
         "kind": { "const": "title" },
         "heading": { "$ref": "#/definitions/shortText" },
-        "subheading": { "$ref": "#/definitions/shortText" }
+        "subheading": { "$ref": "#/definitions/shortText" },
+        "eyebrow": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "badges": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "object", "additionalProperties": false, "required": ["text"], "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 40 }, "variant": { "enum": ["default", "mono", "accent"] } } } },
+        "command": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "stat": { "type": "object", "additionalProperties": false, "required": ["value"], "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 24 }, "unit": { "type": "string", "minLength": 1, "maxLength": 16 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 60 } } }
       }
     },
     "bullets": {
@@ -66,7 +88,10 @@
       "properties": {
         "kind": { "const": "bullets" },
         "heading": { "$ref": "#/definitions/shortText" },
-        "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "$ref": "#/definitions/shortText" } }
+        "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "oneOf": [{ "$ref": "#/definitions/shortText" }, {
+          "type": "object", "additionalProperties": false, "required": ["text"], "properties": {
+            "text": { "$ref": "#/definitions/shortText" }, "status": { "enum": ["ok", "fail", "pending", "none"] },
+            "emoji": { "type": "string", "minLength": 1, "maxLength": 8 } } }] } }
       }
     },
     "image": {
@@ -77,7 +102,9 @@
         "kind": { "const": "image" },
         "heading": { "$ref": "#/definitions/shortText" },
         "assetId": { "$ref": "#/definitions/id" },
-        "alt": { "$ref": "#/definitions/shortText" }
+        "alt": { "$ref": "#/definitions/shortText" },
+        "fit": { "enum": ["contain", "cover-top"] },
+        "motion": { "enum": ["auto", "still", "subtle"] }
       }
     },
     "repo": {
@@ -91,7 +118,15 @@
         "subheading": { "$ref": "#/definitions/shortText" },
         "language": { "type": "string", "maxLength": 28 },
         "stars": { "type": "integer", "minimum": 0 },
-        "forks": { "type": "integer", "minimum": 0 }
+        "forks": { "type": "integer", "minimum": 0 },
+        "eyebrow": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "badges": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "object", "additionalProperties": false, "required": ["text"], "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 40 }, "variant": { "enum": ["default", "mono", "accent"] } } } },
+        "command": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "stat": { "type": "object", "additionalProperties": false, "required": ["value"], "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 24 }, "unit": { "type": "string", "minLength": 1, "maxLength": 16 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 60 } } }
       }
     },
     "workflow": {
@@ -110,8 +145,25 @@
             "additionalProperties": false,
             "required": ["title", "detail"],
             "properties": {
+              "id": { "$ref": "#/definitions/id" },
               "title": { "type": "string", "minLength": 1, "maxLength": 62 },
-              "detail": { "type": "string", "minLength": 1, "maxLength": 120 }
+              "detail": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "status": { "enum": ["ok", "fail", "pending"] }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "$ref": "#/definitions/id" },
+              "to": { "$ref": "#/definitions/id" },
+              "broken": { "type": "boolean" },
+              "label": { "enum": ["pass", "fail", "always"] }
             }
           }
         }
@@ -124,21 +176,21 @@
       "properties": {
         "kind": { "const": "code" },
         "heading": { "$ref": "#/definitions/shortText" },
-        "lines": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "string", "maxLength": 120 } },
+        "lines": { "type": "array", "minItems": 1, "maxItems": 14, "items": { "type": "string", "maxLength": 120 } },
         "lang": { "type": "string", "maxLength": 32 },
         "filename": { "type": "string", "maxLength": 64 },
-        "highlight": { "type": "array", "uniqueItems": true, "maxItems": 6, "items": {"type": "integer", "minimum": 1, "maximum": 6} }
+        "highlight": { "type": "array", "uniqueItems": true, "maxItems": 14, "items": {"type": "integer", "minimum": 1, "maximum": 14} }
       }
     },
     "comparison": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "left", "right"], "properties": {"kind": {"const": "comparison"}, "heading": {"$ref": "#/definitions/shortText"}, "left": {"type": "object", "additionalProperties": false, "required": ["title", "points"], "properties": {"title": {"$ref": "#/definitions/shortText"}, "points": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/definitions/shortText"}}}}, "right": {"type": "object", "additionalProperties": false, "required": ["title", "points"], "properties": {"title": {"$ref": "#/definitions/shortText"}, "points": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/definitions/shortText"}}}}}},
-    "quiz": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "options"], "properties": {"kind": {"const": "quiz"}, "heading": {"$ref": "#/definitions/shortText"}, "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"$ref": "#/definitions/shortText"}}, "answer": {"type": "integer", "minimum": 1, "maximum": 4}, "explanation": {"$ref": "#/definitions/shortText"}}},
+    "quiz": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "options"], "properties": {"kind": {"const": "quiz"}, "heading": {"$ref": "#/definitions/shortText"}, "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"oneOf": [{"$ref": "#/definitions/shortText"}, {"type": "object", "additionalProperties": false, "required": ["key", "text"], "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 4}, "text": {"$ref": "#/definitions/shortText"}}}]}}, "answer": {"type": "integer", "minimum": 1, "maximum": 4}, "explanation": {"$ref": "#/definitions/shortText"}}},
     "stat": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "value", "label"], "properties": {"kind": {"const": "stat"}, "heading": {"$ref": "#/definitions/shortText"}, "value": {"type": "number"}, "unit": {"type": "string", "minLength": 1, "maxLength": 16}, "prefix": {"type": "string", "minLength": 1, "maxLength": 8}, "label": {"$ref": "#/definitions/shortText"}, "sub": {"$ref": "#/definitions/shortText"}, "tag": {"type": "string", "minLength": 1, "maxLength": 32}}},
-    "timeline": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "items"], "properties": {"kind": {"const": "timeline"}, "heading": {"$ref": "#/definitions/shortText"}, "items": {"type": "array", "minItems": 2, "maxItems": 5, "items": {"type": "object", "additionalProperties": false, "required": ["time", "label"], "properties": {"time": {"type": "string", "minLength": 1, "maxLength": 24}, "label": {"$ref": "#/definitions/shortText"}, "sub": {"$ref": "#/definitions/shortText"}, "status": {"enum": ["ok", "fail", "pending", "none"]}}}}}},
+    "timeline": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "items"], "properties": {"kind": {"const": "timeline"}, "heading": {"$ref": "#/definitions/shortText"}, "items": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["time", "label"], "properties": {"time": {"type": "string", "minLength": 1, "maxLength": 24}, "label": {"$ref": "#/definitions/shortText"}, "sub": {"$ref": "#/definitions/shortText"}, "status": {"enum": ["ok", "fail", "pending", "none"]}, "emoji": {"type": "string", "minLength": 1, "maxLength": 8}}}}}},
     "chart": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "chart", "items"], "properties": {"kind": {"const": "chart"}, "heading": {"$ref": "#/definitions/shortText"}, "chart": {"enum": ["bar", "line", "donut"]}, "unit": {"type": "string", "minLength": 1, "maxLength": 16}, "items": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"], "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 42}, "value": {"type": "number"}, "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}}}}}},
-    "logos": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "items"], "properties": {"kind": {"const": "logos"}, "heading": {"$ref": "#/definitions/shortText"}, "subheading": {"$ref": "#/definitions/shortText"}, "items": {"type": "array", "minItems": 2, "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["label"], "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 36}, "assetId": {"$ref": "#/definitions/id"}}}}}},
+    "logos": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "items"], "properties": {"kind": {"const": "logos"}, "heading": {"$ref": "#/definitions/shortText"}, "subheading": {"$ref": "#/definitions/shortText"}, "items": {"type": "array", "minItems": 2, "maxItems": 9, "items": {"type": "object", "additionalProperties": false, "required": ["label"], "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 36}, "assetId": {"$ref": "#/definitions/id"}}}}}},
     "stickman": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "keyword", "action", "prop"], "properties": {"kind": {"const": "stickman"}, "heading": {"$ref": "#/definitions/shortText"}, "keyword": {"type": "string", "minLength": 1, "maxLength": 32}, "payoff": {"$ref": "#/definitions/shortText"}, "action": {"enum": ["inspect", "point", "push", "celebrate"]}, "prop": {"enum": ["screen", "phone-graph", "lock", "gear", "document", "chart", "array", "pairs", "pointers", "hashmap", "panel"]}, "panelKind": {"enum": ["terminal", "file", "history", "scan", "shield"]}, "panelTitle": {"type": "string", "minLength": 1, "maxLength": 22}, "panelLines": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "minLength": 1, "maxLength": 24}}}},
     "terminal": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "command"], "properties": {"kind": {"const": "terminal"}, "heading": {"$ref": "#/definitions/shortText"}, "command": {"type": "string", "minLength": 1, "maxLength": 160}, "output": {"type": "array", "minItems": 0, "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 100}}, "highlight": {"type": "integer", "minimum": 1, "maximum": 6}, "sourceLabel": {"type": "string", "minLength": 1, "maxLength": 80}}},
-    "kinetic": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "phrases"], "properties": {"kind": {"const": "kinetic"}, "heading": {"$ref": "#/definitions/shortText"}, "phrases": {"type": "array", "minItems": 2, "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 32}}}},
+    "kinetic": {"type": "object", "additionalProperties": false, "required": ["kind", "phrases"], "properties": {"kind": {"const": "kinetic"}, "heading": {"$ref": "#/definitions/shortText"}, "phrases": {"type": "array", "minItems": 2, "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 32}}}},
     "sketch": {"type": "object", "additionalProperties": false, "required": ["kind", "heading", "steps"], "properties": {"kind": {"const": "sketch"}, "heading": {"$ref": "#/definitions/shortText"}, "steps": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 60}}}},
     "flow": {
       "type": "object",

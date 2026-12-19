@@ -443,3 +443,44 @@ test('source rate limit bounds sequential fetches in one app', async (t) => {
   }
   await assert.rejects(get({ kind: 'url', value: 'https://example.com/' }), /20 URL requests/);
 });
+
+test('slide-plan/v1 keeps old plans valid and accepts the legacy role, motion, theme and hero fields', async () => {
+  const { validate } = await import('../src/contracts/index.mjs');
+  // A plan written before the legacy fields existed.
+  assert.ok(validate('slide-plan/v1', structuredClone(fixturePlan)));
+  const legacyShaped = {
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, hero: 'big-stat', captions: true,
+    metadata: { title: 'Mẫu', description: 'Mẫu đầy đủ trường legacy.', hashtags: ['#Kit'] },
+    scenes: [
+      { id: 'hook', narration: 'Mở đầu.', role: 'hook', motion: 'punch', theme: 'release',
+        layout: { kind: 'repo', heading: 'Một câu lệnh', repository: 'org/tool', subheading: 'Công cụ', stars: 4000, forks: 280,
+          eyebrow: 'AIDEV REPO · TOOL', badge: 'MỚI', command: 'npx tool init',
+          badges: [{ text: 'MIT', variant: 'mono' }, { text: 'Claude Code', variant: 'accent' }],
+          stat: { value: '4000', unit: '★', label: 'sao GitHub' } } },
+      { id: 'list', narration: 'Danh sách.', role: 'problem', motion: 'standard',
+        layout: { kind: 'bullets', heading: 'Vấn đề', items: ['Chuỗi cũ', { text: 'Có trạng thái', status: 'fail', emoji: '⚠️' }] } },
+      { id: 'flow', narration: 'Luồng.', role: 'mechanism', motion: 'standard',
+        layout: { kind: 'workflow', heading: 'Luồng', steps: [
+          { id: 'step-1', title: 'Nhận', detail: 'Nhận dữ liệu', status: 'ok' },
+          { id: 'step-2', title: 'Ghi', detail: 'Ghi xuống đĩa', status: 'fail' }],
+        edges: [{ from: 'step-1', to: 'step-2', broken: true, label: 'fail' }] } },
+      { id: 'code', narration: 'Mã.', role: 'example', motion: 'calm',
+        layout: { kind: 'code', heading: 'Mã', lang: 'ts', lines: Array.from({ length: 14 }, (_, index) => `line(${index});`),
+          highlight: [13, 14] } },
+      { id: 'quiz', narration: 'Câu hỏi.', role: 'cta', motion: 'punch',
+        layout: { kind: 'quiz', heading: 'Chọn?', options: [{ key: 'A', text: 'Một' }, { key: 'B', text: 'Hai' }] } },
+      { id: 'image', narration: 'Ảnh.', role: 'evidence',
+        layout: { kind: 'image', heading: 'Ảnh', assetId: 'domain-card', alt: 'Ảnh', fit: 'cover-top', motion: 'still' } },
+      { id: 'history', narration: 'Lịch sử.', role: 'context',
+        layout: { kind: 'timeline', heading: 'Lịch sử', items: Array.from({ length: 6 }, (_, index) => ({ time: `v${index}`, label: 'Bản', emoji: '🚀' })) } },
+      { id: 'words', narration: 'Từ khóa.', role: 'takeaway', layout: { kind: 'kinetic', phrases: ['Nhanh', 'Gọn'] } },
+    ],
+  };
+  assert.ok(validate('slide-plan/v1', legacyShaped));
+  for (const [path, value] of [['scenes/0/role', 'intro'], ['scenes/0/motion', 'fast'], ['scenes/0/theme', 'red'], ['hero', 'poster']]) {
+    const broken = structuredClone(legacyShaped);
+    const keys = path.split('/');
+    keys.slice(0, -1).reduce((node, key) => node[key], broken)[keys.at(-1)] = value;
+    assert.throws(() => validate('slide-plan/v1', broken), new RegExp(keys.at(-1)), path);
+  }
+});

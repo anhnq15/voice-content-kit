@@ -103,10 +103,14 @@ async function fixturePlans() {
   };
 }
 
-// Compact star/fork counts ("352.3k") are the only lossy legacy field.
+// Compact star/fork counts ("352.3k") are the only lossy legacy field. Fields the kit
+// plan gained from legacy (workflow edges, step ids and status) are compared elsewhere.
 function sameLayout(actual, expected) {
   const strip = ({ stars, forks, ...rest }) => rest;
-  assert.deepEqual(strip(actual), strip(expected));
+  const known = (layout, shape) => (Array.isArray(shape) ? layout.map((item, index) => known(item, shape[index]))
+    : shape && typeof shape === 'object' ? Object.fromEntries(Object.keys(shape).map((key) => [key, known(layout?.[key], shape[key])]))
+      : layout);
+  assert.deepEqual(known(strip(actual), strip(expected)), strip(expected));
   for (const key of ['stars', 'forks']) {
     if (expected[key] !== undefined) assert.ok(Math.abs(actual[key] - expected[key]) <= expected[key] * 0.001 + 50, `${key} ${actual[key]} ~ ${expected[key]}`);
   }
@@ -135,7 +139,7 @@ test('legacyToPlan keeps narration, scene order and layout facts of the three fi
     assert.equal(tour.scenes[index].page, 'page-generated');
   }
   assert.deepEqual(tour.camera, { padding: 0, transitionMs: 800, kenBurns: true, theme: 'repo' });
-  assert.ok(slide.unmapped.some(({ scene, path }) => scene === 'skill-workflow' && path === 'data.nodes.0.id'));
+  assert.deepEqual(slide.unmapped, [], 'every legacy slide field has a place in slide-plan/v1');
   assert.throws(() => legacyToPlan('slide', { lang: 'en', slides: [] }), /Vietnamese/);
   assert.throws(() => legacyToPlan('ads', {}), /slide, tour or frame/);
 });

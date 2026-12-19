@@ -7,13 +7,18 @@
 //
 // `legacyToPlan` returns a plan that validates against the kit schema
 // (slide-plan/v1, tour-plan/v1, frame-plan/v1). Legacy fields the kit schema
-// cannot hold yet are listed on the non-enumerable `unmapped` property of the
+// cannot hold are listed on the non-enumerable `unmapped` property of the
 // returned plan ({ scene?, path, value }[]), so the plan itself stays valid JSON.
+// slide-plan/v1 holds every field of the legacy slide fixtures, so a slide
+// plan's list only names fields outside the legacy schema.
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'cheerio';
 import { validate } from '../src/contracts/index.mjs';
+import { legacySlidesToPlan, parseCount } from '../src/services/legacy-slides.mjs';
+
+export { parseCount };
 
 export const PLAN_SCHEMA = { slide: 'slide-plan/v1', tour: 'tour-plan/v1', frame: 'frame-plan/v1' };
 
@@ -25,15 +30,6 @@ const toId = (value, fallback) => {
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== ''));
 
-/** "352.3k" → 352300, "1.2M" → 1200000, "29,872" → 29872. */
-export function parseCount(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
-  const match = /^\s*([0-9][0-9.,]*)\s*([kmb])?\b/i.exec(String(value ?? ''));
-  if (!match) return undefined;
-  const scale = { k: 1e3, m: 1e6, b: 1e9 }[match[2]?.toLowerCase()] ?? 1;
-  const number = Number(scale === 1 ? match[1].replaceAll(',', '') : match[1].replace(',', '.'));
-  return Number.isFinite(number) ? Math.round(number * scale) : undefined;
-}
 
 function metadataOf(config) {
   const meta = config.tiktokMetadata ?? {};
@@ -75,112 +71,11 @@ function keepTop(config, metadata, add, used) {
 
 // ---------------------------------------------------------------- slide ----
 
-const cap = (scene, path, items, max, add) => {
-  if (items.length > max) add(scene, path, items.slice(max));
-  return items.slice(0, max);
-};
-
-function slideLayout(slide, add) {
-  const { id, type } = slide;
-  const data = slide.data ?? {};
-  const rest = (used) => add.rest(id, 'data', data, used);
-  switch (type) {
-    case 'title':
-      if (text(data.repoPath)) {
-        rest(['heading', 'subheading', 'repoPath', 'language', 'stars', 'forks']);
-        return defined({
-          kind: 'repo', heading: data.heading, repository: data.repoPath, subheading: text(data.subheading) || data.heading,
-          language: text(data.language) || undefined, stars: parseCount(data.stars), forks: parseCount(data.forks),
-        });
-      }
-      rest(['heading', 'subheading']);
-      return defined({ kind: 'title', heading: data.heading, subheading: text(data.subheading) || undefined });
-    case 'bullets':
-      rest(['heading', 'items']);
-      data.items.forEach((item, index) => add.rest(id, `data.items.${index}`, item, item.status === 'none' ? ['text', 'status'] : ['text']));
-      return { kind: 'bullets', heading: data.heading, items: cap(id, 'data.items', data.items.map((item) => item.text), 6, add) };
-    case 'workflow':
-      rest(['heading', 'nodes']);
-      data.nodes.forEach((node, index) => add.rest(id, `data.nodes.${index}`, node, ['label', 'sub']));
-      return {
-        kind: 'workflow', heading: data.heading,
-        steps: cap(id, 'data.nodes', data.nodes.map((node) => ({ title: node.label, detail: text(node.sub) || node.label })), 4, add),
-      };
-    case 'code':
-      rest(['heading', 'filename', 'lines', 'highlight', ...(data.lang === 'plain' ? [] : ['lang'])]);
-      if (data.lang === 'plain') add(id, 'data.lang', data.lang);
-      return defined({
-        kind: 'code', heading: text(data.heading) || text(data.filename) || 'Code', lang: data.lang === 'plain' ? undefined : data.lang,
-        filename: data.filename, lines: cap(id, 'data.lines', data.lines, 6, add),
-        highlight: data.highlight?.filter((line) => line <= 6),
-      });
-    case 'comparison':
-      rest(['heading', 'left', 'right']);
-      return {
-        kind: 'comparison', heading: data.heading,
-        left: { title: data.left.title, points: cap(id, 'data.left.points', data.left.points, 3, add) },
-        right: { title: data.right.title, points: cap(id, 'data.right.points', data.right.points, 3, add) },
-      };
-    case 'quiz':
-      rest(['question', 'options']);
-      data.options.forEach((option, index) => add(id, `data.options.${index}.key`, option.key));
-      return { kind: 'quiz', heading: data.question, options: cap(id, 'data.options', data.options.map((option) => option.text), 4, add) };
-    case 'stat':
-      rest(['tag', 'value', 'unit', 'prefix', 'label', 'sub']);
-      return defined({
-        kind: 'stat', heading: text(data.tag) || text(data.label) || String(data.value), value: data.value, unit: data.unit, prefix: data.prefix,
-        label: text(data.label) || text(data.tag) || String(data.value), sub: data.sub, tag: data.tag,
-      });
-    case 'timeline':
-      rest(['heading', 'items']);
-      data.items.forEach((item, index) => add(id, `data.items.${index}.emoji`, item.emoji));
-      return {
-        kind: 'timeline', heading: data.heading,
-        items: cap(id, 'data.items', data.items.map((item) => defined({ time: item.time, label: item.label, sub: item.sub, status: item.status })), 5, add),
-      };
-    case 'chart':
-      rest(['heading', 'kind', 'unit', 'items']);
-      return defined({ kind: 'chart', heading: data.heading, chart: data.kind ?? 'bar', unit: data.unit, items: cap(id, 'data.items', data.items, 6, add) });
-    case 'logos':
-      rest(['heading', 'subheading', 'items']);
-      data.items.forEach((item, index) => add(id, `data.items.${index}.src`, item.src));
-      return defined({
-        kind: 'logos', heading: text(data.heading) || text(data.subheading) || 'Logos', subheading: data.subheading,
-        items: cap(id, 'data.items', data.items.map((item) => ({ label: item.label })), 6, add),
-      });
-    case 'image':
-      rest(['heading']);
-      add(id, 'data.src', data.src);
-      return {
-        kind: 'image', heading: text(data.heading) || basename(data.src), assetId: toId(basename(data.src).replace(/\.[^.]+$/, ''), 'image'),
-        alt: text(data.heading) || basename(data.src),
-      };
-    case 'kinetic':
-      rest(['heading', 'phrases']);
-      return { kind: 'kinetic', heading: text(data.heading) || data.phrases[0], phrases: data.phrases };
-    case 'stickman':
-    case 'terminal':
-    case 'sketch':
-      return { kind: type, ...data };
-    default:
-      throw new Error(`legacy slide ${id} has unknown type ${type}`);
-  }
-}
-
+// The mapping lives in src/services/legacy-slides.mjs: generation reads AI answers in the
+// legacy slide format through it, and the kit schema holds every legacy field SlideVideo draws.
 function slideToPlan(config) {
-  requireVietnamese(config, 'slide');
-  if (!Array.isArray(config.slides) || config.slides.length === 0) throw new Error('legacy slide config needs slides[]');
-  const { list, add } = tracker();
-  const metadata = metadataOf(config);
-  keepTop(config, metadata, add, ['title', 'slides']);
-  const scenes = config.slides.map((slide, index) => {
-    const id = toId(slide.id, `scene-${index + 1}`);
-    if (id !== slide.id) add(slide.id, 'id', slide.id);
-    add.rest(slide.id, '', slide, ['id', 'type', 'narration', 'data', ...(slide.caption === slide.narration ? ['caption'] : [])]);
-    return { id, narration: slide.narration, layout: slideLayout(slide, add) };
-  });
-  const plan = { schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata, scenes };
-  return attach(plan, list, 'slide');
+  const { plan, unmapped } = legacySlidesToPlan(config);
+  return attach(plan, unmapped, 'slide');
 }
 
 // ----------------------------------------------------------------- tour ----

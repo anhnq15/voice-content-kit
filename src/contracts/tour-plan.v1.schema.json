@@ -50,6 +50,7 @@
               "kind": { "enum": ["click", "hover"] }
             }
           },
+          "tileId": { "$ref": "#/definitions/id" },
           "page": { "$ref": "#/definitions/id" },
           "viewport": {
             "type": "object",

@@ -13,6 +13,12 @@ function applyFocus(doc, scene) {
     target.toggleAttribute('data-contentkit-hidden',
       Boolean(selected && !selected.contains(target) && !target.contains(selected)));
   }
+  // Only the active tile of a generated page is painted (legacy data-tour-active).
+  if (scene.tileId) {
+    for (const tile of doc.querySelectorAll('[data-tour-tile]')) {
+      tile.toggleAttribute('data-contentkit-hidden', tile.id !== scene.tileId);
+    }
+  }
   for (const node of doc.querySelectorAll('[data-contentkit-line], [data-contentkit-emphasis]')) {
     node.removeAttribute('data-contentkit-line');
     node.removeAttribute('data-contentkit-emphasis');
@@ -47,7 +53,11 @@ function Snapshot({ scene, scale, x, y }) {
   useLayoutEffect(() => {
     if (loaded.current) applyFocus(ref.current.contentDocument, scene);
   }, [scene]);
-  return <IFrame ref={ref} title="Tour snapshot" sandbox="allow-same-origin"
+  // The camera moves a wrapper, as the legacy CameraStage did: Chromium paints
+  // the part of a tall iframe the wrapper brings into view.
+  return <div style={{ width: scene.viewport.width, height: scene.viewport.height, transformOrigin: '0 0',
+    transform: `translate3d(${x}px,${y}px,0) scale(${scale})`, willChange: 'transform' }}>
+    <IFrame ref={ref} title="Tour snapshot" sandbox="allow-same-origin"
     src={staticFile(`kit-tour/${scene.page}.html`)}
     onError={() => cancelRender(new Error(`Could not load Tour page ${scene.page}`))}
     onLoad={(event) => {
@@ -71,8 +81,8 @@ function Snapshot({ scene, scale, x, y }) {
         }
       }, cancelRender);
     }}
-    style={{ width: scene.viewport.width, height: scene.viewport.height,
-      display: 'block', border: 0, transformOrigin: '0 0', transform: `translate(${x}px,${y}px) scale(${scale})` }} />;
+    style={{ width: scene.viewport.width, height: scene.viewport.height, display: 'block', border: 0 }} />
+  </div>;
 }
 
 function TourPresenter({ shot, area, renderer, assets, style, shutter }) {

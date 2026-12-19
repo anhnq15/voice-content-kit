@@ -25,7 +25,9 @@ const LOCAL_PATH = /^[A-Za-z0-9._ /-]+$/;
 const MAX_PREPARED_BYTES = 96_000_000;
 const CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const STATIC_CSS = '*, *::before, *::after { animation: none !important; transition: none !important; }' +
-  'html { overflow: hidden !important; } [data-contentkit-line] { background: #794d14 !important; color: #fff !important; }' +
+  // Pages taller than the frame keep their scroll height but never paint a scrollbar.
+  'html, body { scrollbar-width: none; } html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }' +
+  '[data-contentkit-line] { background: #794d14 !important; color: #fff !important; }' +
   '[data-contentkit-emphasis] { box-shadow: inset 0 0 0 4px #ffd575, inset 0 0 32px #fdb35755 !important; }' +
   '[data-contentkit-hidden] { visibility: hidden !important; opacity: 0 !important; }';
 

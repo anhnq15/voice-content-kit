@@ -198,15 +198,16 @@ test('CLI loops and ducks optional music while keeping the pinned audio on reren
   assert.ok(await trackLevel(after.video.output) < await trackLevel(video.output) - 3);
 });
 
+// A generated page is a column of 1080x1920 tiles; each scene shows one tile.
 const tourPage = `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:#0b1020;color:#e6edf3;font-family:sans-serif}
-section{margin:40px;padding:30px;border:2px solid #3b82f6;font-size:42px}
-pre{font-size:34px}
+section{box-sizing:border-box;padding:120px 64px;font-size:64px}
+pre{font-size:48px}
 </style></head><body>
-<section id="intro" data-tour-focus>Giới thiệu công cụ chạy cục bộ</section>
-<section id="code" data-tour-focus><pre><span data-line="1">npm install kit</span>
+<section id="intro" data-tour-tile class="aspect-[9/16] w-[1080px]">Giới thiệu công cụ chạy cục bộ</section>
+<section id="code" data-tour-tile class="aspect-[9/16] w-[1080px]"><pre><span data-line="1">npm install kit</span>
 <span data-line="2">kit run</span></pre></section>
-<section id="result" data-tour-focus>Kết quả hiển thị ngay</section>
+<section id="result" data-tour-tile class="aspect-[9/16] w-[1080px]">Kết quả hiển thị ngay</section>
 </body></html>`;
 const tourPlan = {
   schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
@@ -336,18 +337,19 @@ test('GitHub Trending rejects chart values that the README does not contain', { 
 });
 
 const wideTourPage = `<!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;background:#fff7e6;color:#222;font-family:serif;display:flex;flex-wrap:wrap}
-div{width:46%;margin:2%;padding:24px;background:#ffd166;font-size:38px;box-sizing:border-box}
+body{margin:0;background:#fff7e6;color:#222;font-family:serif}
+section{box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:flex-start;padding:48px}
+div{width:46%;margin:2%;padding:24px;background:#ffd166;font-size:52px;box-sizing:border-box}
 </style></head><body>
-<div id="intro" data-tour-focus>Giới thiệu bố cục hai cột</div>
-<div id="code" data-tour-focus><pre><span data-line="1">npm install kit</span>
-<span data-line="2">kit run</span></pre></div>
-<div id="result" data-tour-focus>Kết quả ở cột bên phải</div>
+<section id="intro" data-tour-tile class="aspect-[9/16] w-[1080px]"><div>Giới thiệu bố cục hai cột</div><div>Cột phải</div></section>
+<section id="code" data-tour-tile class="aspect-[9/16] w-[1080px]"><div><pre><span data-line="1">npm install kit</span>
+<span data-line="2">kit run</span></pre></div></section>
+<section id="result" data-tour-tile class="aspect-[9/16] w-[1080px]"><div>Kết quả ở cột bên phải</div></section>
 </body></html>`;
 const effectPlan = structuredClone(tourPlan);
 effectPlan.scenes[0].cursor = { from: { x: 100, y: 100 }, to: { x: 500, y: 300 }, kind: 'click' };
 
-test('Generated HTML Tour handles two different layouts with the same focus IDs and cursor, annotation and line effects', { timeout: 400_000 }, async (t) => {
+test('Generated HTML Tour handles two different layouts with the same tile IDs and cursor, annotation and line effects', { timeout: 400_000 }, async (t) => {
   const first = await project(t, [{ html: tourPage }, effectPlan]);
   const second = await project(t, [{ html: wideTourPage }, effectPlan]);
   const results = [];

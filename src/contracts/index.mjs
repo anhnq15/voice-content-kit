@@ -101,6 +101,7 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
     scene.required = scene.required.filter((key) => key !== 'page' && key !== 'viewport');
     delete scene.properties.page;
     delete scene.properties.viewport;
+    delete scene.properties.tileId;
     scene.properties.focus = { type: 'object', additionalProperties: false, required: ['selector'],
       properties: { selector: { type: 'string' } } };
     delete prompt.properties.camera.properties.theme;

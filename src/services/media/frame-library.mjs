@@ -243,9 +243,10 @@ function libraryPage(template, input, segments, chibiImages, gallery = false) {
   }
   if (pack.presenter && !presentation.chibi) $('.presenter-stage img').removeAttr('src');
   if (pack.presenter && presentation.chibi && chibiImages) {
+    // Ads: the profile stands in for the persona the scene selects; the other personas keep their own art.
     const spriteNames = pack.presenter === 'compare'
       ? { neutral: 'neutral', a: 'point-left', b: 'point-right' }
-      : { fashion: 'neutral', beauty: 'neutral', tech: 'neutral' };
+      : { [input.persona]: 'neutral' };
     for (const [sprite, pose] of Object.entries(spriteNames)) {
       const image = chibiImages[pose] ?? chibiImages.neutral;
       $(`#presenter-${sprite}`).attr('src', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);

@@ -151,6 +151,19 @@ test('every pack page declares UTF-8 before the inlined runtime, so __kitInput t
   }
 });
 
+test('a Chibi profile replaces only the presenter of the selected ads persona', async () => {
+  const template = await resolveTemplate(join(library, 'frame-ads-chibi'));
+  const profile = Buffer.from('profile-neutral-pose');
+  const chibiImages = { neutral: { extension: 'png', bytes: profile } };
+  const { load } = await import('cheerio');
+  const $ = load(frameSamplePage(template, { chibiImages }));
+  const art = async (persona) => `data:image/png;base64,${(await readFile(join(library, 'frame-ads-chibi', 'library', 'assets', `presenter-${persona}.png`))).toString('base64')}`;
+  assert.equal(template.frameLibrary.sample.data.persona, 'fashion');
+  assert.equal($('#presenter-fashion').attr('src'), `data:image/png;base64,${profile.toString('base64')}`);
+  assert.ok($('#presenter-beauty').attr('src') === await art('beauty'), 'beauty keeps its own art');
+  assert.ok($('#presenter-tech').attr('src') === await art('tech'), 'tech keeps its own art');
+});
+
 const aRollPacks = ['frame-kinetic-type', 'frame-play-mode', 'frame-swiss-grid', 'frame-vignelli', 'frame-warm-grain'];
 
 test('A-roll packs keep their <video>: the pack poster, or a local clip the pack declares, seeked with the page clock', async (t) => {

@@ -12,9 +12,15 @@ const MIME = {
 const TAGS = new Set(('html head body title meta link style main section article header footer nav aside ' +
   'div span p h1 h2 h3 h4 h5 h6 a img figure figcaption picture ul ol li dl dt dd ' +
   'table caption colgroup col thead tbody tfoot tr td th small strong b em i s u mark ' +
-  'code pre kbd samp var blockquote cite q abbr sub sup time br hr wbr').split(' '));
+  'code pre kbd samp var blockquote cite q abbr sub sup time br hr wbr ' +
+  // Inline vector marks such as the GitHub logo. foreignObject, use, image and script stay out.
+  'svg g path circle rect ellipse line polyline polygon').split(' '));
 const ATTRIBUTES = new Set(('id class style title lang dir role width height alt align valign ' +
-  'colspan rowspan span start reversed scope datetime translate hidden').split(' '));
+  'colspan rowspan span start reversed scope datetime translate hidden ' +
+  'xmlns viewBox d fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule opacity ' +
+  'cx cy r rx ry x y x1 y1 x2 y2 points').split(' '));
+// The Tour design layer inlines its own fonts. Font data cannot reach the network.
+const FONT_DATA_URL = /^data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}$/;
 const LOCAL_PATH = /^[A-Za-z0-9._ /-]+$/;
 const MAX_PREPARED_BYTES = 96_000_000;
 const CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
@@ -69,6 +75,7 @@ export function prepareTourPack(assets, snapshot) {
       if (node.unclosed || items.length !== 1 || !['string', 'word'].includes(items[0].type) || items[0].unclosed) {
         fail(owner, 'invalid CSS url()');
       }
+      if (FONT_DATA_URL.test(items[0].value)) return false;
       node.nodes = [{ type: 'string', quote: '"', value: dataUrl(owner, items[0].value) }];
       return false;
     });

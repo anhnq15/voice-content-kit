@@ -19,6 +19,9 @@ import { findBrowser } from '../src/services/media/settings.mjs';
 import { audioSamples } from '../src/services/media/voice.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from '../runtime/tour-camera.mjs';
+import { openBrowser } from '@remotion/renderer';
+import { generatedTourPage } from '../src/services/media/generated-tour.mjs';
+import { compileTourCss, injectTourDesign } from '../src/services/media/tour-design.mjs';
 
 const exec = promisify(execFile);
 const fixture = fileURLToPath(new URL('../fixtures/v1/html-tour', import.meta.url));
@@ -388,4 +391,80 @@ exec ${shQuote(browser)} "$@"
   assert.equal((await listCommittedManifests(p.exports)).length, 1);
   await succeeded(p.start(['resume', '--run-id', runId]).result);
   assert.equal((await listCommittedManifests(p.exports)).length, 1);
+});
+
+const githubMark = '<svg class="w-48 h-48" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="GitHub">'
+  + '<path d="M12 1C5.9 1 1 5.9 1 12c0 4.9 3.1 9 7.5 10.4.6.1.8-.2.8-.5v-2C6.2 20.5 5.5 18.6 5.5 18.6c-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.4-.3-5-1.2-5-5.4 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 .9-.3 3 1.1a10.4 10.4 0 0 1 5.5 0c2.1-1.4 3-1.1 3-1.1.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.2-2.6 5.2-5 5.4.4.3.7 1 .7 2v3c0 .3.2.6.8.5A11 11 0 0 0 23 12C23 5.9 18.1 1 12 1Z"/></svg>';
+
+function designPage(extra = '') {
+  return `<!DOCTYPE html><html lang="vi"><head><title>Thiết kế</title></head>
+<body class="m-0 text-gray-200 antialiased"><main id="all-scenes" class="flex flex-col">
+<section id="tile-1" data-tour-focus class="aspect-[9/16] w-[1080px] shrink-0 flex flex-col justify-center gap-10 px-16 pt-16 pb-96">
+${githubMark}<span id="eyebrow" class="ds-eyebrow text-4xl">Vấn đề</span><h1 id="title" class="ds-title text-7xl">Bốn vấn đề thường gặp</h1>${extra}</section>
+<section id="tile-2" data-tour-focus class="aspect-[9/16] w-[1080px] shrink-0 flex flex-col justify-center px-16 pb-96">
+<p class="text-5xl">Đoạn thứ hai</p></section></main></body></html>`;
+}
+
+async function measureInChromium(t, html, probe) {
+  const dir = await mkdtemp(join(tmpdir(), 'contentkit-tour-design-'));
+  const browser = await openBrowser('chrome', { browserExecutable: await findBrowser(process.env) });
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(dir, { recursive: true, force: true });
+  });
+  const file = join(dir, 'page.html');
+  await writeFile(file, html);
+  const page = await browser.newPage({
+    context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
+  });
+  await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+  await page.goto({ url: `file://${file}`, timeout: 10000 });
+  return page.evaluate(probe);
+}
+
+test('Tour design: a page using ds-eyebrow and aspect-[9/16] renders Be Vietnam Pro and a 1920px tile', { timeout: 60_000 }, async (t) => {
+  const css = await compileTourCss(designPage());
+  assert.match(css, /\.ds-eyebrow/);
+  assert.match(css, /aspect-ratio:\s*9\s*\/\s*16/);
+  assert.match(css, /src:\s*url\("?data:font\/woff2;base64,/);
+  assert.doesNotMatch(css, /\.bg-red-500/, 'only utilities the page uses are compiled');
+  const injected = await injectTourDesign(designPage(), 'terminal');
+  assert.match(injected, /<html[^>]*data-theme="terminal"/);
+
+  const { pages } = await generatedTourPage(designPage(), { theme: 'repo' });
+  const html = pages.get('generated-page');
+  assert.match(html, /<svg[^>]*viewBox="0 0 24 24"/);
+  assert.match(html, /<path d="M12 1C/);
+  const measured = await measureInChromium(t, html, async () => {
+    const loaded = await document.fonts.load('900 40px "Be Vietnam Pro"', 'Bốn vấn đề');
+    await document.fonts.ready;
+    const tile = document.getElementById('tile-1').getBoundingClientRect();
+    const svg = document.querySelector('svg').getBoundingClientRect();
+    return {
+      family: getComputedStyle(document.getElementById('title')).fontFamily,
+      eyebrowFamily: getComputedStyle(document.getElementById('eyebrow')).fontFamily,
+      loaded: loaded.length,
+      check: document.fonts.check('900 40px "Be Vietnam Pro"', 'Bốn vấn đề'),
+      tile: { width: tile.width, height: tile.height },
+      svg: svg.width,
+      theme: document.documentElement.dataset.theme,
+    };
+  });
+  assert.match(measured.family, /Be Vietnam Pro/);
+  assert.match(measured.eyebrowFamily, /Be Vietnam Pro/);
+  assert.ok(measured.loaded > 0, 'the 900 weight is bundled, not a system fallback');
+  assert.equal(measured.check, true);
+  assert.deepEqual(measured.tile, { width: 1080, height: 1920 });
+  assert.equal(measured.svg, 192);
+  assert.equal(measured.theme, 'repo');
+});
+
+test('Tour design keeps scripts, foreignObject and remote URLs out of generated pages', async () => {
+  await assert.rejects(generatedTourPage(designPage('<script>alert(1)</script>'), { theme: 'repo' }), /unsupported element <script>/);
+  await assert.rejects(generatedTourPage(designPage('<svg viewBox="0 0 1 1"><foreignObject></foreignObject></svg>'), { theme: 'repo' }),
+    /unsupported element <foreignobject>/i);
+  await assert.rejects(generatedTourPage(designPage('<div class="bg-[url(https://example.invalid/x.png)] h-4">x</div>'), { theme: 'repo' }),
+    /expected a relative snapshot asset/);
+  await assert.rejects(generatedTourPage(designPage('<svg viewBox="0 0 1 1"><path d="M0 0" href="https://example.invalid"/></svg>'), { theme: 'repo' }),
+    /unsupported <path> attribute href/);
 });

@@ -302,7 +302,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       let count;
       let html;
       try {
-        if (tourPagePhase) html = decodeTourPage(text);
+        if (tourPagePhase) html = await decodeTourPage(text, template);
         else plan = decodePlan(text, template);
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {

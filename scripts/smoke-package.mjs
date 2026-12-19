@@ -5,7 +5,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -66,6 +66,7 @@ try {
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
+    'runtime/tour-design/ds.css', 'src/services/media/tour-design.mjs',
     'templates/frame-library/frame-compare-a-b/library/pack.json',
     'templates/frame-library/frame-decision-tree/library/compositions/decision_tree.html',
     'templates/frame-library/LICENSE-Apache-2.0', 'runtime/frame-library-clock.js',
@@ -93,6 +94,14 @@ try {
     const rendererRequire = createRequire(require.resolve('@remotion/renderer'));
     assert.equal(rendererRequire('ws/package.json').version, process.argv[1]);
   `, lock.packages['node_modules/ws'].version], { cwd: installed });
+  // Tour pages compile ds.css, Be Vietnam Pro and Tailwind from the installed dependencies.
+  await exec(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    const { compileTourCss } = await import(process.argv[1]);
+    const css = await compileTourCss('<html><body><section class="aspect-[9/16] w-[1080px]"><h1 class="ds-title">Tiêu đề</h1></section></body></html>');
+    assert.match(css, /data:font\\/woff2;base64,/);
+    assert.ok(css.includes('aspect-ratio: 9/16'), 'Tailwind utilities compile');
+  `, pathToFileURL(join(installed, 'src', 'services', 'media', 'tour-design.mjs')).href], { cwd: work });
   await exec('chmod', ['-R', 'a-w', installed]);
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'bundle')], { cwd: work });
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'tour-bundle'), 'html-tour'], { cwd: work });

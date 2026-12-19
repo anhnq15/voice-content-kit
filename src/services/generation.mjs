@@ -167,9 +167,9 @@ export function assembleTourPagePrompt(source, template, config, repairing) {
     omittedSourceChars: text.length - codePoints(included).length };
 }
 
-export function decodeTourPage(text) {
+export async function decodeTourPage(text, template) {
   const payload = parsePlanText(text);
   if (!payload || Object.keys(payload).length !== 1) throw new Error('Tour page response must contain only html');
-  generatedTourPage(payload.html);
+  await generatedTourPage(payload.html, { theme: template.manifest.tourTheme });
   return payload.html;
 }

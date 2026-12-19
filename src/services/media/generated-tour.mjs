@@ -1,17 +1,24 @@
 import { load } from 'cheerio';
 import { prepareTourPack } from './tour-pack.mjs';
+import { injectTourDesign } from './tour-design.mjs';
 
 export const tourPageId = 'generated-page';
 export const tourViewport = { width: 1080, height: 1920 };
 const maxPageBytes = 100_000;
 const focusId = /^[a-z][a-z0-9-]{0,63}$/u;
 
-export function generatedTourPage(html) {
+/**
+ * Validate an AI-written Tour page and prepare its offline snapshot. The
+ * design layer (ds.css, Be Vietnam Pro, compiled Tailwind) joins the page
+ * before the sanitizer runs, so compiled utilities obey the same URL rules.
+ */
+export async function generatedTourPage(html, { theme }) {
   if (typeof html !== 'string' || Buffer.byteLength(html) > maxPageBytes
       || !/^\s*(?:<!doctype html>\s*)?<html[\s>]/iu.test(html) || !/<\/html>\s*$/iu.test(html)) {
     throw new Error('Tour page must be a complete HTML document under 100 KB');
   }
-  const pages = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(html)]]));
+  const designed = await injectTourDesign(html, theme);
+  const pages = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(designed)]]));
   const $ = load(pages.get(tourPageId));
   const targets = new Map();
   $('[data-tour-focus]').each((_, element) => {
@@ -27,8 +34,8 @@ export function generatedTourPage(html) {
   return { pages, targets };
 }
 
-export function attachGeneratedTour(template, html) {
-  const { pages, targets } = generatedTourPage(html);
+export async function attachGeneratedTour(template, html) {
+  const { pages, targets } = await generatedTourPage(html, { theme: template.manifest.tourTheme });
   return {
     ...template,
     assetIds: new Set([tourPageId]),

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { captureGolden, LEGACY_SHA } from '../scripts/capture-legacy-golden.mjs';
+import { legacyToPlan } from '../scripts/legacy-config-to-plan.mjs';
+import { validate } from '../src/contracts/index.mjs';
 import { assertMatchesGolden, extractFrames, imageSize, ssim } from './support/visual.mjs';
 
 const exec = promisify(execFile);
@@ -82,4 +85,71 @@ test('capture-legacy-golden refuses a legacy checkout that is not at the pinned 
   assert.equal(LEGACY_SHA, '87f26b2');
   await assert.rejects(captureGolden({ renderer: 'slide', name: 'mattpocock-skills', legacy: dir }), /expected 87f26b2/);
   await assert.rejects(captureGolden({ renderer: 'ads', name: 'mattpocock-skills', legacy: dir }), /renderer must be one of/);
+});
+
+const fixtureDir = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+const goldenRoot = fileURLToPath(new URL('../fixtures/visual-golden/', import.meta.url));
+const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
+
+async function fixturePlans() {
+  const pagesDir = join(fixtureDir, 'frame-pages');
+  const pages = Object.fromEntries(await Promise.all((await readdir(pagesDir)).map(async (name) => [name.replace(/\.html$/, ''), await readFile(join(pagesDir, name), 'utf8')])));
+  return {
+    source: await readJson(join(fixtureDir, 'plan.json')),
+    slide: legacyToPlan('slide', await readJson(join(fixtureDir, 'slide.legacy.json'))),
+    tour: legacyToPlan('tour', await readJson(join(fixtureDir, 'tour.legacy.json'))),
+    frame: legacyToPlan('frame', await readJson(join(fixtureDir, 'frame.legacy.json')), { pages }),
+    tourConfig: await readJson(join(fixtureDir, 'tour.legacy.json')),
+  };
+}
+
+// Compact star/fork counts ("352.3k") are the only lossy legacy field.
+function sameLayout(actual, expected) {
+  const strip = ({ stars, forks, ...rest }) => rest;
+  assert.deepEqual(strip(actual), strip(expected));
+  for (const key of ['stars', 'forks']) {
+    if (expected[key] !== undefined) assert.ok(Math.abs(actual[key] - expected[key]) <= expected[key] * 0.001 + 50, `${key} ${actual[key]} ~ ${expected[key]}`);
+  }
+}
+
+test('legacyToPlan keeps narration, scene order and layout facts of the three fixtures', async (t) => {
+  const { source, slide, tour, frame, tourConfig } = await fixturePlans();
+  validate('slide-plan/v1', slide);
+  validate('tour-plan/v1', tour);
+  validate('frame-plan/v1', frame);
+  for (const [kind, plan] of Object.entries({ slide, tour, frame })) {
+    assert.deepEqual(plan.metadata, source.metadata, `${kind} metadata`);
+    assert.deepEqual(plan.scenes.map(({ id }) => id), source.scenes.map(({ id }) => id), `${kind} scene order`);
+    assert.deepEqual(plan.scenes.map(({ narration }) => narration), source.scenes.map(({ narration }) => narration), `${kind} narration`);
+    if (plan.unmapped.length) t.diagnostic(`${kind}: ${plan.unmapped.length} legacy field(s) not in the kit schema yet: ${[...new Set(plan.unmapped.map(({ path }) => path))].join(', ')}`);
+    assert.equal(JSON.stringify(plan).includes('unmapped'), false, 'unmapped stays out of the plan JSON');
+  }
+  for (const [index, scene] of source.scenes.entries()) {
+    assert.equal(slide.scenes[index].layout.kind, scene.layout.kind, `slide ${scene.id}`);
+    assert.equal(frame.scenes[index].layout.kind, scene.layout.kind, `frame ${scene.id}`);
+    sameLayout(slide.scenes[index].layout, scene.layout);
+    sameLayout(frame.scenes[index].layout, scene.layout);
+    // A tour scene carries its layout as the tile it focuses: one 1080x1920 tile per scene.
+    const { focus } = tourConfig.segments[index];
+    assert.deepEqual(tour.scenes[index].focus, { selector: focus.selector, x: 0, y: 1920 * index, width: 1080, height: 1920 });
+    assert.equal(tour.scenes[index].page, 'page-generated');
+  }
+  assert.deepEqual(tour.camera, { padding: 0, transitionMs: 800, kenBurns: true, theme: 'repo' });
+  assert.ok(slide.unmapped.some(({ scene, path }) => scene === 'skill-workflow' && path === 'data.nodes.0.id'));
+  assert.throws(() => legacyToPlan('slide', { lang: 'en', slides: [] }), /Vietnamese/);
+  assert.throws(() => legacyToPlan('ads', {}), /slide, tour or frame/);
+});
+
+test('legacy golden frames exist for every fixture renderer at full size', async () => {
+  for (const renderer of ['slide', 'tour', 'frame']) {
+    const dir = join(goldenRoot, renderer, 'mattpocock-skills');
+    const golden = await readJson(join(dir, 'golden.json'));
+    assert.match(golden.legacySha, /^87f26b2[0-9a-f]{33}$/);
+    assert.match(golden.command, renderer === 'frame' ? /^node render-frame\.mjs / : /^npx remotion render src\/index\.ts /);
+    assert.equal(golden.frames.length, 8, `${renderer} keeps 8 golden frames`);
+    for (const { frame, file, note } of golden.frames) {
+      assert.ok(Number.isInteger(frame) && note, `${renderer} frame ${frame} has a note`);
+      assert.deepEqual(await imageSize(join(dir, file)), { width: 1080, height: 1920 });
+    }
+  }
 });

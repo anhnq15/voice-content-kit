@@ -1,0 +1,156 @@
+{
+  "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+  "musicMood": "technology",
+  "tiktokMetadata": {
+    "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+    "hashtags": [
+      "GitHubTrending",
+      "MattPocock",
+      "AgentSkills",
+      "ClaudeCode",
+      "AI",
+      "LapTrinh"
+    ],
+    "description": "Khám phá bộ agent skills của Matt Pocock, cách cài trên Claude Code và ba skill giúp làm rõ thiết kế, chuẩn hóa thuật ngữ và bàn giao công việc giữa các agent."
+  },
+  "template": "frame-swiss-grid",
+  "templateFamily": "standard",
+  "lang": "vi",
+  "captions": {
+    "enabled": true
+  },
+  "frames": [
+    {
+      "id": "repo-intro",
+      "role": "hook",
+      "layout": "hero",
+      "motion": "punch",
+      "transition": "cut",
+      "captionStyle": "impact",
+      "safeZoneProfile": "universal-short",
+      "narration": "Bạn là lập trình viên, đã mô tả tính năng cho AI khá kỹ, nhưng đến khi nhận code thì mới phát hiện nó hiểu sai ý mình? Matt Pocock xây dựng bộ skills này để xử lý những tình huống như vậy.",
+      "brief": "Swiss Grid frame: Khi AI viết code sai ý bạn.",
+      "media": []
+    },
+    {
+      "id": "engineering-problems",
+      "role": "problem",
+      "layout": "split",
+      "motion": "build",
+      "transition": "fade",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Repo đang đứng đầu GitHub Trending theo ngày. Ngoài chuyện hiểu sai yêu cầu, tác giả còn nhắm đến ba vấn đề quen thuộc khác. Agent trả lời quá dài, code viết ra không chạy và hệ thống ngày càng khó bảo trì.",
+      "brief": "Swiss Grid frame: Bốn vấn đề thường gặp.",
+      "media": []
+    },
+    {
+      "id": "skill-workflow",
+      "role": "mechanism",
+      "layout": "steps",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Điểm thú vị nằm ở cách các skill phối hợp. Một nhóm chỉ hoạt động khi bạn chủ động gọi để điều phối công việc. Nhóm còn lại chứa những phương pháp có thể dùng lại, và agent có thể tự chọn khi nhiệm vụ phù hợp.",
+      "brief": "Swiss Grid frame: Hai nhóm skill phối hợp thế nào?.",
+      "media": []
+    },
+    {
+      "id": "installation-options",
+      "role": "context",
+      "layout": "split",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Trước khi cài, bạn cần chọn một cách cho mỗi agent. Plugin tự cập nhật, còn skills.sh chép các tệp vào dự án để bạn chỉnh sửa và tự cập nhật. Nếu cài cả hai, mỗi skill sẽ xuất hiện hai lần.",
+      "brief": "Swiss Grid frame: Chọn một cách cài.",
+      "media": []
+    },
+    {
+      "id": "install-claude",
+      "role": "mechanism",
+      "layout": "code",
+      "motion": "build",
+      "transition": "fade",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Nếu đang dùng Claude Code, bạn chạy lệnh trên màn hình để cài bộ skills của Matt Pocock từ kho plugin chính thức. Với cách cài này, cơ chế tự cập nhật được bật mặc định.",
+      "brief": "Swiss Grid frame: Cài plugin cho Claude Code.",
+      "media": []
+    },
+    {
+      "id": "setup-repository",
+      "role": "mechanism",
+      "layout": "code",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Tiếp theo, chạy lệnh thiết lập ngay trong agent, mỗi repo một lần. Bạn sẽ thấy agent hỏi muốn quản lý issue ở đâu. Bạn có thể chọn GitHub, GitLab, tệp cục bộ hoặc mô tả một cách khác.",
+      "brief": "Swiss Grid frame: Thiết lập cho từng repo.",
+      "media": []
+    },
+    {
+      "id": "grill-me-demo",
+      "role": "example",
+      "layout": "code",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Giờ thử một tình huống nhỏ. Bạn đã có bản thiết kế nhưng vẫn còn những quyết định chưa chốt. Hãy đưa bản thiết kế đó cho agent và gọi grill-me. Skill này sẽ liên tục đặt câu hỏi về kế hoạch của bạn.",
+      "brief": "Swiss Grid frame: Thử phản biện bản thiết kế.",
+      "media": []
+    },
+    {
+      "id": "grill-me-result",
+      "role": "evidence",
+      "layout": "steps",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Bạn trả lời từng câu để làm rõ các lựa chọn. Theo README, cuộc trao đổi kéo dài cho đến khi từng nhánh của thiết kế được giải quyết. Kết quả cần nhìn vào ở đây là những quyết định đã được làm rõ.",
+      "brief": "Swiss Grid frame: Từ kế hoạch đến quyết định.",
+      "media": []
+    },
+    {
+      "id": "grill-with-docs",
+      "role": "example",
+      "layout": "split",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Điểm thứ hai đáng thử là grill-with-docs. Trong lúc đặt câu hỏi, skill này còn giúp xây dựng mô hình nghiệp vụ của dự án, làm rõ thuật ngữ và cập nhật trực tiếp bảng chú giải cùng các bản ghi quyết định kiến trúc.",
+      "brief": "Swiss Grid frame: grill-with-docs.",
+      "media": []
+    },
+    {
+      "id": "handoff",
+      "role": "mechanism",
+      "layout": "steps",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Điểm thứ ba là handoff. Khi muốn chuyển công việc sang một agent khác, bạn có thể dùng skill này để cô đọng cuộc trò chuyện hiện tại thành tài liệu bàn giao, giúp agent tiếp theo tiếp tục công việc.",
+      "brief": "Swiss Grid frame: Bàn giao bằng handoff.",
+      "media": []
+    },
+    {
+      "id": "takeaway",
+      "role": "takeaway",
+      "layout": "cta",
+      "motion": "build",
+      "transition": "cut",
+      "captionStyle": "clean",
+      "safeZoneProfile": "universal-short",
+      "narration": "Điều đáng mang về từ repo này là thói quen làm rõ yêu cầu trước khi viết code. Nếu thường xuyên phải sửa lại vì AI hiểu sai ý, hãy bắt đầu bằng một bản thiết kế nhỏ và để grill-me đặt câu hỏi.",
+      "brief": "Swiss Grid frame: Làm rõ yêu cầu trước khi viết code.",
+      "media": []
+    }
+  ]
+}

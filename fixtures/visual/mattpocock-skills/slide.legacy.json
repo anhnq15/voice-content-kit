@@ -1,0 +1,308 @@
+{
+  "lang": "vi",
+  "visualStyle": "standard",
+  "template": "repo-card",
+  "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+  "fps": 30,
+  "captions": {
+    "enabled": true
+  },
+  "tiktokMetadata": {
+    "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+    "hashtags": [
+      "GitHubTrending",
+      "MattPocock",
+      "AgentSkills",
+      "ClaudeCode",
+      "AI",
+      "LapTrinh"
+    ],
+    "description": "Khám phá bộ agent skills của Matt Pocock, cách cài trên Claude Code và ba skill giúp làm rõ thiết kế, chuẩn hóa thuật ngữ và bàn giao công việc giữa các agent."
+  },
+  "slides": [
+    {
+      "id": "repo-intro",
+      "type": "title",
+      "role": "hook",
+      "motion": "punch",
+      "narration": "Bạn là lập trình viên, đã mô tả tính năng cho AI khá kỹ, nhưng đến khi nhận code thì mới phát hiện nó hiểu sai ý mình? Matt Pocock xây dựng bộ skills này để xử lý những tình huống như vậy.",
+      "caption": "Bạn là lập trình viên, đã mô tả tính năng cho AI khá kỹ, nhưng đến khi nhận code thì mới phát hiện nó hiểu sai ý mình? Matt Pocock xây dựng bộ skills này để xử lý những tình huống như vậy.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Khi AI viết code sai ý bạn",
+        "subheading": "Bộ agent skills Matt Pocock sử dụng hằng ngày",
+        "repoPath": "mattpocock/skills",
+        "language": "Shell",
+        "stars": "352.3k",
+        "forks": "29.9k"
+      }
+    },
+    {
+      "id": "engineering-problems",
+      "type": "bullets",
+      "role": "problem",
+      "motion": "standard",
+      "narration": "Repo đang đứng đầu GitHub Trending theo ngày. Ngoài chuyện hiểu sai yêu cầu, tác giả còn nhắm đến ba vấn đề quen thuộc khác. Agent trả lời quá dài, code viết ra không chạy và hệ thống ngày càng khó bảo trì.",
+      "caption": "Repo đang đứng đầu GitHub Trending theo ngày. Ngoài chuyện hiểu sai yêu cầu, tác giả còn nhắm đến ba vấn đề quen thuộc khác. Agent trả lời quá dài, code viết ra không chạy và hệ thống ngày càng khó bảo trì.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Bốn vấn đề thường gặp",
+        "items": [
+          {
+            "text": "Agent hiểu sai yêu cầu",
+            "status": "none"
+          },
+          {
+            "text": "Phản hồi quá dài dòng",
+            "status": "none"
+          },
+          {
+            "text": "Code không hoạt động",
+            "status": "none"
+          },
+          {
+            "text": "Thiết kế hệ thống thiếu cấu trúc",
+            "status": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "skill-workflow",
+      "type": "workflow",
+      "role": "mechanism",
+      "motion": "standard",
+      "narration": "Điểm thú vị nằm ở cách các skill phối hợp. Một nhóm chỉ hoạt động khi bạn chủ động gọi để điều phối công việc. Nhóm còn lại chứa những phương pháp có thể dùng lại, và agent có thể tự chọn khi nhiệm vụ phù hợp.",
+      "caption": "Điểm thú vị nằm ở cách các skill phối hợp. Một nhóm chỉ hoạt động khi bạn chủ động gọi để điều phối công việc. Nhóm còn lại chứa những phương pháp có thể dùng lại, và agent có thể tự chọn khi nhiệm vụ phù hợp.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Hai nhóm skill phối hợp thế nào?",
+        "nodes": [
+          {
+            "id": "step-1",
+            "label": "Người dùng gọi skill",
+            "sub": "Chủ động chọn một skill thuộc nhóm User-invoked.",
+            "status": "ok"
+          },
+          {
+            "id": "step-2",
+            "label": "Điều phối công việc",
+            "sub": "Skill có thể gọi thêm các skill thuộc nhóm Model-invoked.",
+            "status": "ok"
+          },
+          {
+            "id": "step-3",
+            "label": "Áp dụng phương pháp",
+            "sub": "Agent cũng có thể tự gọi Model-invoked skill khi nhiệm vụ phù hợp.",
+            "status": "ok"
+          }
+        ],
+        "edges": [
+          {
+            "from": "step-1",
+            "to": "step-2"
+          },
+          {
+            "from": "step-2",
+            "to": "step-3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "installation-options",
+      "type": "bullets",
+      "role": "context",
+      "motion": "standard",
+      "narration": "Trước khi cài, bạn cần chọn một cách cho mỗi agent. Plugin tự cập nhật, còn skills.sh chép các tệp vào dự án để bạn chỉnh sửa và tự cập nhật. Nếu cài cả hai, mỗi skill sẽ xuất hiện hai lần.",
+      "caption": "Trước khi cài, bạn cần chọn một cách cho mỗi agent. Plugin tự cập nhật, còn skills.sh chép các tệp vào dự án để bạn chỉnh sửa và tự cập nhật. Nếu cài cả hai, mỗi skill sẽ xuất hiện hai lần.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Chọn một cách cài",
+        "items": [
+          {
+            "text": "Plugin tự cập nhật",
+            "status": "none"
+          },
+          {
+            "text": "skills.sh cho phép chỉnh sửa tệp trong dự án",
+            "status": "none"
+          },
+          {
+            "text": "Cài cả hai sẽ tạo skill trùng lặp",
+            "status": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "install-claude",
+      "type": "code",
+      "role": "mechanism",
+      "motion": "calm",
+      "narration": "Nếu đang dùng Claude Code, bạn chạy lệnh trên màn hình để cài bộ skills của Matt Pocock từ kho plugin chính thức. Với cách cài này, cơ chế tự cập nhật được bật mặc định.",
+      "caption": "Nếu đang dùng Claude Code, bạn chạy lệnh trên màn hình để cài bộ skills của Matt Pocock từ kho plugin chính thức. Với cách cài này, cơ chế tự cập nhật được bật mặc định.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Cài plugin cho Claude Code",
+        "lang": "bash",
+        "lines": [
+          "claude plugin install mattpocock-skills@claude-plugins-official"
+        ]
+      }
+    },
+    {
+      "id": "setup-repository",
+      "type": "code",
+      "role": "mechanism",
+      "motion": "calm",
+      "narration": "Tiếp theo, chạy lệnh thiết lập ngay trong agent, mỗi repo một lần. Bạn sẽ thấy agent hỏi muốn quản lý issue ở đâu. Bạn có thể chọn GitHub, GitLab, tệp cục bộ hoặc mô tả một cách khác.",
+      "caption": "Tiếp theo, chạy lệnh thiết lập ngay trong agent, mỗi repo một lần. Bạn sẽ thấy agent hỏi muốn quản lý issue ở đâu. Bạn có thể chọn GitHub, GitLab, tệp cục bộ hoặc mô tả một cách khác.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Thiết lập cho từng repo",
+        "lines": [
+          "/setup-matt-pocock-skills"
+        ]
+      }
+    },
+    {
+      "id": "grill-me-demo",
+      "type": "code",
+      "role": "example",
+      "motion": "calm",
+      "narration": "Giờ thử một tình huống nhỏ. Bạn đã có bản thiết kế nhưng vẫn còn những quyết định chưa chốt. Hãy đưa bản thiết kế đó cho agent và gọi grill-me. Skill này sẽ liên tục đặt câu hỏi về kế hoạch của bạn.",
+      "caption": "Giờ thử một tình huống nhỏ. Bạn đã có bản thiết kế nhưng vẫn còn những quyết định chưa chốt. Hãy đưa bản thiết kế đó cho agent và gọi grill-me. Skill này sẽ liên tục đặt câu hỏi về kế hoạch của bạn.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Thử phản biện bản thiết kế",
+        "lines": [
+          "/grill-me"
+        ]
+      }
+    },
+    {
+      "id": "grill-me-result",
+      "type": "workflow",
+      "role": "evidence",
+      "motion": "standard",
+      "narration": "Bạn trả lời từng câu để làm rõ các lựa chọn. Theo README, cuộc trao đổi kéo dài cho đến khi từng nhánh của thiết kế được giải quyết. Kết quả cần nhìn vào ở đây là những quyết định đã được làm rõ.",
+      "caption": "Bạn trả lời từng câu để làm rõ các lựa chọn. Theo README, cuộc trao đổi kéo dài cho đến khi từng nhánh của thiết kế được giải quyết. Kết quả cần nhìn vào ở đây là những quyết định đã được làm rõ.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Từ kế hoạch đến quyết định",
+        "nodes": [
+          {
+            "id": "step-1",
+            "label": "Đầu vào",
+            "sub": "Một kế hoạch hoặc bản thiết kế cần làm rõ.",
+            "status": "ok"
+          },
+          {
+            "id": "step-2",
+            "label": "Hỏi và đáp",
+            "sub": "Agent đặt câu hỏi, bạn giải thích từng lựa chọn.",
+            "status": "ok"
+          },
+          {
+            "id": "step-3",
+            "label": "Kết quả",
+            "sub": "Các nhánh quyết định trong thiết kế được giải quyết.",
+            "status": "ok"
+          }
+        ],
+        "edges": [
+          {
+            "from": "step-1",
+            "to": "step-2"
+          },
+          {
+            "from": "step-2",
+            "to": "step-3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grill-with-docs",
+      "type": "bullets",
+      "role": "example",
+      "motion": "standard",
+      "narration": "Điểm thứ hai đáng thử là grill-with-docs. Trong lúc đặt câu hỏi, skill này còn giúp xây dựng mô hình nghiệp vụ của dự án, làm rõ thuật ngữ và cập nhật trực tiếp bảng chú giải cùng các bản ghi quyết định kiến trúc.",
+      "caption": "Điểm thứ hai đáng thử là grill-with-docs. Trong lúc đặt câu hỏi, skill này còn giúp xây dựng mô hình nghiệp vụ của dự án, làm rõ thuật ngữ và cập nhật trực tiếp bảng chú giải cùng các bản ghi quyết định kiến trúc.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "grill-with-docs",
+        "items": [
+          {
+            "text": "Xây dựng mô hình nghiệp vụ",
+            "status": "none"
+          },
+          {
+            "text": "Thống nhất thuật ngữ trong GLOSSARY.md",
+            "status": "none"
+          },
+          {
+            "text": "Cập nhật các bản ghi quyết định kiến trúc (ADRs)",
+            "status": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "handoff",
+      "type": "workflow",
+      "role": "mechanism",
+      "motion": "standard",
+      "narration": "Điểm thứ ba là handoff. Khi muốn chuyển công việc sang một agent khác, bạn có thể dùng skill này để cô đọng cuộc trò chuyện hiện tại thành tài liệu bàn giao, giúp agent tiếp theo tiếp tục công việc.",
+      "caption": "Điểm thứ ba là handoff. Khi muốn chuyển công việc sang một agent khác, bạn có thể dùng skill này để cô đọng cuộc trò chuyện hiện tại thành tài liệu bàn giao, giúp agent tiếp theo tiếp tục công việc.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Bàn giao bằng handoff",
+        "nodes": [
+          {
+            "id": "step-1",
+            "label": "Cuộc trò chuyện hiện tại",
+            "sub": "Nội dung trao đổi giữa bạn và agent.",
+            "status": "ok"
+          },
+          {
+            "id": "step-2",
+            "label": "Tài liệu bàn giao",
+            "sub": "handoff cô đọng nội dung cuộc trò chuyện.",
+            "status": "ok"
+          },
+          {
+            "id": "step-3",
+            "label": "Agent tiếp theo",
+            "sub": "Dùng tài liệu để tiếp tục công việc.",
+            "status": "ok"
+          }
+        ],
+        "edges": [
+          {
+            "from": "step-1",
+            "to": "step-2"
+          },
+          {
+            "from": "step-2",
+            "to": "step-3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "takeaway",
+      "type": "title",
+      "role": "takeaway",
+      "motion": "standard",
+      "narration": "Điều đáng mang về từ repo này là thói quen làm rõ yêu cầu trước khi viết code. Nếu thường xuyên phải sửa lại vì AI hiểu sai ý, hãy bắt đầu bằng một bản thiết kế nhỏ và để grill-me đặt câu hỏi.",
+      "caption": "Điều đáng mang về từ repo này là thói quen làm rõ yêu cầu trước khi viết code. Nếu thường xuyên phải sửa lại vì AI hiểu sai ý, hãy bắt đầu bằng một bản thiết kế nhỏ và để grill-me đặt câu hỏi.",
+      "estSeconds": 5,
+      "data": {
+        "heading": "Làm rõ yêu cầu trước khi viết code",
+        "subheading": "Bắt đầu với một bản thiết kế nhỏ và /grill-me"
+      }
+    }
+  ]
+}

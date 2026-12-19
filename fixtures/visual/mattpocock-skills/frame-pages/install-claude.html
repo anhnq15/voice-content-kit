@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1080">
+  <title>Cài plugin cho Claude Code</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <style>
+    :root { --paper: #f2f2f2; --navy: #0a1e3d; --gold: #d4a017; }
+    * { box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; margin: 0; overflow: hidden; background: var(--paper); font-family: Helvetica, Arial, sans-serif; color: var(--navy); }
+    #master-root { position: relative; width: 1080px; height: 1920px; }
+    .background-grid { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+    .content { position: absolute; top: 224px; left: 112px; width: 856px; }
+    .intro--center { margin-top: 320px; }
+    .grid-line { width: 536px; height: 12px; background: var(--navy); transform-origin: left center; }
+    .title { margin: 26px 0 0; padding: 8px 12px 12px 0; background: var(--paper); font-size: 86px; font-weight: 900; line-height: 1.05; letter-spacing: -0.03em; text-transform: uppercase; }
+    .title--xl { font-size: 104px; }
+    .subtitle { margin: 28px 0 0; font-size: 46px; font-weight: 500; line-height: 1.3; background: var(--paper); }
+    .github-mark { display: block; width: 168px; height: 168px; margin-top: 48px; }
+    .repo-name { margin: 24px 0 0; font-size: 52px; font-weight: 700; letter-spacing: -0.01em; }
+    .stats { display: flex; flex-wrap: wrap; gap: 18px; margin: 40px 0 0; padding: 0; list-style: none; }
+    .stats li { padding: 14px 26px; border: 3px solid var(--navy); font-size: 38px; font-weight: 700; background: var(--paper); }
+    .stats li[data-stat="stars"] { background: var(--gold); border-color: var(--gold); }
+    .points, .steps { margin: 64px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 28px; }
+    .point { display: flex; gap: 28px; align-items: baseline; padding: 26px 32px; border-left: 10px solid var(--navy); background: var(--paper); box-shadow: 16px 16px 0 rgb(10 30 61 / 10%); }
+    .point-num { font-size: 40px; font-weight: 900; color: var(--gold); }
+    .point-text { font-size: 50px; font-weight: 700; line-height: 1.2; }
+    .step { display: flex; gap: 30px; align-items: flex-start; padding: 26px 32px; border: 2px solid var(--navy); border-left-width: 10px; background: var(--paper); }
+    .step-num { flex: none; width: 76px; height: 76px; display: grid; place-items: center; background: var(--navy); color: var(--paper); font-size: 44px; font-weight: 900; }
+    .step-title { margin: 0; font-size: 46px; font-weight: 900; line-height: 1.15; }
+    .step-detail { margin: 10px 0 0; font-size: 34px; line-height: 1.3; }
+    .terminal { margin: 72px 0 0; background: var(--navy); color: var(--paper); box-shadow: 16px 16px 0 rgb(10 30 61 / 14%); }
+    .terminal-bar { display: flex; gap: 12px; padding: 22px 28px; border-bottom: 2px solid rgb(242 242 242 / 18%); }
+    .terminal-bar span { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); }
+    .terminal pre { margin: 0; padding: 40px 36px; white-space: pre-wrap; word-break: break-all; font: 700 42px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <main id="master-root" data-composition-id="master" data-width="1080" data-height="1920" data-start="0" data-duration="__VIDEO_DURATION__" data-layout="code">
+    <img id="bg-grid" class="background-grid" src="assets/swiss-grid.svg" alt="">
+    <div class="content">
+      <header class="intro">
+        <div class="grid-line" aria-hidden="true"></div>
+        <h1 id="headline" class="title reveal">Cài plugin cho Claude Code</h1>
+      </header>
+      <figure id="terminal" class="terminal reveal" data-lang="bash">
+        <div class="terminal-bar"><span></span><span></span><span></span></div>
+        <pre><code>claude plugin install mattpocock-skills@claude-plugins-official</code></pre>
+      </figure>
+    </div>
+  </main>
+  <script>
+    (() => {
+      if (!window.gsap) return;
+      const root = document.getElementById('master-root');
+      const configured = Number(root.dataset.duration);
+      const duration = configured > 0 ? configured : 5;
+      const unit = Math.min(1, duration / 7);
+      const timeline = gsap.timeline({ paused: true });
+      timeline.fromTo('.grid-line', { scaleX: 0.08 }, { scaleX: 1, duration: 0.2 * unit, ease: 'power4.out' }, 0);
+      gsap.utils.toArray('.reveal').forEach((element, index) => {
+        timeline.fromTo(element, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.3 * unit, ease: 'power2.out' }, (0.15 + index * 0.18) * unit);
+      });
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = timeline;
+      window.__hvPlayAll = () => {
+        window.__hvPlayed = true;
+        return timeline.play(0);
+      };
+      setTimeout(() => {
+        if (!window.__hvPlayed) window.__hvPlayAll();
+      }, 100);
+    })();
+  </script>
+</body>
+</html>

@@ -27,17 +27,26 @@
         "maximum": 40,
         "default": 15,
         "description": "Characters per second"
+      },
+      "attribution": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "description": "Optional source line under the text, e.g. \"— Author, 2026\""
       }
     }
   },
   "bindings": {
     "source/index.html": {
-      ".typing-copy": "text"
+      ".typing-copy": "text",
+      ".attribution": "attribution"
     }
   },
   "sample": {
     "data": {
-      "text": "Markdown chỉ là bước trung gian của tác giả,\nHTML mới là\nhình thái cuối cùng của độc giả"
+      "text": "Markdown chỉ là bước trung gian của tác giả,\nHTML mới là\nhình thái cuối cùng của độc giả",
+      "speed_cps": 40,
+      "attribution": "— Nhóm Claude Code, 2026"
     }
   }
 }

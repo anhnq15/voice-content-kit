@@ -12,7 +12,8 @@
       "frame": 38,
       "seconds": 1.25,
       "file": "frame-000038.png",
-      "note": "25% of the 5s pack timeline"
+      "note": "25% of the 5s pack timeline",
+      "knownDifference": "The kit types the text at speed_cps, as the template inputs describe (\"Typewriter text effect\"); the legacy page prints it all at once, so at 25% the kit is still typing."
     },
     {
       "frame": 75,

@@ -233,6 +233,14 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   }
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
+  // Generated Tours carry the legacy page and camera prompts next to the script prompt.
+  const tourPrompts = {};
+  for (const key of ['pagePrompt', 'cameraPrompt']) {
+    if (!manifest[key]) continue;
+    if (!manifest.tourTheme) throw new Error(`${path}/${key} requires tourTheme`);
+    tourPrompts[key] = await add(manifest[key], 128_000);
+    if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
+  }
   let frameLibrary;
   if (manifest.frameLibrary) {
     async function visitLibrary(dir, depth = 0) {
@@ -280,6 +288,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   const template = {
     manifest,
     prompt,
+    ...tourPrompts,
     examples: [],
     assets,
     assetIds,

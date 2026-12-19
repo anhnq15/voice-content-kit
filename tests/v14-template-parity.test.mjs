@@ -14,6 +14,8 @@ import { ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, resolveTemplate } from '../src/app/i
 import { validate } from '../src/contracts/index.mjs';
 import { slideLayouts } from '../src/contracts/slide-styles.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan } from '../src/services/generation.mjs';
+import { attachGeneratedTour, tourThemeFor } from '../src/services/media/generated-tour.mjs';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
@@ -374,4 +376,93 @@ test('Generated HTML Tour resumes after a failed camera phase without asking for
   assert.equal(p.calls(), 1, 'only the camera phase is requested again');
   assert.match(p.prompts.at(-1), /Camera phase/u);
   assert.ok(resumed.output.data.video?.output ?? resumed.output.data.runId);
+});
+
+const generatedSource = { kind: 'text', text: 'Hai nhóm skill phối hợp với nhau. Agent tự chọn skill khi phù hợp.', provenance: { kind: 'text' } };
+const generatedConfig = { maxPromptChars: 200_000 };
+
+test('Tour page prompt carries the legacy tile recipes and pb-96 rule; with Chibi the band y>=1536 stays empty', async () => {
+  const template = await loadTemplate('html-tour-generated');
+  const { prompt } = assembleTourPagePrompt(generatedSource, template, generatedConfig, false, { theme: 'stat', chibi: false });
+  for (const recipe of ['### Workflow tile (numbered vertical chain)', '### List tile (bullet dots)', '### Terminal demo tile']) {
+    assert.ok(prompt.includes(recipe), recipe);
+  }
+  assert.match(prompt, /px-16 pt-16 pb-96/u);
+  assert.match(prompt, /^TARGET LANG: vi$/mu);
+  assert.match(prompt, /^TARGET THEME: stat$/mu);
+  assert.doesNotMatch(prompt, /__TAILWIND_PATH__|AVAILABLE IMAGES/u);
+  assert.match(prompt, /\[SCRIPT START\]\nHai nhóm skill/u);
+  assert.doesNotMatch(prompt, /1536/u);
+
+  const chibi = assembleTourPagePrompt(generatedSource, template, generatedConfig, false, { theme: 'repo', chibi: true }).prompt;
+  assert.match(chibi, /y\s*≥\s*1536/u);
+  assert.match(chibi, /must stay empty|phải trống/u);
+
+  const violations = [{ id: 'item-2', reason: 'overlaps-presenter-band', text: 'Thiết kế hệ thống' }];
+  const repair = assembleTourPagePrompt(generatedSource, template, generatedConfig, true, { theme: 'repo', chibi: true, violations }).prompt;
+  assert.match(repair, /item-2: overlaps-presenter-band \("Thiết kế hệ thống"\)/u);
+});
+
+test('Tour themes rotate through repo, stat and terminal by template run history', () => {
+  const manifest = { tourTheme: 'repo', tourThemes: ['repo', 'stat', 'terminal'] };
+  assert.deepEqual([0, 1, 2, 3].map((count) => tourThemeFor(manifest, count)), ['repo', 'stat', 'terminal', 'repo']);
+  assert.equal(tourThemeFor({ tourTheme: 'terminal' }, 5), 'terminal');
+});
+
+const unsafeStatPage = tourPage.replace('Kết quả hiển thị ngay',
+  '<div class="flex items-baseline gap-4"><span class="ds-stat text-[12rem]">512 MB</span><span class="ds-stat__unit text-5xl">bộ nhớ</span></div>');
+const safeStatPage = tourPage.replace('Kết quả hiển thị ngay',
+  '<div class="flex flex-col gap-4"><span class="ds-stat text-[12rem]">512 MB</span><span class="ds-stat__unit text-5xl">bộ nhớ</span></div>');
+
+test('A page with a stat and its unit on one baseline row is rejected and repaired once', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, [{ html: unsafeStatPage }, { html: safeStatPage }, tourPlan]);
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 3, 'one rejected page, one repaired page, one camera phase');
+  assert.doesNotMatch(p.prompts[0], /CORRECTION/u);
+  assert.match(p.prompts[1], /\[CORRECTION — previous attempt failed\]/u);
+  assert.match(p.prompts[1], /unsafe stat row: atomic metric "512 MB" sits beside qualifier "bộ nhớ"/u);
+  assert.match(p.prompts[2], /Camera phase/u);
+  assert.match(p.prompts[2], /\[HTML OUTLINE\]/u);
+  const state = JSON.parse(await readFile(join(p.runs, output.data.runId, 'run.json'), 'utf8'));
+  assert.match(state.generation.tourPage.html, /flex flex-col gap-4/u);
+});
+
+test('Generated Tour camera accepts the legacy segment format of camera-prompt.md', async () => {
+  const template = await attachGeneratedTour(await loadTemplate('html-tour-generated'), tourPage);
+  const { prompt } = assemblePrompt(generatedSource, template, generatedConfig, false);
+  assert.match(prompt, /^# Map a narration script to HTML tiles/u);
+  const outline = prompt.slice(prompt.indexOf('[HTML OUTLINE]'));
+  assert.match(outline, /\[s1\] +section#intro +"Giới thiệu công cụ chạy cục bộ"/u);
+  assert.match(outline, /\[s3\] +section#result/u);
+  const legacy = {
+    title: 'Công cụ cục bộ', tiktokTitle: 'Công cụ chạy cục bộ', tiktokHashtags: ['kit', 'cli'],
+    tiktokDescription: 'Điểm trọng tâm\nCông cụ chạy cục bộ.',
+    segments: [
+      { id: 'tile-1', scene: 'intro', role: 'hook', motion: 'dynamic', narration: 'Giới thiệu công cụ.', caption: 'Giới thiệu', estSeconds: 4, anchorTag: 's1', fallbackTag: 's1', zoom: 'fit' },
+      { id: 'tile-2', scene: 'setup', role: 'example', motion: 'still', narration: 'Cài đặt và chạy.', caption: 'Cài đặt', estSeconds: 4, anchorTag: 's2', zoom: 'fit', lineFocus: [2] },
+      { id: 'tile-3', scene: 'setup', role: 'takeaway', motion: 'subtle', narration: 'Xem kết quả.', caption: 'Kết quả', estSeconds: 4, anchorTag: 's3', zoom: 'fit', emphasis: 'focus' },
+    ],
+  };
+  const plan = decodePlan(JSON.stringify(legacy), template);
+  assert.deepEqual(plan.metadata, { title: 'Công cụ chạy cục bộ', description: 'Điểm trọng tâm\nCông cụ chạy cục bộ.', hashtags: ['#kit', '#cli'] });
+  assert.deepEqual(plan.camera, { padding: 0, transitionMs: 800, kenBurns: true, theme: 'repo' });
+  assert.deepEqual(plan.scenes.map(({ id, tileId, group, motion }) => [id, tileId, group, motion]),
+    [['tile-1', 'intro', 'intro', 'dynamic'], ['tile-2', 'code', 'setup', 'still'], ['tile-3', 'result', 'setup', 'subtle']]);
+  assert.deepEqual(plan.scenes[1].lineFocus, [2]);
+  assert.equal(plan.scenes[2].emphasis, 'focus');
+  assert.equal(plan.scenes[0].caption, 'Giới thiệu');
+});
+
+test('A tile whose text runs past the tile fails the Chromium layout audit and is repaired once', { timeout: 300_000 }, async (t) => {
+  const overflowing = tourPage.replace('Kết quả hiển thị ngay',
+    '<p id="long-result" style="margin-top:1700px">Kết quả hiển thị ngay sau khi chạy lệnh</p>');
+  const p = await project(t, [{ html: overflowing }, { html: tourPage }, tourPlan]);
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 3);
+  assert.match(p.prompts[1], /\[CORRECTION — previous attempt failed\]/u);
+  assert.match(p.prompts[1], /long-result: outside-viewport \("Kết quả hiển thị ngay sau khi chạy lệnh"\)/u);
 });

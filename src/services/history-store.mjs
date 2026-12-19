@@ -1233,6 +1233,15 @@ export function createHistoryStore(configOrDbPath) {
     ));
   }
 
+  /** Runs of a template recorded before `runId` (any state), for round-robin choices such as the Tour theme. */
+  function countTemplateRuns(templateId, { excludeRunId } = {}) {
+    return withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) => {
+      if (!db || !hasTable(db, 'run_history')) return 0;
+      return db.prepare('SELECT COUNT(*) AS count FROM run_history WHERE template_id = ? AND run_id <> ?')
+        .get(templateId, excludeRunId ?? '').count;
+    }) ?? 0;
+  }
+
   function getSchemaVersion() {
     return withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) => (
       db ? readInstalledSchemaVersion(db) : 0
@@ -1249,6 +1258,7 @@ export function createHistoryStore(configOrDbPath) {
     markCleaned,
     reconcileReservation,
     getByRunId,
+    countTemplateRuns,
     query,
     importManifest,
     getSchemaVersion,

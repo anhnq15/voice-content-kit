@@ -30,6 +30,11 @@ export async function generatedTourPage(html, { theme }) {
       || !/^\s*(?:<!doctype html>\s*)?<html[\s>]/iu.test(html) || !/<\/html>\s*$/iu.test(html)) {
     throw new Error('Tour page must be a complete HTML document under 100 KB');
   }
+  const unsafeStat = findUnsafeAtomicStatRow(html);
+  if (unsafeStat) {
+    throw new Error(`unsafe stat row: atomic metric "${unsafeStat.metric}" sits beside qualifier "${unsafeStat.qualifier}". `
+      + 'Move the qualifier below the metric so both remain inside the 950px safe width.');
+  }
   const source = load(html);
   if (!source('section[data-tour-tile]').length) {
     source('section[id]').filter((_, element) => legacyTileId.test(element.attribs.id)).attr('data-tour-tile', '');
@@ -55,10 +60,48 @@ export async function generatedTourPage(html, { theme }) {
   return { pages, targets, tiles, viewport: tourViewportFor(tiles.length) };
 }
 
-export async function attachGeneratedTour(template, html) {
-  const { pages, targets, tiles, viewport } = await generatedTourPage(html, { theme: template.manifest.tourTheme });
+/** The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. */
+export function tourThemeFor(manifest, previousRuns = 0) {
+  const themes = manifest.tourThemes?.length ? manifest.tourThemes : [manifest.tourTheme];
+  return themes[Math.abs(Math.trunc(previousRuns)) % themes.length];
+}
+
+// Ported from legacy src/voice/html-layout.mjs (87f26b2).
+const textContent = (html) =>
+  html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+const ATOMIC_MEASUREMENT_RE =
+  /\d(?:[\d.,]*\d)?\s*(?:kb|mb|gb|tb|ms|fps|hz|khz|mhz|ghz|%|×)(?:\b|$)/i;
+
+// A metric that already contains its measurement unit is wide and must not
+// share a baseline row with another qualifier. Keeping the qualifier below is
+// deterministic and avoids relying on the model to estimate rendered width.
+export const findUnsafeAtomicStatRow = (html) => {
+  const rows = html.matchAll(
+    /<div\b[^>]*class=["'][^"']*\bitems-baseline\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi,
+  );
+  for (const row of rows) {
+    const body = row[1];
+    const metric = body.match(
+      /<[^>]*class=["'][^"']*\bds-stat\b[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i,
+    );
+    const qualifier = body.match(
+      /<[^>]*class=["'][^"']*\bds-stat__unit\b[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i,
+    );
+    if (!metric || !qualifier) continue;
+    const metricText = textContent(metric[1]);
+    if (ATOMIC_MEASUREMENT_RE.test(metricText)) {
+      return { metric: metricText, qualifier: textContent(qualifier[1]) };
+    }
+  }
+  return null;
+};
+
+export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme } = {}) {
+  const { pages, targets, tiles, viewport } = await generatedTourPage(html, { theme });
   return {
     ...template,
+    tourTheme: theme,
     assetIds: new Set([tourPageId]),
     tourPages: pages,
     tourTargets: targets,
@@ -76,7 +119,7 @@ export function mapGeneratedTourPlan(plan, template) {
   return {
     ...plan,
     // Each scene shows one whole tile: no padding, hard cuts between tiles.
-    camera: { ...plan.camera, padding: 0, theme: template.manifest.tourTheme },
+    camera: { ...plan.camera, padding: 0, theme: template.tourTheme ?? template.manifest.tourTheme },
     scenes: plan.scenes.map((scene) => {
       const selector = scene?.focus?.selector;
       if (!template.tourTargets.has(selector)) throw new Error('Camera selector must name a generated Tour tile');
@@ -91,6 +134,68 @@ export function mapGeneratedTourPlan(plan, template) {
         viewport,
         tileId,
         focus: { selector, x: 0, y: index * TOUR_TILE.height, ...TOUR_TILE },
+      };
+    }),
+  };
+}
+
+/**
+ * The [HTML OUTLINE] block of the legacy camera prompt: one `[sN]` tag per
+ * tile, in page order, with the start of its visible text.
+ */
+export function tourOutline(template) {
+  const byTag = new Map();
+  const lines = (template.tourTiles ?? []).map(({ id }, index) => {
+    const tag = `s${index + 1}`;
+    byTag.set(tag, id);
+    const text = (template.tourTargets.get(`#${id}`) ?? '').slice(0, 80).replaceAll('"', "'");
+    return `[${tag}]  section#${id}  "${text}"`;
+  });
+  return { text: lines.join('\n'), byTag };
+}
+
+const sceneId = (value, fallback) => {
+  const id = String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/gu, '').replace(/đ/gu, 'd')
+    .replace(/[^a-z0-9-]+/gu, '-').replace(/^[^a-z]+/u, '').replace(/-+$/u, '').slice(0, 64);
+  return elementId.test(id) ? id : fallback;
+};
+
+/**
+ * Turn the legacy camera answer of camera-prompt.md (title, tiktok*, segments
+ * with anchorTag) into the kit camera plan that mapGeneratedTourPlan reads.
+ */
+export function mapLegacyCameraPlan(legacy, template) {
+  const { byTag } = tourOutline(template);
+  const tiles = new Set((template.tourTiles ?? []).map(({ id }) => id));
+  const seen = new Set();
+  const tileFor = (segment) => {
+    for (const tag of [segment.anchorTag, segment.fallbackTag]) {
+      if (byTag.has(tag)) return byTag.get(tag);
+      // A tile ID in place of an outline tag still names one tile.
+      const id = String(tag ?? '').replace(/^#/u, '');
+      if (tiles.has(id)) return id;
+    }
+    throw new Error(`Camera segment ${segment.id} must anchor to an outline tile tag`);
+  };
+  const title = String(legacy.tiktokTitle || legacy.title || '').trim();
+  return {
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
+    metadata: {
+      title, description: String(legacy.tiktokDescription || title).trim(),
+      hashtags: [...new Set((legacy.tiktokHashtags ?? []).map((tag) => `#${String(tag).trim().replace(/^#/u, '')}`))],
+    },
+    camera: { padding: 0, transitionMs: 800, kenBurns: true },
+    scenes: legacy.segments.map((segment, index) => {
+      let id = sceneId(segment.id, `scene-${index + 1}`);
+      if (seen.has(id)) id = `scene-${index + 1}`;
+      seen.add(id);
+      return {
+        id, narration: segment.narration,
+        ...(segment.caption && { caption: segment.caption }),
+        ...(segment.scene && { group: String(segment.scene).slice(0, 100) }),
+        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus']
+          .filter((key) => segment[key] !== undefined).map((key) => [key, segment[key]])),
+        focus: { selector: `#${tileFor(segment)}` },
       };
     }),
   };

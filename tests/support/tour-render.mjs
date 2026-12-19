@@ -82,7 +82,9 @@ export async function renderGeneratedTour(t, { html, plan, sceneSeconds, theme =
   const pack = join(root, 'pack');
   await cp(generatedPack, pack, { recursive: true });
   const yamlFile = join(pack, 'template.yaml');
-  await writeFile(yamlFile, manifest((await readFile(yamlFile, 'utf8')).replace(/^tourTheme: .*$/mu, `tourTheme: ${theme}`)));
+  // A fixed theme: no round-robin over tourThemes.
+  await writeFile(yamlFile, manifest((await readFile(yamlFile, 'utf8')).replace(/^tourTheme: .*$/mu, `tourTheme: ${theme}`)
+    .replace(/^tourThemes: .*\n/mu, '')));
   const pythonBin = join(root, 'voice.cjs');
   await writeFile(pythonBin, fakeSpeech, { mode: 0o700 });
   const gateway = await fakeGateway(t, { html, plan });

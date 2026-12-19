@@ -162,6 +162,7 @@ export async function resumeVideo(
         version,
         template.hash,
         run.artifacts['plan.json'],
+        ...(run.generation.tourPage ? [run.generation.tourPage.sha256] : []),
         captionKey,
         caption.hashes,
         settings.style,

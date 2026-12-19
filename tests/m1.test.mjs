@@ -226,21 +226,21 @@ test('generation uses the three-beat plan only for a chibi-enabled template', as
   const chibiPlan = JSON.parse(await readFile(
     new URL('../templates/editorial-chibi-vertical/examples/plan.json', import.meta.url),
   ));
-  const schemas = [];
+  const prompts = [];
   const app = createApp(config, { fetch: async (_, { body }) => {
     const { messages } = JSON.parse(body);
     const prompt = messages.map(({ content }) => content).join('\n');
-    const schema = JSON.parse(prompt.match(/^Schema: (.+)$/m)[1]);
-    schemas.push(schema);
-    const plan = schema.required.includes('flow') ? chibiPlan : fixturePlan;
+    prompts.push(prompt);
+    const plan = prompts.length === 1 ? chibiPlan : fixturePlan;
     return jsonResponse({ choices: [{ message: { content: JSON.stringify(plan) } }] });
   } });
   const run = await app.generate({ ...request, template: 'editorial-chibi-vertical' });
   const saved = join(config.paths.runsDir, run.id, 'generation', 'plan.json');
   assert.deepEqual(JSON.parse(await readFile(saved, 'utf8')), chibiPlan);
   assert.equal((await app.generate(request)).state, 'completed');
-  assert.ok(schemas[0].required.includes('flow'));
-  assert.equal(schemas[1].properties.flow, undefined);
+  const chibiSchema = JSON.parse(prompts[0].match(/^Schema: (.+)$/m)[1]);
+  assert.ok(chibiSchema.required.includes('flow'));
+  assert.doesNotMatch(prompts[1], /flowLayout|^flow =/mu);
 });
 
 test('legacy accepts settled complete text when the server leaves SSE open', async (t) => {
@@ -259,11 +259,11 @@ test('legacy accepts settled complete text when the server leaves SSE open', asy
 });
 
 test('repair is bounded and truncation preserves full source snapshot', async (t) => {
-  const { config } = await project(t, { generation: { maxPromptChars: 10000, repairAttempts: 1 } });
+  const { config } = await project(t, { generation: { maxPromptChars: 5000, repairAttempts: 1 } });
   const value = 'Việt Nam 🙌 '.repeat(1500);
   let calls = 0;
   const app = createApp(config, { fetch: async (_url, { body }) => {
-    assert.ok([...JSON.parse(body).prompt].length <= 10000);
+    assert.ok([...JSON.parse(body).prompt].length <= 5000);
     calls++;
     return jsonResponse({ run_id: `request-${calls}`, provider: 'codex', text: calls === 1 ? '{}' : JSON.stringify(fixturePlan) });
   } });

@@ -393,7 +393,7 @@ export async function listTemplates(config, { details = false } = {}) {
         entries.set(key, { id, version, path });
         continue;
       }
-      const { languages, renderer, frameLibrary, title, slideStyle, tourTheme } = entry.manifest;
+      const { inputs, languages, renderer, frameLibrary, title, slideStyle, tourTheme } = entry.manifest;
       const pack = frameLibrary
         ? JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)) : null;
       if (pack) pack.presentation = framePresentation(pack, id);
@@ -401,7 +401,7 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
-      entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation,
+      entries.set(key, { id, version, inputs, languages, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
         ...(pack && { frameLibraryGroup: pack.presenter ?? 'standard' }),
         ...(libraryMeta && { framePreview: true }),

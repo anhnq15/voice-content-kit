@@ -62,7 +62,7 @@ try {
     'templates/chibi/compare-ab/rig/human-head.webp',
     'templates/chibi/compare-ab/views/three-quarter-left.webp',
     'templates/frame-story-mascot/plan.json',
-    'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
+    'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/slide-layouts.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
@@ -128,6 +128,8 @@ try {
     assert.ok(chibiProfiles.some((profile) => profile.id === checked.id && profile.name === name));
   }
   assert.equal((await run(['templates', 'check', '--path', compare])).id, 'frame-compare-a-b');
+  assert.match((await run(['templates', 'preview', '--template', 'frame-compare-a-b', '--chibi', 'false'])).html,
+    /contentkit\.gallery\.play/u);
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
   for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',

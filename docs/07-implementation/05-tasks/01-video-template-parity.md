@@ -33,4 +33,27 @@ Kiểm qua CLI độc lập và Studio dùng store fixture. Chạy `npm test`, `
 - **Slide:** 15 loại cảnh có trong schema, renderer và prompt. Ba cách viết `editorial-vertical` (Slide thường), `slide-mixed-a` và `slide-algorithm` giới hạn đúng loại cảnh. `tests/v14-template-parity.test.mjs` render đủ loại cảnh, kiểm khung hình code, terminal và chart, chạy nguồn GitHub Trending có và không có số liệu, và từ chối số liệu biểu đồ ngoài README.
 - **HTML Tour:** mẫu `html-tour-generated` sinh trang theo nội dung và theme, rồi sinh camera bám các vùng `data-tour-focus`. Trang đi qua kiểm tra cấu trúc và offline trước khi mở Chromium, và được lưu trong snapshot. Test chạy hai trang bố cục khác nhau cùng focus ID, cursor, annotation, tô sáng dòng code, đường tạo mới và đường resume sau khi pha camera lỗi (không hỏi lại trang).
 
-Kiểm tra bằng `npm test`, `npm run test:frame-library` và `npm run test:pack`.
+Studio lấy loại đầu vào từ danh mục Voice Kit để lọc theo nguồn. Các lựa chọn GitHub Trending đã ghim phiên bản được kiểm lại khi chạy. Nếu phiên bản đã chọn không còn trong danh mục, Studio báo lỗi để người vận hành chọn lại. Poster và chuyển động Compare A/B đã được kiểm qua Chromium với Studio và CLI cục bộ.
+
+### Kết quả media
+
+| Fixture | Thời lượng | Kích thước | Track |
+|---|---:|---|---|
+| GitHub Trending · Frame Kinetic Type | 150,000 giây | 1080 × 1920 | H.264, AAC |
+| Frame typography, Compare A/B bật và tắt Chibi, NYT Chart và promo có SFX | 1,400 giây mỗi clip | 1080 × 1920 | H.264, AAC |
+| Slide Hỗn hợp A · 15 loại cảnh | 12,333 giây | 360 × 640 | H.264, AAC |
+| GitHub Trending · Algorithm và Hỗn hợp A | 170,167 giây mỗi clip | 360 × 640 | H.264, AAC |
+| HTML Tour sinh trang · 3 cảnh | 3,167 giây | 360 × 640 | H.264, AAC và 3 cue khớp timing WAV |
+
+Các clip dùng fixture. Clip Trending Kinetic Type chạy ở 3 fps và các clip Slide, HTML Tour mới dùng 6 fps. Hai fixture HTML Tour có cùng ID vùng focus với bố cục khác nhau, được chạy qua Chromium. Ca resume hỏi lại camera một lần và dùng trang đã lưu.
+
+[Nghiệm thu Frame](../../../tests/frame-library-media.mjs) · [Nghiệm thu Slide và HTML Tour](../../../tests/v14-template-parity.test.mjs) · [Lệnh chạy và chọn mẫu](../../01-setup/04-prepare-media.md#mẫu-slide-frame-và-html-tour-của-studio)
+
+### Bộ kiểm tra cục bộ
+
+| Lệnh | Kết quả trên macOS, Node 25.9.0 |
+|---|---|
+| Voice Kit `npm test` | 132 đạt, 1 ca dành cho Linux được bỏ qua |
+| Voice Kit `npm run test:frame-library` | 35 đạt, bao gồm 28 ID thư viện |
+| Voice Kit `npm run test:pack` | Cài và chạy gói 731 file |
+| Studio `npm test` | 88 đạt, gồm store fixture cho tạo video và chạy lịch |

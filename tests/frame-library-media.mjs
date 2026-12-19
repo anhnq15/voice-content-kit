@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
-import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig } from '../src/app/index.mjs';
+import { frameGalleryPage } from '../src/services/media/frame-library.mjs';
+import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
 
 const catalog = [
   'frame-ads-chibi', 'frame-bold-poster', 'frame-bold-signal', 'frame-build-minimal',
@@ -69,6 +70,15 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
   } });
   const installed = await app.listTemplates();
   assert.deepEqual(installed.filter(({ path }) => path.startsWith(library)).map(({ id }) => id), catalog);
+  const details = (await app.listTemplates({ details: true })).filter(({ framePreview }) => framePreview);
+  assert.deepEqual(details.map(({ id }) => id), catalog);
+  assert.ok(details.every(({ title }) => title));
+  assert.deepEqual(new Set(details.map(({ frameLibraryGroup }) => frameLibraryGroup)), new Set(['standard', 'compare', 'ads']));
+  for (const template of details) {
+    const html = frameGalleryPage(await resolveTemplate(join(library, template.id)));
+    assert.match(html, /contentkit\.gallery\.play/u);
+    assert.match(html, /Content-Security-Policy/u);
+  }
   const request = (template, chibi) => ({
     template,
     language: 'vi',
@@ -101,6 +111,9 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
         assert.equal(media.hasAudio, true);
         assert.equal(media.width, 1080);
         assert.equal(media.height, 1920);
+        if (['frame-kinetic-type', 'frame-compare-a-b', 'frame-data-chart-nyt', 'frame-product-promo-30s'].includes(template)) {
+          t.diagnostic(`${media.durationSeconds}s ${media.width}x${media.height} ${media.videoCodec}/${media.audioCodec}`);
+        }
         assert.equal(captions.cues[0].startSample, timing.scenes[0].startSample);
         assert.equal(captions.cues[0].endSample, timing.scenes[0].endSample);
         if (template === 'frame-product-promo-30s') {

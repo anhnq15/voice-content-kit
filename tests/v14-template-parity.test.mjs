@@ -38,6 +38,7 @@ if (args.includes('--check')) {
 
 const metadata = { title: 'Mẫu video', description: 'Kiểm thử mẫu video.', hashtags: ['#Kit'] };
 const layouts = {
+  image: { kind: 'image', heading: 'Sơ đồ', assetId: 'domain-card', alt: 'Sơ đồ tên miền' },
   title: { kind: 'title', heading: 'Mở đầu', subheading: 'Giới thiệu nhanh' },
   bullets: { kind: 'bullets', heading: 'Ba ý chính', items: ['Một', 'Hai', 'Ba'] },
   workflow: { kind: 'workflow', heading: 'Luồng xử lý', steps: [{ title: 'Nhận', detail: 'Nhận dữ liệu' }, { title: 'Xử lý', detail: 'Chạy tác vụ' }] },
@@ -147,8 +148,11 @@ async function probe(file) {
 }
 
 test('Slide Hỗn hợp A renders every scene kind to an MP4 with audio', { timeout: 300_000 }, async (t) => {
-  const p = await project(t, [slidePlan(slideLayouts['mixed-a'].filter((kind) => kind !== 'image'))]);
+  const p = await project(t, [slidePlan(slideLayouts['mixed-a'])]);
   const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  await cp(join(templates, 'editorial-vertical', 'assets'), join(target, 'assets'), { recursive: true });
+  const manifest = join(target, 'template.yaml');
+  await writeFile(manifest, (await readFile(manifest, 'utf8')) + 'assetsDir: assets\n');
   const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Nội dung kiểm thử cho mọi loại cảnh.']);
   assert.equal(code, 0, JSON.stringify(output) + stderr);
   const { video } = output.data;
@@ -156,7 +160,7 @@ test('Slide Hỗn hợp A renders every scene kind to an MP4 with audio', { time
   assert.equal(info.video.width, 360);
   assert.equal(info.video.height, 640);
   assert.ok(info.audio);
-  assert.ok(info.duration >= 14 * 0.6 - 0.5);
+  assert.ok(info.duration >= 15 * 0.6 - 0.5);
   t.diagnostic(`Slide mixed-a: ${info.duration}s ${info.video.width}x${info.video.height}`);
 });
 
@@ -182,7 +186,7 @@ const tourPlan = {
 
 test('Generated HTML Tour saves its page and camera, renders offline and keeps both in the snapshot', { timeout: 300_000 }, async (t) => {
   const p = await project(t, [{ html: tourPage }, tourPlan]);
-  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
   const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
   assert.equal(code, 0, JSON.stringify(output) + stderr);
   assert.equal(p.calls(), 2, 'page and camera are two separate AI phases');
@@ -192,12 +196,19 @@ test('Generated HTML Tour saves its page and camera, renders offline and keeps b
   assert.ok(info.duration > 1.5);
   const state = JSON.parse(await readFile(join(p.runs, output.data.runId, 'run.json'), 'utf8'));
   assert.ok(state.generation.tourPage, 'page checkpoint is stored with the run');
+  const voice = state.video.checkpoints.voice.dir;
+  const captions = state.video.checkpoints.captions.dir;
+  const timing = JSON.parse(await readFile(join(voice, 'timing.json'), 'utf8'));
+  const { cues } = JSON.parse(await readFile(join(captions, 'captions.json'), 'utf8'));
+  assert.deepEqual(cues, timing.scenes.map((interval, i) => ({ ...interval, text: tourPlan.scenes[i].narration })));
+  assert.ok(Math.abs(info.duration - timing.totalFrames / timing.fps) <= 1 / timing.fps);
+  t.diagnostic(`HTML Tour: ${info.duration}s ${info.video.width}x${info.video.height}, ${cues.length} cues`);
 });
 
 test('Generated HTML Tour rejects pages that need the network before Chromium starts', async (t) => {
   const remote = tourPage.replace('<body>', '<body><img src="https://example.com/a.png">');
   const p = await project(t, [{ html: remote }]);
-  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
   const { code, output } = await p.cliRun(['run', '--template-path', target, '--text', 'Nguồn.']);
   assert.notEqual(code, 0);
   assert.equal(output.ok, false);
@@ -216,6 +227,9 @@ test('Slide frames differ between code, terminal and chart scenes and keep capti
   const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
   const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Nguồn có số liệu 40 và 60.']);
   assert.equal(code, 0, JSON.stringify(output) + stderr);
+  const state = JSON.parse(await readFile(join(p.runs, output.data.runId, 'run.json'), 'utf8'));
+  const { cues } = JSON.parse(await readFile(join(state.video.checkpoints.captions.dir, 'captions.json'), 'utf8'));
+  assert.deepEqual(cues.map(({ text }) => text), slidePlan(kinds).scenes.map(({ narration }) => narration));
   const hashes = await Promise.all(kinds.map((_, index) => frameHash(output.data.video.output, index * 2 + 1)));
   assert.equal(new Set(hashes).size, kinds.length);
 });
@@ -304,7 +318,7 @@ test('Generated HTML Tour handles two different layouts with the same focus IDs 
   const second = await project(t, [{ html: wideTourPage }, effectPlan]);
   const results = [];
   for (const p of [first, second]) {
-    const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+    const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
     const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
     assert.equal(code, 0, JSON.stringify(output) + stderr);
     results.push(output.data.video.output);
@@ -314,7 +328,7 @@ test('Generated HTML Tour handles two different layouts with the same focus IDs 
 
 test('Generated HTML Tour resumes after a failed camera phase without asking for the page again', { timeout: 300_000 }, async (t) => {
   const p = await project(t, [{ html: tourPage }, { scenes: [] }]);
-  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
   const failed = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
   assert.notEqual(failed.code, 0);
   const [runId] = await readdir(p.runs);

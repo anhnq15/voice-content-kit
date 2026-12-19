@@ -302,6 +302,19 @@ contentkit render --config ./contentkit.yaml --run-id RUN_ID --chibi-profile 'T�
 
 [Danh mục Chibi cài sẵn](../../templates/chibi-profiles.json)
 
+## Mẫu Slide, Frame và HTML Tour của Studio
+
+Chạy `contentkit templates list --details --json` để xem ID, phiên bản, loại nguồn và tùy chọn Chibi. Slide có ba cách viết với ID `editorial-vertical`, `slide-mixed-a` và `slide-algorithm`. Với nguồn GitHub Trending, Voice Kit kiểm tên repo, lệnh trong README và thời lượng MP4 từ 150 đến dưới 180 giây.
+
+Gallery Frame hiển thị poster và chuyển động từ chính pack. Nút **Chọn xoay vòng** chọn một mẫu cụ thể trong nhóm đang hiển thị. Studio lưu `ID@VERSION` khi tạo video hoặc lưu lịch và dùng lại lựa chọn đó khi chạy. Để lấy trang preview độc lập, chạy `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
+
+Mẫu `html-tour-generated` nhận chủ đề, văn bản, Markdown hoặc URL. Voice Kit sinh HTML tĩnh theo `tourTheme` của pack, kiểm tài nguyên cục bộ, sau đó yêu cầu camera plan tham chiếu các vùng `data-tour-focus` đã lưu. Chromium đo vùng focus trong snapshot. `resume` dùng lại trang đã lưu nếu pha camera cần chạy lại.
+
+```sh
+contentkit run --config ./contentkit.yaml --template html-tour-generated \
+  --topic 'Cách kiểm tra kết quả của một phép tính' --json
+```
+
 ## Render Ads và profile `ads-default`
 
 Dùng pack `outputSchema: ads-plan/v1` với `renderer.kind: remotion` và `renderer.composition: ads-video` (pack dựng sẵn `ads-vertical` hoặc pack tùy chỉnh khai báo `assetsDir`). Các tùy chọn template đã đăng ký (`glass`, `poster`, `minimal`, `pop`, `neon`), font cục bộ (`renderer.ads.fontAssetId`), bảng màu (`renderer.ads.palette`) và toàn bộ ảnh sản phẩm được snapshot theo run và kiểm tra trước bước giọng nói/render. Bộ chọn xoay vòng visual template cho workflow (`selectAdsVisualTemplate`) tách riêng khỏi lệnh render một lần; mỗi run ghim chính xác visual template trong `plan.json`.

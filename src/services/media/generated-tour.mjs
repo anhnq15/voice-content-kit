@@ -39,6 +39,8 @@ export function attachGeneratedTour(template, html) {
 
 export function mapGeneratedTourPlan(plan, template) {
   if (!Array.isArray(plan?.scenes) || !plan.camera || typeof plan.camera !== 'object') return plan;
+  const selectors = new Set(plan.scenes.map((scene) => scene?.focus?.selector));
+  if (selectors.size < 2) throw new Error('Generated Tour camera needs at least two focus regions');
   return {
     ...plan,
     camera: { ...plan.camera, theme: template.manifest.tourTheme },

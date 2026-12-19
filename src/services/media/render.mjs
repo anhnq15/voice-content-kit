@@ -3,7 +3,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
-import { appendFrameOutro, buildFrameAudioPlan, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
+import { appendFrameOutro, buildFrameAudioPlan, mixBackgroundMusic, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
 import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
@@ -138,9 +138,12 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
   };
 }
 
-export async function renderVersion(composition = 'editorial-slides') {
+export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
   const sources = [entries[composition], repoCaptionSource, ...extra];
+  if (backgroundMusic && composition !== 'frame') {
+    sources.push(new URL('./frame-audio.mjs', import.meta.url), new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
+  }
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
 
@@ -155,12 +158,16 @@ export async function stageVerifiedAsset(template, assetId, destDir) {
   return dest;
 }
 
-export async function buildRender({ plan, template, wav, timing, captions, chibiImages, settings, work, env, signal, version }) {
+export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, work, env, signal, version }) {
   const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
     plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style,
   );
   const isFrame = props.renderer.composition === 'frame';
   const repoOutroId = props.renderer.repoCard?.outroAssetId;
+  if (musicPath && audioPlan) {
+    audioPlan.bgm = { ...audioPlan.bgm, enabled: false, assetId: null };
+    audioPlan.duckExpression = null;
+  }
 
   // Stage & preflight Frame audio/outro assets strictly inside this run's isolated work dir BEFORE launching Chromium.
   const frameMediaDir = isFrame ? join(work, 'frame-media') : null;
@@ -170,7 +177,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
   if (isFrame) {
     await mkdir(frameMediaDir, { recursive: true, mode: 0o700 });
     const audioIds = new Set(sfxAssetIds);
-    if (bgm) audioIds.add(bgm.assetId);
+    if (bgm && !musicPath) audioIds.add(bgm.assetId);
     for (const id of audioIds) {
       const path = await stageVerifiedAsset(template, id, frameMediaDir);
       await probeFrameAudio(path, settings.tools, { env, signal });
@@ -219,7 +226,17 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
 
   const input = join(work, 'props.json');
   const silent = join(work, 'video-only.mp4');
-  const final = join(work, 'video.mp4');
+  const output = join(work, 'video.mp4');
+  const final = musicPath ? join(work, 'without-background-music.mp4') : output;
+  const probeOutput = async (probeTiming) => {
+    if (musicPath) {
+      const { volume } = settings.backgroundMusic;
+      await mixBackgroundMusic({ input: final, musicPath, volume, timing, cues: captions.cues,
+        totalFrames: probeTiming.totalFrames, output, tools: settings.tools, work, env, signal });
+      await rm(final);
+    }
+    return probeVideo(output, props.renderer, probeTiming, settings.tools, { env, signal });
+  };
   if (repoOutroId) {
     stagedOutro = await stageVerifiedAsset(template, repoOutroId, frameMediaDir ?? work);
     outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
@@ -266,7 +283,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     const probeTiming = outroInfo
       ? { ...timing, totalFrames: timing.totalFrames + outroInfo.outroFrames }
       : timing;
-    const probe = await probeVideo(final, props.renderer, probeTiming, settings.tools, { env, signal });
+    const probe = await probeOutput(probeTiming);
     await writeFile(join(work, 'media.json'), json({
       ...probe,
       bodyFrames: timing.totalFrames,
@@ -290,7 +307,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
       await rm(body);
       await rm(stagedOutro);
     }
-    const probe = await probeVideo(final, props.renderer, probeTiming, settings.tools, { env, signal });
+    const probe = await probeOutput(probeTiming);
     await writeFile(join(work, 'media.json'), json({
       ...probe,
       ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: repoOutroId,

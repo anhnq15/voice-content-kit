@@ -1,12 +1,16 @@
 import { stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { regularFile, resolveExecutable, runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
 import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 import { validate } from '../../contracts/index.mjs';
+import { DEFAULT_AUDIO_RULES } from '../../../runtime/frame-timeline.mjs';
+import { probeFrameAudio } from './frame-audio.mjs';
 import { resolveChibiProfile } from './chibi-profile.mjs';
+
+export const MAX_BACKGROUND_MUSIC_BYTES = 8_000_000;
 
 export const ADS_DEFAULT_PROFILE_ID = 'ads-default';
 
@@ -130,7 +134,7 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
   const preferences = validate('video-settings/v1', videoSettings ?? {});
   const { width, height, fps } = preferences;
@@ -186,6 +190,18 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     if (!stdout.trim()) throw new Error('Voice reference has no audio stream');
   }
 
+  let music;
+  const volume = preferences.musicVolume === undefined ? (pinnedMusic?.volume ?? DEFAULT_AUDIO_RULES.bgmBaseVolume)
+    : preferences.musicVolume / 100;
+  if (musicFile) {
+    const file = await regularFile(resolve(config.cwd, musicFile));
+    const extension = extname(file).toLowerCase();
+    if (!['.mp3', '.wav'].includes(extension) || (await stat(file)).size > MAX_BACKGROUND_MUSIC_BYTES) {
+      throw new CliError('invalid_arguments', 'Background music requires MP3 or WAV audio up to 8 MB', { exitCode: 2 });
+    }
+    await probeFrameAudio(file, tools, { env, signal });
+    music = { file, extension, hash: await hashFile(file, signal), volume };
+  }
   const pythonBin = await resolveExecutable(profile.pythonBin, env);
   const selected = {
     backend: 'onnx', device: 'cpu', precision: 'int8', ...profile,
@@ -209,7 +225,9 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   return {
     reference, referenceHash: reference && await hashFile(reference, signal),
     presenter,
+    music,
     settings: {
+      ...(!musicFile && pinnedMusic && { backgroundMusic: { ...pinnedMusic, volume } }),
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
       profile: selected,
       renderer: template.manifest.renderer.composition,

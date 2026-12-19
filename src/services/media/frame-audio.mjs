@@ -215,3 +215,32 @@ export async function appendFrameOutro({
     { cwd: work, env, signal, label: 'Append Frame outro MP4' },
   );
 }
+
+export async function mixBackgroundMusic({ input, musicPath, volume, timing, cues, totalFrames, output, tools, work, env, signal }) {
+  const { sampleRate, fps } = timing;
+  const seconds = totalFrames / fps;
+  const totalSamples = Math.round(seconds * sampleRate);
+  const windows = [];
+  for (const cue of cues.length ? cues : timing.scenes) {
+    const startMs = Math.max(0, cue.startSample * 1000 / sampleRate - 80);
+    const endMs = cue.endSample * 1000 / sampleRate + 80;
+    const last = windows.at(-1);
+    if (last && startMs <= last.endMs) last.endMs = Math.max(last.endMs, endMs);
+    else windows.push({ startMs, endMs });
+  }
+  const duck = buildDuckVolumeExpression(windows, { base: volume, ducked: volume / 2 });
+  const fadeOut = Math.min(1.5, seconds);
+  await runProcess(tools.ffmpegBin, [
+    '-nostdin', '-v', 'error', '-i', input, '-stream_loop', '-1', ...audioInput(musicPath),
+    '-filter_complex', [
+      `[1:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+        `volume='${duck}':eval=frame,afade=t=in:d=${Math.min(seconds, 1)},` +
+        `afade=t=out:st=${seconds - fadeOut}:d=${fadeOut}[music]`,
+      '[0:a]aformat=sample_fmts=fltp:channel_layouts=stereo[voice]',
+      `[voice][music]amix=inputs=2:duration=first:normalize=0,` +
+        `alimiter=limit=0.95:attack=5:release=50:level=disabled:latency=1,atrim=end_sample=${totalSamples}[a]`,
+    ].join(';'),
+    '-map', '0:v:0', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+    '-movflags', '+faststart', output,
+  ], { cwd: work, env, signal, label: 'Mix background music' });
+}

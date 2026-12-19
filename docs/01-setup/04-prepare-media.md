@@ -315,6 +315,18 @@ contentkit run --config ./contentkit.yaml --template html-tour-generated \
   --topic 'Cách kiểm tra kết quả của một phép tính' --json
 ```
 
+## Nhạc nền tùy chọn
+
+Studio có thể lưu các bản MP3 hoặc WAV tối đa 8 MB cho mục **Tạo video**. Chọn một bản, chọn **Ngẫu nhiên** để Studio chọn từ thư viện, hoặc chọn **Không thêm**. Studio lưu ID bản nhạc ngay khi tạo job. Voice Kit chụp bản nhạc vào run để retry dùng cùng bản. Với nguồn tin tức, mẫu hỗ trợ Chibi dùng Chibi Compare A/B làm mặc định. Có thể đổi nhân vật hoặc tắt Chibi.
+
+Volume mặc định là 14% theo Voice UI gốc và hạ còn một nửa trong các khoảng có lời. Nhạc lặp theo clip, vào dần trong giây đầu và tắt dần trong 1,5 giây cuối, kể cả khi có outro. Khi chọn nhạc riêng cho Frame, Voice Kit dùng bản đó và giữ SFX của mẫu.
+
+```sh
+contentkit run --config ./contentkit.yaml --template editorial-vertical \
+  --topic 'Tìm hiểu quy trình dựng video' --music-file ./nhac-nen.mp3 \
+  --video-settings '{"musicVolume":10}' --json
+```
+
 ## Render Ads và profile `ads-default`
 
 Dùng pack `outputSchema: ads-plan/v1` với `renderer.kind: remotion` và `renderer.composition: ads-video` (pack dựng sẵn `ads-vertical` hoặc pack tùy chỉnh khai báo `assetsDir`). Các tùy chọn template đã đăng ký (`glass`, `poster`, `minimal`, `pop`, `neon`), font cục bộ (`renderer.ads.fontAssetId`), bảng màu (`renderer.ads.palette`) và toàn bộ ảnh sản phẩm được snapshot theo run và kiểm tra trước bước giọng nói/render. Bộ chọn xoay vòng visual template cho workflow (`selectAdsVisualTemplate`) tách riêng khỏi lệnh render một lần; mỗi run ghim chính xác visual template trong `plan.json`.

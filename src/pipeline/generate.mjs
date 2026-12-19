@@ -816,6 +816,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const media = await preflight(config, template, {
           ...options,
           pinnedChibiProfile: run.video?.settings.chibiProfile,
+          pinnedMusic: run.video?.settings.backgroundMusic,
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });

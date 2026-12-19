@@ -48,13 +48,13 @@ const help = `contentkit <command>
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--video-settings JSON]
+      [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
       [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
-         [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--video-settings JSON]
+         [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
          [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
@@ -85,7 +85,7 @@ const sourceOptions = {
   language: string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
-  'video-settings': string, 'publish-meta': string, output: string };
+  'video-settings': string, 'music-file': string, 'publish-meta': string, output: string };
 const dedupOptions = {
   'workflow-scope': string,
   'dedup-policy': string,
@@ -726,8 +726,11 @@ async function main([command, ...args], ctx) {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
+    const musicFile = values['music-file'] && resolve(values['music-file']);
+    if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const runOptions = {
       signal: abort.signal,
+      musicFile,
       voiceProfile: values['voice-profile'],
       voiceRef: values['voice-ref'],
       chibiProfile,
@@ -777,6 +780,7 @@ async function main([command, ...args], ctx) {
               ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
               ...(chibiProfile && { chibiProfile }),
+              ...(musicFile && { musicFile }),
               ...(videoSettings && { videoSettings }),
               ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
               output: values.output ? resolve(values.output) : null,
@@ -819,6 +823,7 @@ async function main([command, ...args], ctx) {
             ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
             ...(chibiProfile && { chibiProfile }),
+            ...(musicFile && { musicFile }),
             ...(videoSettings && { videoSettings }),
             ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
             output: values.output ? resolve(values.output) : null,
@@ -898,6 +903,7 @@ async function main([command, ...args], ctx) {
         ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
         ...(chibiProfile && { chibiProfile }),
+        ...(musicFile && { musicFile }),
         ...(videoSettings && { videoSettings }),
         ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
         output: values.output ? resolve(values.output) : null,

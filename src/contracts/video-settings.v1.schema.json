@@ -12,6 +12,7 @@
     "width": { "type": "integer", "minimum": 360, "maximum": 1920, "multipleOf": 2 },
     "height": { "type": "integer", "minimum": 360, "maximum": 1920, "multipleOf": 2 },
     "fps": { "type": "integer", "minimum": 12, "maximum": 60 },
+    "musicVolume": { "type": "integer", "minimum": 0, "maximum": 100 },
     "brandLabel": { "type": "string", "maxLength": 80 }
   },
   "dependencies": {

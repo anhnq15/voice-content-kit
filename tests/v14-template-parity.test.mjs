@@ -164,6 +164,40 @@ test('Slide Hỗn hợp A renders every scene kind to an MP4 with audio', { time
   t.diagnostic(`Slide mixed-a: ${info.duration}s ${info.video.width}x${info.video.height}`);
 });
 
+test('CLI loops and ducks optional music while keeping the pinned audio on rerender', { timeout: 120_000 }, async (t) => {
+  const plan = slidePlan(['title', 'bullets']);
+  const p = await project(t, [plan]);
+  const target = await p.pack('editorial-vertical', { width: 360, height: 640 });
+  const music = join(p.root, 'review-music.mp3');
+  await exec('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1200:sample_rate=48000', '-af', 'volume=6',
+    '-t', '0.35', music]);
+  const setup = ['--template-path', target];
+  const quiet = await p.cliRun(['run', ...setup, '--text', 'Nguồn thử không ghép nhạc.']);
+  assert.equal(quiet.code, 0, JSON.stringify(quiet.output) + quiet.stderr);
+  const mixed = await p.cliRun(['run', ...setup, '--text', 'Nguồn thử có ghép nhạc.', '--music-file', music]);
+  assert.equal(mixed.code, 0, JSON.stringify(mixed.output) + mixed.stderr);
+  const { runId, video } = mixed.output.data;
+  const state = JSON.parse(await readFile(join(p.runs, runId, 'run.json'), 'utf8'));
+  assert.equal(state.video.settings.backgroundMusic.volume, 0.14);
+  assert.equal((await probe(video.output)).duration, (await probe(quiet.output.data.video.output)).duration);
+  async function trackLevel(file) {
+    const { stderr } = await exec('ffmpeg', ['-hide_banner', '-i', file, '-vn',
+      '-af', 'bandpass=f=1200:width_type=h:w=25,volumedetect', '-f', 'null', '-']);
+    return Number(stderr.match(/mean_volume: (-?[\d.]+) dB/u)?.[1]);
+  }
+  const mixedLevel = await trackLevel(video.output);
+  const quietLevel = await trackLevel(quiet.output.data.video.output);
+  t.diagnostic(`music level ${mixedLevel} dB vs ${quietLevel} dB`);
+  assert.ok(mixedLevel > quietLevel + 8);
+  await rm(music);
+  const lower = await p.cliRun(['render', '--run-id', runId, '--video-settings', '{"musicVolume":7}']);
+  assert.equal(lower.code, 0, JSON.stringify(lower.output) + lower.stderr);
+  const after = JSON.parse(await readFile(join(p.runs, runId, 'run.json'), 'utf8'));
+  assert.equal(after.video.settings.backgroundMusic.hash, state.video.settings.backgroundMusic.hash);
+  assert.equal(after.video.settings.backgroundMusic.volume, 0.07);
+  assert.ok(await trackLevel(after.video.output) < await trackLevel(video.output) - 3);
+});
+
 const tourPage = `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:#0b1020;color:#e6edf3;font-family:sans-serif}
 section{margin:40px;padding:30px;border:2px solid #3b82f6;font-size:42px}

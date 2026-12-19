@@ -9,14 +9,14 @@ import { buildCaptions, planDisablesCaptions } from '../services/media/captions.
 import { buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
 import { probeOutroVideo } from '../services/media/frame-audio.mjs';
 import { resolveFrameScenes } from '../services/media/frame-pack.mjs';
-import { mediaEnv } from '../services/media/settings.mjs';
+import { MAX_BACKGROUND_MUSIC_BYTES, mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
 import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
 
-export async function videoState({ settings, reference, referenceHash, presenter }, runDir) {
+export async function videoState({ settings, reference, referenceHash, presenter, music }, runDir) {
   if (reference) {
     const data = await readBounded(reference, 64_000_000);
     if (sha256(data) !== referenceHash) throw new Error('Voice reference changed during preflight');
@@ -26,6 +26,15 @@ export async function videoState({ settings, reference, referenceHash, presenter
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await atomicWrite(join(directory, name), data);
     settings = { ...settings, reference: { name, hash: referenceHash } };
+  }
+  if (music) {
+    const data = await readBounded(music.file, MAX_BACKGROUND_MUSIC_BYTES);
+    if (sha256(data) !== music.hash) throw new Error('Background music changed during preflight');
+    const name = `music-${music.hash}${music.extension}`;
+    const directory = join(runDir, 'references');
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await atomicWrite(join(directory, name), data);
+    settings = { ...settings, backgroundMusic: { name, hash: music.hash, volume: music.volume } };
   }
   if (presenter) settings = { ...settings, chibiProfile: await writeChibiSnapshot(runDir, presenter) };
   return { state: 'pending', settings };
@@ -152,8 +161,15 @@ export async function resumeVideo(
         }, activeSignal), activeSignal);
       const captions = await readJson(join(caption.dir, 'captions.json'));
 
+      const music = settings.backgroundMusic;
+      const musicPath = music && join(dir, 'references', music.name);
+      if (music && (!Number.isFinite(music.volume) || music.volume < 0 || music.volume > 1
+        || !/^music-[a-f0-9]{64}\.(mp3|wav)$/u.test(music.name)
+        || await hashFile(musicPath, activeSignal) !== music.hash)) {
+        throw new Error('Run background music snapshot hash mismatch');
+      }
       await stage('render');
-      const version = await renderVersion(composition);
+      const version = await renderVersion(composition, { backgroundMusic: Boolean(music) });
       const frameRenderKey = template.framePack
         ? [ffmpegHash, await hashFile(tools.ffprobeBin, activeSignal), await hashFile(tools.browserBin, activeSignal),
           template.framePack.rulesDigest]
@@ -168,12 +184,13 @@ export async function resumeVideo(
         settings.style,
         ...(settings.geometry ? [settings.geometry] : []),
         ...(settings.chibiProfile ? [settings.chibiProfile.hash] : []),
+        ...(music ? [music.hash, music.volume] : []),
         ...frameRenderKey,
       ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
-          await buildRender({ plan, template, wav, timing, captions, chibiImages, settings: { ...settings, captions: captionProfile },
+          await buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings: { ...settings, captions: captionProfile },
             work, env, signal: activeSignal, version });
         }, activeSignal), activeSignal);
 

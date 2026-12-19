@@ -3,7 +3,7 @@
   "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-bold-poster, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
   "renderer": "frame-library",
   "case": "frame-bold-poster",
-  "capturedAt": "2026-12-19T13:18:54.908Z",
+  "capturedAt": "2026-12-19T15:19:13.757Z",
   "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
   "legacyDurationSec": 5,
   "seconds": 5,

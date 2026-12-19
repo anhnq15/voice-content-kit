@@ -278,6 +278,38 @@ test('a library page with Chibi whose text meets the presenter art stops the ren
   });
 });
 
+// Task 5.1 (anhnq-sv): nine packs stop every animation at its end state under
+// @media (prefers-reduced-motion: reduce). Chromium takes that setting from the host, so a render
+// host with "Reduce motion" on (the macOS that shot the goldens) drew a still page while Ubuntu
+// drew the animation. Pack pages now play their animation whatever the host asks for.
+test('pack pages animate even when the host asks for reduced motion', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-reduced-motion-'));
+  const browser = await launchBrowser();
+  t.after(async () => {
+    await browser.close({ silent: true });
+    await rm(work, { recursive: true, force: true });
+  });
+  const html = frameSamplePage(await resolveTemplate(join(library, 'frame-pentagram-stat')));
+  assert.doesNotMatch(html, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/u);
+  await writeFile(join(work, 'page.html'), html);
+  const page = await browser.newPage({ context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {} });
+  try {
+    await page._client().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+    await page.goto({ url: pathToFileURL(join(work, 'page.html')).href, timeout: 30000 });
+    await page.evaluate(kitClockSeek, 1);
+    const state = await page.evaluate(() => ({
+      reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      // The subtitle fades in from 1.15 s: at 1 s it is still transparent.
+      subtitle: Number(getComputedStyle(document.querySelector('.subtitle')).opacity),
+    }));
+    assert.equal(state.reduce, true, 'the host asks for reduced motion');
+    assert.equal(state.subtitle, 0, 'the animation is seeked, not stopped at its end state');
+  } finally {
+    await page.close();
+  }
+});
+
 test('swiss-grid and vignelli bring their own Helvetica stand-in instead of the host fonts', async (t) => {
   const work = await mkdtemp(join(tmpdir(), 'contentkit-helvetica-'));
   const browser = await launchBrowser();

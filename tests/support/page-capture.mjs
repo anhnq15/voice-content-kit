@@ -22,6 +22,8 @@ export async function capturePage(browser, url, seconds, outDir, { seek, prepare
     context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
   });
   try {
+    // Shoot the motion design, not the reduced-motion fallback a host with "Reduce motion" on would get.
+    await page._client().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.setViewport({ width: FRAME_WIDTH, height: FRAME_HEIGHT, deviceScaleFactor: 1 });
     await page.goto({ url, timeout });
     if (prepare) await page.evaluate(prepare);

@@ -583,7 +583,7 @@ test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x19
     throw error;
   });
   t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
-  assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36, 1575]);
+  assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36, 525, 1575]);
 });
 
 // Chibi on a generated Tour: the page keeps scale 1, the presenter stands in PRESENTER_ZONE.chibi

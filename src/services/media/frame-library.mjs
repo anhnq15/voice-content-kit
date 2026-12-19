@@ -14,6 +14,10 @@ const types = {
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.mp4': 'video/mp4',
 };
 const ajv = new Ajv({ allErrors: true });
+// Several packs stop every animation at its end state under prefers-reduced-motion: reduce.
+// Chromium takes that preference from the render host, so a host with "Reduce motion" on drew a
+// still page. A video is not interactive, so pack pages always play their animation.
+const REDUCED_MOTION = /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/gu;
 
 export function framePresentation(pack, id) {
   const { modes, default: selected } = pack.presentation ?? {};
@@ -240,7 +244,7 @@ export function frameSamplePage(template, { chibiImages } = {}) {
 
 function libraryPage(template, input, segments, chibiImages, gallery = false) {
   const { frameLibrary: pack, presentation } = template;
-  const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
+  const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)).replace(REDUCED_MOTION, '@media not all'));
   if (pack.character) {
     const snapshot = chibiImages?.motion;
     if (snapshot?.rig !== pack.character.rig) throw new Error('Frame library Chibi rig is missing from the run snapshot');

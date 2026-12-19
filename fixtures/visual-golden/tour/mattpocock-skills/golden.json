@@ -50,7 +50,8 @@
     {
       "frame": 525,
       "file": "frame-000525.png",
-      "note": "middle of scene 4 installation-options: topic chip rail mid-marquee and progress bar"
+      "note": "middle of scene 4 installation-options: topic chip rail mid-marquee and progress bar",
+      "knownDifference": "The bullets are plain text without a ds-* font class. Legacy draws them in the host system-ui, SF Pro on the macOS that shot the golden, where the second bullet fits on one line. The kit draws plain Tour text in the bundled Be Vietnam Pro so macOS and Ubuntu render alike, and the wider face wraps that bullet to two lines (0.9014 on macOS, 0.8986 on Ubuntu). Measured and reported, not asserted."
     },
     {
       "frame": 612,

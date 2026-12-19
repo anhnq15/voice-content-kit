@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { stringify } from 'yaml';
+import { ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, resolveTemplate } from '../src/app/index.mjs';
+import { validate } from '../src/contracts/index.mjs';
+import { slideLayouts } from '../src/contracts/slide-styles.mjs';
+import { validateTemplatePlan } from '../src/services/template.mjs';
+
+const exec = promisify(execFile);
+const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
+const templates = fileURLToPath(new URL('../templates/', import.meta.url));
+
+const speech = `#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { join } = require('node:path');
+const args = process.argv.slice(3);
+const value = (flag) => args[args.indexOf(flag) + 1];
+if (args.includes('--check')) {
+  console.log('vieneu-parity-fixture');
+} else {
+  const jobs = readFileSync(value('--test_list'), 'utf8').trim().split('\\n').map(JSON.parse);
+  for (const [index, { id }] of jobs.entries()) {
+    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+      'sine=frequency=' + (440 + 40 * index) + ':sample_rate=24000', '-t', process.env.PARITY_SECONDS || '0.6', join(value('--res_dir'), id + '.wav')]);
+  }
+}
+`;
+
+const metadata = { title: 'Mẫu video', description: 'Kiểm thử mẫu video.', hashtags: ['#Kit'] };
+const layouts = {
+  title: { kind: 'title', heading: 'Mở đầu', subheading: 'Giới thiệu nhanh' },
+  bullets: { kind: 'bullets', heading: 'Ba ý chính', items: ['Một', 'Hai', 'Ba'] },
+  workflow: { kind: 'workflow', heading: 'Luồng xử lý', steps: [{ title: 'Nhận', detail: 'Nhận dữ liệu' }, { title: 'Xử lý', detail: 'Chạy tác vụ' }] },
+  code: { kind: 'code', heading: 'Mã nguồn', lines: ['const a = 1;', 'run(a);'], lang: 'js', highlight: [2] },
+  comparison: { kind: 'comparison', heading: 'So sánh', left: { title: 'Cũ', points: ['Chậm'] }, right: { title: 'Mới', points: ['Nhanh'] } },
+  quiz: { kind: 'quiz', heading: 'Chọn đáp án', options: ['A', 'B', 'C'], answer: 2, explanation: 'B đúng' },
+  stat: { kind: 'stat', heading: 'Số liệu', value: 40, unit: '%', label: 'Giảm độ trễ' },
+  timeline: { kind: 'timeline', heading: 'Lịch sử', items: [{ time: '2024', label: 'Ra mắt' }, { time: '2025', label: 'Bản 2', status: 'ok' }] },
+  chart: { kind: 'chart', heading: 'Biểu đồ', chart: 'bar', items: [{ label: 'A', value: 3 }, { label: 'B', value: 5 }] },
+  logos: { kind: 'logos', heading: 'Công cụ', items: [{ label: 'Node' }, { label: 'Remotion' }] },
+  stickman: { kind: 'stickman', heading: 'Nhân vật', keyword: 'API', action: 'point', prop: 'screen' },
+  terminal: { kind: 'terminal', heading: 'Cài đặt', command: 'npm install kit', output: ['added 1 package'] },
+  kinetic: { kind: 'kinetic', heading: 'Nhấn mạnh', phrases: ['Nhanh', 'Gọn'] },
+  sketch: { kind: 'sketch', heading: 'Phác thảo', steps: ['Ý tưởng', 'Bản nháp'] },
+};
+const slidePlan = (kinds) => ({
+  schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
+  scenes: kinds.map((kind) => ({ id: `scene-${kind}`, narration: `Cảnh ${kind} trình bày một ý ngắn gọn.`, layout: layouts[kind] })),
+});
+
+async function loadTemplate(id) {
+  return resolveTemplate(join(templates, id));
+}
+
+test('Slide styles accept only their own scene kinds and algorithm needs a walkthrough plus code', async () => {
+  for (const [style, id] of [['standard', 'editorial-vertical'], ['mixed-a', 'slide-mixed-a'], ['algorithm', 'slide-algorithm']]) {
+    const template = await loadTemplate(id);
+    const kinds = slideLayouts[style].filter((kind) => kind !== 'image' && kind !== 'repo');
+    if (style === 'algorithm') {
+      assert.ok(validateTemplatePlan(template, slidePlan(kinds), 'plan'));
+      assert.throws(() => validateTemplatePlan(template, slidePlan(['title', 'bullets', 'quiz']), 'plan'), /algorithm walkthrough/u);
+      assert.throws(() => validateTemplatePlan(template, slidePlan([...kinds, 'chart']), 'plan'), /outside algorithm/u);
+    } else {
+      assert.ok(validateTemplatePlan(template, slidePlan(kinds), 'plan'), style);
+    }
+    if (style === 'standard') {
+      assert.throws(() => validateTemplatePlan(template, slidePlan([...kinds, 'stickman']), 'plan'), /outside standard/u);
+    }
+  }
+});
+
+async function project(t, responses, extraEnv = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'contentkit-parity-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pythonBin = join(root, 'voice.cjs');
+  await writeFile(pythonBin, speech, { mode: 0o700 });
+  const prompts = [];
+  let calls = 0;
+  const server = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/v1/catalog') {
+      res.end(JSON.stringify({ entries: [{ workspace_id: 'parity', provider: 'codex', status: 'ready' }] }));
+      return;
+    }
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    prompts.push(JSON.parse(body).prompt);
+    const next = responses[Math.min(calls, responses.length - 1)];
+    calls += 1;
+    res.end(JSON.stringify({ run_id: `parity-${calls}`, provider: 'codex', text: JSON.stringify(next) }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await writeFile(join(root, 'contentkit.yaml'), stringify({
+    schemaVersion: 1,
+    ai: { active: 'wrapper', profiles: { wrapper: {
+      transport: 'ai-cli-wrapper', baseUrl: `http://127.0.0.1:${server.address().port}`, provider: 'codex', workspaceId: 'parity',
+    } } },
+    captions: { mode: 'segment', language: 'vi' },
+    tts: { defaultProfileByLanguage: { vi: 'fixture' }, profiles: { fixture: {
+      engine: 'vieneu', language: 'vi', pythonBin, model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo', voice: { kind: 'model-default' },
+    } } },
+  }));
+  const env = { ...process.env, ...extraEnv, [ENV_LOCK_FILE]: join(root, 'host.lock'), [ENV_LOCK_STATE_DIR]: join(root, 'lock-state') };
+  async function cliRun(args) {
+    const child = spawn(process.execPath, [cli, ...args, '--json'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    const [code] = await once(child, 'close');
+    assert.ok(stdout.trim(), stderr);
+    return { code, output: validate('command-result/v1', JSON.parse(stdout)), stderr };
+  }
+  const pack = async (id, size) => {
+    const target = join(root, id);
+    await cp(join(templates, id), target, { recursive: true });
+    const manifest = join(target, 'template.yaml');
+    await writeFile(manifest, (await readFile(manifest, 'utf8'))
+      .replace(/width: \d+/u, `width: ${size.width}`).replace(/height: \d+/u, `height: ${size.height}`)
+      .replace(/fps: \d+/u, 'fps: 6'));
+    return target;
+  };
+  return { root, cliRun, pack, prompts, calls: () => calls, setResponses: (next) => { responses = next; calls = 0; }, runs: join(root, 'data/runs'), exports: join(root, 'exports') };
+}
+
+async function probe(file) {
+  const { stdout } = await exec('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration',
+    '-of', 'json', file]);
+  const info = JSON.parse(stdout);
+  return {
+    duration: Number(info.format.duration),
+    video: info.streams.find(({ codec_type: type }) => type === 'video'),
+    audio: info.streams.find(({ codec_type: type }) => type === 'audio'),
+  };
+}
+
+test('Slide Hỗn hợp A renders every scene kind to an MP4 with audio', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, [slidePlan(slideLayouts['mixed-a'].filter((kind) => kind !== 'image'))]);
+  const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Nội dung kiểm thử cho mọi loại cảnh.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  const { video } = output.data;
+  const info = await probe(video.output);
+  assert.equal(info.video.width, 360);
+  assert.equal(info.video.height, 640);
+  assert.ok(info.audio);
+  assert.ok(info.duration >= 14 * 0.6 - 0.5);
+  t.diagnostic(`Slide mixed-a: ${info.duration}s ${info.video.width}x${info.video.height}`);
+});
+
+const tourPage = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#0b1020;color:#e6edf3;font-family:sans-serif}
+section{margin:40px;padding:30px;border:2px solid #3b82f6;font-size:42px}
+pre{font-size:34px}
+</style></head><body>
+<section id="intro" data-tour-focus>Giới thiệu công cụ chạy cục bộ</section>
+<section id="code" data-tour-focus><pre><span data-line="1">npm install kit</span>
+<span data-line="2">kit run</span></pre></section>
+<section id="result" data-tour-focus>Kết quả hiển thị ngay</section>
+</body></html>`;
+const tourPlan = {
+  schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
+  camera: { padding: 24, transitionMs: 200, kenBurns: false },
+  scenes: [
+    { id: 'one', narration: 'Giới thiệu công cụ.', focus: { selector: '#intro' } },
+    { id: 'two', narration: 'Cài đặt và chạy.', focus: { selector: '#code' }, lineFocus: [2], emphasis: 'focus' },
+    { id: 'three', narration: 'Xem kết quả.', focus: { selector: '#result' }, annotation: 'circle' },
+  ],
+};
+
+test('Generated HTML Tour saves its page and camera, renders offline and keeps both in the snapshot', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, [{ html: tourPage }, tourPlan]);
+  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 2, 'page and camera are two separate AI phases');
+  assert.match(p.prompts[1], /#code/u);
+  const info = await probe(output.data.video.output);
+  assert.ok(info.audio);
+  assert.ok(info.duration > 1.5);
+  const state = JSON.parse(await readFile(join(p.runs, output.data.runId, 'run.json'), 'utf8'));
+  assert.ok(state.generation.tourPage, 'page checkpoint is stored with the run');
+});
+
+test('Generated HTML Tour rejects pages that need the network before Chromium starts', async (t) => {
+  const remote = tourPage.replace('<body>', '<body><img src="https://example.com/a.png">');
+  const p = await project(t, [{ html: remote }]);
+  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const { code, output } = await p.cliRun(['run', '--template-path', target, '--text', 'Nguồn.']);
+  assert.notEqual(code, 0);
+  assert.equal(output.ok, false);
+});
+
+async function frameHash(video, seconds) {
+  const { stdout } = await exec('ffmpeg', ['-v', 'error', '-ss', String(seconds), '-i', video, '-frames:v', '1',
+    '-f', 'image2pipe', '-vcodec', 'png', '-'], { encoding: 'buffer', maxBuffer: 20_000_000 });
+  assert.ok(stdout.length > 800, 'frame must contain rendered content');
+  return createHash('sha256').update(stdout).digest('hex');
+}
+
+test('Slide frames differ between code, terminal and chart scenes and keep captions', { timeout: 300_000 }, async (t) => {
+  const kinds = ['code', 'terminal', 'chart', 'stat'];
+  const p = await project(t, [slidePlan(kinds)], { PARITY_SECONDS: '2' });
+  const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Nguồn có số liệu 40 và 60.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  const hashes = await Promise.all(kinds.map((_, index) => frameHash(output.data.video.output, index * 2 + 1)));
+  assert.equal(new Set(hashes).size, kinds.length);
+});
+
+function trendingReadme(withNumbers) {
+  const filler = Array(14).fill('Demo giúp nhóm kiểm tra dữ liệu đầu vào và giải thích từng bước xử lý cho người mới bắt đầu.').join(' ');
+  return ['# Demo', filler, '## Cài đặt', '```sh', 'npm install demo-kit', 'demo-kit run', '```',
+    withNumbers ? 'Độ trễ giảm 40 phần trăm so với 60 phần trăm trước đó.' : 'Công cụ chạy hoàn toàn cục bộ.',
+    filler].join('\n\n');
+}
+function trendingPlan(kinds) {
+  const narration = (i) => `Cảnh ${i} ` + Array(6).fill(`bước ${i} giải thích một ý riêng của repo`).join(' ');
+  const scenes = [{ kind: 'repo', heading: 'Demo', repository: 'org/demo', subheading: 'Giới thiệu' }, layouts.workflow,
+    ...kinds.map((kind) => layouts[kind])];
+  return {
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
+    scenes: scenes.map((layout, i) => ({ id: `trending-${i}`, narration: narration(i), layout })),
+  };
+}
+
+async function trendingProject(t, plans, withNumbers) {
+  const p = await project(t, plans, { PARITY_SECONDS: "21" });
+  const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
+  const text = trendingReadme(withNumbers);
+  const digest = createHash('sha256').update(text).digest('hex');
+  const dir = join(p.root, 'data', 'snapshots');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, `${snapshotId}.json`), JSON.stringify({
+    schemaVersion: 1, snapshotId, kind: 'url', collector: 'github-trending', state: 'ready',
+    reader: 'github-readme', sourceKey: 'github:org/demo', sourceHash: digest, sha256: digest,
+    provenance: { repo: { displayName: 'org/demo' } }, text,
+  }));
+  return { p, snapshotId };
+}
+
+for (const [id, withNumbers, kinds] of [
+  ['slide-algorithm', false, ['terminal', 'code', 'comparison', 'sketch', 'quiz', 'stickman']],
+  ['slide-mixed-a', true, ['terminal', 'stat', 'chart', 'timeline', 'logos', 'kinetic']],
+]) {
+  test(`GitHub Trending drives ${id} with a ${withNumbers ? 'numeric' : 'number-free'} README to a 150-180 s video`, { timeout: 600_000 }, async (t) => {
+    const plan = trendingPlan(kinds);
+    const terminal = plan.scenes.find(({ layout }) => layout.kind === 'terminal');
+    if (terminal) terminal.layout = { ...terminal.layout, command: 'npm install demo-kit', output: ['added 1 package'] };
+    const codeScene = plan.scenes.find(({ layout }) => layout.kind === 'code');
+    if (codeScene) codeScene.layout = { ...codeScene.layout, lines: ['demo-kit run'], highlight: [1] };
+    const stat = plan.scenes.find(({ layout }) => layout.kind === 'stat');
+    if (stat) stat.layout = { ...stat.layout, value: 40 };
+    const chart = plan.scenes.find(({ layout }) => layout.kind === 'chart');
+    if (chart) chart.layout = { ...chart.layout, items: [{ label: 'Trước', value: 60 }, { label: 'Sau', value: 40 }] };
+    const { p, snapshotId } = await trendingProject(t, [plan], withNumbers);
+    const target = await p.pack(id, { width: 360, height: 640 });
+    const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--snapshot-id', snapshotId]);
+    assert.equal(code, 0, JSON.stringify(output) + stderr);
+    const info = await probe(output.data.video.output);
+    assert.ok(info.duration >= 150 && info.duration < 180, String(info.duration));
+    assert.ok(info.audio);
+    t.diagnostic(`${id}: ${info.duration}s ${info.video.width}x${info.video.height}`);
+  });
+}
+
+test('GitHub Trending rejects chart values that the README does not contain', { timeout: 300_000 }, async (t) => {
+  const plan = trendingPlan(['terminal', 'chart', 'timeline', 'logos', 'kinetic', 'sketch']);
+  plan.scenes.find(({ layout }) => layout.kind === 'terminal').layout.command = 'npm install demo-kit';
+  plan.scenes.find(({ layout }) => layout.kind === 'chart').layout.items = [{ label: 'A', value: 77 }, { label: 'B', value: 88 }];
+  const { p, snapshotId } = await trendingProject(t, [plan], false);
+  const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  const { code, output } = await p.cliRun(['run', '--template-path', target, '--snapshot-id', snapshotId]);
+  assert.notEqual(code, 0);
+  assert.equal(output.error?.code, 'trending_needs_review');
+});
+
+const wideTourPage = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff7e6;color:#222;font-family:serif;display:flex;flex-wrap:wrap}
+div{width:46%;margin:2%;padding:24px;background:#ffd166;font-size:38px;box-sizing:border-box}
+</style></head><body>
+<div id="intro" data-tour-focus>Giới thiệu bố cục hai cột</div>
+<div id="code" data-tour-focus><pre><span data-line="1">npm install kit</span>
+<span data-line="2">kit run</span></pre></div>
+<div id="result" data-tour-focus>Kết quả ở cột bên phải</div>
+</body></html>`;
+const effectPlan = structuredClone(tourPlan);
+effectPlan.scenes[0].cursor = { from: { x: 100, y: 100 }, to: { x: 500, y: 300 }, kind: 'click' };
+
+test('Generated HTML Tour handles two different layouts with the same focus IDs and cursor, annotation and line effects', { timeout: 400_000 }, async (t) => {
+  const first = await project(t, [{ html: tourPage }, effectPlan]);
+  const second = await project(t, [{ html: wideTourPage }, effectPlan]);
+  const results = [];
+  for (const p of [first, second]) {
+    const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+    const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+    assert.equal(code, 0, JSON.stringify(output) + stderr);
+    results.push(output.data.video.output);
+  }
+  assert.notEqual(await frameHash(results[0], 1), await frameHash(results[1], 1));
+});
+
+test('Generated HTML Tour resumes after a failed camera phase without asking for the page again', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, [{ html: tourPage }, { scenes: [] }]);
+  const target = await p.pack('html-tour-generated', { width: 1080, height: 1920 });
+  const failed = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+  assert.notEqual(failed.code, 0);
+  const [runId] = await readdir(p.runs);
+  p.setResponses([tourPlan]);
+  const resumed = await p.cliRun(['resume', '--run-id', runId]);
+  assert.equal(resumed.code, 0, JSON.stringify(resumed.output) + resumed.stderr);
+  assert.equal(p.calls(), 1, 'only the camera phase is requested again');
+  assert.match(p.prompts.at(-1), /Camera phase/u);
+  assert.ok(resumed.output.data.video?.output ?? resumed.output.data.runId);
+});

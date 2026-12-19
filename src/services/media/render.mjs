@@ -22,6 +22,7 @@ const entries = {
 };
 const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
 const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
+const slideSources = [new URL('../../../runtime/slide-layouts.jsx', import.meta.url)];
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url), repoPagesSource];
 const frameSources = [
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
@@ -63,6 +64,9 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     }
     for (const { layout } of (tour || frame) ? [] : plan.scenes) {
       if (layout.kind === 'image') imageIds.add(layout.assetId);
+      if (layout.kind === 'logos') for (const { assetId } of layout.items) {
+        if (assetId) imageIds.add(assetId);
+      }
     }
     const allowedImageExts = frame ? FRAME_AVATAR_EXTENSIONS : extensions;
     for (const id of imageIds) {
@@ -86,8 +90,10 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     timing: measured,
     scenes: plan.scenes,
     cues: captions.cues,
+    ...(template.manifest.slideStyle && { slideStyle: template.manifest.slideStyle }),
     ...(plan.flow && { flow: plan.flow }),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
+    ...(template.tourTargets && { generatedTour: true }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
@@ -133,7 +139,7 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 }
 
 export async function renderVersion(composition = 'editorial-slides') {
-  const extra = { 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
+  const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
   const sources = [entries[composition], repoCaptionSource, ...extra];
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }

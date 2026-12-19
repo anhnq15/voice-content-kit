@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
+import { slideLayouts } from './slide-styles.mjs';
 import Ajv2020 from 'ajv/dist/2020.js';
 
 const ajv = new Ajv({ allErrors: true, strictRequired: false });
@@ -67,25 +68,22 @@ export function validate(name, value, location = name) {
   return value;
 }
 
-export function promptSchema(name, { chibi = false, frameLibrary = false, repoCard = false } = {}) {
+export function promptSchema(name, { chibi = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
-    if (chibi) {
-      prompt.required.push('flow');
-    } else {
-      delete prompt.properties.flow;
-      delete prompt.definitions.flow;
-      delete prompt.definitions.flowLayout;
-      const layout = prompt.properties.scenes.items.properties.layout;
-      layout.oneOf = layout.oneOf.filter((entry) => entry.$ref !== '#/definitions/flowLayout');
-    }
-    if (!repoCard) {
-      const layout = prompt.properties.scenes.items.properties.layout;
-      for (const key of ['repo', 'workflow', 'code']) {
-        delete prompt.definitions[key];
-        layout.oneOf = layout.oneOf.filter((entry) => entry.$ref !== `#/definitions/${key}`);
-      }
+    const kinds = chibi ? ['title', 'bullets', 'image', 'flowLayout']
+      : slideStyle ? [...slideLayouts[slideStyle]]
+      : repoCard ? ['title', 'bullets', 'image', 'repo', 'workflow', 'code'] : ['title', 'bullets', 'image'];
+    if (trending && !kinds.includes('repo')) kinds.push('repo');
+    if (!assets && kinds.includes('image')) kinds.splice(kinds.indexOf('image'), 1);
+    if (chibi) prompt.required.push('flow');
+    else delete prompt.properties.flow;
+    const definitions = new Set(['id', 'text', 'shortText', ...kinds, ...(chibi ? ['flow'] : [])]);
+    const layout = prompt.properties.scenes.items.properties.layout;
+    layout.oneOf = layout.oneOf.filter(({ $ref }) => kinds.includes($ref.split('/').at(-1)));
+    for (const key of Object.keys(prompt.definitions)) {
+      if (!definitions.has(key)) delete prompt.definitions[key];
     }
     return prompt;
   }
@@ -96,10 +94,29 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
   const prompt = structuredClone(schema);
   if (name === 'tour-plan/v1' && !chibi) {
     delete prompt.properties.scenes.items.properties.chibi;
-    delete prompt.definitions.box;
+    if (!generatedTour) delete prompt.definitions.box;
+  }
+  if (name === 'tour-plan/v1' && generatedTour) {
+    const scene = prompt.properties.scenes.items;
+    scene.required = scene.required.filter((key) => key !== 'page' && key !== 'viewport');
+    delete scene.properties.page;
+    delete scene.properties.viewport;
+    scene.properties.focus = { type: 'object', additionalProperties: false, required: ['selector'],
+      properties: { selector: { type: 'string' } } };
+    delete prompt.properties.camera.properties.theme;
   }
   if (name === 'frame-plan/v1') {
-    if (!frameLibrary) delete prompt.properties.scenes.items.properties.data;
+    const scene = prompt.properties.scenes.items;
+    if (!frameLibrary) delete scene.properties.data;
+    if (trendingFrame) {
+      for (const key of ['repo', 'workflow', 'code', 'bullets', 'title']) definitions.push(key);
+      scene.properties.layout.oneOf = scene.properties.layout.oneOf.map(({ $ref }) => ({ $ref: $ref.replace(slide.$id, '') }));
+      scene.required.push('layout');
+      for (const key of ['audio', 'branding', 'outro', 'captions']) delete prompt.properties[key];
+      for (const key of ['caption', 'captions', 'overlay', 'transition', 'sfx']) delete scene.properties[key];
+    } else {
+      delete scene.properties.layout;
+    }
     if (chibi) {
       if (!prompt.properties.scenes.items.required.includes('chibi')) {
         prompt.properties.scenes.items.required.push('chibi');
@@ -136,6 +153,19 @@ export function validatePlan(name, plan, assetIds, location) {
     if (scene.layout?.kind === 'image' && !assetIds.has(scene.layout.assetId)) {
       throw new Error(`${location}/scenes/${index}/layout/assetId is absent from template assets`);
     }
+    const layout = scene.layout;
+    if (name === 'slide-plan/v1' && layout?.kind === 'logos'
+      && layout.items.some(({ assetId }) => assetId && !assetIds.has(assetId))) {
+      throw new Error(`${location}/scenes/${index}/layout/items names an absent asset`);
+    }
+    if (name === 'slide-plan/v1' && [
+      layout?.kind === 'quiz' && layout.answer > layout.options.length,
+      layout?.kind === 'code' && layout.highlight?.some((line) => line > layout.lines.length),
+      layout?.kind === 'terminal' && layout.highlight > 1 + (layout.output?.length ?? 0),
+      layout?.kind === 'stickman' && layout.prop === 'panel' && ![layout.panelKind, layout.panelTitle, layout.panelLines].every(Boolean),
+      layout?.kind === 'chart' && layout.chart === 'donut'
+        && (layout.items.some(({ value }) => value < 0) || !layout.items.some(({ value }) => value > 0)),
+    ].some(Boolean)) throw new Error(`${location}/scenes/${index}/layout contains invalid references or chart values`);
     if (name === 'ads-plan/v1') {
       const singleAssetId = scene.data?.imageAssetId;
       if (singleAssetId !== undefined && !assetIds.has(singleAssetId)) {

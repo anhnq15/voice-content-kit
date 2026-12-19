@@ -425,7 +425,8 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
-  const repoWords = renderer?.repoCard && repoCaption(cue, sample);
+  const repoWords = (renderer?.repoCard || window.layout) && repoCaption(cue, sample);
+  const code = library && window.layout?.kind === 'code' ? window.layout.lines : null;
   const captions = captionStyleFor(window, frameConfig?.captions);
   const captionOpts = library?.captionBottom
     ? { ...captions, bottomPx: library.captionBottom, maxLines: 2 }
@@ -434,6 +435,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const branding = {
     ...frameConfig?.branding,
     enabled: brandingEnabled,
+    ...(window.layout && style?.brandLabel !== undefined && { label: style.brandLabel }),
     ...(window.overlay?.label !== undefined ? { label: window.overlay.label } : {}),
   };
   const isFinalWindow = window.index === windows.length - 1;
@@ -503,6 +505,11 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         scale={scale}
       />
       <BrandingOverlay seed={window.id} branding={branding} assets={assets} scale={scale} />
+      {code && <pre style={{ position: 'absolute', left: '5%', right: '5%', top: '8%',
+        margin: 0, padding: 24 * scale, borderRadius: 18 * scale, color: '#a9f4dc', background: '#071524ef',
+        font: `${23 * scale}px/1.35 monospace`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        {code.join('\n')}
+      </pre>}
       <CaptionOverlay cue={repoWords ? { ...cue, text: repoWords.words.join(' ') } : cue} options={captionOpts} scale={scale} />
     </AbsoluteFill>
   );

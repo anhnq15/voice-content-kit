@@ -46,6 +46,8 @@ try {
     'templates/html-tour-chibi/assets/chibi-neutral.webp',
     'templates/html-tour-chibi/assets/chibi-point-right.webp',
     'templates/html-tour-chibi/examples/plan.json',
+    'templates/slide-mixed-a/template.yaml', 'templates/slide-algorithm/script-prompt.md',
+    'templates/html-tour-generated/template.yaml',
     'templates/frame-chibi/template.yaml',
     'templates/frame-chibi/script-prompt.md',
     'templates/frame-chibi/assets/api-flow.html',
@@ -111,7 +113,7 @@ try {
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
     'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'frame-story-mascot',
-    'html-tour-chibi', 'repo-card', 'repo-frame', 'repo-tour', check.id,
+    'html-tour-chibi', 'html-tour-generated', 'repo-card', 'repo-frame', 'repo-tour', 'slide-algorithm', 'slide-mixed-a', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
   const compare = join(installed, 'templates', 'frame-library', 'frame-compare-a-b');

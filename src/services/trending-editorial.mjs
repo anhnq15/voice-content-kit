@@ -11,8 +11,17 @@ const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
 
 export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
 
+export function supportsTrendingFrameLibrary({ manifest, frameLibrary }) {
+  return Boolean(frameLibrary && !frameLibrary.playback && !frameLibrary.character
+    && manifest.renderer?.composition === 'frame' && manifest.inputs.includes('url'));
+}
+
+export function supportsTrendingEditorial(template) {
+  return template.manifest.githubTrendingEditorial === true || supportsTrendingFrameLibrary(template);
+}
+
 export function usesTrendingEditorial(source, template) {
-  return source.collector === 'github-trending' && template.manifest.githubTrendingEditorial === true;
+  return source.collector === 'github-trending' && supportsTrendingEditorial(template);
 }
 
 export function assertTrendingSource(source, template, video = false) {
@@ -20,7 +29,7 @@ export function assertTrendingSource(source, template, video = false) {
   if (!template.manifest.inputs.includes(source.kind) || (video && !usesTrendingEditorial(source, template))
       || template.manifest.id === 'editorial-chibi-vertical') {
     throw new CliError('invalid_arguments',
-      'GitHub Trending dùng repo-card (Slide), repo-tour (HTML Tour) hoặc repo-frame (Frame).', {
+      'Chọn mẫu có hỗ trợ GitHub Trending, chẳng hạn repo-card, repo-tour, repo-frame hoặc mẫu thư viện Frame tương thích.', {
       exitCode: 2,
     });
   }
@@ -99,14 +108,20 @@ function documentedCode(text) {
   return documented;
 }
 
-export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
+function frameDataCommands(data) {
+  if (typeof data === 'string') return data.split('\n').map(stripShellPrompt).filter((line) => shellCommand.test(line));
+  return data && typeof data === 'object' ? Object.values(data).flatMap(frameDataCommands) : [];
+}
+
+export function validateTrendingPlan(plan, source, tempo, measuredRevision, template) {
   const { scenes } = plan;
   if (scenes.length < MIN_SCENES || scenes.length > MAX_SCENES) {
     throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${MAX_SCENES} cảnh với các ý riêng biệt.`);
   }
   const repository = source.provenance.repo?.displayName
     ?? source.sourceKey.slice('github:'.length);
-  if (scenes[0].layout.repository.toLowerCase() !== repository.toLowerCase()
+  if (scenes.some(({ layout }) => !layout)
+      || scenes[0].layout.repository?.toLowerCase() !== repository.toLowerCase()
       || !scenes.some(({ layout }) => layout.kind === 'workflow')) {
     throw new TrendingRevision(`Mở đầu bằng đúng repo ${repository} và thêm cảnh workflow giải thích cơ chế.`);
   }
@@ -122,10 +137,37 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision) {
     }
   }
   const sourceLines = documentedCode(source.text);
-  const code = scenes.filter(({ layout }) => layout.kind === 'code').flatMap(({ layout }) => layout.lines);
+  const code = scenes.flatMap(({ layout }) => {
+    if (layout.kind === 'code') return layout.lines;
+    if (layout.kind === 'terminal') return [layout.command];
+    return [];
+  });
+  const isDocumentedCommand = (line) => {
+    const command = stripShellPrompt(line);
+    return shellCommand.test(command) && sourceLines.has(command);
+  };
   const hasCommand = [...sourceLines].some((line) => line.length <= 120 && shellCommand.test(line));
-  if ((hasCommand && code.length === 0) || code.some((line) => !sourceLines.has(stripShellPrompt(line)))) {
+  const embedded = template?.frameLibrary ? scenes.flatMap(({ data }) => frameDataCommands(data)) : [];
+  if ((hasCommand && !code.some(isDocumentedCommand))
+      || [...code, ...embedded].some((line) => !sourceLines.has(stripShellPrompt(line)))) {
     throw new TrendingRevision('Thêm cảnh cài đặt hoặc chạy thử và chép nguyên văn các dòng lệnh từ README.');
+  }
+  const chart = template?.manifest.id;
+  const slideValues = scenes.flatMap(({ layout }) => layout.kind === 'stat' ? [layout.value]
+    : layout.kind === 'chart' ? layout.items.map(({ value }) => value) : []);
+  const frameValues = chart === 'frame-data-chart-nyt'
+    ? scenes.flatMap(({ data }) => data.data.map(({ value }) => value))
+    : chart === 'frame-nyt-graph' ? scenes.flatMap(({ data }) => [...data.values, ...data.rates]) : [];
+  const chartValues = [...slideValues, ...frameValues];
+  if (chartValues.length) {
+    const available = new Set([repo?.stars, repo?.forks]);
+    for (const token of source.text.match(/-?\d+(?:[.,]\d+)*/gu) ?? []) {
+      available.add(Number(token.replace(',', '.')));
+      if (/^-?\d{1,3}(?:[.,]\d{3})+$/u.test(token)) available.add(Number(token.replace(/[.,]/gu, '')));
+    }
+    if (chartValues.some((value) => !available.has(value))) {
+      throw new TrendingRevision('Chỉ điền số liệu biểu đồ đã có trong README hoặc thống kê repo. Nguồn thiếu số liệu cần được xem xét.');
+    }
   }
   const narration = scenes.map(({ narration }) => narration.trim());
   if (new Set(narration.map((text) => text.toLowerCase())).size !== narration.length) {

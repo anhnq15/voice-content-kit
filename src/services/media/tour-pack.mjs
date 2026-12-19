@@ -19,7 +19,9 @@ const LOCAL_PATH = /^[A-Za-z0-9._ /-]+$/;
 const MAX_PREPARED_BYTES = 96_000_000;
 const CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const STATIC_CSS = '*, *::before, *::after { animation: none !important; transition: none !important; }' +
-  'html { overflow: hidden !important; } [data-contentkit-hidden] { visibility: hidden !important; opacity: 0 !important; }';
+  'html { overflow: hidden !important; } [data-contentkit-line] { background: #794d14 !important; color: #fff !important; }' +
+  '[data-contentkit-emphasis] { box-shadow: inset 0 0 0 4px #ffd575, inset 0 0 32px #fdb35755 !important; }' +
+  '[data-contentkit-hidden] { visibility: hidden !important; opacity: 0 !important; }';
 
 function fail(owner, reason) {
   throw new Error(`Tour pack ${owner}: ${reason}`);
@@ -179,6 +181,12 @@ export function resolveTourScenes(plan, template, location, { preparePages = fal
     if (focus.x + focus.width > viewport.width || focus.y + focus.height > viewport.height) {
       throw new Error(`${field}/focus leaves the snapshot viewport`);
     }
+    if (scene.cursor && [scene.cursor.from, scene.cursor.to].some(({ x, y }) => x >= viewport.width || y >= viewport.height)) {
+      throw new Error(`${field}/cursor leaves the snapshot viewport`);
+    }
+    if ((scene.lineFocus || scene.emphasis) && !focus.selector) {
+      throw new Error(`${field}/focus/selector is required for line focus or emphasis`);
+    }
     const box = chibi?.highlight;
     if (box && (box.x < focus.x || box.y < focus.y
       || box.x + box.width > focus.x + focus.width || box.y + box.height > focus.y + focus.height)) {
@@ -201,6 +209,15 @@ export function resolveTourScenes(plan, template, location, { preparePages = fal
       const id = match.attr('data-contentkit-focus') ?? scene.id;
       match.attr('data-contentkit-focus', id);
       selectors.set(key, id);
+    }
+    if (scene.lineFocus) {
+      const target = pages.get(scene.page)(focus.selector);
+      const lines = target.find('[data-line]');
+      const plain = target.is('pre') ? target : target.find('pre').first();
+      if (scene.lineFocus.some((line) => lines.length ? !lines.filter(`[data-line="${line}"]`).length
+        : line > plain.text().split('\n').length || !plain.length)) {
+        throw new Error(`${field}/lineFocus names a missing code line in the focus element`);
+      }
     }
     return { ...scene, focusId: selectors.get(key) };
   });

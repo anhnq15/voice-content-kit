@@ -3,16 +3,16 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
-import { atomicWrite, json, readBounded } from '../services/files.mjs';
+import { atomicWrite, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
-import { assemblePrompt, decodePlan } from '../services/generation.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import {
   assertTrendingSource, reviseTrendingDuration, TrendingRevision,
   trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
 } from '../services/trending-editorial.mjs';
-import { assertTemplateCapability, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
+import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
@@ -119,7 +119,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     });
   }
 
-  async function runGeneration(run, { signal, onEvent, resendUnknown = false, correlationId, releaseOnVerifiedPreEffectFailure } = {}) {
+  async function runGeneration(run, options) {
+    const next = await runGenerationStage(run, options);
+    return next.state === 'prepared' ? runGenerationStage(next, { ...options, resendUnknown: false }) : next;
+  }
+
+  async function runGenerationStage(run, { signal, onEvent, resendUnknown = false, correlationId, releaseOnVerifiedPreEffectFailure } = {}) {
     const { id } = run;
     const effectiveCorrelationId = correlationId ?? run.correlationId;
     const headerCorrelationId = effectiveCorrelationId ?? id;
@@ -162,6 +167,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     const { source: snapshot, template } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
+    const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
     const editorial = usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
@@ -294,9 +300,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan) => {
       let plan;
       let count;
+      let html;
       try {
-        plan = decodePlan(text, template);
-        if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured);
+        if (tourPagePhase) html = decodeTourPage(text);
+        else plan = decodePlan(text, template);
+        if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
         if (canFailoverInvalidPlan) {
@@ -306,6 +314,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         }
         await update('failed', attempt, { code: 'invalid_plan' });
         return { committed: false, failover: false, error };
+      }
+      if (tourPagePhase) {
+        signal?.throwIfAborted();
+        run.generation = { ...run.generation, tourPage: { html, sha256: sha256(html), attemptId: attempt.id } };
+        Object.assign(attempt, { state: 'completed', code: 'tour_page_completed' });
+        await update('prepared');
+        return { committed: true, run };
       }
       if (editorial && run.video) {
         // Verify the actual audio with the pinned voice before committing a plan or rendering frames.
@@ -433,7 +448,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const hasFallback = index + 1 < candidates.length;
         const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
         const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback) : '';
-        const { prompt, ...size } = assemblePrompt(snapshot, template, run.generation, round > 0, guidance);
+        const { prompt, ...size } = tourPagePhase
+          ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0)
+          : assemblePrompt(snapshot, template, run.generation, round > 0, guidance);
 
         let token;
         let attempt;
@@ -698,9 +715,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     let lineage = null;
     if (history) {
-      const separatePresentation = template.frameLibrary?.presenter === 'compare'
-          || (template.presentation?.chibi === false && (template.frameLibrary?.presenter === 'ads'
-            || (template.nativeChibiDisabled && !editorial)));
       const reservation = history.reserve({
         runId,
         requestId: options.commandRequestId ?? null,
@@ -713,7 +727,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         templateVersion: template.manifest.version,
         language: request.language,
         presentation: media?.presenter ? { chibi: true, chibiProfileHash: media.presenter.hash }
-          : separatePresentation ? template.presentation : undefined,
+          : dedupPresentation(template, editorial),
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,

@@ -91,6 +91,15 @@
             ]
           },
           "data": { "type": "object" },
+          "layout": {
+            "oneOf": [
+              { "$ref": "urn:contentkit:slide-plan:v1#/definitions/repo" },
+              { "$ref": "urn:contentkit:slide-plan:v1#/definitions/workflow" },
+              { "$ref": "urn:contentkit:slide-plan:v1#/definitions/code" },
+              { "$ref": "urn:contentkit:slide-plan:v1#/definitions/bullets" },
+              { "$ref": "urn:contentkit:slide-plan:v1#/definitions/title" }
+            ]
+          },
           "page": { "$ref": "#/definitions/id" },
           "transition": { "$ref": "#/definitions/transition" },
           "sfx": {

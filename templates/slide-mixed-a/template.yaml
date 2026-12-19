@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: slide-mixed-a
+title: Slide Hỗn hợp A
+version: 1.0.0
+slideStyle: mixed-a
+githubTrendingEditorial: true
+inputs: [topic, text, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+outputSchema: slide-plan/v1
+renderer: {kind: remotion, composition: editorial-slides, width: 1080, height: 1920, fps: 30}

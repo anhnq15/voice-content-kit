@@ -8,6 +8,7 @@ import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
 import { buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
 import { probeOutroVideo } from '../services/media/frame-audio.mjs';
+import { resolveFrameScenes } from '../services/media/frame-pack.mjs';
 import { mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
@@ -78,9 +79,12 @@ export async function measureTrendingVideo(run, artifacts, config, template, pla
     const ffmpegHash = settings.ffmpegHash ?? await hashFile(settings.tools.ffmpegBin, activeSignal);
     const checkFFmpeg = verifyFFmpeg(settings.tools, ffmpegHash, activeSignal);
     const { timing } = await loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal });
+    const outro = template.framePack && resolveFrameScenes(plan, template, 'trending plan').outro;
+    const outroAsset = renderer.repoCard?.outroAssetId ?? (outro?.enabled ? outro.assetId : null);
+    if (!outroAsset) return { seconds: timing.totalFrames / fps, outroSeconds: 0 };
     const stage = await mkdtemp(join(dir, '.outro-'));
     try {
-      const outroPath = await stageVerifiedAsset(template, renderer.repoCard.outroAssetId, stage);
+      const outroPath = await stageVerifiedAsset(template, outroAsset, stage);
       const { outroFrames } = await probeOutroVideo(outroPath, renderer, settings.tools, { env, signal: activeSignal });
       return { seconds: (timing.totalFrames + outroFrames) / fps, outroSeconds: outroFrames / fps };
     } finally {
@@ -112,6 +116,11 @@ export async function resumeVideo(
     assertTrendingSource(source, template, true);
     try {
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
+      if (template.frameLibrary && usesTrendingEditorial(source, template) && plan.scenes.some(({ layout }) => !layout)) {
+        throw new CliError('trending_needs_review', 'Lượt dựng cũ chưa có kịch bản Trending cho mẫu Frame này. Hãy tạo lượt dựng mới.', {
+          exitCode: 3,
+        });
+      }
       const renderer = { ...template.manifest.renderer, ...settings.geometry };
       const { fps, composition } = renderer;
       const captionProfile = planDisablesCaptions(plan, template)
@@ -178,7 +187,7 @@ export async function resumeVideo(
         }
         publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
       }
-      if (usesTrendingEditorial(source, template) && !durationInRange(renderedMedia?.durationSeconds)) {
+      if (usesTrendingEditorial(source, template) && !durationInRange(renderedMedia?.durationSeconds ?? publishTiming.totalFrames / publishTiming.fps)) {
         throw new CliError('trending_needs_review',
           'Video GitHub Trending phải dài từ 150 đến dưới 180 giây. Cần xem lại lời đọc hoặc tốc độ giọng.', { exitCode: 3 });
       }

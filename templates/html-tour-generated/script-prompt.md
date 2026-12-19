@@ -1,0 +1,1 @@
+Chuyển nguồn thành một trang giải thích tiếng Việt theo theme đã chọn. Mỗi vùng focus giải quyết một ý, có phân cấp chữ rõ và chừa khoảng trống quanh nội dung. Chia bố cục theo mạch câu chuyện. Camera đi lần lượt qua các ý, dùng lời đọc khác nhau, nhấn số liệu, vùng chính hoặc dòng code có trong trang khi cần.

@@ -1,0 +1,11 @@
+schemaVersion: 1
+id: html-tour-generated
+title: HTML Tour từ nội dung
+version: 1.0.0
+tourTheme: terminal
+inputs: [topic, text, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: script-prompt.md
+outputSchema: tour-plan/v1
+renderer: {kind: remotion, composition: html-tour, width: 1080, height: 1920, fps: 30}

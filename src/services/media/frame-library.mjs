@@ -224,7 +224,7 @@ function prepareMarkup($, owner, pack, data, depth = 0) {
   });
 }
 
-function preparePage(template, window, timing, cues, chibiImages) {
+function preparePage(template, window, timing, cues, chibiImages, gallery = false) {
   const { frameLibrary: pack, presentation } = template;
   const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
   if (pack.character) {
@@ -261,6 +261,7 @@ function preparePage(template, window, timing, cues, chibiImages) {
   prepareMarkup($, pack.entry, pack, data);
   const scripts = `window.__kitInput = ${scriptJSON(data)}; window.__kitPresenter = ${scriptJSON(segments)};
     window.__hvPlayed = true; window.__timelines = {};
+    window.__kitGallery = ${gallery ? pack.seconds : 'null'};
     window.addEventListener('error', (event) => { window.__kitError = event.message; });`;
   $('head').prepend(
     $('<meta>').attr({
@@ -301,6 +302,20 @@ export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) 
       ...(template.presentation.chibi && presenter === 'compare' && { captionBottom: 105 }),
     },
   };
+}
+
+export function frameGalleryPage(template) {
+  const scene = template.examples[0]?.scenes[0];
+  if (!scene) throw new Error('Frame preview requires a plan example');
+  const fps = 30;
+  const sampleRate = 48000;
+  const { seconds } = template.frameLibrary;
+  const timing = {
+    sampleRate, fps, totalFrames: Math.ceil(seconds * fps),
+    scenes: [{ startSample: 0, endSample: Math.ceil(seconds * sampleRate) }],
+  };
+  const [window] = frameWindows([scene], timing);
+  return preparePage(template, window, timing, [], undefined, true);
 }
 
 export function frameLibrarySound(pack, scenes, timing, audio) {

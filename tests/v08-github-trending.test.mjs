@@ -41,6 +41,7 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     '## Features', 'Demo phân tích đường dẫn nguồn và xác thực đầu ra. '.repeat(360),
     '## Installation', '```sh', `${command} # npm package`, '```',
     '## Quick start', 'Chạy `/demo-check` trước khi mở pull request để kiểm tra báo cáo và xem lỗi theo từng tệp.',
+    '## Benchmark', 'Fixture ghi nhận 12 kết quả hợp lệ và 7 kết quả cần xem lại.',
     '## Limitations', 'The offline mode requires a previously downloaded repository.',
   ].join('\n');
   const fixture = await createFixtureHttpServer(t, async ({ host, url, res }) => {
@@ -66,8 +67,10 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
     metadata: fixtureContentPlan.metadata, scenes,
   };
+  let nativeData;
   const gw = await createMockGateway(t, async ({ res, callIndex }) => {
-    const answer = { ...plan, scenes: callIndex === 1 ? [{ ...scenes[0], narration: 'Chỉ một cảnh.' }] : scenes };
+    const answer = { ...plan, scenes: callIndex === 1 ? [{ ...scenes[0], narration: 'Chỉ một cảnh.' }]
+      : nativeData ? scenes.map((scene) => ({ ...scene, page: 'layout', data: nativeData })) : scenes };
     res.end(JSON.stringify({ run_id: `repo-card-${callIndex}`, provider: 'codex', text: JSON.stringify(answer) }));
   });
   const project = await createTempProject(t, { baseUrl: gw.baseUrl });
@@ -91,7 +94,26 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   assert.equal(next.items[0].sourceKey, 'github:org/next');
   assert.equal(next.items[0].provenance.window, 'daily:python');
   assert.equal(next.provenance.alreadyUsedCount, 1);
-  assert.equal(gw.getCalls(), 4);
+  const catalog = await app.listTemplates({ details: true });
+  assert.equal(catalog.filter(({ id, composition, githubTrendingEditorial }) => composition === 'frame'
+    && githubTrendingEditorial && id !== 'repo-frame').length, 28);
+  nativeData = JSON.parse(await readFile(join(builtInTemplates, 'frame-library', 'frame-compare-a-b', 'plan.json'))).scenes[0].data;
+  const template = 'frame-compare-a-b';
+  const presentation = { chibi: false };
+  const native = await app.generate({ ...request, template, presentation });
+  assert.equal(native.state, 'completed');
+  assert.equal(native.template, 'frame-compare-a-b@1.0.0');
+  assert.match(gw.dispatches.at(-1).body.prompt, /"layout".*"sideA"/su);
+  for (const chibi of [false, true]) {
+    const result = await app.collect({ kind: 'github-trending', limit: 1, action: 'render', template, onlyNew: true, presentation: { chibi } });
+    assert.equal(result.items[0].sourceKey, chibi ? 'github:org/demo' : 'github:org/next');
+  }
+  assert.equal(gw.getCalls(), 5);
+  const chart = { ...request, template: 'frame-data-chart-nyt' };
+  nativeData = { title: 'Kết quả kiểm tra', data: [{ label: 'Hợp lệ', value: 12 }, { label: 'Cần xem lại', value: 7000000 }] };
+  await assert.rejects(app.generate({ ...chart }, { workflowScope: 'invalid-chart' }), /Chỉ điền số liệu biểu đồ/);
+  nativeData.data[1].value = 7;
+  assert.equal((await app.generate(chart)).state, 'completed');
 });
 
 function runCli(args, { cwd, env = {} } = {}) {

@@ -1,0 +1,1 @@
+Mở bằng bài toán hoặc repo, nêu input và output. Trình bày từng bước qua workflow, sketch hoặc stickman. Có code hoặc terminal minh họa; nếu dùng GitHub Trending, dùng các lệnh đúng README. Phân tích trường hợp biên và độ phức tạp khi có căn cứ. Mỗi cảnh có lời đọc tiếng Việt riêng.

@@ -1,6 +1,9 @@
 schemaVersion: 1
 id: editorial-vertical
+title: Slide thường
 version: 1.0.0
+slideStyle: standard
+githubTrendingEditorial: true
 inputs: [topic, text, file, url]
 languages: [vi]
 outputs: [script, metadata, video]

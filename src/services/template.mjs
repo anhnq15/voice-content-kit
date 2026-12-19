@@ -2,6 +2,7 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { slideLayouts } from '../contracts/slide-styles.mjs';
 import { validate, validatePlan } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
@@ -9,6 +10,7 @@ import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
+import { supportsTrendingEditorial } from './trending-editorial.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -27,17 +29,21 @@ async function manifestAt(path) {
     'ads-video': 'ads-plan/v1',
   };
   const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard;
+  const { slideStyle, tourTheme } = manifest;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer))
       || (hasVideo && manifest.outputSchema !== (repoVideo ? 'slide-plan/v1' : rendererSchema[manifest.renderer.composition]))
-      || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || !manifest.assetsDir))
+      || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || (!manifest.assetsDir && !tourTheme)))
       || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
         || (!repoVideo && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
-      || (manifest.githubTrendingEditorial && (!repoVideo || !manifest.inputs.includes('url')))
+      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle) || !manifest.inputs.includes('url')))
+      || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
+      || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
+        || manifest.assetsDir || manifest.examples?.length))
       || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
@@ -251,7 +257,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
       }
     }
   }
-  const tourPages = manifest.outputSchema === 'tour-plan/v1' ? prepareTourPack(assets, files) : undefined;
+  const tourPages = manifest.outputSchema === 'tour-plan/v1' && !manifest.tourTheme ? prepareTourPack(assets, files) : undefined;
   const framePack = frameLibrary ? {
     pages: new Map([['layout', frameLibrary.html]]),
     config: mergeFrameConfig([manifest.renderer.frame]),
@@ -318,10 +324,25 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (outputSchema === 'slide-plan/v1') {
+    if (renderer?.repoCard && plan.scenes.some(({ layout }) => !['repo', 'title', 'bullets', 'image', 'workflow', 'code'].includes(layout.kind))) {
+      throw new Error(`${location}/scenes uses layouts outside the Repo Card template`);
+    }
     if (renderer?.repoCard && plan.scenes[0].layout.kind !== 'repo') {
       throw new Error(`${location}/scenes/0 must be the repository opening for Repo Card`);
     }
-    if (!renderer?.repoCard && plan.scenes.some(({ layout }) => ['repo', 'workflow', 'code'].includes(layout.kind))) {
+    const { slideStyle } = template.manifest;
+    if (slideStyle) {
+      const allowed = slideLayouts[slideStyle];
+      if (plan.scenes.some(({ layout }, index) => !allowed.includes(layout.kind)
+          && !(index === 0 && layout.kind === 'repo' && template.manifest.githubTrendingEditorial))) {
+        throw new Error(`${location}/scenes has a layout outside ${slideStyle}`);
+      }
+      if (slideStyle === 'algorithm' && (!plan.scenes.some(({ layout }) => ['workflow', 'sketch', 'stickman'].includes(layout.kind))
+        || !plan.scenes.some(({ layout }) => ['code', 'terminal'].includes(layout.kind)))) {
+        throw new Error(`${location}/scenes requires an algorithm walkthrough and a code or terminal example`);
+      }
+    }
+    if (!slideStyle && !renderer?.repoCard && plan.scenes.some(({ layout }) => ['repo', 'workflow', 'code', ...slideLayouts['mixed-a'].slice(5)].includes(layout.kind))) {
       throw new Error(`${location}/scenes uses layouts that require a Repo Card template`);
     }
   }
@@ -372,14 +393,20 @@ export async function listTemplates(config, { details = false } = {}) {
         entries.set(key, { id, version, path });
         continue;
       }
-      const { languages, renderer, frameLibrary } = entry.manifest;
-      const pack = frameLibrary ? {
-        presentation: framePresentation(JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)), id),
-      } : null;
+      const { languages, renderer, frameLibrary, title, slideStyle, tourTheme } = entry.manifest;
+      const pack = frameLibrary
+        ? JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)) : null;
+      if (pack) pack.presentation = framePresentation(pack, id);
+      const libraryMeta = pack && root === library ? JSON.parse(await readBounded(
+        await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
+      const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
       entries.set(key, { id, version, languages, composition: renderer?.composition ?? null, chibi: presentation,
+        ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
+        ...(pack && { frameLibraryGroup: pack.presenter ?? 'standard' }),
+        ...(libraryMeta && { framePreview: true }),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
-        ...(entry.manifest.githubTrendingEditorial && { githubTrendingEditorial: true }) });
+        ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }
   }
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version));
@@ -440,13 +467,15 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
   try {
     const template = await selectTemplate({ template: templateSpec, presentation }, config);
     assertTemplateCapability(template, config, { requireVideo });
+    const reservationPresentation = dedupPresentation(template, true);
     return {
       available: true,
       reason: null,
       template: template.manifest.id,
       version: template.manifest.version,
       renderer: template.manifest.renderer?.kind ?? null,
-      ...(template.manifest.githubTrendingEditorial && { githubTrendingEditorial: true }),
+      ...(supportsTrendingEditorial(template) && { githubTrendingEditorial: true }),
+      ...(reservationPresentation && { dedupPresentation: reservationPresentation }),
       ...(template.frameLibrary && {
         presentation: template.presentation, chibiModes: template.frameLibrary.presentation.modes,
       }),
@@ -461,6 +490,13 @@ export async function checkTemplateCapability(templateSpec, config, { requireVid
       renderer: error?.details?.renderer ?? null,
     };
   }
+}
+
+export function dedupPresentation(template, editorial) {
+  const presenter = template.frameLibrary?.presenter;
+  const separate = presenter === 'compare'
+    || (template.presentation?.chibi === false && (presenter === 'ads' || (template.nativeChibiDisabled && !editorial)));
+  return separate ? template.presentation : undefined;
 }
 
 export function selectPresentation(template, request) {

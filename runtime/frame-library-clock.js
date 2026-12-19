@@ -33,18 +33,47 @@
     }
     window.gsap.ticker.sleep();
   }
+  async function ready() {
+    await pageReady;
+    await fontsReady;
+    if (window.__kitError) throw new Error(window.__kitError);
+    if ([...document.fonts].some(({ status }) => status === 'error')) {
+      throw new Error('Frame library font failed to load');
+    }
+    if ([...document.images].some((image) => image.getAttribute('src') && !image.naturalWidth)) {
+      throw new Error('Frame library image failed to load');
+    }
+  }
+
+  let playing = 0;
+  const duration = window.__kitGallery;
+  if (duration) ready().then(() => seek(duration * 0.42)).catch(() => {
+    document.body.textContent = 'Không tải được bản xem trước.';
+  });
   window.addEventListener('message', async ({ source, data }) => {
-    if (source !== parent || data?.type !== 'contentkit.frame.seek') return;
+    if (source !== parent) return;
+    if (duration && data?.type === 'contentkit.gallery.play') {
+      cancelAnimationFrame(playing);
+      try {
+        await ready();
+      } catch {
+        return;
+      }
+      if (!data.enabled) {
+        seek(duration * 0.42);
+        return;
+      }
+      const start = performance.now();
+      function play(now) {
+        seek(((now - start) / 1000) % duration);
+        playing = requestAnimationFrame(play);
+      }
+      playing = requestAnimationFrame(play);
+      return;
+    }
+    if (data?.type !== 'contentkit.frame.seek') return;
     try {
-      await pageReady;
-      await fontsReady;
-      if (window.__kitError) throw new Error(window.__kitError);
-      if ([...document.fonts].some(({ status }) => status === 'error')) {
-        throw new Error('Frame library font failed to load');
-      }
-      if ([...document.images].some((image) => image.getAttribute('src') && !image.naturalWidth)) {
-        throw new Error('Frame library image failed to load');
-      }
+      await ready();
       seek(data.seconds);
       parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds }, '*');
     } catch (error) {

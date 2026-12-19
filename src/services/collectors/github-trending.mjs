@@ -259,6 +259,7 @@ export function normalizeGitHubTrendingInput(input = {}, config = {}) {
     readmePaths,
     template,
     action,
+    ...(input.presentation && { presentation: input.presentation }),
     ...(input.onlyNew && { onlyNew: true, workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy }),
   };
 }
@@ -348,7 +349,7 @@ export async function collectGitHubTrending(input, ctx) {
   let selection = null;
   if (normalized.template || normalized.action) {
     const capability = normalized.template
-      ? await checkTemplateCapability(normalized.template, config, { requireVideo: video })
+      ? await checkTemplateCapability(normalized.template, config, { requireVideo: video, presentation: normalized.presentation })
       : null;
     selection = {
       template: normalized.template,
@@ -421,7 +422,8 @@ export async function collectGitHubTrending(input, ctx) {
       windowEntry.newCandidatesAdded += 1;
       if (normalized.onlyNew && selection?.capability?.githubTrendingEditorial
           && isReserved?.({ sourceKey: candidate.sourceKey, templateId: selection.capability.template,
-            workflowScope: normalized.workflowScope, dedupPolicy: normalized.dedupPolicy, language: 'vi' })) {
+            workflowScope: normalized.workflowScope, dedupPolicy: normalized.dedupPolicy, language: 'vi',
+            presentation: selection.capability.dedupPresentation })) {
         alreadyUsedCount += 1;
         continue;
       }

@@ -5,6 +5,7 @@ import { validate } from '../contracts/index.mjs';
 import { scriptFor } from './generation.mjs';
 import { resolveTemplate, selectPresentation } from './template.mjs';
 import { atomicWrite, json, readBounded, sha256 } from './files.mjs';
+import { attachGeneratedTour } from './media/generated-tour.mjs';
 import { withRunLock } from './lock.mjs';
 
 const FINAL_FILES = ['plan.json', 'script.md', 'metadata.json'];
@@ -89,7 +90,14 @@ export function createArtifactService(root) {
     if (sha256(json(source)) !== run.sourceHash || sha256(source.text) !== source.sha256 || template.hash !== run.templateHash) {
       throw new Error('Run source or template snapshot hash mismatch');
     }
-    return { source, template };
+    const page = run.generation.tourPage;
+    if (!page) return { source, template };
+    const attempt = run.attempts.find(({ id, code, state }) =>
+      id === page.attemptId && code === 'tour_page_completed' && state === 'completed');
+    if (!template.manifest.tourTheme || !attempt || typeof page.html !== 'string' || sha256(page.html) !== page.sha256) {
+      throw new Error('Run generated Tour page snapshot hash or attempt mismatch');
+    }
+    return { source, template: attachGeneratedTour(template, page.html) };
   }
 
   async function commit(run, attempt, plan, dir = runPath(run.id)) {

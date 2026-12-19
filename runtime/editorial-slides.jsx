@@ -3,6 +3,7 @@ import { AbsoluteFill, Composition, Img, interpolate, registerRoot, spring, stat
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/900.css';
+import { SlideBody } from './slide-layouts.jsx';
 import { repoCaption } from './repo-caption.mjs';
 
 const githubMark = 'M8 0C3.58 0 0 3.64 0 8.13c0 3.59 2.29 6.64 5.47 7.71.4.08.55-.18.55-.39 0-.19-.01-.84-.01-1.53-2.01.38-2.53-.5-2.69-.96-.09-.23-.48-.96-.82-1.15-.28-.15-.67-.52-.01-.53.72.05 1.1.74 1.1.74.63 1.09 1.65.77 2.05.59.06-.46.26-.77.46-.95-1.6-.18-3.29-.82-3.29-3.61 0-.79.28-1.44.74-1.95-.08-.18-.32-.93.08-1.93 0 0 .61-.2 2 .75a6.75 6.75 0 0 1 3.64 0c1.39-.95 2-.75 2-.75.4 1 .16 1.75.08 1.93.46.51.74 1.16.74 1.95 0 2.8-1.69 3.43-3.3 3.61.26.23.49.67.49 1.35 0 .98-.01 1.77-.01 2.01 0 .21.14.47.55.39A8.15 8.15 0 0 0 16 8.13C16 3.64 12.42 0 8 0Z';
@@ -149,7 +150,7 @@ function FlowBoard({ flow, step, chibi, assets, style, unit }) {
   );
 }
 
-function Slides({ scenes, timing, cues, assets, style, flow, renderer }) {
+function Slides({ scenes, timing, cues, assets, style, flow, renderer, slideStyle }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const sample = frame * timing.sampleRate / fps;
@@ -157,6 +158,8 @@ function Slides({ scenes, timing, cues, assets, style, flow, renderer }) {
   const next = timing.scenes.findIndex(({ startSample }) => startSample > sample);
   const index = next === -1 ? scenes.length - 1 : Math.max(0, next - 1);
   const { layout } = scenes[index];
+  const { startSample, endSample } = timing.scenes[index];
+  const progress = Math.max(0, Math.min(1, (sample - startSample) / (endSample - startSample)));
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
   const unit = Math.min(width, height);
   if (renderer.repoCard) {
@@ -164,8 +167,11 @@ function Slides({ scenes, timing, cues, assets, style, flow, renderer }) {
     return <RepoCard layout={layout} cue={cue} assets={assets} branding={renderer.repoCard} chibi={renderer.chibi}
       style={style} sceneFrame={Math.max(0, sceneFrame)} sample={sample} unit={unit} />;
   }
+  const background = slideStyle === 'mixed-a' ? `radial-gradient(ellipse at 85% 8%, ${style.accent}45, ${style.background} 67%)`
+    : slideStyle === 'algorithm' ? `repeating-linear-gradient(0deg, transparent 0 37px, #ffffff12 38px 39px), ${style.background}`
+      : style.background;
   return (
-    <AbsoluteFill style={{ background: style.background, color: 'white', fontFamily: 'Be Vietnam Pro',
+    <AbsoluteFill style={{ background, color: 'white', fontFamily: 'Be Vietnam Pro',
       padding: unit * 0.085, justifyContent: 'center', overflow: 'hidden' }}>
       {layout.kind === 'flow' ? (
         <FlowBoard flow={flow} step={layout.step} chibi={renderer.chibi} assets={assets} style={style}
@@ -181,6 +187,7 @@ function Slides({ scenes, timing, cues, assets, style, flow, renderer }) {
             {layout.items.map((item, i) => <li key={i} style={{ marginBottom: '0.35em' }}>{item}</li>)}
           </ul>
         )}
+        <SlideBody layout={layout} assets={assets} unit={unit} style={style} progress={progress} />
         {layout.kind === 'image' && (
           <Img src={staticFile(assets[layout.assetId])} alt={layout.alt}
             style={{ width: '100%', maxHeight: height * 0.42, objectFit: 'contain' }} />

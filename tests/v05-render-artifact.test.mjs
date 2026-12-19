@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -339,11 +339,19 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
   };
   delete plan.flow;
   const gw = await createMockGateway(t, plan);
+  const nativePack = new URL('../templates/frame-library/frame-kinetic-type/', import.meta.url);
+  const native = await createMockGateway(t, {
+    ...plan, scenes: plan.scenes.map((scene) => ({ ...scene, page: 'layout',
+      data: { headline: scene.layout.heading, emphasis: 'Kiểm tra đầu vào' } })),
+  });
   const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
   const text = '# Demo\n\n' + Array(12).fill(line).join('\n\n');
   const digest = sha256Buffer(Buffer.from(text));
-  for (const [template, duration] of [['repo-card', 0.28], ['repo-tour', 0.28], ['repo-frame', 0.28], ['repo-frame', 31]]) {
-    const proj = await createV05Project(t, { baseUrl: gw.baseUrl, useSharedCache: false });
+  for (const [template, duration] of [['repo-card', 0.28], ['repo-tour', 0.28], ['repo-frame', 0.28],
+    ['repo-frame', 31], ['frame-kinetic-type', 0.28], ['frame-kinetic-type', 23]]) {
+    const library = template === 'frame-kinetic-type';
+    const gateway = library ? native : gw;
+    const proj = await createV05Project(t, { baseUrl: gateway.baseUrl, useSharedCache: false });
     const dir = join(dirname(proj.runsDir), 'snapshots');
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${snapshotId}.json`), JSON.stringify({
@@ -351,15 +359,33 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
       reader: 'github-readme', sourceKey: `github:${repository}`, sourceHash: digest, sha256: digest,
       provenance: { repo: { displayName: repository } }, text,
     }));
-    const before = gw.getCalls();
+    const success = library && duration === 23;
+    const target = join(proj.root, 'native');
+    if (success) {
+      await cp(nativePack, target, { recursive: true });
+      const manifest = join(target, 'template.yaml');
+      await writeFile(manifest, (await readFile(manifest, 'utf8')).replace('fps: 30', 'fps: 3'));
+    }
+    const before = gateway.getCalls();
     const result = await runCli([
-      'run', '--config', proj.configPath, '--template', template, '--snapshot-id', snapshotId, '--json',
+      'run', '--config', proj.configPath, ...(success ? ['--template-path', target] : ['--template', template]),
+      '--snapshot-id', snapshotId, '--json',
     ], { cwd: proj.root, env: { ...proj.env, VIENEU_STUB_SCENE_SECONDS: String(duration) } });
     const envelope = assertValidV1Envelope(result.stdout, result.code);
+    if (success) {
+      assert.equal(envelope.ok, true, JSON.stringify(envelope));
+      const video = envelope.data.video;
+      assert.ok(video.media.durationSeconds >= 150 && video.media.durationSeconds < 180);
+      assert.equal(video.media.hasAudio, true);
+      assert.equal(video.settings.renderer, 'frame');
+      assert.equal(gateway.getCalls() - before, 1);
+      t.diagnostic(`Native Frame MP4: ${video.media.durationSeconds}s, ${video.media.width}x${video.media.height}, audio present`);
+      continue;
+    }
     assert.equal(envelope.error?.code, 'trending_needs_review', result.stderr);
     const measured = Number(envelope.error.message.match(/đo được ([\d.]+) giây/u)?.[1]);
     assert.ok(duration < 1 ? measured < 150 : measured >= 180, envelope.error.message);
-    assert.equal(gw.getCalls() - before, 3);
+    assert.equal(gateway.getCalls() - before, 3);
     assert.deepEqual(await listFilesRecursive(proj.exportRoot), []);
   }
 });

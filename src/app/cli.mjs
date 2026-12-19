@@ -18,7 +18,8 @@ import {
   successEnvelope,
 } from '../services/cli-v1.mjs';
 import { readBounded } from '../services/files.mjs';
-import { builtInTemplates } from '../services/template.mjs';
+import { frameGalleryPage } from '../services/media/frame-library.mjs';
+import { builtInTemplates, listTemplates, selectPresentation } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
 
@@ -30,10 +31,11 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
+  templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
-          [--only-new --template ID --workflow-scope SCOPE --dedup-policy POLICY]
+          [--only-new --template ID --chibi true|false --workflow-scope SCOPE --dedup-policy POLICY]
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
@@ -213,6 +215,22 @@ async function main([command, ...args], ctx) {
       const template = await resolveTemplate(required(values, 'path'));
       return { id: template.manifest.id, version: template.manifest.version, hash: template.hash, assets: template.assets };
     }
+    if (action === 'preview') {
+      const values = options(flags, { template: string, chibi: string, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const requested = required(values, 'template');
+      const library = resolve(builtInTemplates, 'frame-library');
+      const entries = await listTemplates({ paths: { templateDirs: [] } });
+      const entry = entries.find(({ id, version, path }) => dirname(path) === library
+        && (requested === id || requested === `${id}@${version}`));
+      if (!entry) throw new CliError('capability_unavailable', 'Frame preview requires a built-in library template', { exitCode: 3 });
+      const pack = await resolveTemplate(entry.path);
+      if (!pack.frameLibrary || (values.chibi !== undefined && !['true', 'false'].includes(values.chibi))) {
+        throw new CliError('invalid_arguments', 'Frame preview requires a library pack and a valid --chibi value', { exitCode: 2 });
+      }
+      const template = selectPresentation(pack, values.chibi === undefined ? undefined : { chibi: values.chibi === 'true' });
+      return { html: frameGalleryPage(template) };
+    }
     if (action === 'list') {
       const values = options(flags, { ...configOption, details: boolean, ...v1CommonOptions });
       if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
@@ -230,7 +248,7 @@ async function main([command, ...args], ctx) {
       }
       return ctx.jsonMode ? { templates: list } : list;
     }
-    throw new Error('Expected templates list or templates check');
+    throw new Error('Expected templates list, check or preview');
   }
 
   if (command === 'history') {
@@ -321,6 +339,7 @@ async function main([command, ...args], ctx) {
       template: string,
       action: string,
       'only-new': boolean,
+      chibi: string,
       'workflow-scope': string,
       'dedup-policy': string,
       ...v1TrackedOptions,
@@ -452,6 +471,9 @@ async function main([command, ...args], ctx) {
       let normalizedPayload;
       if (isCollectorMode) {
         if (values.collector === 'github-trending') {
+          if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
+            throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
+          }
           let parsedLimit;
           if (values.limit !== undefined) {
             if (!/^\d+$/.test(values.limit.trim())) {
@@ -471,9 +493,13 @@ async function main([command, ...args], ctx) {
             ...(values['readme-base-url'] !== undefined ? { readmeBaseUrl: values['readme-base-url'] } : {}),
             ...(values.template !== undefined ? { template: values.template } : {}),
             ...(values.action !== undefined ? { action: values.action } : {}),
+            ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
             ...(values['only-new'] ? { onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'] } : {}),
           };
         } else {
+          if (values.chibi !== undefined) {
+            throw new CliError('invalid_arguments', '--chibi requires --collector github-trending', { exitCode: 2, retryable: false });
+          }
           const parsedCollector = await parseCollectorCliInput(values, config.cwd);
           input = parsedCollector.input;
           normalizedPayload = parsedCollector.normalizedPayload;
@@ -482,7 +508,7 @@ async function main([command, ...args], ctx) {
         const collectorOnlyFlags = [
           'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
           'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
-          'only-new', 'workflow-scope', 'dedup-policy',
+          'only-new', 'chibi', 'workflow-scope', 'dedup-policy',
         ].filter((key) => values[key] !== undefined);
         if (collectorOnlyFlags.length > 0) {
           throw new CliError(

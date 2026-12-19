@@ -259,11 +259,11 @@ test('legacy accepts settled complete text when the server leaves SSE open', asy
 });
 
 test('repair is bounded and truncation preserves full source snapshot', async (t) => {
-  const { config } = await project(t, { generation: { maxPromptChars: 5000, repairAttempts: 1 } });
+  const { config } = await project(t, { generation: { maxPromptChars: 10000, repairAttempts: 1 } });
   const value = 'Việt Nam 🙌 '.repeat(1500);
   let calls = 0;
   const app = createApp(config, { fetch: async (_url, { body }) => {
-    assert.ok([...JSON.parse(body).prompt].length <= 5000);
+    assert.ok([...JSON.parse(body).prompt].length <= 10000);
     calls++;
     return jsonResponse({ run_id: `request-${calls}`, provider: 'codex', text: calls === 1 ? '{}' : JSON.stringify(fixturePlan) });
   } });

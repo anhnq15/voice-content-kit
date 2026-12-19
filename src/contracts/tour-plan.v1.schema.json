@@ -35,6 +35,21 @@
           "caption": { "$ref": "#/definitions/text" },
           "group": { "type": "string", "minLength": 1, "maxLength": 100 },
           "motion": { "enum": ["still", "subtle", "dynamic"] },
+          "emphasis": { "enum": ["stars", "focus"] },
+          "annotation": { "enum": ["circle", "arrow"] },
+          "lineFocus": {
+            "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "cursor": {
+            "type": "object", "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "$ref": "#/definitions/point" },
+              "to": { "$ref": "#/definitions/point" },
+              "kind": { "enum": ["click", "hover"] }
+            }
+          },
           "page": { "$ref": "#/definitions/id" },
           "viewport": {
             "type": "object",
@@ -73,6 +88,13 @@
   "definitions": {
     "id": { "$ref": "urn:contentkit:slide-plan:v1#/definitions/id" },
     "text": { "$ref": "urn:contentkit:slide-plan:v1#/definitions/text" },
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0 },
+        "y": { "type": "number", "minimum": 0 }
+      }
+    },
     "box": {
       "type": "object",
       "additionalProperties": false,

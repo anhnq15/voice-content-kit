@@ -1,0 +1,1 @@
+Dẫn nhập bằng tình huống, giải thích cơ chế, đưa bằng chứng và kết bằng quyết định áp dụng. Phối các cảnh comparison, quiz, timeline, terminal, kinetic, sketch hoặc stickman theo nội dung. Mỗi cảnh có một ý. Chỉ dùng chart/stat khi nguồn có số liệu tương ứng. Khi có lệnh README, ghi nguyên văn ở cảnh code.

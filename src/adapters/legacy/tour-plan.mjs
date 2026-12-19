@@ -59,12 +59,11 @@ export function mapLegacyTourPlan(input, template, { pageMap = {} } = {}) {
     ...(legacy.captions?.enabled !== undefined && { captions: legacy.captions.enabled }),
     scenes: legacy.segments.map((segment) => {
       const { id } = segment;
-      if (segment.emphasis || segment.cursor || segment.annotation || segment.lineFocus?.length) {
-        throw new Error(`Legacy Tour segment ${id} uses an unsupported annotation or overlay`);
-      }
       // The legacy caption field is a tile label. Its subtitle uses the narration.
       return {
         id, narration: segment.narration,
+        ...Object.fromEntries(['emphasis', 'cursor', 'annotation', 'lineFocus']
+          .filter((key) => segment[key] !== undefined).map((key) => [key, segment[key]])),
         ...(segment.scene !== undefined && { group: segment.scene }),
         ...(segment.motion !== undefined && { motion: segment.motion }),
         page: pageId(segment.htmlPage ?? legacy.htmlPage),

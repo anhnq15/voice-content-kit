@@ -7,7 +7,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
-import { frameGalleryPage, frameSamplePage } from '../src/services/media/frame-library.mjs';
+import { frameGalleryPage, frameLibrarySound, frameSamplePage } from '../src/services/media/frame-library.mjs';
+import { libraryClock, libraryTimeAt } from '../runtime/frame-timeline.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
 import { compareLibraryPack } from './support/frame-library-golden.mjs';
 import { kitClockSeek, launchBrowser } from './support/page-capture.mjs';
@@ -125,7 +126,8 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
         assert.equal(captions.cues[0].endSample, timing.scenes[0].endSample);
         if (template === 'frame-product-promo-30s') {
           assert.equal(media.audioMix.bgm.assetId, 'warm-pad');
-          assert.equal(media.audioMix.sfx.length, 3);
+          // The 1.4 s scene plays the 30 s pack at 2x (libraryClock): its sound effects at 3.8 s and later are never reached.
+          assert.deepEqual(media.audioMix.sfx ?? [], []);
         }
         if (template === 'frame-compare-a-b' && chibi === false) {
           // Force the video checkpoint to be rebuilt from the frozen snapshot.
@@ -140,6 +142,33 @@ test('Frame library catalog, gateway, offline layouts, narration, captions and s
     }
   }
   assert.equal(gatewayCalls, 34);
+});
+
+test('libraryClock bounds the timeline stretch to 0.5-2x', () => {
+  assert.equal(libraryClock(1.4, 15).rate, 2);
+  assert.equal(libraryClock(1.4, 15).holdFrom, undefined, 'a short scene plays the start of the pack at 2x');
+  assert.deepEqual(libraryClock(150, 15), { rate: 0.5, holdFrom: 30 });
+  assert.deepEqual(libraryClock(15, 15), { rate: 1 });
+  assert.deepEqual(libraryClock(10, 15), { rate: 1.5 });
+  assert.deepEqual(libraryClock(30, 15), { rate: 0.5 });
+  // Pack time at a scene time: never faster than 2x, held on the last frame after holdFrom.
+  assert.equal(libraryTimeAt(1.4, libraryClock(1.4, 15), 15), 2.8);
+  assert.equal(libraryTimeAt(20, libraryClock(150, 15), 15), 10);
+  assert.ok(libraryTimeAt(120, libraryClock(150, 15), 15) < 15);
+  assert.ok(libraryTimeAt(120, libraryClock(150, 15), 15) > 14.99);
+});
+
+test('pack sound effects follow the bounded clock and drop past the end of the scene', () => {
+  const pack = { seconds: 30, soundEffects: [
+    { assetId: 'sfx-whoosh-1', at: 3.8, volume: 0.2 }, { assetId: 'sfx-whoosh-2', at: 6, volume: 0.2 },
+    { assetId: 'sfx-twinkle', at: 8.3, volume: 0.2 },
+  ] };
+  const timing = (seconds) => ({ fps: 30, sampleRate: 48000, totalFrames: seconds * 30,
+    scenes: [{ startSample: 0, endSample: seconds * 48000 }] });
+  const offsets = (seconds) => frameLibrarySound(pack, [{ id: 'one' }], timing(seconds), {}).sfx.cues.map(({ offsetMs }) => offsetMs);
+  assert.deepEqual(offsets(15), [1900, 3000, 4150], 'a 15 s scene plays the 30 s pack at 2x');
+  assert.deepEqual(offsets(61), [7600, 12000, 16600], 'a 61 s scene plays it at 0.5x');
+  assert.deepEqual(offsets(3.5), [1900, 3000], 'a 3.5 s scene reaches 7 s of the pack');
 });
 
 test('every pack page declares UTF-8 before the inlined runtime, so __kitInput text is not sniffed as Latin-1', async () => {

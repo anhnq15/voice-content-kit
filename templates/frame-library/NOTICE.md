@@ -109,7 +109,9 @@ packs (`fixtures/visual-golden/frame-library/` in the kit repository) check
 that the result still looks the same.
 
 - Frame and length. Every pack renders at 1080×1920. `pack.json` `seconds`
-  fixes the pack timeline (it replaces `__VIDEO_DURATION__`).
+  fixes the pack timeline (it replaces `__VIDEO_DURATION__`), and the kit
+  plays a scene on it at 0.5× to 2× speed, holding the last frame when the
+  scene is longer than twice the pack.
 - Copy. On-screen text comes from scene data through `pack.json` `bindings`,
   or through `window.__kitInput` in a few pack scripts (build-minimal,
   decision-tree, nyt-graph, vfx-text-cursor, data-chart-nyt, ads-chibi,

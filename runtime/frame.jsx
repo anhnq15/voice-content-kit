@@ -17,6 +17,8 @@ import {
   frameChibiStateAt,
   frameTransitionAt,
   frameWindows,
+  libraryClock,
+  libraryTimeAt,
 } from './frame-timeline.mjs';
 
 function applyChibiDom(doc, highlightTargetId, style) {
@@ -471,9 +473,10 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
     [scenes, timing, frameConfig?.transition],
   );
   const { window, localFrame } = frameAt(frame, windows);
-  const librarySeconds = library && Math.min(library.seconds - 0.0001,
-    library.playback === 'real-time' ? localFrame / fps
-      : localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds);
+  // Library packs run at a rate bounded to [0.5, 2] (libraryClock); real-time packs at 1x.
+  const libraryRate = library && (library.playback === 'real-time' ? { rate: 1 }
+    : libraryClock(Math.max(1, window.endFrame - window.startFrame - 1) / fps, library.seconds));
+  const librarySeconds = library && libraryTimeAt(localFrame / fps, libraryRate, library.seconds);
   // frame-ai pages run GSAP timelines: the page clock is seeked to the time since the frame started, as legacy recorded it.
   const introFrames = browserIntroFramesFor(browserIntro, windows[0], fps);
   const transition = frameTransitionAt(localFrame, window.transition, fps);

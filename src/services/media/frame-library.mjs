@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { posix as path } from 'node:path';
 import Ajv from 'ajv';
 import { load } from 'cheerio';
-import { frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
+import { frameWindows, libraryClock, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
 import { MOTION_CHIBI_RIG, motionChibiParts } from './chibi-profile.mjs';
 
 const require = createRequire(import.meta.url);
@@ -325,13 +325,14 @@ export function frameGalleryPage(template) {
 
 export function frameLibrarySound(pack, scenes, timing, audio) {
   if (!pack.soundEffects?.length || audio?.sfx?.cues || audio?.sfx?.enabled === false) return audio;
-  const cues = frameWindows(scenes, timing).flatMap((window) => (
-    pack.soundEffects.map(({ assetId, at, volume }) => ({
-      frameId: window.id,
-      assetId,
-      volume,
-      offsetMs: Math.floor(at / pack.seconds * (window.endMs - window.startMs)),
-    }))
-  ));
+  // Sound effects follow the pack clock (libraryClock): a cue the scene never reaches is dropped.
+  const cues = frameWindows(scenes, timing).flatMap((window) => {
+    const sceneMs = window.endMs - window.startMs;
+    const { rate } = pack.playback === 'real-time' ? { rate: 1 }
+      : libraryClock(Math.max(1, window.endFrame - window.startFrame - 1) / timing.fps, pack.seconds);
+    return pack.soundEffects
+      .map(({ assetId, at, volume }) => ({ frameId: window.id, assetId, volume, offsetMs: Math.round(at / rate * 1000) }))
+      .filter(({ offsetMs }) => offsetMs < sceneMs);
+  });
   return { ...audio, sfx: { ...audio?.sfx, cues } };
 }

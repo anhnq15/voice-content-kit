@@ -217,7 +217,7 @@ test('HTML Tour chibi renders one stable snapshot with the active box following 
   assert.equal(new Set(transforms.map((transform) => JSON.stringify(transform))).size, 1);
 });
 
-test('repo-tour and repo-frame render the same repository storyboard as HTML with independent renderers and an outro',
+test('Slide, HTML Tour, and Frame render the repository storyboard with a custom Chibi profile and an outro',
   { timeout: 180_000 }, async (t) => {
     const p = await project(t);
     const storyboard = {
@@ -235,8 +235,8 @@ test('repo-tour and repo-frame render the same repository storyboard as HTML wit
     const planFile = join(p.root, 'repository.json');
     await writeFile(planFile, JSON.stringify(storyboard));
     const profilePath = join(p.root, 'custom-chibi.json');
-    await cp(new URL('../templates/repo-tour/assets/chibi-neutral.webp', import.meta.url), join(p.root, 'pose.webp'));
-    await writeFile(profilePath, JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'pose.webp' } }));
+    await cp(new URL('../templates/repo-tour/assets/chibi-neutral.webp', import.meta.url), join(p.root, 'neutral.webp'));
+    await writeFile(profilePath, JSON.stringify({ name: 'Chibi kiểm thử', poses: { neutral: 'neutral.webp' } }));
     for (const [id, composition] of [['repo-card', 'editorial-slides'], ['repo-tour', 'html-tour'], ['repo-frame', 'frame']]) {
       const pack = join(p.root, id);
       await cp(new URL(`../templates/${id}/`, import.meta.url), pack, { recursive: true });

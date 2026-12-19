@@ -3,7 +3,7 @@
   "command": "npx remotion render src/index.ts HtmlTour-mattpocock-skills out/mattpocock-skills-vi-tour.mp4 --bundle-cache=false",
   "renderer": "tour",
   "case": "mattpocock-skills",
-  "capturedAt": "2026-12-19T07:41:33.698Z",
+  "capturedAt": "2026-12-19T09:13:33.771Z",
   "source": "git archive HEAD of the legacy project, node_modules packages linked from the checkout, fixture fixtures/visual/mattpocock-skills",
   "assets": [
     {
@@ -21,6 +21,12 @@
     "scenes": 11
   },
   "frames": [
+    {
+      "frame": 36,
+      "file": "frame-000036.png",
+      "note": "browser intro (1.5 s) typing the repository URL over scene 1",
+      "knownDifference": "Legacy loads the tour page into the browser intro without its Tailwind and ds.css (the relative links 404 under Remotion), so the golden shows an unstyled page. The kit page carries its compiled CSS and renders styled. Measured and reported, not asserted."
+    },
     {
       "frame": 75,
       "file": "frame-000075.png",
@@ -42,6 +48,11 @@
       "note": "middle of scene 3 skill-workflow (workflow)"
     },
     {
+      "frame": 525,
+      "file": "frame-000525.png",
+      "note": "middle of scene 4 installation-options: topic chip rail mid-marquee and progress bar"
+    },
+    {
       "frame": 612,
       "file": "frame-000612.png",
       "note": "transition installation-options -> install-claude"
@@ -52,6 +63,11 @@
       "note": "middle of scene 5 install-claude (code)"
     },
     {
+      "frame": 825,
+      "file": "frame-000825.png",
+      "note": "middle of scene 6: narration caption with the active word highlighted"
+    },
+    {
       "frame": 1425,
       "file": "frame-001425.png",
       "note": "middle of scene 10 handoff (workflow)"
@@ -60,6 +76,11 @@
       "frame": 1575,
       "file": "frame-001575.png",
       "note": "middle of scene 11 takeaway (title)"
+    },
+    {
+      "frame": 1720,
+      "file": "frame-001720.png",
+      "note": "end card: end-video with EndCardCTA, frame 70 of 79"
     }
   ]
 }

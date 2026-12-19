@@ -146,10 +146,29 @@ test('legacy golden frames exist for every fixture renderer at full size', async
     const golden = await readJson(join(dir, 'golden.json'));
     assert.match(golden.legacySha, /^87f26b2[0-9a-f]{33}$/);
     assert.match(golden.command, renderer === 'frame' ? /^node render-frame\.mjs / : /^npx remotion render src\/index\.ts /);
-    assert.equal(golden.frames.length, 8, `${renderer} keeps 8 golden frames`);
+    // Tour adds browser intro, chip rail, karaoke caption and end card frames (Task 1.5).
+    assert.equal(golden.frames.length, renderer === 'tour' ? 12 : 8, `${renderer} golden frame count`);
     for (const { frame, file, note } of golden.frames) {
       assert.ok(Number.isInteger(frame) && note, `${renderer} frame ${frame} has a note`);
       assert.deepEqual(await imageSize(join(dir, file)), { width: 1080, height: 1920 });
     }
   }
+});
+
+test('assertMatchesGolden reports a knownDifference frame without failing on it', async (t) => {
+  const dir = await scratch(t);
+  const video = await clip(join(dir, 'clip.mkv'), 'testsrc2=size=1080x1920:rate=30');
+  const goldenDir = join(dir, 'golden');
+  await mkdir(goldenDir);
+  const black = await colorPng(join(goldenDir, 'black.png'), 'color=c=black:size=1080x1920');
+  const [same] = await extractFrames(video, [4], goldenDir);
+  await writeFile(join(goldenDir, 'golden.json'), JSON.stringify({
+    legacySha: '87f26b2', command: 'fixture', frames: [
+      { frame: 2, file: black.split('/').pop(), note: 'legacy defect', knownDifference: 'legacy renders black here' },
+      { frame: 4, file: same.split('/').pop(), note: 'same' },
+    ],
+  }));
+  const results = await assertMatchesGolden(video, goldenDir, { outDir: join(dir, 'out') });
+  assert.ok(results[0].ssim < 0.5 && results[0].knownDifference && results[0].knownDiff && !results[0].diff);
+  assert.ok(results[1].ssim > 0.99);
 });

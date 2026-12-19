@@ -5,6 +5,7 @@ import {
 import '@fontsource/be-vietnam-pro/700.css';
 import { repoCaption } from './repo-caption.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
+import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
 
 function applyFocus(doc, scene) {
   const targets = [...doc.querySelectorAll('[data-contentkit-focus]')];
@@ -153,7 +154,18 @@ function TourMarks({ shot, area, frame, accent }) {
   </AbsoluteFill>;
 }
 
-function HtmlTour({ scenes, camera, timing, cues, renderer, assets, style }) {
+function HtmlTour(props) {
+  const { width } = useVideoConfig();
+  if (!props.generatedTour) return <StaticTour {...props} />;
+  // Generated tile pages use the legacy presentation layer, laid out for 1080x1920.
+  return <AbsoluteFill style={{ background: '#000', overflow: 'hidden' }}>
+    <div style={{ width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${width / LEGACY_OUTPUT.w})` }}>
+      <LegacyTour {...props} />
+    </div>
+  </AbsoluteFill>;
+}
+
+function StaticTour({ scenes, camera, timing, cues, renderer, assets, style }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const windows = useMemo(() => tourWindows(scenes, timing), [scenes, timing]);
@@ -191,7 +203,7 @@ function Root() {
   return <Composition id="html-tour" component={HtmlTour} width={720} height={1280} fps={24}
     durationInFrames={1} defaultProps={{}}
     calculateMetadata={({ props }) => ({ width: props.renderer.width, height: props.renderer.height,
-      fps: props.renderer.fps, durationInFrames: props.timing.totalFrames })} />;
+      fps: props.renderer.fps, durationInFrames: props.timing.totalFrames + (props.outro?.frames ?? 0) })} />;
 }
 
 registerRoot(Root);

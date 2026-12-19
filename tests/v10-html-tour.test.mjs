@@ -506,7 +506,8 @@ test('tour with 3 tiles: each scene shows only its own tile', { timeout: 600_000
   const result = await renderGeneratedTour(t, { html: threeTilePage(), plan, sceneSeconds: evenSceneSeconds(ids, { sceneFrames: 45 }) });
   assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
   for (const [index, color] of tileColors.entries()) {
-    const frame = await captureFrame(result.video, 45 * index + 22, { width: 1080, height: 1920 });
+    // Two thirds into each scene: the tile reveal has finished and the 800 ms shutter has not begun.
+    const frame = await captureFrame(result.video, 45 * index + 30, { width: 1080, height: 1920 });
     closeRgb(rgbAt(frame, 540, 960, 1080), color, 20);
     // Above and below the square only the page background may show: no neighbouring tile.
     for (const band of [{ top: 250, bottom: 700 }, { top: 1220, bottom: 1450 }]) {
@@ -518,34 +519,30 @@ test('tour with 3 tiles: each scene shows only its own tile', { timeout: 600_000
 const visualFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
 const tourGolden = fileURLToPath(new URL('../fixtures/visual-golden/tour/mattpocock-skills/', import.meta.url));
 
-/** The legacy page and camera of the shared fixture, as the kit's page and camera phases would return them. */
+/** The legacy page, repository source and camera answer of the shared fixture, as the kit's AI phases would return them. */
 export async function legacyTourFixture() {
   const config = JSON.parse(await readFile(join(visualFixture, 'tour.legacy.json'), 'utf8'));
-  // The kit injects ds.css and compiled Tailwind itself; the legacy page linked them by relative path.
+  const snapshot = JSON.parse(await readFile(join(visualFixture, 'source.json'), 'utf8'));
+  // The kit compiles ds.css and Tailwind into the page; the legacy page linked them by relative path.
   const html = (await readFile(join(visualFixture, 'tour.page.html'), 'utf8'))
     .replace(/\s*<script src="[^"]*tailwind-browser\.js"><\/script>/u, '')
     .replace(/\s*<link rel="stylesheet" href="[^"]*ds\.css">/u, '');
   const meta = config.tiktokMetadata;
-  const plan = {
-    schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
-    metadata: { title: meta.title, description: meta.description, hashtags: meta.hashtags.map((tag) => `#${tag}`) },
-    camera: { padding: config.fitPadding, transitionMs: config.transitionMs, kenBurns: config.kenBurns ?? true },
-    scenes: config.segments.map((segment) => ({
-      id: segment.id, narration: segment.narration, caption: segment.caption, group: segment.scene, motion: segment.motion,
-      focus: { selector: segment.focus.selector },
+  // The camera answer in the legacy segment format of camera-prompt.md; tile N is outline tag sN.
+  const camera = {
+    title: config.title, tiktokTitle: meta.title, tiktokHashtags: meta.hashtags, tiktokDescription: meta.description,
+    browserIntro: config.browserIntro, repoLabels: config.repoLabels,
+    segments: config.segments.map((segment, index) => ({
+      id: segment.id, scene: segment.scene, role: segment.role, motion: segment.motion, narration: segment.narration,
+      caption: segment.caption, estSeconds: segment.estSeconds, anchorTag: `s${index + 1}`, zoom: 'fit',
     })),
   };
-  return { config, html, plan, sceneSeconds: evenSceneSeconds(config.segments.map(({ id }) => id)) };
+  return { config, html, camera, snapshot, sceneSeconds: evenSceneSeconds(config.segments.map(({ id }) => id)) };
 }
 
-// Task 1.2 brings tiles and camera in line (0.82-0.91 at frames 75-1575). The
-// legacy presentation layer (vignette, tile reveal, chip rail, caption pill,
-// avatar) arrives with Task 1.5, which turns this case into a hard assertion.
-test('tour mattpocock-skills matches the legacy golden frames at 1080x1920', {
-  timeout: 1_800_000, todo: 'reaches SSIM 0.90 once Task 1.5 ports the HtmlTour presentation layer',
-}, async (t) => {
-  const { html, plan, sceneSeconds } = await legacyTourFixture();
-  const result = await renderGeneratedTour(t, { html, plan, sceneSeconds });
+test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x1920', { timeout: 1_800_000 }, async (t) => {
+  const { html, camera, snapshot, sceneSeconds } = await legacyTourFixture();
+  const result = await renderGeneratedTour(t, { html, plan: camera, sceneSeconds, template: 'repo-tour', snapshot });
   assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
   // CONTENTKIT_VISUAL_OUT keeps the extracted frames and diff images after the test.
   const outDir = process.env.CONTENTKIT_VISUAL_OUT ?? join(result.root, 'golden-compare');
@@ -553,5 +550,6 @@ test('tour mattpocock-skills matches the legacy golden frames at 1080x1920', {
     t.diagnostic(JSON.stringify(error.results ?? []));
     throw error;
   });
-  t.diagnostic(scores.map(({ frame, ssim }) => `${frame}:${ssim.toFixed(4)}`).join(' '));
+  t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
+  assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36]);
 });

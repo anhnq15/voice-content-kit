@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ import { ENV_LOCK_FILE, ENV_LOCK_STATE_DIR } from '../../src/app/index.mjs';
 import { validate } from '../../src/contracts/index.mjs';
 
 const cli = fileURLToPath(new URL('../../src/app/cli.mjs', import.meta.url));
-const generatedPack = fileURLToPath(new URL('../../templates/html-tour-generated/', import.meta.url));
+const templatesDir = fileURLToPath(new URL('../../templates/', import.meta.url));
 
 // Writes one 48 kHz WAV per job with the length given in TOUR_SCENE_SECONDS (by scene id).
 const fakeSpeech = `#!/usr/bin/env node
@@ -72,15 +72,23 @@ export function evenSceneSeconds(ids, { fps = 30, sceneFrames = 150 } = {}) {
  *   html, plan     what the fake Gateway answers for the page and camera phases
  *   sceneSeconds   { [sceneId]: seconds } of narration audio
  *   theme          tourTheme of the copied pack
+ *   template       built-in template to copy (html-tour-generated or repo-tour)
+ *   snapshot       source snapshot to run from instead of --text
  *   manifest       function(yamlText) → yamlText to adjust the pack
  *   args           extra CLI arguments
  * Resolves with { output, state, root, prompts }.
  */
-export async function renderGeneratedTour(t, { html, plan, sceneSeconds, theme = 'repo', manifest = (text) => text, args = [] }) {
+export async function renderGeneratedTour(t, {
+  html, plan, sceneSeconds, theme = 'repo', manifest = (text) => text, args = [], template = 'html-tour-generated', snapshot,
+}) {
   const root = await mkdtemp(join(tmpdir(), 'contentkit-tour-render-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const pack = join(root, 'pack');
-  await cp(generatedPack, pack, { recursive: true });
+  await cp(join(templatesDir, template), pack, { recursive: true });
+  if (snapshot) {
+    await mkdir(join(root, 'data', 'snapshots'), { recursive: true });
+    await writeFile(join(root, 'data', 'snapshots', `${snapshot.snapshotId}.json`), JSON.stringify(snapshot));
+  }
   const yamlFile = join(pack, 'template.yaml');
   // A fixed theme: no round-robin over tourThemes.
   await writeFile(yamlFile, manifest((await readFile(yamlFile, 'utf8')).replace(/^tourTheme: .*$/mu, `tourTheme: ${theme}`)
@@ -103,7 +111,8 @@ export async function renderGeneratedTour(t, { html, plan, sceneSeconds, theme =
     ...process.env, TOUR_SCENE_SECONDS: JSON.stringify(sceneSeconds),
     [ENV_LOCK_FILE]: join(root, 'host.lock'), [ENV_LOCK_STATE_DIR]: join(root, 'lock-state'),
   };
-  const child = spawn(process.execPath, [cli, 'run', '--template-path', 'pack', '--text', 'Nguồn kiểm thử', ...args, '--json'], {
+  const source = snapshot ? ['--snapshot-id', snapshot.snapshotId] : ['--text', 'Nguồn kiểm thử'];
+  const child = spawn(process.execPath, [cli, 'run', '--template-path', 'pack', ...source, ...args, '--json'], {
     cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';

@@ -190,10 +190,24 @@ const sceneId = (value, fallback) => {
 };
 
 /**
+ * A repository Tour opens on the browser intro and labels repo #1, as legacy
+ * inject-repo-pages.mjs wrote them. Values in the answer win over the defaults.
+ */
+function repositoryIntro(legacy, repo) {
+  if (!repo?.displayName) return {};
+  const [owner, name] = repo.displayName.split('/');
+  const url = repo.url ?? `https://github.com/${repo.displayName}`;
+  return {
+    browserIntro: { url, title: repo.displayName, durationSeconds: 5.2, ...legacy.browserIntro },
+    repoLabels: legacy.repoLabels ?? { 1: { owner, repo: name } },
+  };
+}
+
+/**
  * Turn the legacy camera answer of camera-prompt.md (title, tiktok*, segments
  * with anchorTag) into the kit camera plan that mapGeneratedTourPlan reads.
  */
-export function mapLegacyCameraPlan(legacy, template) {
+export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
   const { byTag } = tourOutline(template);
   const tiles = new Set((template.tourTiles ?? []).map(({ id }) => id));
   const seen = new Set();
@@ -214,6 +228,7 @@ export function mapLegacyCameraPlan(legacy, template) {
       hashtags: [...new Set((legacy.tiktokHashtags ?? []).map((tag) => `#${String(tag).trim().replace(/^#/u, '')}`))],
     },
     camera: { padding: 0, transitionMs: 800, kenBurns: true },
+    ...repositoryIntro(legacy, repo),
     scenes: legacy.segments.map((segment, index) => {
       let id = sceneId(segment.id, `scene-${index + 1}`);
       if (seen.has(id)) id = `scene-${index + 1}`;

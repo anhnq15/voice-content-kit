@@ -9,15 +9,17 @@ if (action === 'bundle') {
   const composition = inputFile ?? 'editorial-slides';
   if (!['editorial-slides', 'html-tour', 'frame', 'ads-video'].includes(composition)) throw new Error('Unknown composition');
   const entryPoint = fileURLToPath(new URL(`./${composition}.jsx`, import.meta.url));
-  const slideLayouts = fileURLToPath(new URL('./slide-layouts.jsx', import.meta.url));
+  // First-party runtime sources, including the ported legacy components in runtime/legacy/.
+  const runtimeDir = fileURLToPath(new URL('./', import.meta.url));
+  const firstParty = (file) => file.startsWith(runtimeDir) && !file.slice(runtimeDir.length).split(/[\\/]/).includes('node_modules');
   await bundle({
     entryPoint, outDir: bundleDir, enableCaching: false, publicDir: null,
     webpackOverride(config) {
       for (const rule of config.module.rules) {
-        if (rule?.test instanceof RegExp && rule.test.test(entryPoint) && rule.exclude instanceof RegExp) {
+        if (rule?.test instanceof RegExp && rule.exclude instanceof RegExp) {
           const excluded = rule.exclude;
-          // A global npm install puts this first-party JSX under node_modules.
-          rule.exclude = (file) => file !== entryPoint && file !== slideLayouts && excluded.test(file);
+          // A global npm install puts this first-party JSX/TSX under node_modules.
+          rule.exclude = (file) => !firstParty(file) && excluded.test(file);
         }
       }
       return config;

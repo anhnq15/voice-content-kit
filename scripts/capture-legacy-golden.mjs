@@ -160,7 +160,7 @@ export async function captureGolden({ renderer, name, legacy, work: workArg, kee
       source: `git archive HEAD of the legacy project, node_modules packages linked from the checkout, fixture fixtures/visual/${name}`,
       assets,
       ...(golden.timing && { timing: golden.timing }),
-      frames: golden.frames.map(({ frame, file, note }) => ({ frame, file, note })),
+      frames: golden.frames.map(({ frame, file, note, knownDifference }) => ({ frame, file, note, ...(knownDifference && { knownDifference }) })),
     };
     await writeJson(join(goldenDir, 'golden.json'), result);
     return { goldenDir, video: join(work, out), result };

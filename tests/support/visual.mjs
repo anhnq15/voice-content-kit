@@ -96,11 +96,16 @@ export async function assertMatchesGolden(videoPath, goldenDir, { threshold = 0.
   const work = outDir ?? await mkdtemp(join(tmpdir(), 'contentkit-visual-'));
   const actual = await extractFrames(videoPath, golden.frames.map(({ frame }) => frame), work);
   const results = [];
-  for (const [index, { frame, file }] of golden.frames.entries()) {
+  for (const [index, { frame, file, knownDifference }] of golden.frames.entries()) {
     const expected = resolve(goldenDir, file);
     const score = await ssim(actual[index], expected);
     const result = { frame, ssim: score };
-    if (score < threshold) {
+    // A frame marked knownDifference in golden.json documents a legacy defect the kit does not copy:
+    // it is measured and reported with its diff image, but does not fail the comparison.
+    if (knownDifference) {
+      result.knownDifference = knownDifference;
+      if (score < threshold) result.knownDiff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`));
+    } else if (score < threshold) {
       result.diff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`));
     }
     results.push(result);

@@ -164,14 +164,16 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   };
 }
 
-export function decodePlan(text, template) {
+export function decodePlan(text, template, { repo } = {}) {
   let plan;
   try {
     plan = parsePlanText(text);
   } catch {
     throw new Error('Gateway response must contain a valid JSON object');
   }
-  if (template.tourTargets && Array.isArray(plan?.segments)) plan = mapLegacyCameraPlan(plan, template);
+  if (template.tourTargets && Array.isArray(plan?.segments)) {
+    plan = mapLegacyCameraPlan(plan, template, { repo: template.manifest.repoMode ? repo : undefined });
+  }
   return validateTemplatePlan(template, template.tourTargets ? mapGeneratedTourPlan(plan, template) : plan, 'response');
 }
 

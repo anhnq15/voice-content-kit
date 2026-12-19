@@ -311,7 +311,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             chibi: Boolean(run.video?.settings?.chibiProfile),
           } });
         }
-        else plan = decodePlan(text, template);
+        else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);

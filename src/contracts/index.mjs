@@ -102,6 +102,9 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
     delete scene.properties.page;
     delete scene.properties.viewport;
     delete scene.properties.tileId;
+    // The Tour intro and repository labels come from the source, not from the AI camera answer.
+    delete prompt.properties.browserIntro;
+    delete prompt.properties.repoLabels;
     scene.properties.focus = { type: 'object', additionalProperties: false, required: ['selector'],
       properties: { selector: { type: 'string' } } };
     delete prompt.properties.camera.properties.theme;

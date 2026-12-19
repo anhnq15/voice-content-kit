@@ -13,6 +13,17 @@
   "transitionMs": 800,
   "fitPadding": 0,
   "theme": "repo",
+  "browserIntro": {
+    "url": "https://github.com/mattpocock/skills",
+    "title": "mattpocock/skills",
+    "durationSeconds": 1.5
+  },
+  "repoLabels": {
+    "1": {
+      "owner": "mattpocock",
+      "repo": "skills"
+    }
+  },
   "tiktokMetadata": {
     "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
     "hashtags": [

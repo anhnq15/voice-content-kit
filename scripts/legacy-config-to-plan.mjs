@@ -190,7 +190,10 @@ function tourToPlan(config, { pageId } = {}) {
   if (!Array.isArray(config.segments) || config.segments.length === 0) throw new Error('legacy tour config needs segments[]');
   const { list, add } = tracker();
   const metadata = metadataOf(config);
-  keepTop(config, metadata, add, ['title', 'segments', 'theme', 'htmlPage', 'viewport', 'transitionMs', 'fitPadding', 'kenBurns', 'captions']);
+  keepTop(config, metadata, add, ['title', 'segments', 'theme', 'htmlPage', 'viewport', 'transitionMs', 'fitPadding', 'kenBurns', 'captions',
+    'browserIntro', 'repoLabels']);
+  // A local intro page or loading image is a legacy asset path the kit plan cannot carry.
+  for (const key of ['page', 'loadingPage', 'favicon']) if (config.browserIntro?.[key]) add(null, `browserIntro.${key}`, config.browserIntro[key]);
   const pageOf = (path) => {
     const fallback = toId(basename(path ?? '', '.html'), 'page');
     return typeof pageId === 'function' ? pageId(path) : pageId ?? fallback;
@@ -217,6 +220,9 @@ function tourToPlan(config, { pageId } = {}) {
     schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
     camera: defined({ padding: config.fitPadding ?? 48, transitionMs: config.transitionMs ?? 800, kenBurns: config.kenBurns ?? true, theme: config.theme }),
     ...(config.captions?.enabled !== undefined && { captions: config.captions.enabled }),
+    ...(config.browserIntro && { browserIntro: defined({ url: config.browserIntro.url, title: config.browserIntro.title,
+      stars: config.browserIntro.stars, forks: config.browserIntro.forks, durationSeconds: config.browserIntro.durationSeconds }) }),
+    ...(config.repoLabels && Object.keys(config.repoLabels).length && { repoLabels: config.repoLabels }),
     scenes,
   };
   return attach(plan, list, 'tour');

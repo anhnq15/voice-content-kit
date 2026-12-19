@@ -1,0 +1,137 @@
+// Generated Tours (9:16 tile pages) drawn by the legacy HtmlTour presentation
+// layer, ported from create-video-from-md/my-ai-news-video at 87f26b2 into
+// runtime/legacy (see runtime/legacy/NOTICE.md). This file only adapts kit
+// render props to the props of those components; it adds no visuals.
+import React from 'react';
+import { AbsoluteFill, OffthreadVideo, Sequence, staticFile } from 'remotion';
+import { CameraStage } from './legacy/HtmlTour/CameraStage';
+import { CursorOverlay } from './legacy/HtmlTour/CursorOverlay';
+import { AnnotationInk } from './legacy/HtmlTour/AnnotationInk';
+import { RepoLabelOverlay } from './legacy/HtmlTour/RepoLabelOverlay';
+import { NarrationCaption } from './legacy/NarrationCaption';
+import { AvatarOverlay } from './legacy/slide/AvatarOverlay';
+import { BrowserIntro, browserIntroFrames } from './legacy/shared/BrowserIntro';
+import { EndCardCTA } from './legacy/shared/EndCardCTA';
+import { ProgressBar } from './legacy/shared/ProgressBar';
+import { TopicChipRail } from './legacy/shared/TopicChipRail';
+import { Watermark } from './legacy/shared/Watermark';
+
+export const LEGACY_OUTPUT = { w: 1080, h: 1920 };
+
+/**
+ * Legacy SlideWindow per scene. The first scene owns the frames before its
+ * narration starts, as the legacy timeline did, and the last runs to the end
+ * of the body.
+ */
+export function legacyWindows(scenes, timing) {
+  const starts = timing.scenes.map(({ startSample }, index) => (index === 0 ? 0
+    : Math.round(startSample * timing.fps / timing.sampleRate)));
+  return scenes.map((scene, index) => {
+    const fromFrame = starts[index];
+    const end = starts[index + 1] ?? timing.totalFrames;
+    return { id: scene.id, fromFrame, durationInFrames: end - fromFrame };
+  });
+}
+
+const bboxOf = ({ x, y, width, height }) => ({ x, y, w: width, h: height });
+
+/** Word timings for NarrationCaption: Whisper word cues when present, else even spread over the window. */
+function captionTokens(cues, timing) {
+  const words = cues.filter(({ text }) => !/\s/u.test(text.trim()));
+  if (!words.length || words.length !== cues.length) return [];
+  return words.map(({ startSample, endSample }) => ({
+    startMs: startSample * 1000 / timing.sampleRate, endMs: endSample * 1000 / timing.sampleRate,
+  }));
+}
+
+export function LegacyTour({ scenes, camera, timing, cues, assets, branding, topics, repoLabels, browserIntro, outro }) {
+  const { fps } = timing;
+  const windows = legacyWindows(scenes, timing);
+  const segmentsTotalFrames = timing.totalFrames;
+  const endVideoFrames = outro?.frames ?? 0;
+  const viewport = { w: scenes[0].viewport.width, h: scenes[0].viewport.height };
+  const htmlPage = `kit-tour/${scenes[0].page}.html`;
+  const padding = camera.padding ?? 0;
+  const segments = scenes.map((scene, index) => ({
+    id: scene.id, bbox: bboxOf(scene.focus), startFrame: windows[index].fromFrame,
+    durationInFrames: windows[index].durationInFrames, scene: scene.group, motion: scene.motion,
+    selector: scene.focus.selector, emphasis: scene.emphasis, lineFocus: scene.lineFocus,
+  }));
+  // The shape CursorOverlay, AnnotationInk and RepoLabelOverlay read from a legacy tour config.
+  const legacySegments = scenes.map((scene) => ({
+    id: scene.id, scene: scene.group, focus: { bbox: bboxOf(scene.focus) },
+    ...(scene.cursor && { cursor: scene.cursor }), ...(scene.annotation && { annotation: scene.annotation }),
+  }));
+  const tokens = captionTokens(cues, timing);
+  const introFrames = browserIntroFrames(browserIntro, fps);
+  const intro = browserIntro ? { ...browserIntro, page: browserIntro.page ?? htmlPage } : undefined;
+  const avatar = branding?.avatar;
+  const bodyFrames = Math.max(introFrames, segmentsTotalFrames) + endVideoFrames;
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#000' }}>
+      {intro && introFrames > 0 ? (
+        <Sequence durationInFrames={introFrames} style={{ zIndex: 100 }}>
+          <BrowserIntro intro={intro} theme={camera.theme ?? 'repo'} durationInFrames={introFrames} />
+        </Sequence>
+      ) : null}
+      <Sequence durationInFrames={bodyFrames}>
+        <AbsoluteFill style={{ backgroundColor: '#000' }}>
+          {avatar ? (
+            <Sequence durationInFrames={segmentsTotalFrames + endVideoFrames} style={{ zIndex: 15 }}>
+              <AvatarOverlay src={avatar} />
+            </Sequence>
+          ) : null}
+          <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 16 }}>
+            <ProgressBar totalFrames={segmentsTotalFrames} />
+          </Sequence>
+          <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 10 }}>
+            <CameraStage htmlPage={htmlPage} iframeViewport={viewport} segments={segments}
+              transitionFrames={Math.round((camera.transitionMs / 1000) * fps)} padding={padding} fps={fps}
+              kenBurns={camera.kenBurns} theme={camera.theme ?? 'repo'} />
+          </Sequence>
+          <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 14 }}>
+            <CursorOverlay segments={legacySegments} windows={windows} iframeViewport={viewport}
+              output={LEGACY_OUTPUT} padding={padding} />
+          </Sequence>
+          <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 14 }}>
+            <AnnotationInk segments={legacySegments} windows={windows} iframeViewport={viewport}
+              output={LEGACY_OUTPUT} padding={padding} />
+          </Sequence>
+          {topics?.length ? (
+            <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 17 }}>
+              <TopicChipRail hashtags={topics} totalFrames={segmentsTotalFrames} />
+            </Sequence>
+          ) : null}
+          {branding?.label ? scenes.map((scene, index) => windows[index].durationInFrames > 0 ? (
+            <Sequence key={`watermark-${scene.id}`} from={windows[index].fromFrame}
+              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 11 }}>
+              <Watermark seed={scene.id} text={branding.label} />
+            </Sequence>
+          ) : null) : null}
+          {cues.length ? scenes.map((scene, index) => windows[index].durationInFrames > 0 ? (
+            <Sequence key={`caption-${scene.id}`} from={windows[index].fromFrame}
+              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 12 }}>
+              <NarrationCaption text={scene.narration} durationInFrames={windows[index].durationInFrames}
+                captions={tokens} startFrame={windows[index].fromFrame} />
+            </Sequence>
+          ) : null) : null}
+          {repoLabels && Object.keys(repoLabels).length > 0 ? (
+            <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 13 }}>
+              <RepoLabelOverlay segments={legacySegments} windows={windows} repoLabels={repoLabels} />
+            </Sequence>
+          ) : null}
+          {outro && endVideoFrames > 0 ? (
+            <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 20 }}>
+              <OffthreadVideo src={staticFile(outro.src)} muted />
+            </Sequence>
+          ) : null}
+          {outro && endVideoFrames > 0 ? (
+            <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 22 }}>
+              <EndCardCTA totalFrames={endVideoFrames} handle={branding?.label || undefined} />
+            </Sequence>
+          ) : null}
+        </AbsoluteFill>
+      </Sequence>
+    </AbsoluteFill>
+  );
+}

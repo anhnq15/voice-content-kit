@@ -325,6 +325,7 @@ export const Workflow: React.FC<{
         }}
       >
         <div
+          data-slide-el="heading"
           style={{
             ...fadeUp(frame, fps, 0),
             color: COLORS.text,
@@ -377,6 +378,7 @@ export const Workflow: React.FC<{
                     return (
                       <div
                         key={node.id}
+                        data-slide-el={`step-${data.nodes.indexOf(node) + 1}`}
                         style={{
                           ...popIn(frame, fps, rowDelay),
                           ...GLASS_STYLE,

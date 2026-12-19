@@ -67,6 +67,7 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
             >
               <GitHubMark progress={logoProgress} />
               <div
+                data-slide-el="repo"
                 style={{
                   ...fadeUp(frame, fps, 0.22),
                   fontFamily: MONO,
@@ -82,11 +83,11 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
               </div>
             </div>
           ) : null}
-          <div style={{ ...silverTitle, fontSize: 84, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.46 : 0) }}>{data.heading}</div>
+          <div data-slide-el="heading" style={{ ...silverTitle, fontSize: 84, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.46 : 0) }}>{data.heading}</div>
           {data.subheading ? (
             <div style={{ fontSize: 38, color: "#9AA3B2", lineHeight: 1.35, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.58 : 0.15) }}>{data.subheading}</div>
           ) : null}
-          <div style={{ fontFamily: MONO, display: "flex", gap: 36, fontSize: 34, fontWeight: 700, color: "#CDD6E3", marginBottom: 28, ...fadeUp(frame, fps, data.repoPath ? 0.68 : 0.3) }}>
+          <div data-slide-el="stats" style={{ fontFamily: MONO, display: "flex", gap: 36, fontSize: 34, fontWeight: 700, color: "#CDD6E3", marginBottom: 28, ...fadeUp(frame, fps, data.repoPath ? 0.68 : 0.3) }}>
             {data.language ? <span><span style={{ color: "#3B82F6" }}>●</span> {data.language}</span> : null}
             {data.stars ? <span style={{ color: "#FFD479" }}>★ {data.stars}</span> : null}
             {data.forks ? <span style={{ color: "#9AA3B2" }}>⑂ {data.forks}</span> : null}

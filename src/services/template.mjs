@@ -11,6 +11,7 @@ import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
+import { slideTargetIds } from './slide-targets.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -352,6 +353,13 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (outputSchema === 'slide-plan/v1') {
+    // A presenter highlight names a data-slide-el of its own scene (src/services/slide-targets.mjs).
+    for (const [index, { chibi, layout }] of plan.scenes.entries()) {
+      const targetId = chibi?.highlight?.targetId;
+      if (targetId && !slideTargetIds(layout).includes(targetId)) {
+        throw new Error(`${location}/scenes/${index}/chibi/highlight/targetId ${targetId} is not an element of this ${layout.kind} scene`);
+      }
+    }
     if (renderer?.repoCard && plan.scenes.some(({ layout }) => !['repo', 'title', 'bullets', 'image', 'workflow', 'code'].includes(layout.kind))) {
       throw new Error(`${location}/scenes uses layouts outside the Repo Card template`);
     }

@@ -54,6 +54,10 @@
           "theme": { "enum": ["default", "breaking", "release", "tip", "warning"] },
           "focusText": { "type": "string", "minLength": 1, "maxLength": 100 },
           "sourceRef": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "chibi": { "type": "object", "additionalProperties": false, "required": ["pose"], "properties": {
+            "pose": { "enum": ["neutral", "point-right"] },
+            "highlight": { "type": "object", "additionalProperties": false, "required": ["targetId"], "properties": {
+              "targetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } } } } },
           "layout": { "oneOf": [{ "$ref": "#/definitions/title" }, { "$ref": "#/definitions/bullets" }, { "$ref": "#/definitions/image" }, { "$ref": "#/definitions/flowLayout" }, { "$ref": "#/definitions/repo" }, { "$ref": "#/definitions/workflow" }, { "$ref": "#/definitions/code" }, { "$ref": "#/definitions/comparison" }, { "$ref": "#/definitions/quiz" }, { "$ref": "#/definitions/stat" }, { "$ref": "#/definitions/timeline" }, { "$ref": "#/definitions/chart" }, { "$ref": "#/definitions/logos" }, { "$ref": "#/definitions/stickman" }, { "$ref": "#/definitions/terminal" }, { "$ref": "#/definitions/kinetic" }, { "$ref": "#/definitions/sketch" }] }
         }
       }

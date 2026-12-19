@@ -22,7 +22,7 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
           {stat.label ? <div style={{ fontFamily: MONO, fontSize: 32, color: "#9AA3B2", letterSpacing: 2, textTransform: "uppercase", marginTop: 8 }}>{stat.label}</div> : null}
         </div>
       ) : null}
-      <div style={{ ...silverTitle, fontSize: 78, ...fadeUp(frame, fps, 0.3) }}>{data.heading}</div>
+      <div data-slide-el="heading" style={{ ...silverTitle, fontSize: 78, ...fadeUp(frame, fps, 0.3) }}>{data.heading}</div>
       {data.badges?.length ? (
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", ...fadeUp(frame, fps, 0.45) }}>
           {data.badges.map((b, i) => <Chip key={i} variant={b.variant}>{b.text}</Chip>)}

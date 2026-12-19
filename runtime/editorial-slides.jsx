@@ -1,13 +1,18 @@
 // Slides drawn by the legacy SlideVideo, ported from
 // create-video-from-md/my-ai-news-video at 87f26b2 into runtime/legacy/slide
 // (see runtime/legacy/NOTICE.md). This file adapts kit render props through
-// planToSlideProps and adds the kit-only flow slide.
+// planToSlideProps and adds the kit-only flow slide and the presenter (Chibi).
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { AbsoluteFill, Composition, continueRender, delayRender, registerRoot, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { SlideVideo } from './legacy/slide/index';
 import { planToSlideProps } from './legacy/slide/adapter.mjs';
 import { FlowSlide } from './slide-flow.jsx';
 import { LEGACY_OUTPUT } from './legacy-timeline.mjs';
+import { TourPresenter } from './presenter.jsx';
+import { presenterArrow } from './tour-presenter.mjs';
+
+// Below this size (frame pixels) a target counts as hidden, as in runtime/layout-audit.mjs.
+const MIN_TARGET = 8;
 
 /** Natural size of every image slide, as legacy read it with getImageDimensions (drives ImageSlide's Ken Burns mode). */
 function useImageDims(slides) {
@@ -44,16 +49,73 @@ function SlideProbe() {
   return null;
 }
 
+/**
+ * The presenter cue of a scene. A flow scene without one keeps the former
+ * board behaviour: Chibi points at the active card on step 2.
+ */
+function presenterCue(scene) {
+  if (scene.chibi) return scene.chibi;
+  if (scene.layout.kind === 'flow' && scene.layout.step === 2) return { pose: 'point-right', highlight: { targetId: 'step-2' } };
+  return { pose: 'neutral' };
+}
+
+/**
+ * Box of [data-slide-el=targetId] inside slide `slideId`, in 1080x1920 frame
+ * pixels, measured from the rendered DOM. null when the element is missing,
+ * hidden, too small or outside the frame.
+ */
+function measureTarget(slideId, targetId) {
+  const frameNode = document.querySelector('[data-slide-frame]');
+  const node = document.querySelector(`[data-slide-id="${slideId}"] [data-slide-el="${targetId}"]`);
+  if (!frameNode || !node) return null;
+  const frame = frameNode.getBoundingClientRect();
+  const scale = frame.width / LEGACY_OUTPUT.w;
+  const rect = node.getBoundingClientRect();
+  const box = { x: (rect.left - frame.left) / scale, y: (rect.top - frame.top) / scale, width: rect.width / scale, height: rect.height / scale };
+  const style = getComputedStyle(node);
+  const inside = box.x >= -0.5 && box.y >= -0.5 && box.x + box.width <= LEGACY_OUTPUT.w + 0.5 && box.y + box.height <= LEGACY_OUTPUT.h + 0.5;
+  if (style.visibility === 'hidden' || box.width < MIN_TARGET || box.height < MIN_TARGET || !inside) return null;
+  return Object.fromEntries(Object.entries(box).map(([key, value]) => [key, Math.round(value * 100) / 100]));
+}
+
+/**
+ * Chibi of one slide, in PRESENTER_ZONE.chibi for the slide's own window. The
+ * arrow ends in the box measured for chibi.highlight.targetId on this frame.
+ */
+function SlidePresenter({ cue, slideId, durationInFrames, zone, renderer, assets, style, probe }) {
+  const frame = useCurrentFrame();
+  const [box, setBox] = useState(null);
+  const targetId = cue.pose === 'point-right' ? cue.highlight?.targetId : undefined;
+  useLayoutEffect(() => {
+    const next = targetId ? measureTarget(slideId, targetId) : null;
+    setBox((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
+    if (probe && frame < durationInFrames) {
+      const arrow = next && presenterArrow(next, zone);
+      console.log(`contentkit-probe ${JSON.stringify({ frame: frame + (probe.from ?? 0), presenter: { slideId, targetId: targetId ?? null, box: next, arrow: arrow || null } })}`);
+    }
+  });
+  if (frame >= durationInFrames) return null;
+  return <TourPresenter cue={cue} zone={zone} renderer={renderer} assets={assets} style={style} shutter={0} unit={1}
+    highlight={box && { left: box.x, top: box.y, width: box.width, height: box.height }} />;
+}
+
 function Slides(props) {
-  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe } = props;
+  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe, presenterZone } = props;
   const plan = { scenes, metadata, flow, hero, captions, browserIntro };
   const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle });
   const imageDims = useImageDims(slideProps.config.slides);
   const { width } = useVideoConfig();
+  // Presenter zone: Chibi on every slide kind, the caption moves right of it.
+  const zone = renderer.chibi && presenterZone;
+  const renderPresenter = zone ? (slide, index, window) => (
+    <SlidePresenter cue={presenterCue(scenes[index])} slideId={slide.id} durationInFrames={window.durationInFrames} zone={zone}
+      renderer={renderer} assets={assets} style={style} probe={probe && { from: window.fromFrame }} />
+  ) : undefined;
   // The legacy slides are laid out for 1080x1920; other sizes scale the whole frame.
   return <AbsoluteFill style={{ overflow: 'hidden' }}>
-    <div style={{ position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${width / LEGACY_OUTPUT.w})` }}>
-      <SlideVideo {...slideProps} imageDims={imageDims}
+    <div data-slide-frame style={{ position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${width / LEGACY_OUTPUT.w})` }}>
+      <SlideVideo {...slideProps} imageDims={imageDims} renderPresenter={renderPresenter}
+        captionBox={zone ? { left: zone.caption.x, width: zone.caption.width } : undefined}
         renderKitSlide={(slide) => (slide.type === 'flow' ? <FlowSlide flow={slide.data} step={slide.data.step} theme={slide.theme} /> : undefined)} />
     </div>
     {probe ? <SlideProbe /> : null}

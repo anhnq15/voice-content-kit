@@ -25,10 +25,11 @@ const entries = {
 const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
 const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
 const timelineSource = new URL('../../../runtime/legacy-timeline.mjs', import.meta.url);
-const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource];
+const presenterSources = [new URL('../../../runtime/presenter.jsx', import.meta.url), new URL('../../../runtime/tour-presenter.mjs', import.meta.url)];
+const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource, ...presenterSources];
 const legacyDir = new URL('../../../runtime/legacy/', import.meta.url);
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url),
-  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, repoPagesSource];
+  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, ...presenterSources, repoPagesSource];
 
 /** Every file of the ported legacy presentation layer, in a stable order. */
 async function legacySources() {
@@ -141,7 +142,8 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(plan.flow && { flow: plan.flow }),
     ...(renderer.composition === 'editorial-slides' && legacySlideProps(plan)),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
-    ...((template.tourTargets || template.tourPages) && { presenterZone: PRESENTER_ZONE }),
+    ...((template.tourTargets || template.tourPages || (renderer.composition === 'editorial-slides' && renderer.chibi))
+      && { presenterZone: PRESENTER_ZONE }),
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),

@@ -18,7 +18,7 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
           <div style={{ fontFamily: MONO, display: "flex", flexDirection: "column", gap: 22, fontSize: 34 }}>
             <div style={{ color: "#CDD6E3" }}><span style={{ color: "#5EEAD4" }}>$</span> {cmd}</div>
             {okLine ? <div style={{ color: "#6EE7B7" }}>✓ {okLine}</div> : null}
-            <div style={{ ...silverTitle, fontFamily, fontSize: 76, marginTop: 10 }}>{data.heading}</div>
+            <div data-slide-el="heading" style={{ ...silverTitle, fontFamily, fontSize: 76, marginTop: 10 }}>{data.heading}</div>
             {data.subheading ? <div style={{ color: "#7E8696" }}># {data.subheading}</div> : null}
           </div>
         </TerminalFrame>

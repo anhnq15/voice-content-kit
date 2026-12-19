@@ -236,6 +236,7 @@ const Line: React.FC<{
 
   return (
     <div
+      data-slide-el={`code-line-${index + 1}`}
       style={{
         display: "flex",
         alignItems: "baseline",
@@ -315,6 +316,7 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
     >
       {data.heading ? (
         <div
+          data-slide-el="heading"
           style={{
             ...fadeUp(frame, fps, 0),
             color: COLORS.text,

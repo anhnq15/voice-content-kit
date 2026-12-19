@@ -31,6 +31,7 @@ export const Bullets: React.FC<{ data: BulletsData; theme?: SlideTheme }> = ({
       }}
     >
       <div
+        data-slide-el="heading"
         style={{
           ...fadeUp(frame, fps, 0),
           color: COLORS.text,
@@ -58,6 +59,7 @@ export const Bullets: React.FC<{ data: BulletsData; theme?: SlideTheme }> = ({
           return (
             <div
               key={i}
+              data-slide-el={`bullet-${i + 1}`}
               style={{
                 ...slideInLeft(frame, fps, 0.4 + i * 0.18),
                 ...GLASS_STYLE,

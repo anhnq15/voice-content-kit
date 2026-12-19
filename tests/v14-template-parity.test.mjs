@@ -735,3 +735,90 @@ test('a legacy slide answer that breaks a rule is repaired once with the rule in
   assert.equal(p.calls(), 2);
   assert.match(p.prompts[1], /Cảnh 2, 3, 4 cùng loại bullets\. Luật: không dùng 3 slide liên tiếp cùng loại\./u);
 });
+
+// Task 2.4: Chibi on every slide kind, in the presenter zone, pointing at measured elements.
+test('a slide Chibi highlight must name an element of its scene', async () => {
+  const template = (await import('../src/services/template.mjs')).selectPresentation(await loadTemplate('repo-card'), { chibi: true });
+  const plan = (chibi) => ({
+    schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
+    scenes: [
+      { id: 'repo', narration: 'Kho.', layout: { kind: 'repo', heading: 'Kho', repository: 'org/kho', subheading: 'Một kho.' } },
+      { id: 'flow', narration: 'Luồng.', layout: layouts.workflow, chibi },
+    ],
+  });
+  assert.ok(validateTemplatePlan(template, plan({ pose: 'point-right', highlight: { targetId: 'step-2' } }), 'plan'));
+  assert.ok(validateTemplatePlan(template, plan({ pose: 'neutral' }), 'plan'));
+  assert.throws(() => validateTemplatePlan(template, plan({ pose: 'point-right', highlight: { targetId: 'step-3' } }), 'plan'),
+    /scenes\/1\/chibi\/highlight\/targetId step-3 is not an element of this workflow scene/u);
+  assert.throws(() => validateTemplatePlan(template, plan({ pose: 'wave' }), 'plan'), /pose/u);
+});
+
+test('with Chibi the slide prompt lists the target ids of each scene kind', async () => {
+  const { selectPresentation } = await import('../src/services/template.mjs');
+  const on = selectPresentation(await loadTemplate('repo-card'), { chibi: true });
+  const { prompt } = assemblePrompt(generatedSource, on, generatedConfig, false);
+  assert.match(prompt, /PRESENTER:/u);
+  assert.match(prompt, /"bullets":\["heading","bullet-N"\]/u);
+  assert.match(prompt, /"workflow":\["heading","step-N"\]/u);
+  assert.match(prompt, /"code":\["heading","code-line-N"\]/u);
+  assert.match(prompt, /"chibi":\{"type":"object"[^]*"pose":\{"enum":\["neutral","point-right"\]\}/u);
+  const off = selectPresentation(await loadTemplate('repo-card'), { chibi: false });
+  const plain = assemblePrompt(generatedSource, off, generatedConfig, false).prompt;
+  assert.doesNotMatch(plain, /PRESENTER:|"chibi":/u);
+});
+
+test('slide with Chibi keeps y<1536 like the slide without Chibi and points at the measured step 3', { timeout: 1_200_000 }, async (t) => {
+  const { legacyToPlan } = await import('../scripts/legacy-config-to-plan.mjs');
+  const { renderSlidePlan } = await import('./support/slide-render.mjs');
+  const { evenSceneSeconds } = await import('./support/tour-render.mjs');
+  const { extractFrames, ssim } = await import('./support/visual.mjs');
+  const { presenterArrow } = await import('../runtime/tour-presenter.mjs');
+  const { PRESENTER_ZONE } = await import('../src/services/media/presenter-zone.mjs');
+  const full = legacyToPlan('slide', JSON.parse(await readFile(join(slideFixture, 'slide.legacy.json'), 'utf8')));
+  // repo intro, bullets, the skill workflow and the second bullets scene.
+  const base = { ...full, scenes: full.scenes.slice(0, 4) };
+  const cues = [{ pose: 'neutral' }, { pose: 'neutral' }, { pose: 'point-right', highlight: { targetId: 'step-3' } }, { pose: 'neutral' }];
+  const withChibi = { ...base, scenes: base.scenes.map((scene, index) => ({ ...scene, chibi: cues[index] })) };
+  const sceneSeconds = evenSceneSeconds(base.scenes.map(({ id }) => id));
+  const plain = await renderSlidePlan(t, { plan: base, sceneSeconds });
+  assert.equal(plain.code, 0, JSON.stringify(plain.output) + plain.stderr);
+  const probe = join(await mkdtemp(join(tmpdir(), 'contentkit-probe-')), 'probe.jsonl');
+  t.after(() => rm(dirname(probe), { recursive: true, force: true }));
+  const chibi = await renderSlidePlan(t, { plan: withChibi, sceneSeconds, args: ['--chibi', 'true'], env: { CONTENTKIT_RENDER_PROBE: probe } });
+  assert.equal(chibi.code, 0, JSON.stringify(chibi.output) + chibi.stderr);
+
+  const dir = join(chibi.root, 'crops');
+  const crop = async (video, frame, name) => {
+    const [file] = await extractFrames(video, [frame], join(dir, name));
+    const out = join(dir, `${name}.png`);
+    await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', 'crop=1080:1536:0:0', out]);
+    return out;
+  };
+  // Neutral scenes: the slide area matches the render without Chibi; the caption moved into the band.
+  for (const frame of [75, 225, 525]) {
+    const score = await ssim(await crop(chibi.video, frame, `c${frame}`), await crop(plain.video, frame, `p${frame}`));
+    t.diagnostic(`frame ${frame}: ${score.toFixed(4)}`);
+    assert.ok(score >= 0.95, `frame ${frame} ssim ${score}`);
+  }
+  // Scene 3 points at step 3: the arrow ends inside the box measured for data-slide-el="step-3".
+  const frames = (await readFile(probe, 'utf8')).trim().split('\n').map((line) => JSON.parse(line)).filter(({ presenter }) => presenter);
+  const middle = frames.find(({ frame }) => frame === 375)?.presenter;
+  assert.ok(middle, 'presenter probe at frame 375');
+  assert.equal(middle.targetId, 'step-3');
+  const { box, arrow } = middle;
+  // The third card of the workflow, below the first two.
+  assert.ok(box.y > 900 && box.y + box.height < 1536 && box.width > 600, JSON.stringify(box));
+  assert.ok(arrow.end.x >= box.x && arrow.end.x <= box.x + box.width && arrow.end.y >= box.y && arrow.end.y <= box.y + box.height,
+    JSON.stringify({ box, arrow }));
+  assert.deepEqual(arrow, JSON.parse(JSON.stringify(presenterArrow(box, PRESENTER_ZONE))));
+  // Neutral scenes draw no arrow.
+  assert.ok(frames.filter(({ frame }) => frame === 225).every(({ presenter }) => !presenter.arrow));
+  // The arrow is drawn: its midpoint differs from the render without Chibi.
+  const [withArrow, without] = await Promise.all([chibi.video, plain.video].map((video, index) => extractFrames(video, [375], join(dir, `arrow-${index}`))));
+  const mid = { x: Math.round((arrow.start.x + arrow.end.x) / 2), y: Math.round((arrow.start.y + arrow.end.y) / 2) };
+  const pixel = async (file) => (await exec('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-vf', `crop=3:3:${mid.x - 1}:${mid.y - 1}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+    { encoding: 'buffer' })).stdout;
+  const [a, b] = await Promise.all([pixel(withArrow[0]), pixel(without[0])]);
+  const delta = a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
+  assert.ok(delta > 40, `arrow pixels differ from the slide without Chibi (${delta})`);
+});

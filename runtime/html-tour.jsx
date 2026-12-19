@@ -1,12 +1,14 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
+  AbsoluteFill, Composition, IFrame, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
 import { repoCaption } from './repo-caption.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
-import { presenterArrow } from './tour-presenter.mjs';
+import { TourPresenter } from './presenter.jsx';
 import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
+
+export { TourPresenter };
 
 function applyFocus(doc, scene) {
   const targets = [...doc.querySelectorAll('[data-contentkit-focus]')];
@@ -85,34 +87,6 @@ function Snapshot({ scene, scale, x, y }) {
     }}
     style={{ width: scene.viewport.width, height: scene.viewport.height, display: 'block', border: 0 }} />
   </div>;
-}
-
-/**
- * Chibi in the shared presenter zone, drawn in 1080x1920 units and scaled to
- * the output. `highlight` is the on-screen box (output pixels) it points at.
- */
-export function TourPresenter({ cue, highlight, zone, renderer, assets, style, shutter, unit }) {
-  if (!cue) return null;
-  const pointing = cue.pose === 'point-right' && Boolean(highlight);
-  const { chibi } = zone;
-  const target = highlight && { x: highlight.left / unit, y: highlight.top / unit, width: highlight.width / unit, height: highlight.height / unit };
-  const arrow = pointing && presenterArrow(target, zone);
-  const stroke = 4;
-  return <AbsoluteFill aria-hidden style={{ pointerEvents: 'none' }}>
-    <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '0 0', transform: `scale(${unit})` }}>
-      {[renderer.chibi.neutralAssetId, renderer.chibi.pointRightAssetId].map((id, index) => (
-        <Img key={id} alt="" src={staticFile(assets[id])}
-          style={{ position: 'absolute', left: chibi.x, top: chibi.y, width: chibi.width, height: chibi.height, objectFit: 'contain',
-            objectPosition: 'center bottom', opacity: index === Number(pointing) ? 1 : 0, filter: `drop-shadow(0 0 8px ${style.accent})` }} />
-      ))}
-      {target && <div style={{ position: 'absolute', left: target.x, top: target.y, width: target.width, height: target.height,
-        boxSizing: 'border-box', border: `${stroke}px solid ${style.accent}`, borderRadius: 12, opacity: 1 - shutter }} />}
-      {pointing && <>
-        <div style={{ position: 'absolute', left: arrow.start.x, top: arrow.start.y, width: arrow.length, height: stroke,
-          background: style.accent, transform: `rotate(${arrow.angle}rad)`, transformOrigin: '0 50%', opacity: 1 - shutter }} />
-      </>}
-    </div>
-  </AbsoluteFill>;
 }
 
 function TourMarks({ shot, area, frame, accent }) {

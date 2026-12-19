@@ -53,11 +53,19 @@ Changes from the legacy files:
   - Each slide is wrapped in an `AbsoluteFill` carrying `data-slide-kind` and
     `data-slide-id`; `renderKitSlide` draws kit-only slide types (the flow
     board in `runtime/slide-flow.jsx`), `renderPresenter` adds the presenter
-    layer and `captionBox` moves the caption right of the presenter (both unused until Chibi joins the slides).
+    layer (Chibi of the presenter zone, `runtime/presenter.jsx`) and
+    `captionBox` moves the caption right of the presenter
+    (`PRESENTER_ZONE.caption`).
+- Elements the presenter may point at carry a `data-slide-el` attribute (no
+  style change): `heading` in `slides/Bullets.tsx`, `slides/Workflow.tsx`,
+  `slides/Code.tsx`, `slides/ImageSlide.tsx` and the three hero templates;
+  `bullet-N`, `step-N` (position in `data.nodes`), `code-line-N`, and `repo`
+  and `stats` in `templates/repoCard.tsx`. `src/services/slide-targets.mjs`
+  lists them per scene kind.
 
 `runtime/legacy-tour.jsx` and `slide/adapter.mjs` (with `runtime/editorial-slides.jsx`)
 adapt kit render props to these components and add no visuals of their own,
-apart from the kit flow slide.
+apart from the kit flow slide and the presenter.
 Type-only imports of legacy modules that were not
 copied (`../schema`, `../schema.tour`, `@remotion/captions`) are removed by
 the bundler.

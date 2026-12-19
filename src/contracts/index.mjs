@@ -100,7 +100,7 @@ function pruneLegacyDefinitions(definitions) {
   return definitions;
 }
 
-export function promptSchema(name, { chibi = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
+export function promptSchema(name, { chibi = false, presenter = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
@@ -114,6 +114,8 @@ export function promptSchema(name, { chibi = false, frameLibrary = false, repoCa
     // The hero skin, caption switch and browser intro come from the template and the source.
     for (const key of ['hero', 'captions', 'browserIntro']) delete prompt.properties[key];
     pruneLegacySlideFields(prompt);
+    // The presenter cue of a scene exists only when the template draws Chibi.
+    if (!presenter) delete prompt.properties.scenes.items.properties.chibi;
     const definitions = new Set(['id', 'text', 'shortText', ...kinds, ...(chibi ? ['flow'] : [])]);
     const layout = prompt.properties.scenes.items.properties.layout;
     layout.oneOf = layout.oneOf.filter(({ $ref }) => kinds.includes($ref.split('/').at(-1)));

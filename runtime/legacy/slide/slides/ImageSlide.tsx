@@ -142,6 +142,7 @@ export const ImageSlide: React.FC<{
               Title slide so the channel feels consistent. Each word
               fades + lifts in on a tight stagger. */}
           <div
+            data-slide-el="heading"
             style={{
               position: "absolute",
               top: 90,

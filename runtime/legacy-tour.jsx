@@ -5,7 +5,7 @@
 import React from 'react';
 import { AbsoluteFill, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { cameraAtFrame, shutterBell, SHUTTER_PEAK_OPACITY, pickActiveSegmentIdx, transitionInfoAtFrame } from './legacy/HtmlTour/focus-math';
-import { TourPresenter } from './html-tour.jsx';
+import { TourPresenter } from './presenter.jsx';
 import { boxOnScreen } from './tour-presenter.mjs';
 import { CameraStage } from './legacy/HtmlTour/CameraStage';
 import { CursorOverlay } from './legacy/HtmlTour/CursorOverlay';

@@ -474,6 +474,26 @@ test('Tour design: a page using ds-eyebrow and aspect-[9/16] renders Be Vietnam 
   assert.equal(measured.theme, 'repo');
 });
 
+// Task 5.1 (anhnq-sv): text without a ds-* font class fell back to the host system-ui, DejaVu Sans on
+// Ubuntu, so lines wrapped differently from macOS. Plain and monospace text use bundled faces.
+test('Tour design: plain text and monospace text use bundled faces, not the host system-ui', { timeout: 60_000 }, async (t) => {
+  const extra = '<p id="plain" class="text-5xl">Bắt đầu với một bản thiết kế nhỏ</p>'
+    + '<div class="ds-term"><p id="term" class="ds-term__line">$ npx skills add</p></div><code id="code" class="font-mono">git</code>';
+  const { pages } = await generatedTourPage(designPage(extra), { theme: 'repo' });
+  const measured = await measureInChromium(t, pages.get('generated-page'), async () => {
+    await document.fonts.ready;
+    const family = (id) => getComputedStyle(document.getElementById(id)).fontFamily;
+    await Promise.all(['400 40px Menlo', '700 40px Menlo'].map((font) => document.fonts.load(font, 'git Tiếng Việt')));
+    return {
+      plain: family('plain'), term: family('term'), code: family('code'),
+      menlo: [...document.fonts].filter(({ family: name, status }) => name.replace(/"/g, '') === 'Menlo' && status === 'loaded').length,
+    };
+  });
+  assert.match(measured.plain, /^"?Be Vietnam Pro"?,/u, measured.plain);
+  for (const mono of [measured.term, measured.code]) assert.match(mono, /Menlo/u, mono);
+  assert.ok(measured.menlo > 0, 'Menlo is a bundled face (JetBrains Mono when the host has no Menlo)');
+});
+
 test('Tour design keeps scripts, foreignObject and remote URLs out of generated pages', async () => {
   await assert.rejects(generatedTourPage(designPage('<script>alert(1)</script>'), { theme: 'repo' }), /unsupported element <script>/);
   await assert.rejects(generatedTourPage(designPage('<svg viewBox="0 0 1 1"><foreignObject></foreignObject></svg>'), { theme: 'repo' }),
@@ -563,7 +583,7 @@ test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x19
     throw error;
   });
   t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
-  assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36]);
+  assert.deepEqual(scores.filter(({ knownDifference }) => knownDifference).map(({ frame }) => frame), [36, 1575]);
 });
 
 // Chibi on a generated Tour: the page keeps scale 1, the presenter stands in PRESENTER_ZONE.chibi

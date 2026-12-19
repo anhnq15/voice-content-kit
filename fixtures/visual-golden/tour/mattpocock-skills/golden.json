@@ -75,7 +75,8 @@
     {
       "frame": 1575,
       "file": "frame-001575.png",
-      "note": "middle of scene 11 takeaway (title)"
+      "note": "middle of scene 11 takeaway (title)",
+      "knownDifference": "The subheading is plain text without a ds-* font class. Legacy draws it in the host system-ui, SF Pro on the macOS that shot the golden, where it fits on one line. The kit draws plain Tour text in the bundled Be Vietnam Pro so macOS and Ubuntu (DejaVu Sans) render alike, and the wider face wraps it to two lines. Measured and reported, not asserted."
     },
     {
       "frame": 1720,

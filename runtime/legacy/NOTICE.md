@@ -3,8 +3,7 @@
 The files in this folder are copied from the legacy Voice UI project
 `create-video-from-md/my-ai-news-video` at commit
 `87f26b21a55d1881cd088311d0c0c59d04023591` (`87f26b2`). They render the
-HTML Tour exactly as legacy did. The Slide port (Phase 2) adds its files
-under `slide/`.
+HTML Tour and the slides exactly as legacy did.
 
 | Kit path | Legacy path |
 |---|---|
@@ -12,6 +11,9 @@ under `slide/`.
 | `HtmlTour/CameraStage.tsx`, `CursorOverlay.tsx`, `AnnotationInk.tsx`, `RepoLabelOverlay.tsx`, `focus-math.ts` | `src/HtmlTour/` |
 | `NarrationCaption.tsx` | `src/SlideVideo/NarrationCaption.tsx` |
 | `slide/theme.ts`, `slide/timing.ts`, `slide/AvatarOverlay.tsx`, `slide/fonts.ts` | `src/SlideVideo/` |
+| `slide/SlideRenderer.tsx`, `SlideTransition.tsx`, `AmbientBackground.tsx`, `paperTheme.ts`, `slides/*`, `templates/*` | `src/SlideVideo/` |
+| `slide/index.tsx` (the `SlideVideo` composition body) | `src/SlideVideo/index.tsx` |
+| `shared/LowerThird.tsx` | `src/shared/` |
 | `data/branding.json` | `src/data/branding.json` |
 
 Changes from the legacy files:
@@ -27,8 +29,35 @@ Changes from the legacy files:
   The injected tile, reveal and emphasis CSS is unchanged.
 - `data/branding.json` has an empty label and avatar. The kit passes the
   channel label and avatar from the template (`renderer.repoCard`).
+- `slide/fonts.ts` also declares `Menlo` as the system Menlo when present and
+  the bundled JetBrains Mono (`@fontsource/jetbrains-mono`, OFL-1.1) otherwise.
+  The legacy monospace stacks (`ui-monospace, SFMono-Regular, Menlo, …`) are
+  unchanged, so macOS still draws SF Mono and Linux gets a known font instead
+  of whatever `monospace` maps to.
+- `slide/index.tsx` keeps the legacy `SlideVideo` body (background, ambient
+  blobs, avatar, progress bar, chip rail, lower third, slide transitions,
+  watermark, confetti, karaoke caption, end card with CTA and flash). Kit changes:
+  - The metadata and preview helpers (`calculateSlideVideoMetadata`,
+    `buildPreviewProps`, `previewTotalFrames`) are gone. They parsed the config
+    with the zod schema and read the audio manifest and image sizes in the
+    browser; `slide/adapter.mjs` builds the same props from the kit plan and
+    measured timing, and `runtime/editorial-slides.jsx` measures image sizes.
+  - No `<Audio>` or `BackgroundMusic`: the kit muxes narration and music with
+    ffmpeg after the render.
+  - The background image is `config.branding.background` (the template's
+    background asset, the same file as legacy `916-bg.jpg`) and is skipped when
+    the template has none. The end card is `config.branding.endVideo` (the
+    template outro) instead of a default `end-video.mp4`.
+  - The lower third and the watermark show `config.branding.label` and are
+    skipped without a label; legacy always showed `@anhnq41`.
+  - Each slide is wrapped in an `AbsoluteFill` carrying `data-slide-kind` and
+    `data-slide-id`; `renderKitSlide` draws kit-only slide types (the flow
+    board in `runtime/slide-flow.jsx`), `renderPresenter` adds the presenter
+    layer and `captionBox` moves the caption right of the presenter (both unused until Chibi joins the slides).
 
-`runtime/legacy-tour.jsx` adapts kit render props to these components and
-adds no visuals of its own. Type-only imports of legacy modules that were not
+`runtime/legacy-tour.jsx` and `slide/adapter.mjs` (with `runtime/editorial-slides.jsx`)
+adapt kit render props to these components and add no visuals of their own,
+apart from the kit flow slide.
+Type-only imports of legacy modules that were not
 copied (`../schema`, `../schema.tour`, `@remotion/captions`) are removed by
 the bundler.

@@ -546,3 +546,86 @@ test("legacyToPlan('slide') leaves no unmapped field and keeps role, motion, wor
   assert.equal(plan.scenes[1].layout.items[0], 'Agent hiểu sai yêu cầu');
   assert.deepEqual(plan.scenes[4].layout.lines, ['claude plugin install mattpocock-skills@claude-plugins-official']);
 });
+
+// Task 2.2: slides are drawn by the ported legacy SlideVideo.
+const slideFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+const slideGolden = fileURLToPath(new URL('../fixtures/visual-golden/slide/mattpocock-skills/', import.meta.url));
+
+test('repo-card slide mattpocock-skills matches the 8 legacy golden frames at 1080x1920', { timeout: 1_800_000 }, async (t) => {
+  const { legacyToPlan } = await import('../scripts/legacy-config-to-plan.mjs');
+  const { renderSlidePlan } = await import('./support/slide-render.mjs');
+  const { evenSceneSeconds } = await import('./support/tour-render.mjs');
+  const { assertMatchesGolden } = await import('./support/visual.mjs');
+  const plan = legacyToPlan('slide', JSON.parse(await readFile(join(slideFixture, 'slide.legacy.json'), 'utf8')));
+  const result = await renderSlidePlan(t, { plan, sceneSeconds: evenSceneSeconds(plan.scenes.map(({ id }) => id)) });
+  assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
+  // CONTENTKIT_VISUAL_OUT keeps the extracted frames and diff images after the test.
+  const outDir = process.env.CONTENTKIT_VISUAL_OUT ?? join(result.root, 'golden-compare');
+  const scores = await assertMatchesGolden(result.video, slideGolden, { outDir }).catch((error) => {
+    t.diagnostic(JSON.stringify(error.results ?? []));
+    throw error;
+  });
+  t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
+});
+
+// Kit kind → the legacy slide type that draws it. repo is the legacy title hero with a repoPath.
+const legacySlideType = (kind) => (kind === 'repo' ? 'title' : kind);
+
+test('every slide scene kind renders with the legacy component of its type', { timeout: 600_000 }, async (t) => {
+  const { renderSlidePlan } = await import('./support/slide-render.mjs');
+  const kinds = slideLayouts['mixed-a'];
+  const plan = slidePlan(kinds);
+  const probe = join(await mkdtemp(join(tmpdir(), 'contentkit-probe-')), 'probe.jsonl');
+  t.after(() => rm(dirname(probe), { recursive: true, force: true }));
+  const sceneSeconds = Object.fromEntries(plan.scenes.map(({ id }) => [id, 1]));
+  const result = await renderSlidePlan(t, {
+    plan, sceneSeconds, template: 'slide-mixed-a', env: { CONTENTKIT_RENDER_PROBE: probe },
+    manifest: (text) => `${text.replace(/width: \d+/u, 'width: 360').replace(/height: \d+/u, 'height: 640').replace(/fps: \d+/u, 'fps: 6')}assetsDir: assets\n`,
+    setup: (pack) => cp(join(templates, 'editorial-vertical', 'assets'), join(pack, 'assets'), { recursive: true }),
+  });
+  assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
+  const frames = (await readFile(probe, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  const drawn = new Map();
+  for (const { slides } of frames) for (const { id, kind } of slides) drawn.set(id, kind);
+  assert.deepEqual(Object.fromEntries(drawn), Object.fromEntries(plan.scenes.map(({ id, layout }) => [id, legacySlideType(layout.kind)])));
+});
+
+test('planToSlideProps turns kit layouts into legacy SlideVideo data', async () => {
+  const { planToSlideProps, compactCount } = await import('../runtime/legacy/slide/adapter.mjs');
+  assert.deepEqual([352271, 29872, 1_200_000, 999].map(compactCount), ['352.3k', '29.9k', '1.2M', '999']);
+  const plan = { ...slidePlan(['title', 'bullets', 'workflow', 'quiz', 'image']), hero: 'big-stat' };
+  plan.scenes.unshift({ id: 'repo', narration: 'Kho.', role: 'hook', motion: 'punch',
+    layout: { kind: 'repo', heading: 'Kho', repository: 'org/kho', subheading: 'Kho', stars: 352271, forks: 29872 } });
+  const timing = { fps: 30, sampleRate: 48000, totalFrames: 900,
+    scenes: plan.scenes.map((_, index) => ({ startSample: index ? index * 240000 : 24000, endSample: index * 240000 + 200000 })) };
+  const renderer = { fps: 30, width: 1080, height: 1920, repoCard: { label: '@kit', avatarAssetId: 'avatar', backgroundAssetId: 'background' } };
+  const props = planToSlideProps(plan, renderer, {}, { timing, cues: [], assets: { avatar: 'kit-assets/avatar.webp',
+    background: 'kit-assets/background.jpg', 'domain-card': 'kit-assets/domain-card.png' }, outro: { src: 'kit-assets/outro.mp4', frames: 150 } });
+  const { config } = props;
+  assert.equal(config.template, 'big-stat');
+  assert.deepEqual(config.branding, { label: '@kit', avatar: 'kit-assets/avatar.webp', background: 'kit-assets/background.jpg', endVideo: 'kit-assets/outro.mp4' });
+  assert.deepEqual(config.slides[0], { id: 'repo', narration: 'Kho.', role: 'hook', motion: 'punch', type: 'title',
+    data: { heading: 'Kho', repoPath: 'org/kho', stars: '352.3k', forks: '29.9k' } });
+  assert.deepEqual(config.slides.find(({ type }) => type === 'bullets').data.items[0], { text: 'Một', status: 'none' });
+  assert.deepEqual(config.slides.find(({ type }) => type === 'workflow').data, { heading: 'Luồng xử lý', nodes: [
+    { id: 'step-1', label: 'Nhận', sub: 'Nhận dữ liệu', status: 'pending' }, { id: 'step-2', label: 'Xử lý', sub: 'Chạy tác vụ', status: 'pending' }],
+  edges: [{ from: 'step-1', to: 'step-2' }] });
+  assert.deepEqual(config.slides.find(({ type }) => type === 'quiz').data.options.map(({ key }) => key), ['A', 'B', 'C']);
+  assert.equal(config.slides.find(({ type }) => type === 'image').data.src, 'kit-assets/domain-card.png');
+  assert.deepEqual(config.tiktokMetadata.hashtags, ['Kit']);
+  assert.deepEqual(props.windows.slice(0, 2), [{ fromFrame: 0, durationInFrames: 150 }, { fromFrame: 150, durationInFrames: 150 }]);
+  assert.equal(props.endVideoFrames, 150);
+});
+
+test('a slide run pinned to the earlier editorial-slides renderer is refused instead of mixed', async () => {
+  const { assertRendererContract, rendererContractFor } = await import('../src/services/media/render.mjs');
+  for (const id of ['editorial-vertical', 'repo-card', 'editorial-chibi-vertical']) {
+    const template = await loadTemplate(id);
+    // New runs pin the legacy SlideVideo renderer; a run prepared for the former slide renderer is refused.
+    assert.equal(rendererContractFor(template), 2, id);
+    assert.doesNotThrow(() => assertRendererContract({ rendererContract: 2 }, template));
+    for (const settings of [{ rendererContract: 1 }, {}]) {
+      assert.throws(() => assertRendererContract(settings, template), (error) => error.code === 'renderer_version_mismatch', id);
+    }
+  }
+});

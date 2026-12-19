@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditPage, MIN_SIZE } from './layout-audit.mjs';
@@ -28,7 +28,15 @@ if (action === 'bundle') {
 } else if (action === 'render') {
   const { makeCancelSignal, openBrowser, selectComposition, renderMedia } = await import('@remotion/renderer');
   const inputProps = JSON.parse(await readFile(inputFile, 'utf8'));
-  const options = { serveUrl: bundleDir, inputProps, browserExecutable };
+  // Render probe for tests and diagnosis: compositions that support it log one
+  // "contentkit-probe {json}" line per frame, written here as JSON lines.
+  const probeFile = process.env.CONTENTKIT_RENDER_PROBE;
+  const probeLines = [];
+  if (probeFile) inputProps.probe = true;
+  const options = { serveUrl: bundleDir, inputProps, browserExecutable,
+    ...(probeFile && { onBrowserLog: ({ text }) => {
+      if (text.startsWith('contentkit-probe ')) probeLines.push(text.slice('contentkit-probe '.length));
+    } }) };
   const { cancelSignal, cancel } = makeCancelSignal();
   process.on('SIGTERM', cancel);
   let browser;
@@ -44,6 +52,7 @@ if (action === 'bundle') {
   } finally {
     process.removeListener('SIGTERM', cancel);
     await browser?.close({ silent: true });
+    if (probeFile) await appendFile(probeFile, probeLines.map((line) => `${line}\n`).join(''));
   }
 } else {
   throw new Error('Expected bundle or render');

@@ -24,10 +24,11 @@ const entries = {
 };
 const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
 const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
-const slideSources = [new URL('../../../runtime/slide-layouts.jsx', import.meta.url)];
+const timelineSource = new URL('../../../runtime/legacy-timeline.mjs', import.meta.url);
+const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource];
 const legacyDir = new URL('../../../runtime/legacy/', import.meta.url);
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url),
-  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), repoPagesSource];
+  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, repoPagesSource];
 
 /** Every file of the ported legacy presentation layer, in a stable order. */
 async function legacySources() {
@@ -57,8 +58,10 @@ const rendererVersion = '4.0.548';
  * its plan or page format changes meaning.
  *   html-tour 1  slide storyboards drawn as repo-page panels, single-screen generated pages
  *   html-tour 2  generated pages of 9:16 tiles with the legacy HtmlTour presentation layer
+ *   editorial-slides 1  kit slide layouts
+ *   editorial-slides 2  the legacy SlideVideo (runtime/legacy/slide) with the legacy plan fields
  */
-export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 1, 'html-tour': 2, frame: 1, 'ads-video': 1 });
+export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 2, 'html-tour': 2, frame: 1, 'ads-video': 1 });
 
 /** The contract a template's plans are written for. */
 export function rendererContractFor(template) {
@@ -136,6 +139,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     cues: captions.cues,
     ...(template.manifest.slideStyle && { slideStyle: template.manifest.slideStyle }),
     ...(plan.flow && { flow: plan.flow }),
+    ...(renderer.composition === 'editorial-slides' && legacySlideProps(plan)),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
     ...((template.tourTargets || template.tourPages) && { presenterZone: PRESENTER_ZONE }),
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
@@ -155,6 +159,16 @@ function legacyTourProps(plan, renderer, assets, style) {
     ...(card && { branding: { label: style?.brandLabel ?? card.label, avatar: assets[card.avatarAssetId] } }),
     topics: plan.metadata.hashtags.map((tag) => tag.replace(/^#/u, '')),
     ...(plan.repoLabels && { repoLabels: plan.repoLabels }),
+    ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
+  };
+}
+
+/** Plan fields the legacy SlideVideo reads besides the scenes (runtime/legacy/slide/adapter.mjs). */
+function legacySlideProps(plan) {
+  return {
+    metadata: plan.metadata,
+    ...(plan.hero && { hero: plan.hero }),
+    ...(plan.captions !== undefined && { captions: plan.captions }),
     ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
   };
 }
@@ -213,7 +227,8 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 
 export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
-  const sources = [entries[composition], repoCaptionSource, ...extra, ...(composition === 'html-tour' ? await legacySources() : [])];
+  const legacy = ['html-tour', 'editorial-slides'].includes(composition) ? await legacySources() : [];
+  const sources = [entries[composition], repoCaptionSource, ...extra, ...legacy];
   if (backgroundMusic && composition !== 'frame') {
     sources.push(new URL('./frame-audio.mjs', import.meta.url), new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
   }
@@ -314,8 +329,9 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     stagedOutro = await stageVerifiedAsset(template, repoOutroId, frameMediaDir ?? work);
     outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
   }
-  // A generated Tour draws its end card (outro video + EndCardCTA) inside the composition, as legacy HtmlTour did.
-  const endCardInside = Boolean(props.generatedTour && outroInfo);
+  // A generated Tour and the slides draw their end card (outro video + EndCardCTA) inside the composition,
+  // as legacy HtmlTour and SlideVideo did.
+  const endCardInside = Boolean((props.generatedTour || props.renderer.composition === 'editorial-slides') && outroInfo);
   if (endCardInside) {
     const src = `kit-assets/outro${extname(stagedOutro).toLowerCase()}`;
     await cp(stagedOutro, join(serve, 'public', src));

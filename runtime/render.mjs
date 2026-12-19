@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { auditPage, MIN_SIZE } from './layout-audit.mjs';
 
 const [action, bundleDir, inputFile, outputLocation, browserExecutable] = process.argv.slice(2);
 if (action === 'bundle') {
@@ -33,7 +34,7 @@ if (action === 'bundle') {
     if (inputProps.generatedTour) {
       browser = await openBrowser('chrome', { browserExecutable });
       options.puppeteerInstance = browser;
-      await measureTourFocus(browser, bundleDir, inputProps.scenes);
+      await auditPages(browser, bundleDir, inputProps);
     }
     const composition = await selectComposition({ ...options, id: inputProps.renderer.composition });
     await renderMedia({ ...options, composition, outputLocation, cancelSignal, codec: 'h264',
@@ -46,7 +47,20 @@ if (action === 'bundle') {
   throw new Error('Expected bundle or render');
 }
 
-async function measureTourFocus(browser, bundleDir, scenes) {
+/**
+ * Load each page a render depends on in Chromium and audit its layout before
+ * the first frame is drawn (runtime/layout-audit.mjs). Generated Tour pages
+ * also get their focus boxes measured here; a focus target that is hidden,
+ * outside the viewport or too small stops the render with layout_violation.
+ * Frame pages join this step once their pages are audited (presenter-zone plan).
+ */
+async function auditPages(browser, bundleDir, inputProps) {
+  const results = {};
+  if (inputProps.generatedTour) results.tour = await auditTourPage(browser, bundleDir, inputProps.scenes);
+  return results;
+}
+
+async function auditTourPage(browser, bundleDir, scenes) {
   const page = await browser.newPage({
     context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
   });
@@ -54,26 +68,35 @@ async function measureTourFocus(browser, bundleDir, scenes) {
     const { viewport, page: id } = scenes[0];
     await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
     await page.goto({ url: pathToFileURL(join(bundleDir, 'public', 'kit-tour', `${id}.html`)).href, timeout: 10000 });
-    const boxes = await page.evaluate(async (ids) => {
-      await document.fonts.ready;
-      for (const node of document.querySelectorAll('[data-contentkit-focus]')) {
-        node.removeAttribute('data-contentkit-hidden');
-      }
-      return ids.map((id) => {
-        const node = Array.from(document.querySelectorAll('[data-contentkit-focus]'))
-          .find((element) => element.dataset.contentkitFocus === id);
-        if (!node || node.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return null;
-        const { x, y, width, height } = node.getBoundingClientRect();
-        return { x, y, width, height };
+    // Reveal every focus target and give it an id the audit can report on.
+    const targets = await page.evaluate((focusIds) => {
+      const nodes = Array.from(document.querySelectorAll('[data-contentkit-focus]'));
+      for (const node of nodes) node.removeAttribute('data-contentkit-hidden');
+      return focusIds.map((focusId) => {
+        const node = nodes.find((element) => element.dataset.contentkitFocus === focusId);
+        if (!node) return null;
+        if (!node.id) node.id = `contentkit-focus-${focusId}`;
+        return node.id;
       });
     }, scenes.map(({ focusId }) => focusId));
-    for (const [index, box] of boxes.entries()) {
-      if (!box || box.width < 12 || box.height < 12 || box.x < 0 || box.y < 0
-        || box.x + box.width > viewport.width + 0.01 || box.y + box.height > viewport.height + 0.01) {
-        throw new Error(`Generated Tour focus is hidden or outside the viewport: ${scenes[index].focus.selector}`);
+    const audit = await auditPage(page, { chibi: false, width: viewport.width, height: viewport.height });
+    const failed = [];
+    for (const [index, target] of targets.entries()) {
+      const violation = target && audit.violations.find((entry) => entry.id === target);
+      const box = target && audit.boxes[target];
+      const reason = violation?.reason ?? (!box ? 'hidden'
+        : box.x < 0 || box.y < 0 || box.x + box.width > viewport.width + 0.01 || box.y + box.height > viewport.height + 0.01 ? 'outside-viewport'
+          : box.width < MIN_SIZE || box.height < MIN_SIZE ? 'too-small' : null);
+      if (reason) {
+        failed.push({ id: target ?? scenes[index].focusId, reason, selector: scenes[index].focus.selector });
+        continue;
       }
-      Object.assign(scenes[index].focus, box);
+      Object.assign(scenes[index].focus, { x: box.x, y: box.y, width: box.width, height: box.height });
     }
+    if (failed.length) {
+      throw new Error(`layout_violation: Generated Tour focus is hidden or outside the viewport: ${failed.map(({ selector, reason }) => `${selector} (${reason})`).join(', ')}`);
+    }
+    return audit;
   } finally {
     await page.close();
   }

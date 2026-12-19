@@ -147,21 +147,6 @@ function bindFields($, pack, owner, data) {
     const value = key.split('.').reduce((object, part) => object?.[part], data);
     setCopy($, selector, value);
   }
-  if (owner === pack.entry && data.data && Array.isArray(data.data)) {
-    const chart = $('svg').filter((_, element) => $(element).find('text').length > 4).first();
-    if (chart.length && data.data.length) {
-      const max = Math.max(1, ...data.data.map(({ value }) => Math.abs(value)));
-      chart.empty().attr('viewBox', '0 0 950 580');
-      data.data.forEach(({ label, value }, i) => {
-        const y = 16 + i * (535 / data.data.length);
-        const row = $('<g>');
-        row.append($('<text>').attr({ x: 15, y: y + 25, fill: '#1a1511', 'font-size': 25 }).text(label));
-        row.append($('<rect>').attr({ x: 260, y, height: 30, width: Math.abs(value) / max * 565, fill: '#b7192b' }));
-        row.append($('<text>').attr({ x: 270 + Math.abs(value) / max * 565, y: y + 25, fill: '#1a1511', 'font-size': 24 }).text(String(value)));
-        chart.append(row);
-      });
-    }
-  }
 }
 
 function prepareMarkup($, owner, pack, data, depth = 0) {

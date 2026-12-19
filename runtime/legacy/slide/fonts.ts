@@ -30,11 +30,19 @@ const monoFaces = [
 ].map(([weight, file, unicodeRange, system]) => new FontFace("Menlo", `${system}, url(${file}) format("woff2")`, { weight, unicodeRange }));
 for (const face of monoFaces) document.fonts.add(face);
 
+// Kit port: Be Vietnam Pro has no arrow glyphs, so "↓" of the end card CTA fell
+// back to the host font (SF Pro bold on macOS, DejaVu Sans on Ubuntu) with a
+// different width. The arrows come from the bundled JetBrains Mono instead.
+export const symbolFamily = "Kit Symbols";
+const symbolFace = new FontFace(symbolFamily, `url(${monoLatin700}) format("woff2")`, { weight: "100 900", unicodeRange: "U+2191,U+2193" });
+document.fonts.add(symbolFace);
+
 const weights = ["400", "700", "800", "900"];
 const handle = delayRender("Load Be Vietnam Pro");
 Promise.all([
   ...weights.map((weight) => document.fonts.load(`${weight} 40px "${fontFamily}"`, "Tiếng Việt")),
   ...monoFaces.map((face) => face.load()),
+  symbolFace.load(),
 ]).then(
   () => continueRender(handle),
   () => continueRender(handle),

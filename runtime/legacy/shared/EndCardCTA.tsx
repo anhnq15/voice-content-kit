@@ -6,7 +6,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { fontFamily } from "../slide/fonts";
+import { fontFamily, symbolFamily } from "../slide/fonts";
 import { COLORS } from "../slide/theme";
 
 // ────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ export const EndCardCTA: React.FC<{
             boxShadow: "0 16px 48px rgba(99, 102, 241, 0.6)",
           }}
         >
-          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56 }}>
+          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56, fontFamily: `"${symbolFamily}", "${fontFamily}"` }}>
             ↓
           </span>
           {handle}

@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { validate } from '../src/contracts/index.mjs';
+import { createApp, loadConfig } from '../src/app/index.mjs';
 import { sanitizeMessage } from '../src/services/cli-v1.mjs';
 import { json, sha256 } from '../src/services/files.mjs';
 import { createRequestIndex, computePayloadDigest } from '../src/services/requests.mjs';
@@ -549,4 +550,92 @@ test('V01 extra: --snapshot-id lookup and redaction of secrets/sensitive paths',
   assert.doesNotMatch(redacted, /pass123/);
   assert.doesNotMatch(redacted, /\.ssh\/id_rsa/);
   assert.doesNotMatch(redacted, /raw-secret-value/);
+});
+
+test('V17 draft edits and regeneration preserve the parent and pin its source', async (t) => {
+  const gateway = await createMockGateway(t, async ({ res }) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ run_id: 'gw-v17', provider: 'codex', text: JSON.stringify(fixturePlan) }));
+  });
+  const project = await createTempProject(t, { baseUrl: gateway.baseUrl });
+  const invoke = async (...args) => {
+    const result = await runCli([...args, '--config', project.configPath, '--json'], {
+      cwd: project.root, env: project.env,
+    });
+    return assertValidV1Envelope(result.stdout, result.code);
+  };
+
+  const first = await invoke('generate', '--template', 'editorial-vertical', '--file', project.inputFile,
+    '--request-id', 'v17-parent');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  const parentId = first.data.runId;
+  const original = await invoke('inspect-content', '--run-id', parentId);
+  assert.equal(original.data.capabilities.reviseDraft, true);
+  const edit = structuredClone(original.data.plan);
+  edit.metadata.title = 'Bản nháp đã sửa';
+  const file = join(project.root, 'edited.json');
+  await writeFile(file, JSON.stringify(edit));
+  const save = () => invoke('revise-draft', '--run-id', parentId, '--request-id', 'v17-edit', '--plan', file);
+  const revised = await save();
+  assert.equal(revised.ok, true, JSON.stringify(revised));
+  assert.notEqual(revised.data.runId, parentId);
+  assert.equal(revised.data.lineage.parentRunId, parentId);
+  assert.equal((await save()).data.runId, revised.data.runId);
+  const edited = await invoke('inspect-content', '--run-id', revised.data.runId);
+  assert.equal(edited.data.plan.metadata.title, edit.metadata.title);
+  assert.equal(edited.data.parentRunId, parentId);
+
+  edit.metadata.title = 'Nội dung khác';
+  await writeFile(file, JSON.stringify(edit));
+  assert.equal((await save()).error.code, 'conflict');
+  assert.deepEqual((await invoke('inspect-content', '--run-id', parentId)).data, original.data);
+
+  await rm(project.inputFile);
+  const regenerated = await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate');
+  assert.equal(regenerated.ok, true, JSON.stringify(regenerated));
+  assert.equal(regenerated.data.lineage.parentRunId, parentId);
+  assert.notEqual(regenerated.data.runId, parentId);
+  const regeneratedContent = await invoke('inspect-content', '--run-id', regenerated.data.runId);
+  assert.equal(regeneratedContent.data.source.text, original.data.source.text);
+  assert.equal((await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate')).data.runId,
+    regenerated.data.runId);
+  assert.equal(gateway.getCalls(), 2);
+});
+
+test('V17-A05 dry-runs and resumes an interrupted purge of a draft without deleting input or history', async (t) => {
+  const gateway = await createMockGateway(t, async ({ res }) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ run_id: 'gw-v17-purge', provider: 'codex', text: JSON.stringify(fixturePlan) }));
+  });
+  const project = await createTempProject(t, { baseUrl: gateway.baseUrl });
+  const invoke = async (...args) => {
+    const result = await runCli([...args, '--config', project.configPath, '--json'], {
+      cwd: project.root, env: project.env,
+    });
+    return assertValidV1Envelope(result.stdout, result.code);
+  };
+  const draft = await invoke('generate', '--template', 'editorial-vertical', '--file', project.inputFile,
+    '--request-id', 'v17-purge-generate');
+  assert.equal(draft.ok, true);
+  const { runId } = draft.data;
+  const inspected = await invoke('inspect-content', '--run-id', runId);
+  assert.equal(inspected.data.capabilities.purgeContent, true);
+  const { planSha256 } = inspected.data;
+  const purge = (...args) => invoke('purge-content', '--run-id', runId, '--plan-sha256', planSha256, ...args);
+  assert.equal((await purge('--dry-run')).data.state, 'ready');
+  const inputBefore = await readFile(project.inputFile, 'utf8');
+
+  const app = createApp(await loadConfig(project.configPath));
+  await assert.rejects(app.purgeContent({
+    runId, planSha256, onAfterFileDeleted: () => { throw new Error('fixture interruption'); },
+  }), /fixture interruption/);
+  assert.equal((await invoke('inspect-content', '--run-id', runId)).error.code, 'content_unavailable');
+  const done = await purge();
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.equal(done.data.state, 'purged');
+  assert.equal(done.data.resumed, true);
+  assert.equal((await purge()).data.state, 'purged');
+  assert.equal(await readFile(project.inputFile, 'utf8'), inputBefore);
+  assert.equal(app.history.getByRunId(runId).status, 'cleaned');
+  assert.deepEqual(await readdir(join(project.runsDir, runId)), ['run.json']);
 });

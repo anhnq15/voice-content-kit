@@ -55,7 +55,8 @@ async function loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, check
     throw new Error('Run reference snapshot hash mismatch');
   }
   const voiceKey = keyFor([1, await hashFile(batchHelper, signal), ffmpegHash, profile, fps,
-    settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration])]);
+    settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration]),
+    ...(settings.voiceRevision ? [settings.voiceRevision] : [])]);
   const voiceFiles = ['audio.wav', 'timing.json'];
   const voice = await checkpoint(join(dir, 'media'), 'voice', voiceKey, voiceFiles, async (work) => {
     const cached = await checkpoint(join(cacheDir, 'voice'), 'voice', voiceKey, voiceFiles,
@@ -106,7 +107,7 @@ export async function resumeVideo(
   run,
   artifacts,
   config,
-  { signal, onVideoStage, onBeforeCommit, onAfterCommit, _hostLockHeld = false } = {},
+  { signal, onVideoStage, onBeforeCommit, onAfterCommit, voiceOnly = false, _hostLockHeld = false } = {},
 ) {
   const execute = async (activeSignal) => {
     const video = run.video;
@@ -116,8 +117,10 @@ export async function resumeVideo(
     const dir = artifacts.runPath(run.id);
     const stage = async (state) => {
       activeSignal?.throwIfAborted();
-      video.state = state;
-      await artifacts.save(run);
+      if (!voiceOnly) {
+        video.state = state;
+        await artifacts.save(run);
+      }
       onVideoStage?.(state);
     };
 
@@ -136,7 +139,6 @@ export async function resumeVideo(
       const captionProfile = !settings.showSlideCaptions && planDisablesCaptions(plan, template)
         ? { mode: 'disabled', language: plan.language }
         : settings.captions;
-      const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
 
       const ffmpegHash = settings.ffmpegHash ?? await hashFile(tools.ffmpegBin, activeSignal);
       const checkFFmpeg = verifyFFmpeg(tools, ffmpegHash, activeSignal);
@@ -160,7 +162,16 @@ export async function resumeVideo(
           if (captionProfile.mode === 'word') await checkFFmpeg();
           await buildCaptions({ plan, wav, timing, profile: captionProfile, tools, work, env, signal: activeSignal });
         }, activeSignal), activeSignal);
+      if (voiceOnly) return {
+        schemaVersion: 1,
+        runId: run.id,
+        state: 'voice_prepared',
+        ...(settings.voiceRevision && { voiceRevision: settings.voiceRevision }),
+        voice: { key: voiceKey, sha256: voice.hashes['audio.wav'], durationSeconds: timing.totalFrames / fps },
+        captions: { key: captionKey, mode: captionProfile.mode },
+      };
       const captions = await readJson(join(caption.dir, 'captions.json'));
+      const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
 
       const music = settings.backgroundMusic;
       const musicPath = music && join(dir, 'references', music.name);
@@ -258,6 +269,7 @@ export async function resumeVideo(
       await stage('completed');
       return run;
     } catch (error) {
+      if (voiceOnly) throw error;
       await cleanupRunStaging(settings.outputDir, run.id).catch(() => {});
       video.state = activeSignal?.aborted ? 'cancelled' : 'failed';
       video.error = error.message.slice(0, 4000);

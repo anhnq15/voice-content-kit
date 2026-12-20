@@ -5,6 +5,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
+import { listAiAccountProfiles, resolveAiAccountProfile } from '../config/index.mjs';
 import {
   CliError,
   assertValidId,
@@ -41,23 +42,31 @@ const help = `contentkit <command>
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
+  ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--language vi] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
-      [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+      [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
          [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
-         [--rerender [--rerender-reason TEXT]]
+         [--voice-revision ID] [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
+  prepare-voice [--config PATH] --run-id ID --request-id ID [--voice-profile ID] [--voice-ref PATH]
+                [--video-settings JSON] [--voice-revision ID] [--json] [--correlation-id ID]
+  inspect-content [--config PATH] --run-id ID [--json]
+  preview-voice [--config PATH] --run-id ID --voice-key HASH [--json]
+  purge-content [--config PATH] --run-id ID --plan-sha256 HASH [--dry-run] [--json]
+  revise-draft [--config PATH] --run-id ID --plan PATH --request-id ID [--json] [--correlation-id ID]
+  regenerate-draft [--config PATH] --run-id ID --request-id ID [--json] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
   resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
   history [--config PATH] [--run-id ID] [--source-key KEY] [--template ID] [--status STATE]
@@ -82,6 +91,7 @@ const sourceOptions = {
   file: string,
   url: string,
   'snapshot-id': string,
+  'ai-account-policy': string,
   language: string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
@@ -346,6 +356,7 @@ async function main([command, ...args], ctx) {
       'dedup-policy': string,
       ...v1TrackedOptions,
     },
+    'ai-profiles': { ...configOption, ...v1CommonOptions },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
     run: { ...configOption, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions },
     render: {
@@ -357,8 +368,16 @@ async function main([command, ...args], ctx) {
       rerender: boolean,
       'force-rerender': boolean,
       'rerender-reason': string,
+      'voice-revision': string,
       ...v1TrackedOptions,
     },
+    'prepare-voice': { ...configOption, ...v1TrackedOptions, 'run-id': string,
+      'voice-profile': string, 'voice-ref': string, 'video-settings': string, 'voice-revision': string },
+    'inspect-content': { ...configOption, 'run-id': string, ...v1CommonOptions },
+    'preview-voice': { ...configOption, 'run-id': string, 'voice-key': string, ...v1CommonOptions },
+    'purge-content': { ...configOption, 'run-id': string, 'plan-sha256': string, 'dry-run': boolean, ...v1CommonOptions },
+    'revise-draft': { ...configOption, 'run-id': string, plan: string, ...v1TrackedOptions },
+    'regenerate-draft': { ...configOption, 'run-id': string, ...v1TrackedOptions },
     status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
     resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
     cleanup: {
@@ -398,6 +417,17 @@ async function main([command, ...args], ctx) {
 
   const config = await loadConfig(values.config);
   ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  if (command === 'ai-profiles') return { profiles: listAiAccountProfiles(config) };
+
+  let aiAccountPolicy;
+  if (values['ai-account-policy'] !== undefined) {
+    try {
+      aiAccountPolicy = JSON.parse(values['ai-account-policy']);
+      resolveAiAccountProfile(config, aiAccountPolicy);
+    } catch {
+      throw new CliError('invalid_ai_account_policy', 'Invalid --ai-account-policy', { exitCode: 2, retryable: false });
+    }
+  }
   const app = createApp(config);
 
   if (command === 'doctor') {
@@ -405,6 +435,8 @@ async function main([command, ...args], ctx) {
     if (!ctx.jsonMode && !report.ok) process.exitCode = 1;
     return report;
   }
+
+  if (command === 'inspect-content') return app.inspectContent(required(values, 'run-id'));
 
   if (command === 'status') {
     const lookupRequestId = values['lookup-request-id'];
@@ -458,6 +490,48 @@ async function main([command, ...args], ctx) {
     : undefined;
 
   try {
+    if (command === 'preview-voice') {
+      return await app.previewVoice(required(values, 'run-id'), required(values, 'voice-key'), { signal: abort.signal });
+    }
+    if (command === 'purge-content') {
+      return await app.purgeContent({
+        runId: required(values, 'run-id'), planSha256: required(values, 'plan-sha256'),
+        dryRun: Boolean(values['dry-run']), signal: abort.signal,
+      });
+    }
+    if (command === 'revise-draft' || command === 'regenerate-draft') {
+      const parentRunId = required(values, 'run-id');
+      const requestId = required(values, 'request-id');
+      let plan;
+      if (command === 'revise-draft') {
+        const planPath = resolve(required(values, 'plan'));
+        ctx.redaction.sensitivePaths.push(planPath);
+        plan = JSON.parse(await readBounded(planPath, 4_000_000));
+      }
+      return await app.requests.withRequest({
+        requestId, command, payload: { parentRunId, plan }, correlationId, signal: abort.signal,
+        onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+      }, async ({ record, reused, updateState }) => {
+        let run = reused ? await app.tryStatus(record.runId) : null;
+        try {
+          if (run?.state !== 'completed') {
+            const execution = { signal: abort.signal, correlationId, onEvent };
+            run = run
+              ? await app.resume(run.id, execution)
+              : await app.forkDraft(parentRunId, plan, {
+                ...execution, runId: record.runId, commandRequestId: requestId,
+              });
+          }
+          const updated = await updateState(run.state);
+          return ctx.jsonMode ? formatRunStatusData(run, updated) : run;
+        } catch (error) {
+          const failed = await app.tryStatus(record.runId).catch(() => null);
+          await updateState(failed?.state ?? 'failed');
+          throw error;
+        }
+      });
+    }
+
     if (command === 'collect') {
       const directFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
       const isCollectorMode = values.collector !== undefined || values['collector-config'] !== undefined;
@@ -738,10 +812,12 @@ async function main([command, ...args], ctx) {
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const runOptions = {
+      aiAccountPolicy,
       signal: abort.signal,
       musicFile,
       voiceProfile: values['voice-profile'],
       voiceRef: values['voice-ref'],
+      voiceRevision: values['voice-revision'] === undefined ? undefined : assertValidId('voice-revision', values['voice-revision']),
       chibiProfile,
       videoSettings,
       publishMeta,
@@ -757,7 +833,36 @@ async function main([command, ...args], ctx) {
       ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
     };
 
+    if (command === 'prepare-voice') {
+      const runId = required(values, 'run-id');
+      const requestId = required(values, 'request-id');
+      const voiceRevision = runOptions.voiceRevision;
+      return await app.requests.withRequest({
+        requestId, command, fixedRunId: runId, correlationId, signal: abort.signal,
+        payload: {
+          runId, voiceRevision, videoSettings, voiceProfile: runOptions.voiceProfile,
+          voiceRef: runOptions.voiceRef ? resolve(runOptions.voiceRef) : undefined,
+        },
+        onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+      }, async ({ updateState }) => {
+        try {
+          const prepared = await app.render(runId, {
+            ...runOptions, voiceOnly: true,
+            onVideoStage: (stage) => emitProgress?.(`video.${stage}`, { runId }),
+          });
+          await updateState(prepared.state);
+          return prepared;
+        } catch (error) {
+          await updateState('failed');
+          throw error;
+        }
+      });
+    }
+
     if (command === 'render') {
+      if (runOptions.voiceRevision && !values['run-id']) {
+        throw new CliError('invalid_arguments', '--voice-revision requires --run-id', { exitCode: 2 });
+      }
       if (values['run-id'] && (values.plan !== undefined || Object.keys(template).length)) {
         throw new Error('Use --run-id or --plan with a template');
       }
@@ -786,6 +891,7 @@ async function main([command, ...args], ctx) {
             command: 'render',
             payload: {
               runId,
+              ...(runOptions.voiceRevision && { voiceRevision: runOptions.voiceRevision }),
               ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
               ...(chibiProfile && { chibiProfile }),
@@ -905,6 +1011,7 @@ async function main([command, ...args], ctx) {
         value: kind === 'file' ? resolve(values[flag]) : values[flag],
       },
       language: requestPayload.language,
+      ...(aiAccountPolicy && { aiAccountPolicy }),
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
       ...presentation,

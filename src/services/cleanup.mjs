@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, realpath, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { validate } from '../contracts/index.mjs';
+import { canPurgeContent } from './artifacts.mjs';
 import { isArtifactPinned, withArtifactCleanupLock } from './artifact-pin.mjs';
 import { CliError } from './cli-v1.mjs';
 import { atomicWrite, isWithin, json, readBounded, sha256 } from './files.mjs';
@@ -744,6 +745,111 @@ export function createCleanupService(config, { artifacts, history } = {}) {
     await mkdir(cleanupDir, { recursive: true, mode: 0o700 });
     journal.updatedAt = new Date().toISOString();
     await atomicWrite(journalPathFor(journal.runId), json(journal));
+  }
+
+  async function purgeContent({ runId, planSha256, dryRun = false, signal, onAfterFileDeleted } = {}) {
+    if (!UUID_RE.test(runId) || !SHA256_HEX_RE.test(planSha256)) {
+      throw new CliError('invalid_arguments', 'Provide a valid run ID and plan SHA-256', { exitCode: 2 });
+    }
+    const initialRun = await artifacts.tryLoad(runId);
+    if (!initialRun) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    return artifacts.lock(runId, async () => {
+      const run = await artifacts.load(runId);
+      const runDir = artifacts.runPath(runId);
+      const runInfo = await lstat(runDir);
+      if (!runInfo.isDirectory() || runInfo.isSymbolicLink()) {
+        throw new CliError('symlink_not_allowed', 'Invalid content run directory', { exitCode: 3 });
+      }
+      const journalFile = join(cleanupDir, `${runId}.content.json`);
+      let journal;
+      try {
+        journal = JSON.parse(await readBounded(journalFile, 4_000_000));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      if (journal && (journal.runId !== runId || journal.planSha256 !== planSha256
+        || !Array.isArray(journal.plan) || journal.schemaVersion !== 1)) {
+        throw new CliError('cleanup_journal_conflict', 'Content purge journal does not match the expected plan', { exitCode: 3 });
+      }
+      const purging = journal && run.state === 'cleaned' && !run.artifacts;
+      if (!purging && (!canPurgeContent(run) || run.artifacts['plan.json'] !== planSha256)) {
+        throw new CliError('content_purge_blocked', 'Only an unchanged draft without a video run can be purged', { exitCode: 3 });
+      }
+
+      const owned = new Map([
+        ['generation', 'draft'], ['template', 'template_snapshot'],
+        ['media', 'checkpoint'], ['references', 'reference_snapshot'],
+      ]);
+      const allowedRoots = (await computeAllowedRoots(config, runId)).filter(({ name }) => name === 'runDir');
+      const protectedZones = await buildProtectedZones(config, runDir);
+      const refs = await buildCrossRunReferenceIndex(config, runId);
+      const check = async (path, kind, expectedSha256, requireExists) => {
+        const checked = await validateDeletionTarget(path, {
+          kind, expectedSha256, requireExists, allowedRoots, protectedZones, signal,
+        });
+        if (checked.exists && getFileReferrers(refs.fileRefs, path, checked.realPath).length) {
+          throw new CliError('content_purge_blocked', 'A content file is referenced by another run', { exitCode: 3 });
+        }
+        return checked;
+      };
+
+      const resumed = Boolean(journal);
+      if (!journal) {
+        await artifacts.committed(run);
+        await artifacts.snapshots(run);
+        const files = [{
+          path: join(runDir, 'source.json'), kind: 'source_snapshot', expected: run.sourceHash,
+        }];
+        for (const [folder, kind] of owned) {
+          const dir = join(runDir, folder);
+          const info = await lstat(dir).catch((error) => {
+            if (error.code !== 'ENOENT') throw error;
+            return null;
+          });
+          if (!info) continue;
+          if (!info.isDirectory() || info.isSymbolicLink()) {
+            throw new CliError('symlink_not_allowed', 'Invalid content subdirectory', { exitCode: 3 });
+          }
+          for (const path of await collectRegularFilesStrict(dir, { kind, signal })) {
+            files.push({ path, kind, expected: folder === 'generation' ? run.artifacts[basename(path)] : undefined });
+          }
+        }
+        const plan = [];
+        for (const { path, kind, expected } of files) {
+          const checked = await check(path, kind, expected, true);
+          plan.push({ path, kind, sha256: checked.sha256, bytes: checked.bytes });
+        }
+        journal = { schemaVersion: 1, runId, planSha256, plan };
+      }
+      const items = journal.plan.map(({ kind, bytes }) => ({ kind, bytes }));
+      if (dryRun) return { runId, state: 'ready', dryRun: true, items };
+      if (!resumed) {
+        await mkdir(cleanupDir, { recursive: true, mode: 0o700 });
+        await atomicWrite(journalFile, json(journal));
+      }
+      if (!purging) {
+        run.schemaVersion = 2;
+        run.state = 'cleaned';
+        delete run.artifacts;
+        run.generation = {};
+        await artifacts.save(run);
+      }
+      for (const { path, kind, sha256: hash } of journal.plan) {
+        if (!SHA256_HEX_RE.test(hash) || (kind === 'source_snapshot'
+          ? path !== join(runDir, 'source.json')
+          : ![...owned].some(([folder, type]) => kind === type && path !== join(runDir, folder) && isWithin(join(runDir, folder), path)))) {
+          throw new CliError('cleanup_journal_corrupt', 'Invalid content purge journal entry', { exitCode: 3 });
+        }
+        const checked = await check(path, kind, hash, false);
+        if (checked.exists) {
+          await unlink(checked.realPath);
+          await onAfterFileDeleted?.({ kind });
+        }
+      }
+      for (const folder of owned.keys()) await pruneEmptyOwnedDirs(join(runDir, folder), runDir);
+      history?.markCleaned(runId, { ignoreMissing: true });
+      return { runId, state: 'purged', dryRun: false, items, resumed };
+    }, { wait: false, signal });
   }
 
   async function verifyRunManifestAgainstReceipt(run, runId, receipt, signal) {
@@ -1864,6 +1970,7 @@ export function createCleanupService(config, { artifacts, history } = {}) {
   return {
     cleanup,
     cleanupOrphans,
+    purgeContent,
     journalPathFor,
     loadJournal,
   };

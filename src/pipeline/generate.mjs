@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
-import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
-import { atomicWrite, json, readBounded, sha256 } from '../services/files.mjs';
+import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, resolveAiAccountProfile, tokenFor } from '../config/index.mjs';
+import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
+import { canPurgeContent } from '../services/artifacts.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
@@ -26,6 +27,7 @@ import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
+import { hashFile } from '../services/media/store.mjs';
 import { findBrowser, preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
@@ -40,6 +42,9 @@ const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
   'settings_missing',
   'credential_missing',
   'start_failed',
+  'account_unavailable',
+  'disabled',
+  'not_authenticated',
 ]);
 
 const CONFIG_STOP_ERRORS = new Set([
@@ -157,6 +162,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       attempt.gatewayRunId = gatewayRunId;
       run.gatewayRunId = gatewayRunId;
     };
+    const recordGatewayAccount = (attempt, accountId) => {
+      if (!accountId) return;
+      if (attempt.accountId && attempt.accountId !== accountId) throw new Error('Gateway changed the account for an existing attempt');
+      ensureV2();
+      attempt.accountId = accountId;
+    };
     const update = async (state, attempt, info = {}) => {
       if (attempt) Object.assign(attempt, info, { state });
       run.state = state;
@@ -207,6 +218,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const syncRecord = (rec) => {
         ensureV2();
         if (rec.runId) recordGatewayRunId(attempt, rec.runId);
+        recordGatewayAccount(attempt, rec.accountId);
         attempt.gatewayState = rec.state;
         attempt.reconciledAt = new Date().toISOString();
       };
@@ -630,8 +642,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               signal,
               attemptId: attempt.id,
               correlationId: headerCorrelationId,
-              onStarted: async (gatewayRunId) => {
+              onStarted: async (gatewayRunId, accountId) => {
                 recordGatewayRunId(attempt, gatewayRunId);
+                recordGatewayAccount(attempt, accountId);
                 await artifacts.save(run);
               },
             });
@@ -788,6 +801,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             });
           }
 
+          recordGatewayAccount(attempt, result.accountId);
           const outcome = await commitOrFailPlan(result.text, attempt, canFailoverCode('invalid_plan'));
           if (outcome.committed) return outcome.run;
           if (outcome.failover) {
@@ -805,7 +819,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     try {
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
-        const run = await runGeneration(await artifacts.load(id), options);
+        const stored = await artifacts.load(id);
+        if (stored.state === 'cleaned' && !stored.artifacts) {
+          throw new CliError('content_unavailable', 'Content has been purged', { exitCode: 3 });
+        }
+        const run = await runGeneration(stored, options);
         const finalRun = run.video ? await resumeVideo(run, artifacts, config, options) : run;
         syncHistory(finalRun, options);
         return finalRun;
@@ -816,16 +834,159 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
-  async function start(request, options = {}, video) {
-    validate('request/v1', request, 'request');
-    const template = await selectTemplate(request, config);
+  async function readContent(id) {
+    const run = await artifacts.tryLoad(id);
+    if (!run) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    if (!run.artifacts || !await artifacts.committed(run)) {
+      throw new CliError('content_unavailable', 'The run has no committed draft', { exitCode: 3 });
+    }
+    const { template, source: snapshot } = await artifacts.snapshots(run);
+    const bytes = await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000);
+    if (sha256(bytes) !== run.artifacts['plan.json']) throw new Error('Plan hash mismatch');
+    const plan = validateTemplatePlan(template, JSON.parse(bytes), 'content plan');
+    return { run, template, snapshot, plan };
+  }
+
+  async function inspectContent(id) {
+    const { run, template, snapshot, plan } = await readContent(id);
+    const slide = template.manifest.outputSchema === 'slide-plan/v1';
+    const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
+    const voice = run.video?.checkpoints?.voice;
+    return {
+      schemaVersion: 1,
+      runId: id,
+      ...(run.lineage?.parentRunId && run.lineage.parentRunId !== id
+        ? { parentRunId: run.lineage.parentRunId } : {}),
+      source: {
+        kind, sourceKey, sourceHash, text,
+        ...(provenance && { provenance: {
+          url: provenance.url, finalUrl: provenance.finalUrl, name: provenance.name,
+        } }),
+      },
+      plan,
+      planSha256: run.artifacts['plan.json'],
+      ...(voice && { voice: { key: voice.key, sha256: voice.hashes['audio.wav'] } }),
+      capabilities: {
+        reviseDraft: slide,
+        regenerateDraft: slide,
+        prepareVoice: slide && Boolean(template.manifest.renderer),
+        purgeContent: slide && canPurgeContent(run),
+        captions: ['disabled', 'segment',
+          ...(config.tools.whisperBin && config.captions?.modelPath ? ['word'] : [])],
+      },
+    };
+  }
+
+  async function previewVoice(id, key, { signal } = {}) {
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new CliError('invalid_arguments', 'Invalid voice key', { exitCode: 2 });
+    const existing = await artifacts.tryLoad(id);
+    if (!existing) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    return artifacts.lock(id, async () => {
+      try {
+        const run = await artifacts.load(id);
+        if (!run.artifacts) throw new Error('Draft unavailable');
+        const root = await realpath(artifacts.runPath(id));
+        const dir = join(root, 'media', `voice-${key}`);
+        if (await realpath(dir) !== dir || !isWithin(root, dir)) throw new Error('Invalid voice checkpoint directory');
+        const path = join(dir, 'audio.wav');
+        const receiptPath = join(dir, 'commit.json');
+        if (!(await lstat(receiptPath)).isFile()) throw new Error('Invalid voice receipt');
+        const info = await lstat(path);
+        const receipt = JSON.parse(await readBounded(receiptPath, 256_000));
+        const digest = receipt.hashes?.['audio.wav'];
+        if (!info.isFile() || receipt.key !== key || !/^[a-f0-9]{64}$/.test(digest)
+          || await hashFile(path, signal) !== digest) throw new Error('Invalid voice checkpoint');
+        return { runId: id, voice: { key, sha256: digest, bytes: info.size, path } };
+      } catch (error) {
+        signal?.throwIfAborted();
+        throw new CliError('voice_unavailable', 'The requested voice checkpoint is unavailable', { exitCode: 3 });
+      }
+    }, { signal });
+  }
+
+  async function forkDraft(parentRunId, input, options) {
+    await artifacts.load(parentRunId);
+    const { run: parent, template, snapshot, plan } = await artifacts.lock(parentRunId, () => readContent(parentRunId));
+    if (template.manifest.outputSchema !== 'slide-plan/v1') {
+      throw new CliError('content_action_unsupported', 'Draft editing and regeneration require a Slide template', {
+        exitCode: 3,
+      });
+    }
+    const language = plan.narration.language;
+    const request = { source: { kind: 'snapshot', value: parentRunId }, language };
+    const forkOptions = {
+      ...options,
+      workflowScope: parent.workflowScope,
+      dedupPolicy: parent.dedupPolicy,
+      sourceKey: parent.sourceKey,
+      parentRunId,
+      rerender: true,
+      rerenderReason: input === undefined ? 'regenerate_draft' : 'revise_draft',
+    };
+    if (input === undefined) return start(request, forkOptions, false, { template, snapshot });
+
+    const edited = validateTemplatePlan(template, input, 'edited plan');
+    if (edited.narration.language !== language) {
+      throw new CliError('invalid_arguments', 'Edited draft must retain the narration language', { exitCode: 2 });
+    }
+    const editorial = usesTrendingEditorial(snapshot, template);
+    if (editorial) validateTrendingPlan(edited, snapshot, config.tts?.tempo ?? 1, undefined, template);
+    const workflowScope = normalizeWorkflowScope(parent.workflowScope ?? config.dedup?.workflowScope);
+    const dedupPolicy = normalizeDedupPolicy(parent.dedupPolicy ?? config.dedup?.policy);
+    const sourceKey = resolveSourceKey(snapshot, parent.sourceKey);
+    const id = options.runId ?? randomUUID();
+    const reservation = history?.reserve({
+      runId: id,
+      requestId: options.commandRequestId ?? null,
+      correlationId: options.correlationId ?? null,
+      workflowScope,
+      dedupPolicy,
+      sourceKey,
+      sourceHash: resolveSourceHash(snapshot),
+      templateId: template.manifest.id,
+      templateVersion: template.manifest.version,
+      language,
+      presentation: dedupPresentation(template, editorial),
+      rerender: true,
+      rerenderReason: 'revise_draft',
+      parentRunId,
+      verifiedParent: true,
+      passiveDraft: true,
+    });
+    const lineage = reservation?.lineage ?? {
+      parentRunId,
+      workflowScope,
+      decision: 'intentional_rerender',
+      reason: 'revise_draft',
+      decidedAt: new Date().toISOString(),
+    };
+    await artifacts.prepare(snapshot, template, config, async (dir, child) => {
+      const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
+        startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
+      child.attempts.push(attempt);
+      child.artifacts = await artifacts.commit(child, attempt, edited, dir);
+      child.state = 'completed';
+    }, {
+      id, commandRequestId: options.commandRequestId, correlationId: options.correlationId,
+      sourceKey, workflowScope, dedupPolicy, lineage,
+    });
+    const child = await artifacts.load(id);
+    syncHistory(child, options);
+    return child;
+  }
+
+  async function start(request, options = {}, video, pinned) {
+    if (!pinned) validate('request/v1', request, 'request');
+    const selectedProfile = options.aiAccountPolicy === undefined
+      ? undefined : resolveAiAccountProfile(config, options.aiAccountPolicy);
+    const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
     if (!template.manifest.languages.includes(request.language)) throw new Error('Template does not support the content language');
-    let snapshot;
-    if (request.source.kind === 'snapshot') {
+    let snapshot = pinned?.snapshot;
+    if (!snapshot && request.source.kind === 'snapshot') {
       snapshot = await source(request.source, options);
       assertTrendingSource(snapshot, template, video);
       if (!template.manifest.inputs.includes(snapshot.kind)) {
@@ -833,7 +994,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
     }
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
-    const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
+    const configured = selectedProfile ? [selectedProfile]
+      : (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
@@ -862,6 +1024,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,
+        verifiedParent: Boolean(pinned),
       });
 
       if (reservation.skipped) {
@@ -897,7 +1060,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       lineage = reservation.lineage ?? null;
     }
 
-    const candidates = await selectAiCandidates(config, options.signal);
+    const candidates = selectedProfile ? [selectedProfile] : await selectAiCandidates(config, options.signal);
     let id;
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
@@ -950,9 +1113,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
         const run = await artifacts.load(id);
+        if (run.state === 'cleaned' && !run.artifacts) {
+          throw new CliError('content_unavailable', 'Content has been purged', { exitCode: 3 });
+        }
         if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template, source: snapshot } = await artifacts.snapshots(run);
         assertTrendingSource(snapshot, template, true);
+        if (options.voiceOnly && template.manifest.outputSchema !== 'slide-plan/v1') {
+          throw new CliError('content_action_unsupported', 'Preparing voice requires a Slide template', { exitCode: 3 });
+        }
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
         const media = await preflight(config, template, {
           ...options,
@@ -961,12 +1130,19 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
+        if (options.voiceRevision) media.settings.voiceRevision = options.voiceRevision;
         if (media.settings.publishMeta) {
           buildPublishMeta(plan, media.settings.publishMeta);
         }
         return withMediaHostLock(
           { jobId: id, ownerKind: 'render', env: config.env, signal: options.signal },
           async (_lease, lockedSignal) => {
+            if (options.voiceOnly) {
+              const video = await videoState(media, artifacts.runPath(id));
+              return resumeVideo({ ...run, video }, artifacts, config, {
+                ...options, signal: lockedSignal, _hostLockHeld: true,
+              });
+            }
             if (options.rerender) {
               if (run.schemaVersion === 1) run.schemaVersion = 2;
               const now = new Date().toISOString();
@@ -1055,6 +1231,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    render, renderPlan, resume,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume,
   };
 }

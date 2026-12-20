@@ -31,6 +31,7 @@ for (const [key, file] of [
   ['frame-plan/v1', './frame-plan.v1.schema.json'],
   ['ads-plan/v1', './ads-plan.v1.schema.json'],
   ['content/v1', './content.v1.schema.json'],
+  ['ai-account-policy/v1', './ai-account-policy.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
   ['video-settings/v1', './video-settings.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],

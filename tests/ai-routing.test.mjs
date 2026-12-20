@@ -129,3 +129,61 @@ test('CONTENTKIT_AI_PROFILE pins to one profile and doctor passes when at least 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('account policy is pinned through an uncertain dispatch and reconciled by attempt ID', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  const accountPolicy = { profileId: 'codex', strategy: 'round-robin', accountIds: ['codex-one', 'codex-two'] };
+  const runId = 'd55d8cf2-eed1-4250-9886-ba09f7ac3ec0';
+  let attemptId;
+  let dispatches = 0;
+  let completed = false;
+  const fetchAccount = async (url, init) => {
+    if (init.method === 'POST') {
+      dispatches++;
+      const body = JSON.parse(init.body);
+      assert.equal(body.provider, 'codex');
+      assert.deepEqual(body.account_policy, { strategy: 'round-robin', account_ids: accountPolicy.accountIds });
+      attemptId = init.headers['X-Attempt-Id'];
+      throw new Error('Fixture lost response');
+    }
+    assert.equal(new URL(url).pathname, '/v1/attempts/' + attemptId);
+    return Response.json({
+      attempt_id: attemptId, run_id: 'gateway-run', workspace_id: 'content-generation', provider: 'codex',
+      account_id: 'codex-two', state: completed ? 'completed' : 'running', outcome_confirmed: completed,
+      ...(completed && { text: validPlan }),
+    });
+  };
+  const app = createApp(config, { fetch: fetchAccount });
+  const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Phiên bản nghiên cứu để kiểm tài khoản AI.' } };
+  await assert.rejects(app.generate(request, { runId, aiAccountPolicy: accountPolicy }));
+  assert.equal((await app.status(runId)).state, 'dispatch_unknown');
+  completed = true;
+  config.aiProfiles.codex.accountPolicy = { strategy: 'fixed', accountIds: ['codex-one'] };
+  const resumed = await createApp(config, { fetch: fetchAccount }).resume(runId);
+  assert.equal(resumed.state, 'completed');
+  assert.equal(resumed.attempts[0].accountId, 'codex-two');
+  assert.equal(dispatches, 1);
+});
+
+test('fixed policy rejects an unexpected account and sends no requests for invalid policies', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  let dispatches = 0;
+  const app = createApp(config, { fetch: async (_url, init) => {
+    if (init.method !== 'POST') return new Response(null, { status: 404 });
+    dispatches++;
+    assert.equal(JSON.parse(init.body).account_id, 'codex-one');
+    return Response.json({ run_id: 'gateway-run', provider: 'codex', account_id: 'codex-two', text: validPlan });
+  } });
+  const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Nội dung kiểm chính sách cố định.' } };
+  const runId = 'e55d8cf2-eed1-4250-9886-ba09f7ac3ec0';
+  const policy = { profileId: 'codex', strategy: 'fixed', accountIds: ['codex-one'] };
+  await assert.rejects(app.generate(request, { aiAccountPolicy: { ...policy, accountIds: ['codex-one', 'codex-two'] } }), /max|more than 1/);
+  assert.equal(dispatches, 0);
+  await assert.rejects(app.generate(request, { runId, aiAccountPolicy: policy }));
+  assert.equal(dispatches, 1);
+  assert.equal((await app.status(runId)).state, 'dispatch_unknown');
+});

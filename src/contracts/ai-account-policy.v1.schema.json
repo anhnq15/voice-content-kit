@@ -1,0 +1,18 @@
+{
+  "$id": "https://voice-content-kit.invalid/schemas/ai-account-policy/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["strategy", "accountIds"],
+  "properties": {
+    "strategy": { "enum": ["fixed", "priority", "round-robin"] },
+    "accountIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" }
+    }
+  },
+  "if": { "properties": { "strategy": { "const": "fixed" } } },
+  "then": { "properties": { "accountIds": { "type": "array", "maxItems": 1 } } }
+}

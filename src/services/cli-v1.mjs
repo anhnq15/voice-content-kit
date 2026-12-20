@@ -292,6 +292,7 @@ export function formatRunStatusData(run, record = null) {
     ...(commandRequestId ? { commandRequestId } : {}),
     ...(correlationId ? { correlationId } : {}),
     ...(attemptId ? { attemptId } : {}),
+    ...(latestAttempt?.accountId ? { gatewayAccountId: latestAttempt.accountId } : {}),
     ...(gatewayRunId ? { gatewayRunId } : {}),
     ...(run?.sourceKey ? { sourceKey: run.sourceKey } : {}),
     ...(run?.workflowScope ? { workflowScope: run.workflowScope } : {}),

@@ -37,6 +37,8 @@ Studio dùng CLI V1 cho `collect`, `run`, `render`, `status`, `resume`, `history
 
 [Cấu hình pack và chạy HTML Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) · [Hợp đồng plan Tour](../../src/contracts/tour-plan.v1.schema.json)
 
+Studio dùng `inspect-content --run-id ID --json` để đọc snapshot, plan đã commit và capability. Với Slide, `revise-draft --run-id ID --plan FILE --request-id ID` tạo bản con từ plan đã kiểm và `regenerate-draft --run-id ID --request-id ID` sinh bản con từ nguồn và template của cha. Bản cha giữ nội dung và artifact. `prepare-voice` tạo WAV và cue, giữ bản xuất hiện hành. `preview-voice` kiểm hash và trả tham chiếu file cho adapter Studio trên server. Giữ cùng lựa chọn giọng, FPS và `--voice-revision` khi dựng từ giọng vừa chuẩn bị. [Hợp đồng phiên bản và fixture V17](../07-implementation/05-tasks/03-V17.md)
+
 ## VCK-04. Cleanup và retention
 
 `contentkit cleanup --run-id <id> --receipt <path> [--dry-run]` kiểm run, artifact, trạng thái handoff và manifest. Lệnh nhận receipt theo đường nội bộ của `SYS-04`, kiểm file nằm trong root receipt được cấu hình, schema, digest tập đích, hash artifact và ID. Quyền ghi root receipt dành cho service điều phối. Tiến trình tương tác và timer chỉ đọc receipt đã có khi xét điều kiện. Cleanup ghi danh sách file sở hữu, khóa run/artifact và kiểm pin từ preview, retry, handoff và input tham chiếu. Đường dẫn đã giải symlink phải thuộc root lưu trữ cho phép. Lượt dọn lặp tiếp tục khi một file đã mất và giữ bản ghi `cleaned` cùng dedup.

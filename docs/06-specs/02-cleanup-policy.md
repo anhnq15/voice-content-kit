@@ -29,6 +29,10 @@ Studio ghi `cleanup_pending` từ receipt trước khi gọi dọn. Lệnh dọn
 
 Trong **Video & duyệt**, người vận hành có thể xác nhận xóa bản video chưa bàn giao. Voice Kit đối chiếu ID và hai hash của artifact, giữ khóa preview rồi dọn bản xuất và checkpoint media theo nhật ký. Lịch sinh nội dung và lịch đăng dẫn về đề xuất dọn của từng lượt dựng. Khi video đã bàn giao, Studio chỉ dọn sau khi kiểm receipt cho tất cả handoff đã biết của artifact. Lịch sử lượt dựng và chống trùng vẫn được lưu.
 
+## Xóa bản nháp trong Thùng rác
+
+Studio kiểm bài ở trong Thùng rác và hết lượt đang dùng trước khi gọi Voice Kit. `purge-content --run-id ID --plan-sha256 HASH --dry-run --json` kiểm hash plan mà người dùng đã xem. Lệnh xác nhận dùng cùng ID và hash, lưu nhật ký rồi dọn snapshot, plan và media riêng của run. Chạy lại sau gián đoạn với cùng ID và hash. Lệnh giữ file nguồn người dùng, tài nguyên dùng chung và bản ghi chống trùng. Run từng có trạng thái dựng hoặc artifact tiếp tục dùng quy trình dọn video theo bằng chứng của owner. [Phạm vi và ca nghiệm thu V17](../07-implementation/05-tasks/03-V17.md)
+
 ## Chống trùng
 
 SQLite giữ `sourceKey`, mode, ngôn ngữ, run, artifact và trạng thái. Voice Kit giữ chỗ trước khi gọi AI. Retry tiếp tục run cũ khi còn checkpoint; trùng giữa các mode phụ thuộc cấu hình lịch. Lịch sử dedup vẫn được dùng sau khi dọn media. [Đặc tả Voice Kit](01-voice-kit-v1.md) · [Bàn giao legacy bằng fixture](../07-implementation/07-milestones/05-m4-legacy-integration.md)

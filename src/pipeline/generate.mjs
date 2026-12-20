@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
-import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
+import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, resolveAiAccountProfile, tokenFor } from '../config/index.mjs';
 import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
@@ -42,6 +42,9 @@ const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
   'settings_missing',
   'credential_missing',
   'start_failed',
+  'account_unavailable',
+  'disabled',
+  'not_authenticated',
 ]);
 
 const CONFIG_STOP_ERRORS = new Set([
@@ -159,6 +162,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       attempt.gatewayRunId = gatewayRunId;
       run.gatewayRunId = gatewayRunId;
     };
+    const recordGatewayAccount = (attempt, accountId) => {
+      if (!accountId) return;
+      if (attempt.accountId && attempt.accountId !== accountId) throw new Error('Gateway changed the account for an existing attempt');
+      ensureV2();
+      attempt.accountId = accountId;
+    };
     const update = async (state, attempt, info = {}) => {
       if (attempt) Object.assign(attempt, info, { state });
       run.state = state;
@@ -209,6 +218,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const syncRecord = (rec) => {
         ensureV2();
         if (rec.runId) recordGatewayRunId(attempt, rec.runId);
+        recordGatewayAccount(attempt, rec.accountId);
         attempt.gatewayState = rec.state;
         attempt.reconciledAt = new Date().toISOString();
       };
@@ -632,8 +642,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               signal,
               attemptId: attempt.id,
               correlationId: headerCorrelationId,
-              onStarted: async (gatewayRunId) => {
+              onStarted: async (gatewayRunId, accountId) => {
                 recordGatewayRunId(attempt, gatewayRunId);
+                recordGatewayAccount(attempt, accountId);
                 await artifacts.save(run);
               },
             });
@@ -790,6 +801,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             });
           }
 
+          recordGatewayAccount(attempt, result.accountId);
           const outcome = await commitOrFailPlan(result.text, attempt, canFailoverCode('invalid_plan'));
           if (outcome.committed) return outcome.run;
           if (outcome.failover) {
@@ -965,6 +977,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
   async function start(request, options = {}, video, pinned) {
     if (!pinned) validate('request/v1', request, 'request');
+    const selectedProfile = options.aiAccountPolicy === undefined
+      ? undefined : resolveAiAccountProfile(config, options.aiAccountPolicy);
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
@@ -980,7 +994,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
     }
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
-    const configured = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
+    const configured = selectedProfile ? [selectedProfile]
+      : (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
@@ -1045,7 +1060,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       lineage = reservation.lineage ?? null;
     }
 
-    const candidates = await selectAiCandidates(config, options.signal);
+    const candidates = selectedProfile ? [selectedProfile] : await selectAiCandidates(config, options.signal);
     let id;
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {

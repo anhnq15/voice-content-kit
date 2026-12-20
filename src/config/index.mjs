@@ -16,6 +16,9 @@ export const DEFAULT_FAILOVER_ALLOWLIST = [
   'binary_missing',
   'settings_missing',
   'credential_missing',
+  'account_unavailable',
+  'disabled',
+  'not_authenticated',
   'start_failed',
   'provider_failed',
   'empty_output',
@@ -160,8 +163,31 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     generation: { maxPromptChars: 12000, repairAttempts: 0, ...raw.generation },
     ai: aiProfiles[profileId],
     aiProfiles,
+    aiProfilePinned: Boolean(env.CONTENTKIT_AI_PROFILE),
     aiRouting,
   };
+}
+
+export function listAiAccountProfiles(config) {
+  return Object.values(config.aiProfilePinned ? { pinned: config.ai } : config.aiProfiles ?? {})
+    .filter(({ transport }) => transport === 'ai-cli-wrapper')
+    .map(({ profileId, workspaceId, provider, accountPolicy }) => ({
+      profileId, workspaceId, provider, ...(accountPolicy && { accountPolicy }),
+    }));
+}
+
+export function resolveAiAccountProfile(config, override) {
+  if (!override || typeof override !== 'object' || Array.isArray(override)) {
+    throw new Error('Expected a Voice Kit profile and account policy');
+  }
+  const { profileId, ...accountPolicy } = override;
+  const profile = typeof profileId === 'string' && Object.hasOwn(config.aiProfiles ?? {}, profileId)
+    ? config.aiProfiles[profileId] : undefined;
+  if (profile?.transport !== 'ai-cli-wrapper' || (config.aiProfilePinned && profileId !== config.ai.profileId)) {
+    throw new Error('Account policy requires an available ai-cli-wrapper profile');
+  }
+  validate('ai-account-policy/v1', accountPolicy, 'account policy');
+  return { ...profile, accountPolicy };
 }
 
 export function tokenFor(profile, env) {

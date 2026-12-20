@@ -254,6 +254,7 @@
         "workspaceId": { "$ref": "#/definitions/id" },
         "provider": { "enum": ["demo", "codex", "claude", "antigravity"] },
         "agent": { "$ref": "#/definitions/id" },
+        "accountPolicy": { "$ref": "https://voice-content-kit.invalid/schemas/ai-account-policy/v1" },
         "model": { "$ref": "#/definitions/name" },
         "projectRef": { "type": "string", "minLength": 1, "pattern": "^[ -~]+$" },
         "stream": { "type": "boolean" },
@@ -268,7 +269,7 @@
       },
       "else": {
         "required": ["model"],
-        "properties": { "workspaceId": false, "provider": false, "agent": false }
+        "properties": { "workspaceId": false, "provider": false, "agent": false, "accountPolicy": false }
       }
     }
   }

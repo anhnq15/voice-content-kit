@@ -5,6 +5,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
+import { listAiAccountProfiles, resolveAiAccountProfile } from '../config/index.mjs';
 import {
   CliError,
   assertValidId,
@@ -41,16 +42,17 @@ const help = `contentkit <command>
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
+  ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--language vi] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
-      [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+      [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
@@ -82,6 +84,7 @@ const sourceOptions = {
   file: string,
   url: string,
   'snapshot-id': string,
+  'ai-account-policy': string,
   language: string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
@@ -346,6 +349,7 @@ async function main([command, ...args], ctx) {
       'dedup-policy': string,
       ...v1TrackedOptions,
     },
+    'ai-profiles': { ...configOption, ...v1CommonOptions },
     generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
     run: { ...configOption, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions },
     render: {
@@ -398,6 +402,17 @@ async function main([command, ...args], ctx) {
 
   const config = await loadConfig(values.config);
   ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  if (command === 'ai-profiles') return { profiles: listAiAccountProfiles(config) };
+
+  let aiAccountPolicy;
+  if (values['ai-account-policy'] !== undefined) {
+    try {
+      aiAccountPolicy = JSON.parse(values['ai-account-policy']);
+      resolveAiAccountProfile(config, aiAccountPolicy);
+    } catch {
+      throw new CliError('invalid_ai_account_policy', 'Invalid --ai-account-policy', { exitCode: 2, retryable: false });
+    }
+  }
   const app = createApp(config);
 
   if (command === 'doctor') {
@@ -738,6 +753,7 @@ async function main([command, ...args], ctx) {
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const runOptions = {
+      aiAccountPolicy,
       signal: abort.signal,
       musicFile,
       voiceProfile: values['voice-profile'],
@@ -905,6 +921,7 @@ async function main([command, ...args], ctx) {
         value: kind === 'file' ? resolve(values[flag]) : values[flag],
       },
       language: requestPayload.language,
+      ...(aiAccountPolicy && { aiAccountPolicy }),
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
       ...presentation,

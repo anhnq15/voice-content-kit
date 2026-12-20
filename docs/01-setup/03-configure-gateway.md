@@ -101,3 +101,17 @@ Máy chạy cần Bubblewrap tại `/usr/bin/bwrap`, quyền tạo user namespac
 Reader lấy khóa host S03 trước khi mở Chromium. Mỗi lượt có profile tạm trong namespace riêng. Tiến trình Chromium không có đường mạng ra ngoài. Voice Kit chỉ chuyển tiếp yêu cầu GET đã kiểm DNS và địa chỉ đích theo chính sách V03. Trang cần đăng nhập, trang thiếu nội dung sau khi render hoặc môi trường thiếu sandbox tiếp tục qua RSS hoặc `needs_review`. Kiểm trường `reader` và `provenance.attempts` trong snapshot để biết đường đọc đã dùng. Cờ mặc định tắt.
 
 Chạy `node --test tests/v07-chromium-reader.test.mjs` để kiểm fixture. Trên Linux, đặt `V07_LINUX_BROWSER_BIN` thành đường dẫn Chromium đã cài để chạy thêm ca với Chromium và Bubblewrap thật.
+
+## Chọn tài khoản trong một provider
+
+Với Gateway hỗ trợ G04, đặt `accountPolicy` trong profile `ai-cli-wrapper`.
+
+```yaml
+accountPolicy:
+  strategy: round-robin
+  accountIds: [codex-one, codex-two]
+```
+
+`fixed` dùng đúng một tài khoản. `priority` chọn theo thứ tự. `round-robin` đổi tài khoản bắt đầu cho các lượt mới. Gateway quản lý profile, xác thực và điều kiện nhận lượt. Voice Kit tiếp tục quyết định failover giữa các profile khi kết quả đã xác nhận.
+
+`contentkit ai-profiles --json` liệt kê profile wrapper cho Studio. Studio có thể áp dụng chính sách đã lưu cho một lượt bằng `--ai-account-policy '{"profileId":"codex","strategy":"fixed","accountIds":["codex-one"]}'` trên `generate` hoặc `run`. Lượt này giữ profile và chính sách đã chọn khi đối soát. `status --json` trả `gatewayAccountId` nếu Gateway đã xác định tài khoản.

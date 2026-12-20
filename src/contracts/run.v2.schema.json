@@ -57,6 +57,7 @@
           "resentFromAttemptId": { "type": "string" },
           "profileId": { "type": "string" },
           "provider": { "type": "string" },
+          "accountId": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
           "promptChars": { "type": "integer" },
           "promptBytes": { "type": "integer" },
           "omittedSourceChars": { "type": "integer" }

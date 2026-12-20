@@ -76,14 +76,36 @@ function legacyComplete(text) {
   }
 }
 
+function responseAccount(data, profile, { required = false } = {}) {
+  const id = data.account_id;
+  const policy = profile.accountPolicy;
+  if (id === undefined || id === null) {
+    if (required && policy) throw new Error('Gateway omitted the selected account ID');
+    return undefined;
+  }
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(id) || (policy && !policy.accountIds.includes(id))) {
+    throw new Error('Gateway returned an unexpected account ID');
+  }
+  return id;
+}
+
 function normalizeGatewayAttempt(data, fallback = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.state !== 'string' || !data.state) {
     throw new Error('Gateway returned an invalid attempt payload');
   }
+  if (fallback.profile?.accountPolicy && (
+    data.attempt_id !== fallback.attemptId ||
+    data.workspace_id !== fallback.workspaceId ||
+    data.provider !== fallback.provider
+  )) throw new Error('Gateway returned an unexpected attempt identity');
   const outputText = typeof data.text === 'string'
     ? data.text
     : (typeof data.output === 'string' ? data.output : undefined);
+  const accountId = responseAccount(data, fallback.profile ?? {}, {
+    required: ['running', 'completed'].includes(data.state),
+  });
   return {
+    ...(accountId && { accountId }),
     runId: validId(data.run_id) ? data.run_id : fallback.runId,
     attemptId: typeof data.attempt_id === 'string' ? data.attempt_id : fallback.attemptId,
     workspaceId: typeof data.workspace_id === 'string' ? data.workspace_id : fallback.workspaceId,
@@ -105,8 +127,13 @@ export function createGateway(fetchFn = fetch) {
       ? AbortSignal.any([signal, controller.signal])
       : controller.signal, Math.ceil(profile.timeoutSeconds * 1000));
     const endpoint = wrapper ? 'v1/runs' : 'v1/chat/completions';
+    const policy = wrapper ? profile.accountPolicy : undefined;
+    if (policy && !attemptId) throw new Error('Gateway account policy requires an attempt ID');
+    const account = !policy ? {}
+      : policy.strategy === 'fixed' ? { account_id: policy.accountIds[0] }
+        : { account_policy: { strategy: policy.strategy, account_ids: policy.accountIds } };
     const body = wrapper
-      ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt, stream: profile.stream }
+      ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt, stream: profile.stream, ...account }
       : { model: profile.model, messages: [{ role: 'user', content: prompt }], stream: profile.stream };
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -118,6 +145,7 @@ export function createGateway(fetchFn = fetch) {
     }
 
     let requestId;
+    let accountId;
     let wrapperStarted = false;
     const chunks = [];
     let total = 0;
@@ -128,7 +156,7 @@ export function createGateway(fetchFn = fetch) {
       if (requestId && id !== requestId) throw new Error('Gateway returned conflicting request IDs');
       if (requestId) return;
       requestId = id;
-      await onStarted?.(id);
+      await onStarted?.(id, accountId);
     }
     async function append(text) {
       if (typeof text !== 'string') throw new Error('Gateway returned an invalid text delta');
@@ -187,10 +215,12 @@ export function createGateway(fetchFn = fetch) {
         const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
         const attempt = normalizeGatewayAttempt(data, {
           attemptId,
+          profile,
           workspaceId: profile.workspaceId,
           provider: profile.provider,
           correlationId,
         });
+        accountId = attempt.accountId;
         if (attempt.runId) await remember(attempt.runId);
         return {
           replay: true,
@@ -203,14 +233,15 @@ export function createGateway(fetchFn = fetch) {
       if (!profile.stream) {
         const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
         if (wrapper) {
-          await remember(data.run_id);
           if (data.provider !== profile.provider) throw new Error('Gateway returned an unexpected provider');
+          accountId = responseAccount(data, profile, { required: true });
+          await remember(data.run_id);
           await append(data.text);
         } else {
           if (data.id !== undefined) await remember(data.id);
           await append(data.choices?.[0]?.message?.content);
         }
-        return { text: chunks.join(''), requestId };
+        return { text: chunks.join(''), requestId, ...(accountId && { accountId }) };
       }
 
       if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')) {
@@ -231,6 +262,7 @@ export function createGateway(fetchFn = fetch) {
         switch (message.event) {
           case 'run.started':
             if (wrapperStarted || data.provider !== profile.provider) throw new Error('Invalid run.started event');
+            accountId = responseAccount(data, profile, { required: true });
             await remember(data.run_id);
             wrapperStarted = true;
             break;
@@ -241,7 +273,7 @@ export function createGateway(fetchFn = fetch) {
           case 'run.completed':
             if (!wrapperStarted) throw new Error('Received completion before run.started');
             await remember(data.run_id);
-            return { text: chunks.join(''), requestId };
+            return { text: chunks.join(''), requestId, ...(accountId && { accountId }) };
           case 'error': {
             const code = WRAPPER_EVENT_FAILURES.has(data.code) ? data.code : 'provider_error';
             if (data.run_id) await remember(data.run_id);
@@ -291,6 +323,7 @@ export function createGateway(fetchFn = fetch) {
         const data = JSON.parse(await readResponse(response.body, MAX_WIRE_BYTES));
         const attempt = normalizeGatewayAttempt(data, {
           attemptId,
+          profile,
           workspaceId: profile.workspaceId,
           provider: profile.provider,
         });

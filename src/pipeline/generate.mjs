@@ -839,6 +839,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const { run, template, snapshot, plan } = await readContent(id);
     const slide = template.manifest.outputSchema === 'slide-plan/v1';
     const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
+    const voice = run.video?.checkpoints?.voice;
     return {
       schemaVersion: 1,
       runId: id,
@@ -852,6 +853,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       },
       plan,
       planSha256: run.artifacts['plan.json'],
+      ...(voice && { voice: { key: voice.key, sha256: voice.hashes['audio.wav'] } }),
       capabilities: {
         reviseDraft: slide,
         regenerateDraft: slide,
@@ -870,7 +872,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     return artifacts.lock(id, async () => {
       try {
         const run = await artifacts.load(id);
-        if (!run.artifacts || run.state === 'cleaned') throw new Error('Draft unavailable');
+        if (!run.artifacts) throw new Error('Draft unavailable');
         const root = await realpath(artifacts.runPath(id));
         const dir = join(root, 'media', `voice-${key}`);
         if (await realpath(dir) !== dir || !isWithin(root, dir)) throw new Error('Invalid voice checkpoint directory');
@@ -1096,7 +1098,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
         const run = await artifacts.load(id);
-        if (!run.artifacts || !await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
+        if (run.state === 'cleaned' && !run.artifacts) {
+          throw new CliError('content_unavailable', 'Content has been purged', { exitCode: 3 });
+        }
+        if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template, source: snapshot } = await artifacts.snapshots(run);
         assertTrendingSource(snapshot, template, true);
         if (options.voiceOnly && template.manifest.outputSchema !== 'slide-plan/v1') {

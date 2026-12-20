@@ -135,7 +135,7 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, signal } = {}) {
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
   const preferences = validate('video-settings/v1', videoSettings ?? {});
   const { width, height, fps } = preferences;
@@ -190,10 +190,10 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   if (!modelRevision) throw new Error('tts modelRevision is required for a custom VieNeu model');
   const tools = {};
   for (const key of ['ffmpegBin', 'ffprobeBin', 'browserBin', 'whisperBin']) {
-    if (key === 'whisperBin' && captions.mode !== 'word') continue;
+    if ((key === 'whisperBin' && captions.mode !== 'word') || (key === 'browserBin' && voiceOnly)) continue;
     if (config.tools[key]) tools[key] = await resolveExecutable(config.tools[key], env);
   }
-  tools.browserBin ??= await findBrowser(env);
+  if (!voiceOnly) tools.browserBin ??= await findBrowser(env);
   const ffmpegHash = await hashFile(tools.ffmpegBin, signal);
   if (reference) {
     if ((await stat(reference)).size > 64_000_000) throw new Error('Voice reference exceeds 64 MB');

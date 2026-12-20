@@ -1077,5 +1077,7 @@ test('V17-A04 prepares a fresh voice, reuses it for caption changes and renders 
   assert.equal(rendered.video.checkpoints.voice.key, fresh.voice.key);
   assert.equal(rendered.video.checkpoints.voice.hashes['audio.wav'], fresh.voice.sha256);
   assert.notEqual(rendered.video.checkpoints.captions.key, fresh.captions.key);
-  assert.equal((await invoke('inspect-content', '--run-id', draft.runId)).capabilities.purgeContent, false);
+  const inspected = await invoke('inspect-content', '--run-id', draft.runId);
+  assert.equal(inspected.capabilities.purgeContent, false);
+  assert.deepEqual(inspected.voice, { key: fresh.voice.key, sha256: fresh.voice.sha256 });
 });

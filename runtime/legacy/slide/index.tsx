@@ -88,8 +88,8 @@ export type SlideVideoProps = {
   renderKitSlide?: (slide: KitSlide, window: SlideWindow) => React.ReactNode;
   // Kit: presenter layer drawn above each slide (Chibi in the presenter zone).
   renderPresenter?: (slide: KitSlide, index: number, window: SlideWindow) => React.ReactNode;
-  // Kit: horizontal box of the caption when the presenter takes the band's left corner.
-  captionBox?: { left: number; width: number };
+  // Kit: caption bounds in the portrait frame.
+  captionBox?: { left: number; width: number; bottom: number };
 };
 
 export const WIDTH = 1080;
@@ -215,7 +215,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
                 durationInFrames={slidesTotalFrames}
                 style={{ zIndex: 18 }}
               >
-                <LowerThird handle={label} />
+                <LowerThird handle={label} bottom={captionBox && captionBox.bottom + 240} />
               </Sequence>
             ) : null}
 
@@ -248,6 +248,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
                   durationInFrames={w.durationInFrames}
                   captions={captions}
                   startFrame={w.fromFrame}
+                  bottom={captionBox?.bottom}
                 />
               ) : null;
               return (
@@ -290,12 +291,15 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
                     <ConfettiBurst seed={slide.id} />
                   ) : null}
                   {renderPresenter?.(slide, i, w)}
-                  {caption && captionBox ? (
-                    // Kit: with the presenter on, the caption moves right of it (PRESENTER_ZONE.caption).
-                    <div style={{ position: "absolute", top: 0, bottom: 0, left: captionBox.left, width: captionBox.width }}>
-                      {caption}
-                    </div>
-                  ) : caption}
+                  {caption && (
+                    <Sequence durationInFrames={w.durationInFrames} layout="none">
+                      {captionBox ? (
+                        <div style={{ position: "absolute", top: 0, bottom: 0, left: captionBox.left, width: captionBox.width }}>
+                          {caption}
+                        </div>
+                      ) : caption}
+                    </Sequence>
+                  )}
                 </Sequence>
               );
             })}

@@ -91,6 +91,8 @@ captions: {mode: segment, language: vi}
 
 `voice` cũng nhận `{kind: preset, name: 'Phạm Tuyên'}` hoặc `{kind: reference, audioPath: ./voices/reference.wav}`. Dùng `--voice-ref PATH` để chọn audio tham chiếu riêng cho lần chạy. `captions.mode` mặc định là `segment` và ghi timing xấp xỉ theo đoạn. `word` dùng `tools.whisperBin` và `captions.modelPath` để lấy timestamp từng từ trên WAV cuối. `disabled` giữ WAV và timing của scene.
 
+Khi tạo Slide trong Content Studio, vào **Thông số dựng video → Phụ đề** để chọn **Bật theo lời đọc**, **Canh từng từ bằng Whisper** hoặc **Tắt**. Với CLI, dùng `--hide-captions` hoặc `--show-captions` trên `run` và `render`. Để đổi phụ đề cho Slide đã tạo, dùng `contentkit render --run-id RUN_ID --rerender --hide-captions` hoặc thay bằng `--show-captions` để bật lại.
+
 Đặt `tools.browserBin` thành đường dẫn tới executable đã cài. Với render offline, dùng plan của run đã sinh hoặc ví dụ nằm trong template. Remotion phục vụ bundle cho trình duyệt qua loopback. Giữ kết nối loopback khi tắt mạng ngoài.
 
 ```sh

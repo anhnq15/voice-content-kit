@@ -14,6 +14,13 @@ import { presenterArrow } from './tour-presenter.mjs';
 // Below this size (frame pixels) a target counts as hidden, as in runtime/layout-audit.mjs.
 const MIN_TARGET = 8;
 
+// The legacy TikTok caption preset clears the bottom 360px of a 1080x1920 frame.
+const CAPTION_BOTTOM = 360;
+const CHIBI_HEIGHT = 216;
+const SLIDE_CHIBI = { x: 64, y: LEGACY_OUTPUT.h - CAPTION_BOTTOM - CHIBI_HEIGHT, width: 144, height: CHIBI_HEIGHT };
+const CAPTION_BOX = { left: 160, width: 760, bottom: CAPTION_BOTTOM };
+const CHIBI_CAPTION_BOX = { ...CAPTION_BOX, left: 232, width: 688 };
+
 /** Natural size of every image slide, as legacy read it with getImageDimensions (drives ImageSlide's Ken Burns mode). */
 function useImageDims(slides) {
   const images = slides.filter(({ type, data }) => type === 'image' && data?.src);
@@ -37,14 +44,22 @@ function useImageDims(slides) {
   return state.dims;
 }
 
-/** Render probe: with props.probe, log the slide kind drawn at each frame for tests (runtime/render.mjs collects it). */
+/** Render probe for the visible slide and caption layout. */
 function SlideProbe() {
   const frame = useCurrentFrame();
   useLayoutEffect(() => {
     const kinds = Array.from(document.querySelectorAll('[data-slide-kind]'), (node) => ({
       id: node.dataset.slideId, kind: node.dataset.slideKind,
     }));
-    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds })}`);
+    const captions = Array.from(document.querySelectorAll('[data-narration-caption]'), (node) => ({
+      bounds: node.getBoundingClientRect().toJSON(),
+      words: Array.from(node.children, (word) => ({
+        text: word.firstElementChild.textContent,
+        bounds: word.firstElementChild.getBoundingClientRect().toJSON(),
+        lines: word.firstElementChild.getClientRects().length,
+      })),
+    }));
+    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds, captions })}`);
   });
   return null;
 }
@@ -82,13 +97,13 @@ function measureTarget(slideId, targetId) {
 }
 
 /**
- * Chibi of one slide, in PRESENTER_ZONE.chibi for the slide's own window. The
+ * Chibi of one slide, in the portrait safe area for the slide's own window. The
  * arrow ends in the box measured for chibi.highlight.targetId on this frame.
  */
 function SlidePresenter({ cue, slideId, durationInFrames, zone, renderer, assets, style, probe }) {
   const frame = useCurrentFrame();
   const [box, setBox] = useState(null);
-  const targetId = cue.pose === 'point-right' ? cue.highlight?.targetId : undefined;
+  const targetId = cue.pose === 'point-right' && cue.highlight?.targetId !== 'repo' ? cue.highlight?.targetId : undefined;
   useLayoutEffect(() => {
     const next = targetId ? measureTarget(slideId, targetId) : null;
     setBox((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
@@ -107,18 +122,19 @@ function Slides(props) {
   const plan = { scenes, metadata, flow, hero, captions, browserIntro };
   const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle });
   const imageDims = useImageDims(slideProps.config.slides);
-  const { width } = useVideoConfig();
-  // Presenter zone: Chibi on every slide kind, the caption moves right of it.
-  const zone = renderer.chibi && presenterZone;
+  const { width, height } = useVideoConfig();
+  const scale = Math.min(width / LEGACY_OUTPUT.w, height / LEGACY_OUTPUT.h);
+  const zone = renderer.chibi && presenterZone && { ...presenterZone, chibi: SLIDE_CHIBI };
   const renderPresenter = zone ? (slide, index, window) => (
     <SlidePresenter cue={presenterCue(scenes[index])} slideId={slide.id} durationInFrames={window.durationInFrames} zone={zone}
       renderer={renderer} assets={assets} style={style} probe={probe && { from: window.fromFrame }} />
   ) : undefined;
   // The legacy slides are laid out for 1080x1920; other sizes scale the whole frame.
   return <AbsoluteFill style={{ overflow: 'hidden' }}>
-    <div data-slide-frame style={{ position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${width / LEGACY_OUTPUT.w})` }}>
+    <div data-slide-frame style={{ position: 'absolute', left: (width - LEGACY_OUTPUT.w * scale) / 2, top: (height - LEGACY_OUTPUT.h * scale) / 2,
+      width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${scale})` }}>
       <SlideVideo {...slideProps} imageDims={imageDims} renderPresenter={renderPresenter}
-        captionBox={zone ? { left: zone.caption.x, width: zone.caption.width } : undefined}
+        captionBox={zone ? CHIBI_CAPTION_BOX : CAPTION_BOX}
         renderKitSlide={(slide) => (slide.type === 'flow' ? <FlowSlide flow={slide.data} step={slide.data.step} theme={slide.theme} /> : undefined)} />
     </div>
     {probe ? <SlideProbe /> : null}

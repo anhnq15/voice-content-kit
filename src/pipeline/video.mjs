@@ -133,7 +133,7 @@ export async function resumeVideo(
       assertRendererContract(settings, template);
       const renderer = { ...template.manifest.renderer, ...settings.geometry };
       const { fps, composition } = renderer;
-      const captionProfile = planDisablesCaptions(plan, template)
+      const captionProfile = !settings.showSlideCaptions && planDisablesCaptions(plan, template)
         ? { mode: 'disabled', language: plan.language }
         : settings.captions;
       const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);

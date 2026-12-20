@@ -144,7 +144,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     cues: captions.cues,
     ...(template.manifest.slideStyle && { slideStyle: template.manifest.slideStyle }),
     ...(plan.flow && { flow: plan.flow }),
-    ...(renderer.composition === 'editorial-slides' && legacySlideProps(plan)),
+    ...(renderer.composition === 'editorial-slides' && { ...legacySlideProps(plan), captions: profile.mode !== 'disabled' }),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
     ...((template.tourTargets || template.tourPages || (['editorial-slides', 'frame'].includes(renderer.composition) && renderer.chibi))
       && { presenterZone: PRESENTER_ZONE }),
@@ -174,7 +174,6 @@ function legacySlideProps(plan) {
   return {
     metadata: plan.metadata,
     ...(plan.hero && { hero: plan.hero }),
-    ...(plan.captions !== undefined && { captions: plan.captions }),
     ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
   };
 }

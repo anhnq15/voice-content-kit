@@ -12,13 +12,7 @@ import { fontFamily } from "./slide/fonts";
 import { COLORS, GLASS_STYLE } from "./slide/theme";
 import { alignCaptionWords } from "./slide/timing";
 
-// Words shown at once in the caption pill. Tighter window keeps the
-// pill on a single line at the smaller font size below — wrapping
-// caused the pill to balloon over slide content (e.g. covering a
-// bottom tile in HtmlTour). Bumped 5 → 6: at SPEED 1.4 + ~2.5wps
-// natural pace, a 5-word window flips every ~1.4s which felt
-// frantic; 6 buys ~0.3s more dwell while still fitting one line at
-// fontSize 44 inside the 92%-wide pill.
+// Group words into stable pages while the highlight follows the narration.
 const WINDOW = 6;
 
 export const NarrationCaption: React.FC<{
@@ -26,7 +20,8 @@ export const NarrationCaption: React.FC<{
   durationInFrames: number;
   captions: Caption[];
   startFrame: number;
-}> = ({ text, durationInFrames, captions, startFrame }) => {
+  bottom?: number;
+}> = ({ text, durationInFrames, captions, startFrame, bottom = 220 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -44,16 +39,11 @@ export const NarrationCaption: React.FC<{
 
   if (slideWords.length === 0) return null;
 
-  // 2. Identify the active word
+  // Keep the last started word highlighted during any pause between cues.
   const currentMs = ((startFrame + frame) / fps) * 1000;
-  const activeIndex = slideWords.findIndex(w => currentMs >= w.startMs && currentMs < w.endMs);
-  
-  // If no word is exactly active, pick the closest one or stay on the last one
-  const safeActiveIndex = activeIndex === -1 
-    ? (currentMs < slideWords[0].startMs ? 0 : slideWords.length - 1)
-    : activeIndex;
+  const safeActiveIndex = Math.max(0, slideWords.findLastIndex((word) => currentMs >= word.startMs));
 
-  // 3. Chunking for display
+  // Show the page containing the active word.
   const windowIndex = Math.floor(safeActiveIndex / WINDOW);
   const shownWords = slideWords.slice(windowIndex * WINDOW, (windowIndex + 1) * WINDOW);
 
@@ -62,13 +52,15 @@ export const NarrationCaption: React.FC<{
       style={{
         justifyContent: "flex-end",
         alignItems: "center",
-        paddingBottom: 220, // Moved up from 120
+        paddingBottom: bottom,
+        containerType: "inline-size",
       }}
     >
-      <div
+      <div data-narration-caption
         style={{
           ...GLASS_STYLE,
-          maxWidth: "92%",
+          boxSizing: "border-box",
+          maxWidth: "100%",
           borderRadius: 28,
           padding: "16px 32px",
           fontFamily,
@@ -76,20 +68,11 @@ export const NarrationCaption: React.FC<{
           fontSize: 44,
           textAlign: "center",
           lineHeight: 1.15,
-          // Single-line layout. nowrap + ellipsis-free overflow keeps
-          // the pill height fixed at one line; the WINDOW constant
-          // above is sized so 5 typical Vietnamese words fit at this
-          // font size on a 1080-wide frame. If a future caption set
-          // exceeds the line, the surrounding hidden overflow simply
-          // clips the tail rather than letting the pill grow vertically
-          // and cover slide content.
           display: "flex",
-          flexWrap: "nowrap",
+          flexWrap: "wrap",
           justifyContent: "center",
           alignItems: "center",
-          gap: "0 14px",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
+          gap: "4px 14px",
           // Subtle accent halo around the pill so it reads as the
           // "spoken" element on screen. Layered on top of the glass
           // shadow already in GLASS_STYLE.
@@ -109,7 +92,7 @@ export const NarrationCaption: React.FC<{
             durationInFrames: 15,
           });
 
-          const scale = isActive ? interpolate(spr, [0, 1], [1, 1.15]) : 1;
+          const scale = isActive ? interpolate(spr, [0, 1], [1, 1.08]) : 1;
           // Frame-driven color ease (CSS transitions don't render in
           // Remotion): the active word eases dim -> accent via the same
           // spring that scales it; spoken/upcoming words stay static.
@@ -149,6 +132,11 @@ export const NarrationCaption: React.FC<{
                 opacity,
                 transform: `scale(${scale})`,
                 display: "inline-block",
+                minWidth: 0,
+                maxWidth: "100%",
+                // Give long names space at a smaller size before allowing a break.
+                fontSize: `clamp(24px, ${120 / word.text.length}cqw, 44px)`,
+                overflowWrap: "anywhere",
                 position: "relative",
                 // Active word gets a soft accent halo so the eye
                 // locks onto the word being spoken even before the

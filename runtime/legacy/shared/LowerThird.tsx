@@ -26,7 +26,8 @@ const HIDE_DURATION_SEC = 0.5;
 export const LowerThird: React.FC<{
   handle?: string;
   tagline?: string;
-}> = ({ handle = "@anhnq41", tagline = "Tin tức công nghệ" }) => {
+  bottom?: number;
+}> = ({ handle = "@anhnq41", tagline = "Tin tức công nghệ", bottom = 480 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const showEndFrame =
@@ -57,7 +58,7 @@ export const LowerThird: React.FC<{
         style={{
           position: "absolute",
           left: 60,
-          bottom: 480,
+          bottom,
           transform: `translateX(${offset}px)`,
           opacity,
           fontFamily,

@@ -49,13 +49,13 @@ const help = `contentkit <command>
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
-      [--publish-meta PATH] [--output PATH]
+      [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
       [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
-         [--publish-meta PATH] [--output PATH]
+         [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
@@ -85,7 +85,8 @@ const sourceOptions = {
   language: string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
-  'video-settings': string, 'music-file': string, 'publish-meta': string, output: string };
+  'video-settings': string, 'hide-captions': boolean, 'show-captions': boolean,
+  'music-file': string, 'publish-meta': string, output: string };
 const dedupOptions = {
   'workflow-scope': string,
   'dedup-policy': string,
@@ -711,6 +712,13 @@ async function main([command, ...args], ctx) {
       } catch (error) {
         throw new CliError('invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
+    }
+    if (values['hide-captions'] && values['show-captions']) {
+      throw new CliError('invalid_arguments', 'Choose either --hide-captions or --show-captions', { exitCode: 2 });
+    }
+    if (values['hide-captions'] || values['show-captions']) {
+      const mode = videoSettings?.captions ?? config.captions?.mode;
+      videoSettings = { ...videoSettings, captions: values['hide-captions'] ? 'disabled' : (mode === 'word' ? 'word' : 'segment') };
     }
 
     if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {

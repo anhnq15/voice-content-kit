@@ -167,7 +167,9 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   if (profile.engine !== 'vieneu' || profile.language !== language) {
     throw new Error(`Configure a VieNeu voice profile for narration language ${language}`);
   }
-  const captions = captionsDisabled ? { mode: 'disabled', language } : {
+  const showSlideCaptions = template.manifest.renderer.composition === 'editorial-slides'
+    && ['segment', 'word'].includes(preferences.captions);
+  const captions = captionsDisabled && !showSlideCaptions ? { mode: 'disabled', language } : {
     ...(config.captions ?? { mode: 'segment', language }),
     ...(preferences.captions && { mode: preferences.captions }),
   };
@@ -245,6 +247,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
       rendererContract: rendererContractFor(template),
       outputSchema: template.manifest.outputSchema,
       ...(Object.keys(geometry).length && { geometry }),
+      ...(showSlideCaptions && { showSlideCaptions }),
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),
         modelHash: await hashFile(captions.modelPath, signal), alignerHash: await hashFile(tools.whisperBin, signal) }
         : { mode: captions.mode, language: captions.language },

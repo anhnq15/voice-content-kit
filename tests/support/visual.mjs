@@ -63,17 +63,21 @@ export async function extractFrames(videoPath, frames, outDir) {
   return frames.map((frame) => byFrame.get(frame));
 }
 
+function comparisonFilter(filter, crop) {
+  return crop ? `[0:v]crop=${crop}[actual];[1:v]crop=${crop}[expected];[actual][expected]${filter}` : filter;
+}
+
 /** SSIM (0..1, "All" channel) of two images of the same size. */
-export async function ssim(a, b) {
-  const { stderr } = await ffmpeg(['-v', 'info', '-i', a, '-i', b, '-lavfi', 'ssim', '-f', 'null', '-']);
+export async function ssim(a, b, { crop } = {}) {
+  const { stderr } = await ffmpeg(['-v', 'info', '-i', a, '-i', b, '-lavfi', comparisonFilter('ssim', crop), '-f', 'null', '-']);
   const match = /SSIM [^\n]*All:([0-9.]+)/.exec(stderr);
   if (!match) throw new Error(`ffmpeg ssim printed no score for ${a} vs ${b}: ${stderr.slice(-400)}`);
   return Number.parseFloat(match[1]);
 }
 
 /** Write |a - b| per pixel to `out` so a failing frame can be inspected. */
-export async function diffImage(a, b, out) {
-  await ffmpeg(['-v', 'error', '-y', '-i', a, '-i', b, '-lavfi', 'blend=all_mode=difference', '-frames:v', '1', out]);
+export async function diffImage(a, b, out, { crop } = {}) {
+  await ffmpeg(['-v', 'error', '-y', '-i', a, '-i', b, '-lavfi', comparisonFilter('blend=all_mode=difference', crop), '-frames:v', '1', out]);
   return out;
 }
 
@@ -91,22 +95,22 @@ export async function readGolden(goldenDir) {
  * Resolves with one entry per golden frame; rejects with an AssertionError that
  * names every frame under `threshold` together with its diff image.
  */
-export async function assertMatchesGolden(videoPath, goldenDir, { threshold = 0.90, outDir } = {}) {
+export async function assertMatchesGolden(videoPath, goldenDir, { threshold = 0.90, outDir, crop } = {}) {
   const golden = await readGolden(goldenDir);
   const work = outDir ?? await mkdtemp(join(tmpdir(), 'contentkit-visual-'));
   const actual = await extractFrames(videoPath, golden.frames.map(({ frame }) => frame), work);
   const results = [];
   for (const [index, { frame, file, knownDifference }] of golden.frames.entries()) {
     const expected = resolve(goldenDir, file);
-    const score = await ssim(actual[index], expected);
+    const score = await ssim(actual[index], expected, { crop });
     const result = { frame, ssim: score };
     // A frame marked knownDifference in golden.json documents a legacy defect the kit does not copy:
     // it is measured and reported with its diff image, but does not fail the comparison.
     if (knownDifference) {
       result.knownDifference = knownDifference;
-      if (score < threshold) result.knownDiff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`));
+      if (score < threshold) result.knownDiff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`), { crop });
     } else if (score < threshold) {
-      result.diff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`));
+      result.diff = await diffImage(actual[index], expected, join(work, `diff-${String(frame).padStart(6, '0')}.png`), { crop });
     }
     results.push(result);
   }

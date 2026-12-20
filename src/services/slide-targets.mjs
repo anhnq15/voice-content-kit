@@ -7,7 +7,7 @@ const numbered = (prefix, count) => Array.from({ length: count }, (_, index) => 
 /** Target ids by layout kind, as the generation prompt lists them. */
 export const SLIDE_TARGET_PATTERNS = Object.freeze({
   title: ['heading'],
-  repo: ['heading', 'repo', 'stats'],
+  repo: ['heading', 'stats'],
   bullets: ['heading', 'bullet-N'],
   workflow: ['heading', 'step-N'],
   code: ['heading', 'code-line-N'],

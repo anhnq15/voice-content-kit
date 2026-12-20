@@ -5,7 +5,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -48,6 +48,10 @@ try {
     'templates/html-tour-chibi/examples/plan.json',
     'templates/slide-mixed-a/template.yaml', 'templates/slide-algorithm/script-prompt.md',
     'templates/html-tour-generated/template.yaml',
+    'templates/frame-ai/template.yaml', 'templates/frame-ai/frame-html.md', 'templates/frame-ai/input-to-frames.md',
+    'templates/frame-ai/design/index.html', 'templates/frame-ai/design/assets/swiss-grid.svg',
+    'templates/repo-frame/design/template.json', 'templates/repo-frame/github-repo-intro.md',
+    'src/services/media/frame-ai.mjs', 'src/services/media/chibi-ad-content.mjs', 'runtime/frame-library-clock.js',
     'templates/frame-chibi/template.yaml',
     'templates/frame-chibi/script-prompt.md',
     'templates/frame-chibi/assets/api-flow.html',
@@ -62,13 +66,18 @@ try {
     'templates/chibi/compare-ab/rig/human-head.webp',
     'templates/chibi/compare-ab/views/three-quarter-left.webp',
     'templates/frame-story-mascot/plan.json',
-    'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/slide-layouts.jsx', 'runtime/render.mjs', 'runtime/exec-guard.mjs',
+    'runtime/vieneu-infer-batch.py', 'runtime/editorial-slides.jsx', 'runtime/render.mjs',
+    'runtime/slide-flow.jsx', 'runtime/presenter.jsx', 'runtime/legacy-timeline.mjs', 'runtime/legacy/slide/index.tsx',
+    'runtime/legacy/slide/adapter.mjs', 'runtime/legacy/slide/slides/Workflow.tsx', 'runtime/legacy/shared/LowerThird.tsx',
+    'src/services/legacy-slides.mjs', 'src/services/slide-targets.mjs', 'templates/slide-mixed-a/stickman-prompt.md', 'runtime/exec-guard.mjs',
     'runtime/release-lock.json', 'runtime/install.sh', 'runtime/setup-media.sh', 'runtime/cache-media.py',
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
+    'runtime/tour-design/ds.css', 'src/services/media/tour-design.mjs',
     'templates/frame-library/frame-compare-a-b/library/pack.json',
     'templates/frame-library/frame-decision-tree/library/compositions/decision_tree.html',
-    'templates/frame-library/LICENSE-Apache-2.0', 'runtime/frame-library-clock.js',
+    'templates/frame-library/LICENSE-Apache-2.0', 'templates/frame-library/LICENSE-MIT-frontend-slides',
+    'templates/frame-library/LICENSE-MIT-huashu-design', 'runtime/frame-library-clock.js',
     'runtime/frame.jsx', 'runtime/frame-timeline.mjs', 'src/contracts/frame-plan.v1.schema.json',
     'runtime/ads-video.jsx', 'runtime/ads-layout.mjs', 'src/contracts/ads-plan.v1.schema.json',
     'src/services/media/ads-pack.mjs', 'src/adapters/legacy/ads-plan.mjs',
@@ -93,6 +102,14 @@ try {
     const rendererRequire = createRequire(require.resolve('@remotion/renderer'));
     assert.equal(rendererRequire('ws/package.json').version, process.argv[1]);
   `, lock.packages['node_modules/ws'].version], { cwd: installed });
+  // Tour pages compile ds.css, Be Vietnam Pro and Tailwind from the installed dependencies.
+  await exec(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    const { compileTourCss } = await import(process.argv[1]);
+    const css = await compileTourCss('<html><body><section class="aspect-[9/16] w-[1080px]"><h1 class="ds-title">Tiêu đề</h1></section></body></html>');
+    assert.match(css, /data:font\\/woff2;base64,/);
+    assert.ok(css.includes('aspect-ratio: 9/16'), 'Tailwind utilities compile');
+  `, pathToFileURL(join(installed, 'src', 'services', 'media', 'tour-design.mjs')).href], { cwd: work });
   await exec('chmod', ['-R', 'a-w', installed]);
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'bundle')], { cwd: work });
   await exec(process.execPath, [join(installed, 'runtime', 'render.mjs'), 'bundle', join(work, 'tour-bundle'), 'html-tour'], { cwd: work });
@@ -112,7 +129,7 @@ try {
   });
   assert.equal(libraryIds.length, 28);
   assert.deepEqual(templates.map(({ id }) => id), [
-    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-chibi', 'frame-story-mascot',
+    'ads-vertical', 'editorial-chibi-vertical', 'editorial-vertical', 'frame-ai', 'frame-chibi', 'frame-story-mascot',
     'html-tour-chibi', 'html-tour-generated', 'repo-card', 'repo-frame', 'repo-tour', 'slide-algorithm', 'slide-mixed-a', check.id,
     ...libraryIds,
   ].sort((a, b) => a.localeCompare(b)));
@@ -132,7 +149,7 @@ try {
     /contentkit\.gallery\.play/u);
   framePlan = JSON.parse(await readFile(join(compare, 'plan.json'), 'utf8'));
   delete framePlan.scenes[0].chibi;
-  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',
+  for (const id of ['ads-vertical', 'editorial-chibi-vertical', 'frame-ai', 'frame-chibi', 'frame-story-mascot', 'html-tour-chibi',
     'repo-card', 'repo-frame', 'repo-tour']) {
     const checked = await run(['templates', 'check', '--path', join(installed, 'templates', id)]);
     assert.equal(checked.id, id);

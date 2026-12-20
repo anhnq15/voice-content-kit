@@ -347,8 +347,9 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
   const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
   const text = '# Demo\n\n' + Array(12).fill(line).join('\n\n');
   const digest = sha256Buffer(Buffer.from(text));
-  for (const [template, duration] of [['repo-card', 0.28], ['repo-tour', 0.28], ['repo-frame', 0.28],
-    ['repo-frame', 31], ['frame-kinetic-type', 0.28], ['frame-kinetic-type', 23]]) {
+  // repo-tour and repo-frame follow the legacy repo-mode page flows, not the slide editorial durations (v14, v11).
+  for (const [template, duration] of [['repo-card', 0.28], ['repo-card', 31],
+    ['frame-kinetic-type', 0.28], ['frame-kinetic-type', 23]]) {
     const library = template === 'frame-kinetic-type';
     const gateway = library ? native : gw;
     const proj = await createV05Project(t, { baseUrl: gateway.baseUrl, useSharedCache: false });

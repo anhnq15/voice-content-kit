@@ -7,6 +7,12 @@ import { atomicWrite, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
+import { tourThemeFor } from '../services/media/generated-tour.mjs';
+import {
+  assembleFrameHtmlPrompt, assembleFramePlanPrompt, assembleFrameStoryPrompt, assembleFrameUiReviewPrompt,
+  decodeFrameHtml, decodeFramePlan, decodeFrameStory, decodeFrameUiReview, FRAME_AI_CODES, frameAiStep,
+  framePlanFromConfig, importFramePages, validateFrameNarrativeContract, withPresenter,
+} from '../services/media/frame-ai.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import {
   assertTrendingSource, reviseTrendingDuration, TrendingRevision,
@@ -19,7 +25,7 @@ import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
-import { preflight } from '../services/media/settings.mjs';
+import { findBrowser, preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
   normalizeWorkflowScope,
@@ -120,8 +126,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   }
 
   async function runGeneration(run, options) {
-    const next = await runGenerationStage(run, options);
-    return next.state === 'prepared' ? runGenerationStage(next, { ...options, resendUnknown: false }) : next;
+    // A phase that is not the last (Tour page, each frame-ai phase) leaves the run prepared for the next one.
+    let next = await runGenerationStage(run, options);
+    for (let stage = 0; next.state === 'prepared' && stage < 200; stage++) {
+      next = await runGenerationStage(next, { ...options, resendUnknown: false });
+    }
+    return next;
   }
 
   async function runGenerationStage(run, { signal, onEvent, resendUnknown = false, correlationId, releaseOnVerifiedPreEffectFailure } = {}) {
@@ -168,6 +178,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const { source: snapshot, template } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
+    // frame-ai: plan, story review, one HTML page per frame, then the UI review that commits the plan.
+    const frameStep = template.frameAi ? frameAiStep(run.generation) : null;
+    const frameRepairs = { plan: 2, story: 2, html: 2 }[frameStep?.kind];
+    // A rejected Tour page is regenerated once with the validation error, as legacy gen-html-page did.
+    // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
+    const legacySlides = template.manifest.promptFormat === 'legacy-slides';
+    const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
+      : tourPagePhase || legacySlides ? Math.max(1, run.generation.repairAttempts) : run.generation.repairAttempts;
+    let currentRound = 0;
     const editorial = usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
@@ -298,15 +317,27 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
 
     const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan) => {
+      if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan);
       let plan;
       let count;
       let html;
       try {
-        if (tourPagePhase) html = decodeTourPage(text);
-        else plan = decodePlan(text, template);
+        if (tourPagePhase) {
+          html = await decodeTourPage(text, template, { theme: run.generation.tourTheme, repo: snapshot.provenance?.repo, audit: {
+            browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
+            chibi: Boolean(run.video?.settings?.chibiProfile),
+          } });
+        }
+        else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
+        if (legacySlides) run.generation = { ...run.generation, planFeedback: error.message.slice(0, 4000) };
+        if (tourPagePhase) {
+          run.generation = { ...run.generation, tourPageFeedback: {
+            message: error.message.slice(0, 2000), ...(error.details?.violations && { violations: error.details.violations.slice(0, 40) }),
+          } };
+        }
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
           await artifacts.save(run);
@@ -332,6 +363,89 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           return requestEditorialRevision(attempt, error);
         }
       }
+      run.artifacts = await artifacts.commit(run, attempt, plan);
+      await update('completed', attempt);
+      return { committed: true, run };
+    };
+    const frameAudit = async () => ({
+      browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
+      chibi: Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi),
+    });
+    const frameChibi = () => Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi);
+    const commitFrameStep = async (text, attempt, canFailoverInvalidPlan) => {
+      const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
+      const pageFile = (id) => join(artifacts.runPath(run.id), 'frame-ai', `${id}.html`);
+      const writePage = async (id, html) => {
+        await mkdir(join(artifacts.runPath(run.id), 'frame-ai'), { recursive: true, mode: 0o700 });
+        await atomicWrite(pageFile(id), html);
+        state.pages[id] = { sha256: sha256(html), attemptId: attempt.id };
+      };
+      try {
+        if (frameStep.kind === 'plan') {
+          state.config = decodeFramePlan(text, template, { source: snapshot, acceptInvalid: currentRound >= repairRounds });
+          delete state.feedback.plan;
+        } else if (frameStep.kind === 'story') {
+          try {
+            const reviewed = decodeFrameStory(text, state.storyRepair?.config ?? state.config);
+            state.config = reviewed.config;
+            state.story = reviewed.status;
+          } catch (error) {
+            // Legacy keeps the plan when the review answer is unusable but the plan already holds the contract.
+            if (validateFrameNarrativeContract(state.config).length) {
+              state.storyRepair = { config: error.candidate ?? state.storyRepair?.config ?? state.config, error: error.message.slice(0, 2000) };
+              throw error;
+            }
+            state.story = 'fallback';
+            state.storyError = error.message.slice(0, 500);
+          }
+          delete state.storyRepair;
+        } else if (frameStep.kind === 'html') {
+          const { id } = frameStep.frame;
+          const html = await decodeFrameHtml(text, template, frameStep.frame, { audit: await frameAudit() });
+          signal?.throwIfAborted();
+          await writePage(id, html);
+          delete state.feedback[id];
+        } else {
+          const fixes = await decodeFrameUiReview(text, template, state.config, { audit: await frameAudit() });
+          signal?.throwIfAborted();
+          for (const { id, html } of fixes) await writePage(id, html);
+          state.reviewed = { fixes: fixes.length };
+        }
+      } catch (error) {
+        if (error.feedback && frameStep.kind === 'plan') state.feedback.plan = error.feedback;
+        // Legacy adds each rejected answer's feedback to the next prompt of the same frame.
+        if (error.feedback && frameStep.kind === 'html') {
+          state.feedback[frameStep.frame.id] = `${state.feedback[frameStep.frame.id] ?? ''}${error.feedback}`.slice(-8000);
+        }
+        run.generation = { ...run.generation, frameAi: state };
+        if (canFailoverInvalidPlan) {
+          Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+          await artifacts.save(run);
+          return { committed: false, failover: true, error };
+        }
+        await update('failed', attempt, { code: 'invalid_plan' });
+        return { committed: false, failover: false, error };
+      }
+      run.generation = { ...run.generation, frameAi: state };
+      if (frameStep.kind !== 'review') {
+        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES[frameStep.kind] });
+        await update('prepared');
+        return { committed: true, run };
+      }
+      let plan;
+      try {
+        // Reviewed pages: the snapshot pages with the UI review fixes written in this step.
+        const pages = new Map(template.frameAi.pages);
+        for (const id of Object.keys(state.pages)) {
+          if (state.pages[id].attemptId === attempt.id) pages.set(id, await readBounded(pageFile(id), 4_000_000).then(String));
+        }
+        plan = validateTemplatePlan({ ...template, frameAi: { ...template.frameAi, pages } },
+          framePlanFromConfig(state.config, { chibi: frameChibi(), pages }), 'response');
+      } catch (error) {
+        await update('failed', attempt, { code: 'invalid_plan' });
+        return { committed: false, failover: false, error };
+      }
+      attempt.code = 'frame_review_completed';
       run.artifacts = await artifacts.commit(run, attempt, plan);
       await update('completed', attempt);
       return { committed: true, run };
@@ -440,7 +554,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     const firstRound = editorial ? revisionCount() : 0;
     if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();
-    for (let round = firstRound; round <= run.generation.repairAttempts; round++) {
+    for (let round = firstRound; round <= repairRounds; round++) {
+      currentRound = round;
       const initialIndex = round === firstRound ? startIndex : 0;
       candidateLoop: for (let index = initialIndex; index < candidates.length; index++) {
         signal?.throwIfAborted();
@@ -448,8 +563,22 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const hasFallback = index + 1 < candidates.length;
         const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
         const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
-        const { prompt, ...size } = tourPagePhase
-          ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0)
+        const frameState = run.generation.frameAi ?? {};
+        const { prompt, ...size } = frameStep?.kind === 'plan'
+          ? assembleFramePlanPrompt(snapshot, template, run.generation, { feedback: frameState.feedback?.plan ?? '' })
+          : frameStep?.kind === 'story'
+            ? assembleFrameStoryPrompt(snapshot, frameState.config, run.generation, { repair: frameState.storyRepair })
+            : frameStep?.kind === 'html'
+              ? assembleFrameHtmlPrompt(template, frameStep.frame, { feedback: frameState.feedback?.[frameStep.frame.id] ?? '', chibi: frameChibi() })
+              : frameStep?.kind === 'review'
+                ? assembleFrameUiReviewPrompt(frameState.config.frames.map(({ id }) => ({ id, html: template.frameAi.pages.get(id) })))
+                : tourPagePhase
+          ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0, {
+            theme: run.generation.tourTheme ?? template.manifest.tourTheme,
+            chibi: Boolean(run.video?.settings?.chibiProfile),
+            violations: run.generation.tourPageFeedback?.violations,
+            error: run.generation.tourPageFeedback?.message,
+          })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance);
 
         let token;
@@ -554,7 +683,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
                 failoversUsed++;
                 continue candidateLoop;
               }
-              if (round === run.generation.repairAttempts) throw outcome.error;
+              if (round === repairRounds) throw outcome.error;
               break candidateLoop;
             }
             if (decision.outcome === 'busy') {
@@ -612,7 +741,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
                 failoversUsed++;
                 continue candidateLoop;
               }
-              if (round === run.generation.repairAttempts) throw outcome.error;
+              if (round === repairRounds) throw outcome.error;
               break candidateLoop;
             }
             if (decision.outcome === 'busy') {
@@ -663,7 +792,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             failoversUsed++;
             continue candidateLoop;
           }
-          if (round === run.generation.repairAttempts) throw outcome.error;
+          if (round === repairRounds) throw outcome.error;
           break candidateLoop;
         }
       }
@@ -771,6 +900,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
         if (editorial) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
+        if (template.manifest.tourTheme) {
+          const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
+          run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous) };
+        }
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),
@@ -865,9 +998,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   }
 
   async function renderPlan(input, templateRequest, options = {}) {
-    const template = await selectTemplate(templateRequest, config);
+    let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
-    const plan = template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
+    // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
+    const imported = template.frameAi && Array.isArray(input?.frames) ? importFramePages(input, template) : null;
+    if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };
+    let plan = imported ? validateTemplatePlan(template, imported.plan, 'plan') : template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
       ? mapLegacyTourPlan(input, template)
       : template.framePack && !template.frameLibrary && Array.isArray(input?.frames) && !Array.isArray(input?.scenes)
         ? mapLegacyFramePlan(input, template)
@@ -877,6 +1013,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const media = await preflight(config, template, {
       ...options, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
     });
+    // Chibi on an imported frame config: each page's data-presenter-target is what the presenter points at.
+    if (imported && media.presenter && template.manifest.renderer.chibi) plan = validateTemplatePlan(template, withPresenter(plan, imported.pages), 'plan');
     if (media.settings.publishMeta) {
       buildPublishMeta(plan, media.settings.publishMeta);
     }
@@ -886,6 +1024,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
         startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
       run.attempts.push(attempt);
+      if (imported) {
+        await mkdir(join(dir, 'frame-ai'), { mode: 0o700 });
+        const pages = {};
+        for (const [id, html] of imported.pages) {
+          await atomicWrite(join(dir, 'frame-ai', `${id}.html`), html);
+          pages[id] = { sha256: sha256(html), attemptId: attempt.id };
+        }
+        run.generation = { ...run.generation, frameAi: { pages, imported: true } };
+      }
       run.artifacts = await artifacts.commit(run, attempt, plan, dir);
       run.state = 'completed';
     }, {

@@ -83,6 +83,27 @@ export function frameWindows(scenes, timing, defaultTransition = DEFAULT_TRANSIT
   });
 }
 
+export const LIBRARY_RATE_MIN = 0.5;
+export const LIBRARY_RATE_MAX = 2;
+
+/**
+ * How a Frame library pack timeline of `packSeconds` plays in a scene of
+ * `sceneSeconds`. The rate that would fit the pack to the scene is bounded to
+ * [0.5, 2]: a shorter scene plays the start of the pack at 2x, a scene longer
+ * than 2 x packSeconds plays the whole pack at 0.5x and holds its last frame
+ * from `holdFrom` (scene seconds) on.
+ */
+export function libraryClock(sceneSeconds, packSeconds) {
+  const fit = sceneSeconds > 0 ? packSeconds / sceneSeconds : LIBRARY_RATE_MAX;
+  const rate = Math.min(LIBRARY_RATE_MAX, Math.max(LIBRARY_RATE_MIN, fit));
+  return sceneSeconds * rate > packSeconds + 1e-9 ? { rate, holdFrom: packSeconds / rate } : { rate };
+}
+
+/** Pack time shown `sceneSeconds` into the scene; the last frame holds once the pack has played. */
+export function libraryTimeAt(sceneSeconds, { rate }, packSeconds) {
+  return Math.min(packSeconds - 0.0001, Math.max(0, sceneSeconds) * rate);
+}
+
 export function frameAt(frame, windows) {
   const window = windows.find(({ endFrame }) => frame < endFrame) ?? windows.at(-1);
   const localFrame = Math.max(0, frame - window.startFrame);
@@ -405,7 +426,17 @@ export function frameChibiStateAt(frame, window, cues = [], timing = null) {
  * Deterministic Chibi presenter stage geometry in 1080x1920 design coordinates.
  * Guarantees safe spacing from cards, explainer text, and caption safe zones.
  */
-export function chibiLayoutGeometry(chibiLayout = {}, designWidth = 1080, designHeight = 1920) {
+export function chibiLayoutGeometry(chibiLayout = {}, designWidth = 1080, designHeight = 1920, zone = null) {
+  // A pack that declares no placement puts Chibi in the shared presenter zone (PRESENTER_ZONE.chibi).
+  if (!chibiLayout?.placement && zone) {
+    const { x: left, y, width, height } = zone.chibi;
+    const top = y + designHeight - 1920;
+    return {
+      placement: 'presenter-zone', left, top, width, height, bottom: designHeight - top - height,
+      rightFinger: { x: left + width * 0.88, y: top + height * 0.15 },
+      leftFinger: { x: left + width * 0.12, y: top + height * 0.15 },
+    };
+  }
   const placement = chibiLayout?.placement ?? 'left';
   if (placement === 'bottom-center') {
     const height = chibiLayout?.heightPx ?? 360;

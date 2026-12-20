@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -73,6 +74,21 @@
       ".standfirst": "standfirst",
       ".footer span:first-child": "footer_left",
       ".footer span:last-child": "footer_right"
+    }
+  },
+  "sample": {
+    "data": {
+      "kicker": "Tuyên ngôn",
+      "date": "Số 04 · 2026",
+      "figure": "03",
+      "headline": [
+        "Hãy làm",
+        "vang dội.",
+        "Và bền lâu."
+      ],
+      "standfirst": "Mỗi khung hình phải chạm tới người xem như một trang in — chữ đậm chắc, một điểm nhấn đỏ duy nhất, kẻ dòng bằng mực.",
+      "footer_left": "Bold Poster",
+      "footer_right": "html-video"
     }
   }
 }

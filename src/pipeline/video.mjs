@@ -6,7 +6,7 @@ import { withRunLock } from '../services/lock.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
-import { buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
+import { assertRendererContract, buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
 import { probeOutroVideo } from '../services/media/frame-audio.mjs';
 import { resolveFrameScenes } from '../services/media/frame-pack.mjs';
 import { MAX_BACKGROUND_MUSIC_BYTES, mediaEnv } from '../services/media/settings.mjs';
@@ -130,6 +130,7 @@ export async function resumeVideo(
           exitCode: 3,
         });
       }
+      assertRendererContract(settings, template);
       const renderer = { ...template.manifest.renderer, ...settings.geometry };
       const { fps, composition } = renderer;
       const captionProfile = planDisablesCaptions(plan, template)

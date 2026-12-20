@@ -1,0 +1,31 @@
+schemaVersion: 1
+id: frame-ai
+version: 1.0.0
+title: Frame AI
+inputs: [text, topic, file, url]
+languages: [vi]
+outputs: [script, metadata, video]
+prompt: input-to-frames.md
+outputSchema: frame-plan/v1
+assetsDir: assets
+frameAi:
+  planPrompt: input-to-frames.md
+  htmlPrompt: frame-html.md
+  design: design
+renderer:
+  kind: remotion
+  composition: frame
+  width: 1080
+  height: 1920
+  fps: 30
+  chibi:
+    neutralAssetId: chibi-neutral
+    pointRightAssetId: chibi-point-right
+  frame:
+    branding:
+      enabled: true
+      label: '@anhnq41'
+      avatarAssetId: avatar
+    outro:
+      policy: enabled
+      assetId: channel-outro

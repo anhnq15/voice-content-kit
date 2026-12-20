@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -33,6 +34,12 @@
     "source/index.html": {
       "h1": "title",
       "p.display": "subtitle"
+    }
+  },
+  "sample": {
+    "data": {
+      "title": "Một năm lặng lẽ\nở Hà Nội.",
+      "subtitle": "Phim ngắn về nghệ thuật xếp chữ, gồm mười bốn cuộn phim."
     }
   }
 }

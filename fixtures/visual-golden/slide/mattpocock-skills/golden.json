@@ -1,0 +1,65 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "npx remotion render src/index.ts SlideVideo-mattpocock-skills out/mattpocock-skills-vi.mp4 --bundle-cache=false",
+  "renderer": "slide",
+  "case": "mattpocock-skills",
+  "capturedAt": "2026-12-19T07:36:33.470Z",
+  "source": "git archive HEAD of the legacy project, node_modules linked from the checkout, fixture fixtures/visual/mattpocock-skills",
+  "assets": [
+    {
+      "path": "public/avatar.webp",
+      "sha256": "b0263207b12c6c90a05e81bf5c0058998a6b3eef100654489e5b900687db5fc6"
+    },
+    {
+      "path": "public/end-video.mp4",
+      "sha256": "41ce6e2ede39f32e22b76484f04e5393e817451e0ba6fd4eebedc15db0c8c16e"
+    }
+  ],
+  "timing": {
+    "fps": 30,
+    "sceneFrames": 150,
+    "scenes": 11
+  },
+  "frames": [
+    {
+      "frame": 75,
+      "file": "frame-000075.png",
+      "note": "middle of scene 1 repo-intro (repo)"
+    },
+    {
+      "frame": 154,
+      "file": "frame-000154.png",
+      "note": "transition repo-intro -> engineering-problems"
+    },
+    {
+      "frame": 225,
+      "file": "frame-000225.png",
+      "note": "middle of scene 2 engineering-problems (bullets)"
+    },
+    {
+      "frame": 375,
+      "file": "frame-000375.png",
+      "note": "middle of scene 3 skill-workflow (workflow)"
+    },
+    {
+      "frame": 604,
+      "file": "frame-000604.png",
+      "note": "transition installation-options -> install-claude"
+    },
+    {
+      "frame": 675,
+      "file": "frame-000675.png",
+      "note": "middle of scene 5 install-claude (code)"
+    },
+    {
+      "frame": 1425,
+      "file": "frame-001425.png",
+      "note": "middle of scene 10 handoff (workflow)"
+    },
+    {
+      "frame": 1575,
+      "file": "frame-001575.png",
+      "note": "middle of scene 11 takeaway (title)"
+    }
+  ]
+}

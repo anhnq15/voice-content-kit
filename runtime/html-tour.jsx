@@ -1,10 +1,14 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
+  AbsoluteFill, Composition, IFrame, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
 import { repoCaption } from './repo-caption.mjs';
-import { tourCameraAtFrame, tourHighlightAtShot, tourPresenterArea, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
+import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
+import { TourPresenter } from './presenter.jsx';
+import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
+
+export { TourPresenter };
 
 function applyFocus(doc, scene) {
   const targets = [...doc.querySelectorAll('[data-contentkit-focus]')];
@@ -12,6 +16,12 @@ function applyFocus(doc, scene) {
   for (const target of targets) {
     target.toggleAttribute('data-contentkit-hidden',
       Boolean(selected && !selected.contains(target) && !target.contains(selected)));
+  }
+  // Only the active tile of a generated page is painted (legacy data-tour-active).
+  if (scene.tileId) {
+    for (const tile of doc.querySelectorAll('[data-tour-tile]')) {
+      tile.toggleAttribute('data-contentkit-hidden', tile.id !== scene.tileId);
+    }
   }
   for (const node of doc.querySelectorAll('[data-contentkit-line], [data-contentkit-emphasis]')) {
     node.removeAttribute('data-contentkit-line');
@@ -47,7 +57,11 @@ function Snapshot({ scene, scale, x, y }) {
   useLayoutEffect(() => {
     if (loaded.current) applyFocus(ref.current.contentDocument, scene);
   }, [scene]);
-  return <IFrame ref={ref} title="Tour snapshot" sandbox="allow-same-origin"
+  // The camera moves a wrapper, as the legacy CameraStage did: Chromium paints
+  // the part of a tall iframe the wrapper brings into view.
+  return <div style={{ width: scene.viewport.width, height: scene.viewport.height, transformOrigin: '0 0',
+    transform: `translate3d(${x}px,${y}px,0) scale(${scale})`, willChange: 'transform' }}>
+    <IFrame ref={ref} title="Tour snapshot" sandbox="allow-same-origin"
     src={staticFile(`kit-tour/${scene.page}.html`)}
     onError={() => cancelRender(new Error(`Could not load Tour page ${scene.page}`))}
     onLoad={(event) => {
@@ -71,45 +85,8 @@ function Snapshot({ scene, scale, x, y }) {
         }
       }, cancelRender);
     }}
-    style={{ width: scene.viewport.width, height: scene.viewport.height,
-      display: 'block', border: 0, transformOrigin: '0 0', transform: `translate(${x}px,${y}px) scale(${scale})` }} />;
-}
-
-function TourPresenter({ shot, area, renderer, assets, style, shutter }) {
-  const cue = shot.scene.chibi;
-  if (!cue) return null;
-  const pointing = cue.pose === 'point-right';
-  const target = cue.highlight ?? (pointing ? shot.scene.focus : null);
-  const highlight = target && tourHighlightAtShot(shot, target, area);
-  const height = Math.min(area.left * 0.92 * 1.5, renderer.height * 0.29);
-  const width = height / 1.5;
-  const left = (area.left - width) / 2;
-  const top = renderer.height * 0.45;
-  const stroke = renderer.width * 0.004;
-  const fingerX = left + width * 0.88;
-  const fingerY = top + height * 0.15;
-  const dx = highlight ? highlight.left - fingerX : 0;
-  const dy = highlight ? highlight.top + highlight.height / 2 - fingerY : 0;
-  return (
-    <>
-      {[renderer.chibi.neutralAssetId, renderer.chibi.pointRightAssetId].map((id, index) => (
-        <Img key={id} alt="" src={staticFile(assets[id])}
-          style={{ position: 'absolute', width, height, left, top, objectFit: 'contain',
-            opacity: index === Number(pointing) ? 1 : 0,
-            filter: `drop-shadow(0 0 ${stroke * 2}px ${style.accent})` }} />
-      ))}
-      {highlight && (
-        <div aria-hidden style={{ position: 'absolute', ...highlight, boxSizing: 'border-box',
-          border: `${stroke}px solid ${style.accent}`, borderRadius: stroke * 3,
-          boxShadow: `0 0 ${stroke}px ${style.background}`, opacity: 1 - shutter }} />
-      )}
-      {pointing && highlight && (
-        <div aria-hidden style={{ position: 'absolute', left: fingerX, top: fingerY,
-          width: Math.hypot(dx, dy), height: stroke * 0.55, background: style.accent,
-          transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%', opacity: 1 - shutter }} />
-      )}
-    </>
-  );
+    style={{ width: scene.viewport.width, height: scene.viewport.height, display: 'block', border: 0 }} />
+  </div>;
 }
 
 function TourMarks({ shot, area, frame, accent }) {
@@ -143,30 +120,38 @@ function TourMarks({ shot, area, frame, accent }) {
   </AbsoluteFill>;
 }
 
-function HtmlTour({ scenes, camera, timing, cues, renderer, assets, style }) {
+function HtmlTour(props) {
+  const { width } = useVideoConfig();
+  if (!props.generatedTour) return <StaticTour {...props} />;
+  // Generated tile pages use the legacy presentation layer, laid out for 1080x1920.
+  return <AbsoluteFill style={{ background: '#000', overflow: 'hidden' }}>
+    <div style={{ width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${width / LEGACY_OUTPUT.w})` }}>
+      <LegacyTour {...props} />
+    </div>
+  </AbsoluteFill>;
+}
+
+function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, presenterZone }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const windows = useMemo(() => tourWindows(scenes, timing), [scenes, timing]);
-  const area = renderer.chibi && scenes.some(({ chibi }) => chibi) ? tourPresenterArea({ width, height }) : null;
-  const shot = tourCameraAtFrame(frame, windows, camera, area ? { ...area, contain: true } : { width, height });
+  const presenting = renderer.chibi && scenes.some(({ chibi }) => chibi);
+  const output = { left: 0, top: 0, width, height };
+  const shot = tourCameraAtFrame(frame, windows, camera, { width, height });
   const { page, viewport } = shot.scene;
   const shutter = tourShutterAtFrame(frame, windows, camera.transitionMs, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
   const caption = renderer.repoCard && repoCaption(cue, sample);
   const unit = Math.min(width, height);
-  const snapshot = <>
+  const box = shot.scene.chibi?.highlight;
+  const highlight = box && 'x' in box ? tourHighlightAtShot(shot, box, output) : null;
+  return <AbsoluteFill style={{ background: 'black', overflow: 'hidden', pointerEvents: 'none' }}>
     <Snapshot key={`${page}:${viewport.width}:${viewport.height}`} {...shot} />
-    <TourMarks shot={shot} area={area ?? { width, height }} frame={frame} accent={style.accent} />
+    <TourMarks shot={shot} area={output} frame={frame} accent={style.accent} />
     {shutter > 0 && <AbsoluteFill style={{ background: 'black', opacity: shutter }} />}
-  </>;
-  return <AbsoluteFill style={{ background: area ? style.background : 'black', overflow: 'hidden', pointerEvents: 'none' }}>
-    {area ? <>
-      <div style={{ position: 'absolute', ...area, overflow: 'hidden', borderRadius: unit * 0.015 }}>
-        {snapshot}
-      </div>
-      <TourPresenter shot={shot} area={area} renderer={renderer} assets={assets} style={style} shutter={shutter} />
-    </> : snapshot}
+    {presenting && <TourPresenter cue={shot.scene.chibi} highlight={highlight} zone={presenterZone} renderer={renderer}
+      assets={assets} style={style} shutter={shutter} unit={width / 1080} />}
     {cue && <div style={{ position: 'absolute', bottom: '6%', left: '8%', right: '8%', textAlign: 'center',
       color: 'white', fontFamily: 'Be Vietnam Pro', fontSize: unit * 0.037, fontWeight: 700,
       lineHeight: 1.3, maxHeight: '23%', overflow: 'hidden' }}>
@@ -181,7 +166,7 @@ function Root() {
   return <Composition id="html-tour" component={HtmlTour} width={720} height={1280} fps={24}
     durationInFrames={1} defaultProps={{}}
     calculateMetadata={({ props }) => ({ width: props.renderer.width, height: props.renderer.height,
-      fps: props.renderer.fps, durationInFrames: props.timing.totalFrames })} />;
+      fps: props.renderer.fps, durationInFrames: props.timing.totalFrames + (props.outro?.frames ?? 0) })} />;
 }
 
 registerRoot(Root);

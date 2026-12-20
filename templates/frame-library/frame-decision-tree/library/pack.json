@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -54,6 +55,19 @@
       "#python-text, #node-nocode, #node-website, #node-course": "options",
       "#label-yes": "yes",
       "#label-not-sure": "maybe"
+    }
+  },
+  "sample": {
+    "data": {
+      "question": "Tôi có nên học lập trình?",
+      "yes": "Có",
+      "maybe": "Chưa chắc",
+      "options": [
+        "Bắt đầu với Pythom",
+        "Thử no-code trước",
+        "Làm website cá nhân",
+        "Học khoá miễn phí"
+      ]
     }
   }
 }

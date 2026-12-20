@@ -2,7 +2,6 @@ import { posix, sep } from 'node:path';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
-import { tourPresenterArea } from '../../../runtime/tour-camera.mjs';
 
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -12,14 +11,22 @@ const MIME = {
 const TAGS = new Set(('html head body title meta link style main section article header footer nav aside ' +
   'div span p h1 h2 h3 h4 h5 h6 a img figure figcaption picture ul ol li dl dt dd ' +
   'table caption colgroup col thead tbody tfoot tr td th small strong b em i s u mark ' +
-  'code pre kbd samp var blockquote cite q abbr sub sup time br hr wbr').split(' '));
+  'code pre kbd samp var blockquote cite q abbr sub sup time br hr wbr ' +
+  // Inline vector marks such as the GitHub logo. foreignObject, use, image and script stay out.
+  'svg g path circle rect ellipse line polyline polygon').split(' '));
 const ATTRIBUTES = new Set(('id class style title lang dir role width height alt align valign ' +
-  'colspan rowspan span start reversed scope datetime translate hidden').split(' '));
+  'colspan rowspan span start reversed scope datetime translate hidden ' +
+  'xmlns viewBox d fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule opacity ' +
+  'cx cy r rx ry x y x1 y1 x2 y2 points').split(' '));
+// The Tour design layer inlines its own fonts. Font data cannot reach the network.
+const FONT_DATA_URL = /^data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}$/;
 const LOCAL_PATH = /^[A-Za-z0-9._ /-]+$/;
 const MAX_PREPARED_BYTES = 96_000_000;
 const CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const STATIC_CSS = '*, *::before, *::after { animation: none !important; transition: none !important; }' +
-  'html { overflow: hidden !important; } [data-contentkit-line] { background: #794d14 !important; color: #fff !important; }' +
+  // Pages taller than the frame keep their scroll height but never paint a scrollbar.
+  'html, body { scrollbar-width: none; } html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }' +
+  '[data-contentkit-line] { background: #794d14 !important; color: #fff !important; }' +
   '[data-contentkit-emphasis] { box-shadow: inset 0 0 0 4px #ffd575, inset 0 0 32px #fdb35755 !important; }' +
   '[data-contentkit-hidden] { visibility: hidden !important; opacity: 0 !important; }';
 
@@ -69,6 +76,7 @@ export function prepareTourPack(assets, snapshot) {
       if (node.unclosed || items.length !== 1 || !['string', 'word'].includes(items[0].type) || items[0].unclosed) {
         fail(owner, 'invalid CSS url()');
       }
+      if (FONT_DATA_URL.test(items[0].value)) return false;
       node.nodes = [{ type: 'string', quote: '"', value: dataUrl(owner, items[0].value) }];
       return false;
     });
@@ -169,8 +177,7 @@ export function resolveTourScenes(plan, template, location, { preparePages = fal
   const renderer = template.manifest.renderer;
   const hasPresenter = plan.scenes.some(({ chibi }) => chibi);
   if (hasPresenter && !renderer.chibi) throw new Error(`${location}/scenes/chibi requires template renderer/chibi`);
-  const area = hasPresenter ? tourPresenterArea(renderer) : renderer;
-  if (plan.camera.padding * 2 >= Math.min(area.width, area.height)) {
+  if (plan.camera.padding * 2 >= Math.min(renderer.width, renderer.height)) {
     throw new Error(`${location}/camera/padding leaves no room for the focus box`);
   }
   const scenes = plan.scenes.map((scene, index) => {
@@ -187,7 +194,8 @@ export function resolveTourScenes(plan, template, location, { preparePages = fal
     if ((scene.lineFocus || scene.emphasis) && !focus.selector) {
       throw new Error(`${field}/focus/selector is required for line focus or emphasis`);
     }
-    const box = chibi?.highlight;
+    // A targetId highlight is measured in Chromium before render; a box must stay within the focus.
+    const box = chibi?.highlight && 'x' in chibi.highlight ? chibi.highlight : null;
     if (box && (box.x < focus.x || box.y < focus.y
       || box.x + box.width > focus.x + focus.width || box.y + box.height > focus.y + focus.height)) {
       throw new Error(`${field}/chibi/highlight must stay within the camera focus`);

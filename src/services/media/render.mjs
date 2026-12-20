@@ -1,5 +1,5 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
@@ -7,8 +7,10 @@ import { appendFrameOutro, buildFrameAudioPlan, mixBackgroundMusic, mixFrameAudi
 import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
-import { repositoryPages } from './repo-page.mjs';
+import { frameAiRender } from './frame-ai.mjs';
 import { runProcess } from '../../adapters/process.mjs';
+import { CliError } from '../cli-v1.mjs';
+import { PRESENTER_ZONE } from './presenter-zone.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { checkpoint, hashFile, hashTree, keyFor } from './store.mjs';
@@ -20,22 +22,74 @@ const entries = {
   frame: new URL('../../../runtime/frame.jsx', import.meta.url),
   'ads-video': new URL('../../../runtime/ads-video.jsx', import.meta.url),
 };
-const repoPagesSource = new URL('./repo-page.mjs', import.meta.url);
 const repoCaptionSource = new URL('../../../runtime/repo-caption.mjs', import.meta.url);
-const slideSources = [new URL('../../../runtime/slide-layouts.jsx', import.meta.url)];
-const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url), repoPagesSource];
+const timelineSource = new URL('../../../runtime/legacy-timeline.mjs', import.meta.url);
+const presenterSources = [new URL('../../../runtime/presenter.jsx', import.meta.url), new URL('../../../runtime/tour-presenter.mjs', import.meta.url)];
+const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource, ...presenterSources];
+const legacyDir = new URL('../../../runtime/legacy/', import.meta.url);
+const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url),
+  new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, ...presenterSources];
+
+/** Every file of the ported legacy presentation layer, in a stable order. */
+async function legacySources() {
+  const entries = await readdir(legacyDir, { recursive: true, withFileTypes: true });
+  return entries.filter((entry) => entry.isFile())
+    .map((entry) => new URL(relative(fileURLToPath(legacyDir), join(entry.parentPath ?? entry.path, entry.name)).split(sep).join('/'), legacyDir))
+    .sort((a, b) => (a.href < b.href ? -1 : 1));
+}
 const frameSources = [
+  ...presenterSources,
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
-  repoPagesSource,
+  new URL('./frame-ai.mjs', import.meta.url),
+  new URL('./chibi-ad-content.mjs', import.meta.url),
 ];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const rendererVersion = '4.0.548';
+
+/**
+ * Contract between a run's plan/page and the renderer that draws it. A run
+ * stores the contract it was prepared for (video.settings.rendererContract);
+ * a run from an earlier contract is refused instead of being drawn by a
+ * renderer that reads its plan differently. Bump a composition's number when
+ * its plan or page format changes meaning.
+ *   html-tour 1  slide storyboards drawn as repo-page panels, single-screen generated pages
+ *   html-tour 2  generated pages of 9:16 tiles with the legacy HtmlTour presentation layer
+ *   editorial-slides 1  kit slide layouts
+ *   editorial-slides 2  the legacy SlideVideo (runtime/legacy/slide) with the legacy plan fields
+ *   frame 1  pack pages; repo-frame slide storyboards drawn as repo-page panels
+ *   frame 2  repo-frame and frame-ai plans drawn by per-frame AI pages, seeked GSAP timelines,
+ *            Chibi in the presenter zone pointing at measured page elements
+ */
+export const RENDERER_CONTRACTS = Object.freeze({ 'editorial-slides': 2, 'html-tour': 2, frame: 2, 'ads-video': 1 });
+
+/** The contract a template's plans are written for. */
+export function rendererContractFor(template) {
+  const { composition } = template.manifest.renderer;
+  if (composition === 'html-tour' && template.manifest.outputSchema !== 'tour-plan/v1') return 1;
+  if (composition === 'frame' && template.manifest.outputSchema !== 'frame-plan/v1') return 1;
+  return RENDERER_CONTRACTS[composition];
+}
+
+/** Refuse to render a run whose pinned contract differs from the installed renderer. */
+export function assertRendererContract(settings, template) {
+  const composition = template.manifest.renderer.composition;
+  const current = RENDERER_CONTRACTS[composition];
+  // Runs prepared before contracts were pinned used contract 1.
+  const pinned = settings.rendererContract ?? 1;
+  if (pinned !== current || rendererContractFor(template) !== current) {
+    throw new CliError('renderer_version_mismatch',
+      `Lượt dựng này được tạo cho renderer ${composition} phiên bản ${Math.min(pinned, rendererContractFor(template))}, `
+      + `bản cài hiện tại là phiên bản ${current}. Hãy tạo lượt dựng mới để sinh lại kịch bản và trang.`, {
+        exitCode: 3, retryable: false, details: { composition, pinned, current },
+      });
+  }
+}
 
 export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style) {
   const renderer = { ...template.manifest.renderer, ...geometry };
@@ -45,12 +99,10 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const repo = renderer.repoCard && renderer.composition !== 'editorial-slides'
-    ? repositoryPages(plan, template, renderer, style) : null;
-  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true })
-    : renderer.composition === 'html-tour' ? repo : null;
+  const frameAi = template.frameAi ? frameAiRender(plan, template, renderer, style) : null;
+  const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
-    : renderer.composition === 'frame' ? repo : null;
+    : frameAi;
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
   const assets = { ...ads?.assets };
   if (!ads) {
@@ -92,12 +144,53 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     cues: captions.cues,
     ...(template.manifest.slideStyle && { slideStyle: template.manifest.slideStyle }),
     ...(plan.flow && { flow: plan.flow }),
+    ...(renderer.composition === 'editorial-slides' && legacySlideProps(plan)),
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
-    ...(template.tourTargets && { generatedTour: true }),
+    ...((template.tourTargets || template.tourPages || (['editorial-slides', 'frame'].includes(renderer.composition) && renderer.chibi))
+      && { presenterZone: PRESENTER_ZONE }),
+    ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
   };
+}
+
+/**
+ * Props of the legacy HtmlTour layer, named as in legacy contents.tour.generated.json:
+ * branding (watermark label and avatar), topics (chip rail), repoLabels and browserIntro.
+ */
+function legacyTourProps(plan, renderer, assets, style) {
+  const card = renderer.repoCard;
+  return {
+    ...(card && { branding: { label: style?.brandLabel ?? card.label, avatar: assets[card.avatarAssetId] } }),
+    topics: plan.metadata.hashtags.map((tag) => tag.replace(/^#/u, '')),
+    ...(plan.repoLabels && { repoLabels: plan.repoLabels }),
+    ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
+  };
+}
+
+/** Plan fields the legacy SlideVideo reads besides the scenes (runtime/legacy/slide/adapter.mjs). */
+function legacySlideProps(plan) {
+  return {
+    metadata: plan.metadata,
+    ...(plan.hero && { hero: plan.hero }),
+    ...(plan.captions !== undefined && { captions: plan.captions }),
+    ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
+  };
+}
+
+/** Narration over the body and the outro's own sound over the end card, on a video that already holds both. */
+async function muxWithOutroAudio({ video, wav, outroPath, outroInfo, timing, output, tools, work, env, signal }) {
+  const { sampleRate, totalSamples: bodySamples, fps } = timing;
+  const totalSamples = Math.round((timing.totalFrames + outroInfo.outroFrames) * sampleRate / fps);
+  const outroSamples = totalSamples - bodySamples;
+  const format = `aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo`;
+  const segment = (input, samples, label) => `[${input}:a]${format},apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${label}]`;
+  await runProcess(tools.ffmpegBin, ['-nostdin', '-v', 'error', '-y', '-i', video, '-i', wav,
+    ...(outroInfo.hasAudio ? ['-i', outroPath] : ['-f', 'lavfi', '-i', `anullsrc=r=${sampleRate}:cl=stereo`]),
+    '-filter_complex', [segment(1, bodySamples, 'a0'), segment(2, outroSamples, 'a1'), '[a0][a1]concat=n=2:v=0:a=1[a]'].join(';'),
+    '-map', '0:v:0', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', String(sampleRate),
+    '-movflags', '+faststart', output], { cwd: work, env, signal, label: 'Mux Tour narration and end card' });
 }
 
 export async function probeVideo(file, renderer, timing, tools, { env, signal }) {
@@ -140,7 +233,8 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 
 export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
-  const sources = [entries[composition], repoCaptionSource, ...extra];
+  const legacy = ['html-tour', 'editorial-slides', 'frame'].includes(composition) ? await legacySources() : [];
+  const sources = [entries[composition], repoCaptionSource, ...extra, ...legacy];
   if (backgroundMusic && composition !== 'frame') {
     sources.push(new URL('./frame-audio.mjs', import.meta.url), new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
   }
@@ -241,6 +335,14 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     stagedOutro = await stageVerifiedAsset(template, repoOutroId, frameMediaDir ?? work);
     outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
   }
+  // A generated Tour and the slides draw their end card (outro video + EndCardCTA) inside the composition,
+  // as legacy HtmlTour and SlideVideo did.
+  const endCardInside = Boolean((props.generatedTour || props.renderer.composition === 'editorial-slides') && outroInfo);
+  if (endCardInside) {
+    const src = `kit-assets/outro${extname(stagedOutro).toLowerCase()}`;
+    await cp(stagedOutro, join(serve, 'public', src));
+    props.outro = { src, frames: outroInfo.outroFrames };
+  }
   await writeFile(input, json({ ...props, style: settings.style }));
   await runProcess(process.execPath, [worker, 'render', serve, input, silent, settings.tools.browserBin], {
     cwd: work, env, signal, label: 'Remotion render', timeout: 3_600_000,
@@ -295,12 +397,20 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     }));
     await rm(frameMediaDir, { recursive: true, force: true });
   } else {
-    const body = outroInfo ? join(work, 'body.mp4') : final;
-    await runProcess(settings.tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', silent, '-i', wav,
-      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', body],
-    { cwd: work, env, signal, label: 'Mux narrated MP4' });
+    const body = outroInfo && !endCardInside ? join(work, 'body.mp4') : final;
+    if (endCardInside) {
+      await muxWithOutroAudio({ video: silent, wav, outroPath: stagedOutro, outroInfo, timing, output: final,
+        tools: settings.tools, work, env, signal });
+    } else {
+      await runProcess(settings.tools.ffmpegBin, ['-nostdin', '-v', 'error', '-i', silent, '-i', wav,
+        '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', body],
+      { cwd: work, env, signal, label: 'Mux narrated MP4' });
+    }
     let probeTiming = timing;
-    if (outroInfo) {
+    if (endCardInside) {
+      probeTiming = { ...timing, totalFrames: timing.totalFrames + outroInfo.outroFrames };
+      await rm(stagedOutro);
+    } else if (outroInfo) {
       await appendFrameOutro({ bodyPath: body, outroPath: stagedOutro, outroInfo, renderer: props.renderer,
         timing, outPath: final, tools: settings.tools, work, env, signal });
       probeTiming = { ...timing, totalFrames: timing.totalFrames + outroInfo.outroFrames };

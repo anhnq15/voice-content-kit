@@ -1,0 +1,272 @@
+{
+  "lang": "vi",
+  "fps": 30,
+  "captions": {
+    "enabled": true
+  },
+  "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+  "htmlPage": "contents/html/2026/12/19/mattpocock-skills/images/page.generated.html",
+  "viewport": {
+    "width": 1080,
+    "height": 21120
+  },
+  "transitionMs": 800,
+  "fitPadding": 0,
+  "theme": "repo",
+  "browserIntro": {
+    "url": "https://github.com/mattpocock/skills",
+    "title": "mattpocock/skills",
+    "durationSeconds": 1.5
+  },
+  "repoLabels": {
+    "1": {
+      "owner": "mattpocock",
+      "repo": "skills"
+    }
+  },
+  "tiktokMetadata": {
+    "title": "GitHub Trending: mattpocock/skills giúp AI hiểu đúng ý lập trình viên",
+    "hashtags": [
+      "GitHubTrending",
+      "MattPocock",
+      "AgentSkills",
+      "ClaudeCode",
+      "AI",
+      "LapTrinh"
+    ],
+    "description": "Khám phá bộ agent skills của Matt Pocock, cách cài trên Claude Code và ba skill giúp làm rõ thiết kế, chuẩn hóa thuật ngữ và bàn giao công việc giữa các agent."
+  },
+  "segments": [
+    {
+      "id": "repo-intro",
+      "narration": "Bạn là lập trình viên, đã mô tả tính năng cho AI khá kỹ, nhưng đến khi nhận code thì mới phát hiện nó hiểu sai ý mình? Matt Pocock xây dựng bộ skills này để xử lý những tình huống như vậy.",
+      "caption": "Khi AI viết code sai ý bạn",
+      "estSeconds": 5,
+      "role": "hook",
+      "motion": "dynamic",
+      "scene": "intro",
+      "focus": {
+        "selector": "#tile-1",
+        "fallbackSelector": "#scene-repo-intro",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "engineering-problems",
+      "narration": "Repo đang đứng đầu GitHub Trending theo ngày. Ngoài chuyện hiểu sai yêu cầu, tác giả còn nhắm đến ba vấn đề quen thuộc khác. Agent trả lời quá dài, code viết ra không chạy và hệ thống ngày càng khó bảo trì.",
+      "caption": "Bốn vấn đề thường gặp",
+      "estSeconds": 5,
+      "role": "problem",
+      "motion": "subtle",
+      "scene": "problem",
+      "focus": {
+        "selector": "#tile-2",
+        "fallbackSelector": "#scene-engineering-problems",
+        "bbox": {
+          "x": 0,
+          "y": 1920,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "skill-workflow",
+      "narration": "Điểm thú vị nằm ở cách các skill phối hợp. Một nhóm chỉ hoạt động khi bạn chủ động gọi để điều phối công việc. Nhóm còn lại chứa những phương pháp có thể dùng lại, và agent có thể tự chọn khi nhiệm vụ phù hợp.",
+      "caption": "Hai nhóm skill phối hợp thế nào?",
+      "estSeconds": 5,
+      "role": "mechanism",
+      "motion": "subtle",
+      "scene": "workflow",
+      "focus": {
+        "selector": "#tile-3",
+        "fallbackSelector": "#scene-skill-workflow",
+        "bbox": {
+          "x": 0,
+          "y": 3840,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "installation-options",
+      "narration": "Trước khi cài, bạn cần chọn một cách cho mỗi agent. Plugin tự cập nhật, còn skills.sh chép các tệp vào dự án để bạn chỉnh sửa và tự cập nhật. Nếu cài cả hai, mỗi skill sẽ xuất hiện hai lần.",
+      "caption": "Chọn một cách cài",
+      "estSeconds": 5,
+      "role": "context",
+      "motion": "subtle",
+      "scene": "install",
+      "focus": {
+        "selector": "#tile-4",
+        "fallbackSelector": "#scene-installation-options",
+        "bbox": {
+          "x": 0,
+          "y": 5760,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "install-claude",
+      "narration": "Nếu đang dùng Claude Code, bạn chạy lệnh trên màn hình để cài bộ skills của Matt Pocock từ kho plugin chính thức. Với cách cài này, cơ chế tự cập nhật được bật mặc định.",
+      "caption": "Cài plugin cho Claude Code",
+      "estSeconds": 5,
+      "role": "mechanism",
+      "motion": "subtle",
+      "scene": "install",
+      "focus": {
+        "selector": "#tile-5",
+        "fallbackSelector": "#scene-install-claude",
+        "bbox": {
+          "x": 0,
+          "y": 7680,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "setup-repository",
+      "narration": "Tiếp theo, chạy lệnh thiết lập ngay trong agent, mỗi repo một lần. Bạn sẽ thấy agent hỏi muốn quản lý issue ở đâu. Bạn có thể chọn GitHub, GitLab, tệp cục bộ hoặc mô tả một cách khác.",
+      "caption": "Thiết lập cho từng repo",
+      "estSeconds": 5,
+      "role": "mechanism",
+      "motion": "subtle",
+      "scene": "install",
+      "focus": {
+        "selector": "#tile-6",
+        "fallbackSelector": "#scene-setup-repository",
+        "bbox": {
+          "x": 0,
+          "y": 9600,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "grill-me-demo",
+      "narration": "Giờ thử một tình huống nhỏ. Bạn đã có bản thiết kế nhưng vẫn còn những quyết định chưa chốt. Hãy đưa bản thiết kế đó cho agent và gọi grill-me. Skill này sẽ liên tục đặt câu hỏi về kế hoạch của bạn.",
+      "caption": "Thử phản biện bản thiết kế",
+      "estSeconds": 5,
+      "role": "example",
+      "motion": "subtle",
+      "scene": "grill-me",
+      "focus": {
+        "selector": "#tile-7",
+        "fallbackSelector": "#scene-grill-me-demo",
+        "bbox": {
+          "x": 0,
+          "y": 11520,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "grill-me-result",
+      "narration": "Bạn trả lời từng câu để làm rõ các lựa chọn. Theo README, cuộc trao đổi kéo dài cho đến khi từng nhánh của thiết kế được giải quyết. Kết quả cần nhìn vào ở đây là những quyết định đã được làm rõ.",
+      "caption": "Từ kế hoạch đến quyết định",
+      "estSeconds": 5,
+      "role": "evidence",
+      "motion": "subtle",
+      "scene": "grill-me",
+      "focus": {
+        "selector": "#tile-8",
+        "fallbackSelector": "#scene-grill-me-result",
+        "bbox": {
+          "x": 0,
+          "y": 13440,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "grill-with-docs",
+      "narration": "Điểm thứ hai đáng thử là grill-with-docs. Trong lúc đặt câu hỏi, skill này còn giúp xây dựng mô hình nghiệp vụ của dự án, làm rõ thuật ngữ và cập nhật trực tiếp bảng chú giải cùng các bản ghi quyết định kiến trúc.",
+      "caption": "grill-with-docs",
+      "estSeconds": 5,
+      "role": "example",
+      "motion": "subtle",
+      "scene": "grill-with-docs",
+      "focus": {
+        "selector": "#tile-9",
+        "fallbackSelector": "#scene-grill-with-docs",
+        "bbox": {
+          "x": 0,
+          "y": 15360,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "handoff",
+      "narration": "Điểm thứ ba là handoff. Khi muốn chuyển công việc sang một agent khác, bạn có thể dùng skill này để cô đọng cuộc trò chuyện hiện tại thành tài liệu bàn giao, giúp agent tiếp theo tiếp tục công việc.",
+      "caption": "Bàn giao bằng handoff",
+      "estSeconds": 5,
+      "role": "mechanism",
+      "motion": "subtle",
+      "scene": "handoff",
+      "focus": {
+        "selector": "#tile-10",
+        "fallbackSelector": "#scene-handoff",
+        "bbox": {
+          "x": 0,
+          "y": 17280,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    },
+    {
+      "id": "takeaway",
+      "narration": "Điều đáng mang về từ repo này là thói quen làm rõ yêu cầu trước khi viết code. Nếu thường xuyên phải sửa lại vì AI hiểu sai ý, hãy bắt đầu bằng một bản thiết kế nhỏ và để grill-me đặt câu hỏi.",
+      "caption": "Làm rõ yêu cầu trước khi viết code",
+      "estSeconds": 5,
+      "role": "takeaway",
+      "motion": "subtle",
+      "scene": "takeaway",
+      "focus": {
+        "selector": "#tile-11",
+        "fallbackSelector": "#scene-takeaway",
+        "bbox": {
+          "x": 0,
+          "y": 19200,
+          "w": 1080,
+          "h": 1920
+        },
+        "zoom": "fit",
+        "anchor": "center"
+      }
+    }
+  ]
+}

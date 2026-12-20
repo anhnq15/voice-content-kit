@@ -21,12 +21,13 @@ export function supportsTrendingEditorial(template) {
 }
 
 export function usesTrendingEditorial(source, template) {
-  return source.collector === 'github-trending' && supportsTrendingEditorial(template);
+  // A repository Tour follows the legacy repo-mode page and camera prompts instead of the slide editorial rules.
+  return source.collector === 'github-trending' && supportsTrendingEditorial(template) && !template.manifest.repoMode;
 }
 
 export function assertTrendingSource(source, template, video = false) {
   if (source.collector !== 'github-trending') return;
-  if (!template.manifest.inputs.includes(source.kind) || (video && !usesTrendingEditorial(source, template))
+  if (!template.manifest.inputs.includes(source.kind) || (video && !usesTrendingEditorial(source, template) && !template.manifest.repoMode)
       || template.manifest.id === 'editorial-chibi-vertical') {
     throw new CliError('invalid_arguments',
       'Chọn mẫu có hỗ trợ GitHub Trending, chẳng hạn repo-card, repo-tour, repo-frame hoặc mẫu thư viện Frame tương thích.', {

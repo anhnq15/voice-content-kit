@@ -965,3 +965,254 @@ exec ${shQuote(browser)} "$@"
   assert.equal(afterDepState.video.checkpoints.voice.key, beforeStateA.video.checkpoints.voice.key);
   assert.notEqual(afterDepState.video.checkpoints.render.key, beforeStateA.video.checkpoints.render.key);
 });
+
+// Task 3.1: the scaled Frame iframe must fill the whole video, at the canonical
+// 1080x1920 and at the 360x640 geometry the repo-frame canary rendered with.
+const visualFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
+for (const [width, height] of [[1080, 1920], [360, 640]]) {
+  test(`repo-frame ${width}x${height}: pixel at (540, 1000) of the 1080x1920 design belongs to the panel, not the #163453 backdrop`, { timeout: 600_000 }, async (t) => {
+    const { renderSlidePlan } = await import('./support/slide-render.mjs');
+    // The mattpocock-skills legacy frame config with its pages (repo-frame draws per-frame pages since Task 3.2).
+    const config = JSON.parse(await readFile(join(visualFixture, 'frame.legacy.json'), 'utf8'));
+    const frames = config.frames.slice(0, 2);
+    const pages = Object.fromEntries(await Promise.all(frames.map(async ({ id }) => [id,
+      await readFile(join(visualFixture, 'frame-pages', `${id}.html`), 'utf8')])));
+    const result = await renderSlidePlan(t, {
+      plan: { ...config, frames, pages }, template: 'repo-frame', sceneSeconds: Object.fromEntries(frames.map(({ id }) => [id, 1])),
+      manifest: (text) => text.replace(/width: \d+/u, `width: ${width}`).replace(/height: \d+/u, `height: ${height}`),
+    });
+    assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
+    const scale = width / 1080;
+    const frame = await captureFrame(result.video, 20, { width, height });
+    const [x, y] = [Math.round(540 * scale), Math.round(1000 * scale)];
+    const backdrop = [0x16, 0x34, 0x53];
+    const pixel = rgbAt(frame, x, y, width);
+    const distance = Math.hypot(...pixel.map((channel, index) => channel - backdrop[index]));
+    assert.ok(distance > 24, `pixel ${JSON.stringify(pixel)} at (${x}, ${y}) is the #163453 backdrop: the page is clipped`);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Task 3.2: the legacy per-frame AI HTML flow (frame-ai): plan, story review,
+// one HTML page per frame with the Chromium layout audit, then the UI review.
+const templatesRoot = fileURLToPath(new URL('../templates/', import.meta.url));
+const framePage = (id) => readFile(join(visualFixture, 'frame-pages', `${id}.html`), 'utf8');
+
+function frameAiPlan(frames = [
+  ['repo-intro', 'hook', 'hero', 'Bạn từng nhờ AI viết code rồi nhận về thứ sai ý mình chưa? Vậy bộ skills này làm gì?', 'Vậy bộ skills này làm gì?'],
+  ['skill-workflow', 'mechanism', 'steps', 'Bộ skills chia việc thành hai nhóm phối hợp. Còn cài đặt thì sao?', 'Còn cài đặt thì sao?'],
+  ['install-claude', 'takeaway', 'code', 'Chỉ cần một lệnh cài là bạn có thể thử ngay trên Claude Code.'],
+]) {
+  return {
+    title: 'mattpocock/skills', narrativeContractVersion: 1, musicMood: 'technology',
+    hookVariants: [{ id: 'question', text: 'AI viết code sai ý bạn?' }, { id: 'result', text: 'Một lệnh để AI hiểu đúng' },
+      { id: 'contrarian', text: 'Prompt dài không giúp AI hiểu' }],
+    selectedHook: 'question',
+    sourceCoverage: [{ topic: 'Bộ skills', frameIds: frames.map(([id]) => id) }],
+    frames: frames.map(([id, role, layout, narration, bridge], index) => ({
+      id, role, layout, motion: index ? 'build' : 'punch', transition: index ? 'fade' : 'cut',
+      captionStyle: index ? 'clean' : 'impact', safeZoneProfile: 'universal-short',
+      beats: [{ at: 0, action: 'reveal' }], media: [], narration,
+      ...(bridge && { boundaryAfter: { kind: 'flow', bridge } }),
+      brief: `Frame ${id}: nội dung ${layout}.`,
+    })),
+    tiktokMetadata: { title: 'mattpocock/skills', hashtags: ['devnguoilao', 'anhnq41'], description: 'Điểm trọng tâm\nBộ skills.' },
+  };
+}
+
+/** A fake Gateway that answers each frame-ai phase by the marker in its prompt. */
+async function frameAiGateway(t, { plan, pages, story = { status: 'pass', fixes: [], summary: 'ok' }, review = { status: 'pass', fixes: [], summary: 'ok' }, drop }) {
+  const prompts = [];
+  const served = new Map();
+  const { createServer } = await import('node:http');
+  const server = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/v1/catalog') {
+      res.end(JSON.stringify({ entries: [{ workspace_id: 'frame-ai', provider: 'codex', status: 'ready' }] }));
+      return;
+    }
+    if (req.url.startsWith('/v1/attempts/')) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: { code: 'not_found' } }));
+      return;
+    }
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const prompt = JSON.parse(body).prompt;
+    prompts.push(prompt);
+    let text;
+    if (prompt.includes('# input-to-frames')) text = JSON.stringify(plan);
+    else if (prompt.includes('narrative quality gate')) text = JSON.stringify(story);
+    else if (prompt.includes('final UI quality gate')) text = JSON.stringify(review);
+    else {
+      const id = /## FRAME BRIEF\n(?:Selected hook headline: "[^"]*"\. )?(?:GitHub repository intro:[^\n]*?)?Frame ([a-z0-9-]+):/u.exec(prompt)?.[1];
+      const count = (served.get(id) ?? 0) + 1;
+      served.set(id, count);
+      if (drop?.(id, count)) {
+        req.socket.destroy();
+        return;
+      }
+      const answers = pages[id];
+      text = Array.isArray(answers) ? answers[Math.min(count, answers.length) - 1] : answers;
+    }
+    res.end(JSON.stringify({ run_id: `frame-ai-${prompts.length}`, provider: 'codex', text }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return { url: `http://127.0.0.1:${server.address().port}`, prompts };
+}
+
+async function frameAiProject(t, gatewayUrl, template = 'frame-ai') {
+  const root = await mkdtemp(join(tmpdir(), 'contentkit-frame-ai-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pack = join(root, 'pack');
+  await cp(join(templatesRoot, template), pack, { recursive: true });
+  await writeFile(join(root, 'contentkit.yaml'), stringify({
+    schemaVersion: 1,
+    ai: { active: 'wrapper', profiles: { wrapper: {
+      transport: 'ai-cli-wrapper', baseUrl: gatewayUrl, provider: 'codex', workspaceId: 'frame-ai',
+    } } },
+    captions: { mode: 'segment', language: 'vi' },
+  }));
+  const env = { ...process.env, [ENV_LOCK_FILE]: join(root, 'host.lock'), [ENV_LOCK_STATE_DIR]: join(root, 'lock-state') };
+  async function cli(args) {
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url)), ...args, '--json'],
+      { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    const [code] = await once(child, 'close');
+    assert.ok(stdout.trim(), stderr);
+    return { code, output: validate('command-result/v1', JSON.parse(stdout)), stderr };
+  }
+  const run = async (id) => JSON.parse(await readFile(join(root, 'data/runs', id, 'run.json'), 'utf8'));
+  const plan = async (id) => JSON.parse(await readFile(join(root, 'data/runs', id, 'generation', 'plan.json'), 'utf8'));
+  const page = (id, frame) => readFile(join(root, 'data/runs', id, 'frame-ai', `${frame}.html`), 'utf8');
+  return { root, pack, cli, run, plan, page };
+}
+
+test('frame-ai writes 3 frames with different layouts that pass the Chromium layout audit', { timeout: 300_000 }, async (t) => {
+  const steps = await framePage('skill-workflow');
+  const overflowing = steps.replace('</main>', '<p id="long-note" style="position:absolute;left:112px;top:1980px;font-size:40px">Ghi chú tràn ra ngoài khung</p></main>');
+  const gateway = await frameAiGateway(t, {
+    plan: frameAiPlan(),
+    pages: { 'repo-intro': await framePage('repo-intro'), 'skill-workflow': [overflowing, steps], 'install-claude': await framePage('install-claude') },
+  });
+  const p = await frameAiProject(t, gateway.url);
+  const { code, output, stderr } = await p.cli(['generate', '--template-path', 'pack', '--text', 'Bộ skills của Matt Pocock giúp AI hiểu đúng yêu cầu. Cài bằng một lệnh.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  const id = output.data.runId ?? output.data.id;
+  // plan, story review, 3 frames (one repaired) and the UI review.
+  assert.equal(gateway.prompts.length, 7);
+  assert.ok(gateway.prompts[0].includes('# input-to-frames — chia nội dung thành kế hoạch frame'));
+  assert.ok(gateway.prompts[1].includes('You are the narrative quality gate for a vertical Frame video.'));
+  assert.ok(gateway.prompts[2].includes('# frame-html — dựng HTML một frame từ template'));
+  assert.ok(gateway.prompts[2].includes('## TEMPLATE SOURCE\n<!-- FILE: index.html -->'));
+  assert.match(gateway.prompts[4], /## VALIDATION FEEDBACK[\s\S]*long-note: outside-viewport/u);
+  assert.ok(gateway.prompts[6].includes('You are the final UI quality gate for a vertical Frame video.'));
+  const plan = await p.plan(id);
+  validate('frame-plan/v1', plan);
+  assert.deepEqual(plan.scenes.map(({ id: scene, page }) => [scene, page]),
+    [['repo-intro', 'repo-intro'], ['skill-workflow', 'skill-workflow'], ['install-claude', 'install-claude']]);
+  const layouts = [];
+  for (const { page } of plan.scenes) layouts.push(/data-layout="([a-z]+)"/u.exec(await p.page(id, page))[1]);
+  assert.deepEqual(layouts, ['hero', 'steps', 'code']);
+  assert.doesNotMatch(await p.page(id, 'skill-workflow'), /long-note/u);
+  const state = await p.run(id);
+  assert.deepEqual(Object.keys(state.generation.frameAi.pages), ['repo-intro', 'skill-workflow', 'install-claude']);
+});
+
+test('frame-ai resumes the HTML phase after dispatch_unknown without asking again for finished frames', { timeout: 300_000 }, async (t) => {
+  const gateway = await frameAiGateway(t, {
+    plan: frameAiPlan(),
+    pages: { 'repo-intro': await framePage('repo-intro'), 'skill-workflow': await framePage('skill-workflow'), 'install-claude': await framePage('install-claude') },
+    drop: (id, count) => id === 'skill-workflow' && count === 1,
+  });
+  const p = await frameAiProject(t, gateway.url);
+  const first = await p.cli(['generate', '--template-path', 'pack', '--text', 'Bộ skills của Matt Pocock giúp AI hiểu đúng yêu cầu.']);
+  assert.notEqual(first.code, 0);
+  const id = first.output.error?.details?.runId ?? first.output.runId ?? (await readdir(join(p.root, 'data/runs'))).find((name) => !name.startsWith('.'));
+  const stuck = await p.run(id);
+  assert.equal(stuck.state, 'dispatch_unknown');
+  assert.deepEqual(Object.keys(stuck.generation.frameAi.pages), ['repo-intro']);
+  const blocked = await p.cli(['resume', '--run-id', id]);
+  assert.notEqual(blocked.code, 0);
+  assert.equal(blocked.output.error.code, 'dispatch_unknown');
+  const before = gateway.prompts.length;
+  const resumed = await p.cli(['resume', '--run-id', id, '--resend-unknown']);
+  assert.equal(resumed.code, 0, JSON.stringify(resumed.output) + resumed.stderr);
+  // skill-workflow again, install-claude, UI review: no new plan, story or repo-intro call.
+  assert.equal(gateway.prompts.length - before, 3);
+  assert.ok(gateway.prompts.slice(before).every((prompt) => !prompt.includes('# input-to-frames') && !prompt.includes('Frame repo-intro:')));
+  const done = await p.run(id);
+  assert.equal(done.state, 'completed');
+  const resent = done.attempts.find(({ resentFromAttemptId }) => resentFromAttemptId);
+  assert.ok(resent, 'the resent attempt names the one it replaces');
+});
+
+test('frame-ai advertising filter blocks price and call-to-buy copy in the plan and in a page', async () => {
+  const { containsForbiddenChibiAdContent, containsForbiddenChibiAdHtml } = await import('../src/services/media/chibi-ad-content.mjs');
+  assert.equal(containsForbiddenChibiAdContent('Giá chỉ 199.000đ, mua ngay hôm nay'), true);
+  assert.equal(containsForbiddenChibiAdContent('Chất vải mềm, thoáng mát cả ngày'), false);
+  assert.equal(containsForbiddenChibiAdHtml('<style>.sale{color:red}</style><p>Chất vải mềm</p>'), false);
+  assert.equal(containsForbiddenChibiAdHtml('<p>Ưu đãi 50% trong hôm nay</p>'), true);
+  const { decodeFramePlan, validateFrameHtml } = await import('../src/services/media/frame-ai.mjs');
+  const template = await resolveTemplate(join(templatesRoot, 'frame-ai'));
+  const ads = { ...template, frameAi: { ...template.frameAi, adFilter: true } };
+  const plan = frameAiPlan();
+  plan.frames[2].narration = 'Mua ngay hôm nay với giá 199.000đ.';
+  delete plan.frames[1].boundaryAfter;
+  assert.throws(() => decodeFramePlan(JSON.stringify(plan), ads, { source: { text: 'Áo thun.' } }), /price, promotion, or CTA/u);
+  assert.doesNotThrow(() => decodeFramePlan(JSON.stringify(frameAiPlan()), template, { source: { text: 'Bộ skills.' } }));
+  const page = (await framePage('takeaway')).replace('</main>', '<p>Khuyến mãi chỉ còn 99k</p></main>');
+  const errors = await validateFrameHtml(page, ads, { id: 'takeaway', role: 'takeaway' }, {});
+  assert.ok(errors.some((error) => /forbidden price, promotion, or CTA copy/u.test(error)), errors.join('; '));
+});
+
+test('repo-frame generates in legacy repo mode: GitHub hook prompt, intro HTML check and browserIntro from the source', { timeout: 300_000 }, async (t) => {
+  const source = JSON.parse(await readFile(join(visualFixture, 'source.json'), 'utf8'));
+  const hook = (await framePage('repo-intro')).replace('<header class="intro">', '<header class="intro github-intro">')
+    .replace('class="repo-name reveal"', 'class="repo-name github-repo-name reveal"');
+  const gateway = await frameAiGateway(t, {
+    plan: frameAiPlan(),
+    pages: { 'repo-intro': [await framePage('repo-intro'), hook], 'skill-workflow': await framePage('skill-workflow'), 'install-claude': await framePage('install-claude') },
+  });
+  const p = await frameAiProject(t, gateway.url, 'repo-frame');
+  await mkdir(join(p.root, 'data', 'snapshots'), { recursive: true });
+  await writeFile(join(p.root, 'data', 'snapshots', `${source.snapshotId}.json`), JSON.stringify(source));
+  const { code, output, stderr } = await p.cli(['generate', '--template-path', 'pack', '--snapshot-id', source.snapshotId]);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  const id = output.data.runId ?? output.data.id;
+  for (const marker of ['# INPUT MODE: GITHUB REPOSITORIES', '# VISUAL CONTRACT: GITHUB REPOSITORY INTRO', 'mattpocock/skills']) {
+    assert.ok(gateway.prompts[0].includes(marker), marker);
+  }
+  const hookPrompts = gateway.prompts.filter((prompt) => prompt.includes('Frame repo-intro:'));
+  assert.equal(hookPrompts.length, 2);
+  assert.ok(hookPrompts[0].startsWith(await readFile(join(templatesRoot, 'repo-frame', 'github-repo-intro.md'), 'utf8')));
+  assert.match(hookPrompts[0], /## FRAME BRIEF\nSelected hook headline: "AI viết code sai ý bạn\?"\. GitHub repository intro: inline official GitHub SVG mark above "mattpocock\/skills"/u);
+  assert.match(hookPrompts[1], /GitHub hook is missing \.github-intro, \.github-repo-name, or inline SVG/u);
+  const plan = await p.plan(id);
+  assert.deepEqual(plan.browserIntro, { url: 'https://github.com/mattpocock/skills', title: 'mattpocock/skills', stars: '352271', forks: '29872', durationSeconds: 5.2 });
+});
+
+const frameGolden = fileURLToPath(new URL('../fixtures/visual-golden/frame/mattpocock-skills/', import.meta.url));
+test('repo-frame mattpocock-skills matches the 8 legacy golden frames at 1080x1920', { timeout: 1_800_000 }, async (t) => {
+  const { renderSlidePlan } = await import('./support/slide-render.mjs');
+  const { evenSceneSeconds } = await import('./support/tour-render.mjs');
+  const { assertMatchesGolden } = await import('./support/visual.mjs');
+  const config = JSON.parse(await readFile(join(visualFixture, 'frame.legacy.json'), 'utf8'));
+  // A legacy Voice UI frame config with its frames/<id>.html pages, imported without the AI phases.
+  const pages = Object.fromEntries(await Promise.all(config.frames.map(async ({ id }) => [id, await framePage(id)])));
+  const result = await renderSlidePlan(t, {
+    plan: { ...config, pages }, template: 'repo-frame', sceneSeconds: evenSceneSeconds(config.frames.map(({ id }) => id)),
+  });
+  assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);
+  const outDir = process.env.CONTENTKIT_VISUAL_OUT ?? join(result.root, 'golden-compare');
+  const scores = await assertMatchesGolden(result.video, frameGolden, { outDir }).catch((error) => {
+    t.diagnostic(JSON.stringify(error.results ?? []));
+    throw error;
+  });
+  t.diagnostic(scores.map(({ frame, ssim, knownDifference }) => `${frame}:${ssim.toFixed(4)}${knownDifference ? ' (known difference)' : ''}`).join(' '));
+});

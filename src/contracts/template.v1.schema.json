@@ -10,10 +10,28 @@
     "languages": { "const": ["vi"] },
     "outputs": { "type": "array", "uniqueItems": true, "minItems": 2, "items": { "enum": ["script", "metadata", "video"] } },
     "prompt": { "type": "string", "minLength": 1 },
+    "promptFormat": { "enum": ["legacy-slides"] },
+    "stylePrompt": { "type": "string", "minLength": 1 },
     "examples": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string", "minLength": 1 } },
     "title": { "type": "string", "minLength": 1, "maxLength": 100 },
     "slideStyle": { "enum": ["standard", "mixed-a", "algorithm"] },
     "tourTheme": { "enum": ["repo", "stat", "terminal"] },
+    "tourThemes": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "enum": ["repo", "stat", "terminal"] } },
+    "pagePrompt": { "type": "string", "minLength": 1 },
+    "repoMode": { "type": "boolean" },
+    "repoPrompts": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
+    "cameraPrompt": { "type": "string", "minLength": 1 },
+    "frameAi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["planPrompt", "htmlPrompt", "design"],
+      "properties": {
+        "planPrompt": { "type": "string", "minLength": 1 },
+        "htmlPrompt": { "type": "string", "minLength": 1 },
+        "design": { "type": "string", "minLength": 1 },
+        "adFilter": { "type": "boolean" }
+      }
+    },
     "frameLibrary": { "type": "string", "minLength": 1 },
     "assetsDir": { "type": "string", "minLength": 1 },
     "githubTrendingEditorial": { "const": true },

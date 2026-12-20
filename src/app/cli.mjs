@@ -161,6 +161,7 @@ inputs: [topic, text, file, url]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md
+promptFormat: legacy-slides
 examples: [examples/plan.json]
 outputSchema: slide-plan/v1
 assetsDir: assets

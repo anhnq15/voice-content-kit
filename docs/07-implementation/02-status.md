@@ -16,7 +16,10 @@ sources:
   - tests/v12-ads-renderer.test.mjs
   - tests/v13-frame-chibi.test.mjs
   - tests/v07-chromium-reader.test.mjs
-last_verified: 2026-12-14
+  - tests/v15-visual-baseline.test.mjs
+  - tests/v16-presenter-zone.test.mjs
+  - tests/frame-library-media.mjs
+last_verified: 2026-12-19
 ---
 
 # Trạng thái triển khai Voice Content Kit
@@ -32,6 +35,8 @@ last_verified: 2026-12-14
 | M4: tích hợp legacy | Đạt ở fixture theo phạm vi đã ghi | [Nghiệm thu M4](07-milestones/05-m4-legacy-integration.md) ghi bridge, export và các mục rollout còn mở. |
 | Content Studio V1 | Kế hoạch | [Đặc tả V1](../06-specs/01-voice-kit-v1.md) và [lộ trình](01-roadmap.md) quy định collect, dedup, failover, receipt và cleanup. |
 | Chibi cho Slide và HTML Tour | Đã kiểm trong checkout | macOS, 90 bài kiểm thử và cài thử tarball. MP4 dọc có giọng VieNeu, khung nhấn đổi theo lời đọc. [Cách sinh nội dung Slide](../01-setup/04-prepare-media.md#slide-có-chibi) · [Cách sinh nội dung HTML Tour](../01-setup/04-prepare-media.md#html-tour-có-chibi) |
+| So hình với Voice UI gốc (V15) | Đã kiểm trên macOS và `anhnq-sv`, chưa merge | Slide, HTML Tour, `repo-frame` và 28 pack thư viện Frame được so với ảnh mẫu legacy `87f26b2` bằng SSIM, ngưỡng 0,90 mỗi frame. [Kế hoạch và sai khác](05-tasks/02-ui-parity-and-chibi.md) · [Kết quả trên `anhnq-sv`](07-milestones/07-ui-parity-anhnq-sv.md) · [Ảnh mẫu](../01-setup/04-prepare-media.md#ảnh-mẫu-để-so-hình-với-voice-ui-gốc) |
+| Vùng presenter của Chibi (V16) | Đã kiểm trên macOS và `anhnq-sv`, chưa merge | Chibi đứng ở dải đáy y 1536–1920 trên cả bốn renderer, trỏ vào hộp đo được của phần tử, và trang lấn vào dải này bị chặn với `layout_violation`. Pack thư viện chỉ bật Chibi khi khai báo `presenterZone`. [Cách dùng](../01-setup/04-prepare-media.md#vùng-presenter-của-chibi) |
 | Chibi cho Frame | Đã kiểm trong checkout và tarball | macOS, 108 bài kiểm thử và smoke tarball (`113 files`). Hỗ trợ mẫu 3 nhịp và A/B 3 pose đồng bộ theo cue lời đọc. [Cách sinh nội dung Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |
 
 Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.
@@ -53,3 +58,5 @@ Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường ch�
 | [`V11`](06-archive/12-V11.md) | đã nghiệm thu | `2d53471` | `31fd60f` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 102/102 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 107 files). `V11-A01`–`V11-A04` kiểm render Frame offline, phụ thuộc pack, ưu tiên asset theo `assetsDir`, trộn BGM/SFX, ghép outro khớp frame và hủy/resume. [Ca nghiệm thu](../../tests/v11-frame-renderer.test.mjs) · [Hướng dẫn Frame](../01-setup/04-prepare-media.md) |
 | [`V13`](06-archive/13-V13.md) | đã nghiệm thu | `2d53471` | `d4dc1ec` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 108/108 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 113 files). `V13-A01`–`V13-A05` kiểm sinh nội dung và render Frame có chibi 3 nhịp/A-B 3 pose, đồng bộ pose/highlight <= 1 frame, preflight, đổi riêng palette và hồi quy Slide/HTML Tour/Frame thường. [Ca nghiệm thu](../../tests/v13-frame-chibi.test.mjs) · [Hướng dẫn Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |
 | [`V07`](06-archive/14-V07.md) | đã nghiệm thu trên môi trường thử | `ef7ac5c` | `c7a7a66` | macOS, Node v25.9.0 và Ubuntu 24.04 ARM64 thử nghiệm, Node v24.18.1 | 115 pass, một ca Linux skip trên macOS. Ubuntu chạy đủ 8/8 ca V07 với Chromium và Bubblewrap, gồm khóa S03, giới hạn trước DNS, fallback RSS và giữ nội dung Unicode. [Ca nghiệm thu](../../tests/v07-chromium-reader.test.mjs) · [Cấu hình Reader](../01-setup/03-configure-gateway.md#đọc-trang-công-khai-cần-javascript) |
+| `V15` so hình với legacy | đã kiểm, chưa merge | `df8367c` | nhánh `feat/ui-parity-chibi`: `453ff1a`, `c36cb2e`, `69eedfe`, `083e83b`, `2e86f2c` | macOS, Node v25.9.0, Chrome 159; `anhnq-sv` Ubuntu 26.04.1, Node v24.24.0, Chrome for Testing 160 | macOS: Slide 8/8 frame đạt (thấp nhất 0,9246), Tour 9/9 frame đạt ngoài 3 frame `knownDifference` (thấp nhất 0,9509), `repo-frame` 8/8 (thấp nhất 0,9003), thư viện 28/28 pack (trung bình 0,9592). `anhnq-sv`: kết quả và hai lỗi đã sửa ghi ở [biên bản nghiệm thu](07-milestones/07-ui-parity-anhnq-sv.md). [tests/v15-visual-baseline.test.mjs](../../tests/v15-visual-baseline.test.mjs) |
+| `V16` vùng presenter | đã kiểm, chưa merge | `df8367c` | nhánh `feat/ui-parity-chibi`: `0f9f423`, `60d4902`, `1b2dada`, `4127fa1`, `16cb4e4`, `d83aeb1` | macOS, Node v25.9.0; `anhnq-sv` cho `tests/v16-presenter-zone.test.mjs` và `tests/v13-frame-chibi.test.mjs` | `npm test` 185 đạt, 1 ca Linux bỏ qua; `npm run test:frame-library` 48 đạt; `npm run test:pack` đạt (842 file). Ca biên Task 5.2: đích bị ẩn, chưa hiện hoặc ngoài khung thì Chibi đứng `neutral` trên Slide, Tour và Frame; pack thư viện có chữ dưới ảnh nhân vật dừng render với `layout_violation`. [tests/v16-presenter-zone.test.mjs](../../tests/v16-presenter-zone.test.mjs) |

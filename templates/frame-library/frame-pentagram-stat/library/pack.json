@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -47,6 +48,14 @@
       ".headline": "headline",
       ".subtitle": "subtitle",
       ".type-anchor": "anchor"
+    }
+  },
+  "sample": {
+    "data": {
+      "label": "Điểm chuẩn · Lập trình",
+      "headline": "95,7.",
+      "subtitle": "Điểm AIME — chuẩn mực hoàn toàn mới cho các mô hình lập trình mã nguồn mở.",
+      "anchor": "95"
     }
   }
 }

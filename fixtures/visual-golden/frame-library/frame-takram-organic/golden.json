@@ -1,0 +1,30 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-takram-organic, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
+  "renderer": "frame-library",
+  "case": "frame-takram-organic",
+  "capturedAt": "2026-12-19T15:18:36.287Z",
+  "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
+  "legacyDurationSec": 5,
+  "seconds": 5,
+  "frames": [
+    {
+      "frame": 38,
+      "seconds": 1.25,
+      "file": "frame-000038.png",
+      "note": "25% of the 5s pack timeline"
+    },
+    {
+      "frame": 75,
+      "seconds": 2.5,
+      "file": "frame-000075.png",
+      "note": "50% of the 5s pack timeline"
+    },
+    {
+      "frame": 135,
+      "seconds": 4.5,
+      "file": "frame-000135.png",
+      "note": "90% of the 5s pack timeline"
+    }
+  ]
+}

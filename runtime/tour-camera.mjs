@@ -1,4 +1,9 @@
 // Camera and shutter conventions from the legacy HTML Tour baseline 87f26b2.
+
+// Legacy HtmlTour (focus-math.ts): hard cut between tiles, no pan, a full tile
+// in frame and an 800 ms shutter at each boundary.
+export const TOUR_CAMERA_DEFAULTS = Object.freeze({ panFrames: 0, fitPadding: 0, transitionMs: 800 });
+
 export function tourWindows(scenes, timing) {
   const starts = timing.scenes.map(({ startSample }) => Math.round(startSample * timing.fps / timing.sampleRate));
   return scenes.map((scene, index) => ({
@@ -8,24 +13,16 @@ export function tourWindows(scenes, timing) {
   }));
 }
 
-export function tourPresenterArea({ width, height }) {
-  const left = Math.round(width * 0.27);
-  const top = Math.round(height * 0.09);
-  return {
-    left, top, width: width - left - Math.round(width * 0.05),
-    height: height - top - Math.round(height * 0.22),
-  };
-}
-
 export function tourCameraAtFrame(frame, windows, camera, output) {
   const scene = windows.find(({ endFrame }) => frame < endFrame) ?? windows.at(-1);
   const { id, viewport, focus, startFrame, endFrame, motion } = scene;
   const centerX = focus.x + focus.width / 2;
   const centerY = focus.y + focus.height / 2;
-  const fitViewport = output.contain ? Math.min : Math.max;
-  const viewportScale = fitViewport(output.width / viewport.width, output.height / viewport.height);
-  const fit = Math.min((output.width - 2 * camera.padding) / focus.width,
-    (output.height - 2 * camera.padding) / focus.height, 2.5);
+  // The page always covers the frame; the presenter stands over it in the presenter band.
+  const viewportScale = Math.max(output.width / viewport.width, output.height / viewport.height);
+  const padding = camera.padding ?? TOUR_CAMERA_DEFAULTS.fitPadding;
+  const fit = Math.min((output.width - 2 * padding) / focus.width,
+    (output.height - 2 * padding) / focus.height, 2.5);
   let scale = Math.max(viewportScale, fit);
   const clamp = (position, remainder) => remainder > 0 ? remainder / 2 : Math.max(remainder, Math.min(0, position));
   const clampX = (x, zoom) => clamp(x, output.width - viewport.width * zoom);
@@ -45,9 +42,10 @@ export function tourCameraAtFrame(frame, windows, camera, output) {
     scale = zoom;
   }
   const previous = windows[windows.indexOf(scene) - 1];
-  if (camera.panFrames && previous?.page === scene.page && frame - startFrame < camera.panFrames) {
+  const panFrames = camera.panFrames ?? TOUR_CAMERA_DEFAULTS.panFrames;
+  if (panFrames && previous?.page === scene.page && frame - startFrame < panFrames) {
     const origin = tourCameraAtFrame(previous.endFrame - 1, [previous], { ...camera, panFrames: 0 }, output);
-    const progress = Math.max(0, (frame - startFrame) / camera.panFrames);
+    const progress = Math.max(0, (frame - startFrame) / panFrames);
     const eased = progress * progress * (3 - 2 * progress);
     scale = origin.scale + (scale - origin.scale) * eased;
     x = origin.x + (x - origin.x) * eased;
@@ -65,7 +63,7 @@ export function tourHighlightAtShot(shot, box, area) {
   return { left: area.left + left, top: area.top + top, width: right - left, height: bottom - top };
 }
 
-export function tourShutterAtFrame(frame, windows, transitionMs, fps) {
+export function tourShutterAtFrame(frame, windows, transitionMs = TOUR_CAMERA_DEFAULTS.transitionMs, fps) {
   const frames = Math.round(transitionMs * fps / 1000);
   if (frames === 0) return 0;
   for (let index = 0; index < windows.length - 1; index += 1) {

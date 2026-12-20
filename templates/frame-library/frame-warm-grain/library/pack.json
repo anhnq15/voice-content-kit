@@ -8,6 +8,10 @@
       false
     ]
   },
+  "presenterZone": "none",
+  "aRoll": {
+    "poster": "assets/a-roll-poster.jpg"
+  },
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -53,6 +57,19 @@
     "compositions/graphics.html": {
       ".stat-desc": "highlights",
       ".stat-text": "figures"
+    }
+  },
+  "sample": {
+    "data": {
+      "title": "Thiết kế đơn giản hơn.",
+      "highlights": [
+        "Cần Đồ Họa Chuyển Động"
+      ],
+      "figures": [
+        "47%",
+        "62%",
+        "Kỹ Năng Chỉnh Sửa"
+      ]
     }
   }
 }

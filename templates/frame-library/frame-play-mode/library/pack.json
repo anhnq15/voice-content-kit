@@ -8,6 +8,10 @@
       false
     ]
   },
+  "presenterZone": "none",
+  "aRoll": {
+    "poster": "assets/a-roll-poster.jpg"
+  },
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -52,6 +56,21 @@
     "compositions/stats.html": {
       ".stat-label": "points",
       ".stat-number": "figures"
+    }
+  },
+  "sample": {
+    "data": {
+      "title": "HYPERFRAMES",
+      "points": [
+        "CẦN ĐỒ HỌA ĐỘNG",
+        "MẤT KHÁN GIẢ VÌ NỘI DUNG TĨNH",
+        "KHÔNG CÓ KỸ NĂNG CHỈNH SỬA"
+      ],
+      "figures": [
+        "47%",
+        "62%",
+        "75%"
+      ]
     }
   }
 }

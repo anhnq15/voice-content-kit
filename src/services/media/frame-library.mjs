@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { posix as path } from 'node:path';
 import Ajv from 'ajv';
 import { load } from 'cheerio';
-import { frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
+import { frameWindows, libraryClock, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
 import { MOTION_CHIBI_RIG, motionChibiParts } from './chibi-profile.mjs';
 
 const require = createRequire(import.meta.url);
@@ -11,9 +11,13 @@ const gsap = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
 const clock = readFileSync(new URL('../../../runtime/frame-library-clock.js', import.meta.url), 'utf8');
 const types = {
   '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.mp4': 'video/mp4',
 };
 const ajv = new Ajv({ allErrors: true });
+// Several packs stop every animation at its end state under prefers-reduced-motion: reduce.
+// Chromium takes that preference from the render host, so a host with "Reduce motion" on drew a
+// still page. A video is not interactive, so pack pages always play their animation.
+const REDUCED_MOTION = /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/gu;
 
 export function framePresentation(pack, id) {
   const { modes, default: selected } = pack.presentation ?? {};
@@ -50,7 +54,15 @@ export function prepareFrameLibrary(manifest, files) {
       throw new Error(`Invalid Frame library Chibi rig slots: ${manifest.id}`);
     }
   }
+  // presenterZone: { selector } of the element that holds the presenter, or "none" (the default):
+  // Chibi is only drawn on packs that declare a zone.
+  const zone = pack.presenterZone ?? 'none';
+  if (zone !== 'none' && !(zone && typeof zone === 'object' && typeof zone.selector === 'string' && zone.selector.trim())) {
+    throw new Error(`Invalid Frame library presenterZone ("none" or { selector }): ${manifest.id}`);
+  }
+  if (modes.includes(true) && zone === 'none') throw new Error(`Frame library Chibi needs a presenter zone: ${manifest.id}`);
   if (modes.includes(true)) {
+    if (load(library.html)(zone.selector).length !== 1) throw new Error(`Missing presenter zone ${zone.selector}: ${manifest.id}`);
     const poses = {
       compare: ['neutral', 'a', 'b'],
       ads: ['fashion', 'beauty', 'tech'],
@@ -147,38 +159,22 @@ function bindFields($, pack, owner, data) {
     const value = key.split('.').reduce((object, part) => object?.[part], data);
     setCopy($, selector, value);
   }
-  if (owner === pack.entry && data.data && Array.isArray(data.data)) {
-    const chart = $('svg').filter((_, element) => $(element).find('text').length > 4).first();
-    if (chart.length && data.data.length) {
-      const max = Math.max(1, ...data.data.map(({ value }) => Math.abs(value)));
-      chart.empty().attr('viewBox', '0 0 950 580');
-      data.data.forEach(({ label, value }, i) => {
-        const y = 16 + i * (535 / data.data.length);
-        const row = $('<g>');
-        row.append($('<text>').attr({ x: 15, y: y + 25, fill: '#1a1511', 'font-size': 25 }).text(label));
-        row.append($('<rect>').attr({ x: 260, y, height: 30, width: Math.abs(value) / max * 565, fill: '#b7192b' }));
-        row.append($('<text>').attr({ x: 270 + Math.abs(value) / max * 565, y: y + 25, fill: '#1a1511', 'font-size': 24 }).text(String(value)));
-        chart.append(row);
-      });
-    }
-  }
 }
 
 function prepareMarkup($, owner, pack, data, depth = 0) {
   if (depth > 8) throw new Error('Frame library composition nesting exceeds limit');
   bindFields($, pack, owner, data);
-  // Sound belongs to the pipeline mixer. Source-video placeholders are decorative backdrops.
+  // Sound belongs to the pipeline mixer.
   $('audio, iframe, base, object, embed, [data-composition-src$="/captions.html"]').remove();
+  // A-roll: the pack's own <video> stays, with the clip the pack declares (pack.json aRoll.video)
+  // or, without one, the pack's poster frame. Remote or placeholder sources are never loaded.
   $('video').each((_, element) => {
-    const { id, class: className, style, ...attributes } = element.attribs;
-    const backdrop = $('<div>').attr('aria-hidden', 'true');
-    for (const [name, value] of Object.entries({ id, class: className, style })) {
-      if (value !== undefined) backdrop.attr(name, value);
-    }
-    for (const [name, value] of Object.entries(attributes)) {
-      if (name.startsWith('data-')) backdrop.attr(name, value);
-    }
-    $(element).replaceWith(backdrop);
+    const video = $(element);
+    const { poster, video: clip } = pack.aRoll ?? {};
+    if (!poster) throw new Error(`Frame library A-roll needs aRoll.poster in pack.json: ${owner}`);
+    video.removeAttr('src').removeAttr('autoplay').removeAttr('crossorigin').removeAttr('loop')
+      .attr({ muted: '', playsinline: '', preload: 'auto', poster: assetURL(pack, 'pack.json', poster) });
+    if (clip) video.attr('src', assetURL(pack, 'pack.json', clip));
   });
   $('link, meta[http-equiv]').remove();
   $('script[src]').each((_, element) => {
@@ -226,7 +222,29 @@ function prepareMarkup($, owner, pack, data, depth = 0) {
 
 function preparePage(template, window, timing, cues, chibiImages, gallery = false) {
   const { frameLibrary: pack, presentation } = template;
-  const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)));
+  const segments = pack.presenter === 'compare' && presentation.chibi
+    ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
+      at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
+      state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
+    }))
+    : [];
+  return libraryPage(template, window.data, segments, chibiImages, gallery);
+}
+
+/**
+ * The pack page filled with the pack's own sample (pack.json `sample`: the
+ * upstream copy as data, plus the upstream presenter timeline for compare
+ * packs). Golden-frame tests compare it with the legacy pack.
+ */
+export function frameSamplePage(template, { chibiImages } = {}) {
+  const { sample } = template.frameLibrary;
+  if (!sample?.data) throw new Error(`Frame library pack has no sample: ${template.manifest.id}`);
+  return libraryPage(template, sample.data, template.presentation.chibi ? sample.presenter ?? [] : [], chibiImages);
+}
+
+function libraryPage(template, input, segments, chibiImages, gallery = false) {
+  const { frameLibrary: pack, presentation } = template;
+  const $ = load(pack.html.replaceAll('__VIDEO_DURATION__', String(pack.seconds)).replace(REDUCED_MOTION, '@media not all'));
   if (pack.character) {
     const snapshot = chibiImages?.motion;
     if (snapshot?.rig !== pack.character.rig) throw new Error('Frame library Chibi rig is missing from the run snapshot');
@@ -235,29 +253,24 @@ function preparePage(template, window, timing, cues, chibiImages, gallery = fals
       $(`#skin-${part}`).attr('href', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);
     }
   }
-  const segments = pack.presenter === 'compare' && presentation.chibi
-    ? resolveChibiSegmentsForWindow(window, cues, timing).map(({ startFrame, pose }) => ({
-      at: (startFrame - window.startFrame) / Math.max(1, window.endFrame - window.startFrame - 1),
-      state: { neutral: 'neutral', 'point-left': 'a', 'point-right': 'b' }[pose],
-    }))
-    : [];
   if (pack.presenter && !presentation.chibi) $('.presenter-stage img').removeAttr('src');
   if (pack.presenter && presentation.chibi && chibiImages) {
+    // Ads: the profile stands in for the persona the scene selects; the other personas keep their own art.
     const spriteNames = pack.presenter === 'compare'
       ? { neutral: 'neutral', a: 'point-left', b: 'point-right' }
-      : { fashion: 'neutral', beauty: 'neutral', tech: 'neutral' };
+      : { [input.persona]: 'neutral' };
     for (const [sprite, pose] of Object.entries(spriteNames)) {
       const image = chibiImages[pose] ?? chibiImages.neutral;
       $(`#presenter-${sprite}`).attr('src', `data:image/${image.extension};base64,${image.bytes.toString('base64')}`);
     }
   }
   if (pack.presenter === 'compare') {
-    setCopy($, '#card-a .tech-mark', [...window.data.sideA.title][0]);
-    setCopy($, '#card-b .tech-mark', [...window.data.sideB.title][0]);
-    $('.comparison-board').attr('aria-label', `${window.data.sideA.title} và ${window.data.sideB.title}`);
+    setCopy($, '#card-a .tech-mark', [...input.sideA.title][0]);
+    setCopy($, '#card-b .tech-mark', [...input.sideB.title][0]);
+    $('.comparison-board').attr('aria-label', `${input.sideA.title} và ${input.sideB.title}`);
   }
   const data = pack.presenter === 'ads' && !presentation.chibi
-    ? { ...window.data, presenterPosition: 'center' } : window.data;
+    ? { ...input, presenterPosition: 'center' } : input;
   prepareMarkup($, pack.entry, pack, data);
   const scripts = `window.__kitInput = ${scriptJSON(data)}; window.__kitPresenter = ${scriptJSON(segments)};
     window.__hvPlayed = true; window.__timelines = {};
@@ -266,11 +279,15 @@ function preparePage(template, window, timing, cues, chibiImages, gallery = fals
   $('head').prepend(
     $('<meta>').attr({
       'http-equiv': 'Content-Security-Policy',
-      content: "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
+      content: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:;${pack.aRoll?.video ? ' media-src data:;' : ''} base-uri 'none'; form-action 'none'`,
     }),
     $('<script>').html(scriptText(scripts)),
     $('<script>').html(scriptText(gsap)),
   );
+  // The inlined runtime is ~70 kB: declare the charset first, inside the 1024-byte prescan,
+  // or Chromium sniffs the page and may read UTF-8 strings in scripts as Latin-1.
+  $('meta[charset]').remove();
+  $('head').prepend($('<meta>').attr('charset', 'utf-8'));
   $('body').append($('<script>').html(scriptText(clock)));
   if (pack.presenter && !presentation.chibi) {
     const adLayout = pack.presenter === 'ads' ? `
@@ -300,6 +317,8 @@ export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) 
       seconds,
       ...(playback && { playback }),
       ...(template.presentation.chibi && presenter === 'compare' && { captionBottom: 105 }),
+      ...(template.presentation.chibi && typeof template.frameLibrary.presenterZone === 'object'
+        && { presenterZone: template.frameLibrary.presenterZone }),
     },
   };
 }
@@ -320,13 +339,14 @@ export function frameGalleryPage(template) {
 
 export function frameLibrarySound(pack, scenes, timing, audio) {
   if (!pack.soundEffects?.length || audio?.sfx?.cues || audio?.sfx?.enabled === false) return audio;
-  const cues = frameWindows(scenes, timing).flatMap((window) => (
-    pack.soundEffects.map(({ assetId, at, volume }) => ({
-      frameId: window.id,
-      assetId,
-      volume,
-      offsetMs: Math.floor(at / pack.seconds * (window.endMs - window.startMs)),
-    }))
-  ));
+  // Sound effects follow the pack clock (libraryClock): a cue the scene never reaches is dropped.
+  const cues = frameWindows(scenes, timing).flatMap((window) => {
+    const sceneMs = window.endMs - window.startMs;
+    const { rate } = pack.playback === 'real-time' ? { rate: 1 }
+      : libraryClock(Math.max(1, window.endFrame - window.startFrame - 1) / timing.fps, pack.seconds);
+    return pack.soundEffects
+      .map(({ assetId, at, volume }) => ({ frameId: window.id, assetId, volume, offsetMs: Math.round(at / rate * 1000) }))
+      .filter(({ offsetMs }) => offsetMs < sceneMs);
+  });
   return { ...audio, sfx: { ...audio?.sfx, cues } };
 }

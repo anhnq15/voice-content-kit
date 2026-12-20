@@ -32,10 +32,54 @@
       timeline.totalTime(Math.max(0, Math.min(seconds - start, limit)), false);
     }
     window.gsap.ticker.sleep();
+    return seekVideos(seconds);
+  }
+  // A-roll clips follow the page clock from their own data-start, like the Hyperframes runtime.
+  function seekVideos(seconds) {
+    return Promise.all([...document.querySelectorAll('video[src]')].map((video) => {
+      video.pause();
+      const start = Number(video.dataset.start ?? 0);
+      const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.001) : Infinity;
+      const target = Math.max(0, Math.min(seconds - start, end));
+      if (Math.abs(video.currentTime - target) < 0.0005 && !video.seeking) return undefined;
+      return new Promise((done) => {
+        video.addEventListener('seeked', done, { once: true });
+        video.addEventListener('error', done, { once: true });
+        video.currentTime = target;
+      });
+    }));
+  }
+  function mediaReady() {
+    const videos = [...document.querySelectorAll('video')];
+    return Promise.all([
+      ...videos.filter((video) => video.getAttribute('src') && video.readyState < 2).map((video) => new Promise((done, fail) => {
+        video.addEventListener('loadeddata', done, { once: true });
+        video.addEventListener('error', () => fail(new Error('Frame library A-roll clip failed to load')), { once: true });
+      })),
+      ...videos.filter((video) => video.poster).map((video) => {
+        const poster = new Image();
+        poster.src = video.poster;
+        return poster.decode().catch(() => { throw new Error('Frame library A-roll poster failed to load'); });
+      }),
+    ]);
+  }
+  // Boxes (page pixels) of every visible element with an id, for the presenter pointer.
+  function measure() {
+    const boxes = {};
+    for (const element of document.querySelectorAll('[id]')) {
+      const visible = typeof element.checkVisibility === 'function'
+        ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+      const rect = element.getBoundingClientRect();
+      if (visible && rect.width > 0 && rect.height > 0) {
+        boxes[element.id] = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+      }
+    }
+    return boxes;
   }
   async function ready() {
     await pageReady;
     await fontsReady;
+    await mediaReady();
     if (window.__kitError) throw new Error(window.__kitError);
     if ([...document.fonts].some(({ status }) => status === 'error')) {
       throw new Error('Frame library font failed to load');
@@ -74,8 +118,9 @@
     if (data?.type !== 'contentkit.frame.seek') return;
     try {
       await ready();
-      seek(data.seconds);
-      parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds }, '*');
+      await seek(data.seconds);
+      parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds,
+        ...(data.measure && { boxes: measure() }) }, '*');
     } catch (error) {
       parent.postMessage({ type: 'contentkit.frame.ready', id: data.id, seconds: data.seconds, error: error.message }, '*');
     }

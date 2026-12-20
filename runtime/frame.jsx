@@ -1,7 +1,11 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AbsoluteFill, Composition, IFrame, Img, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
+  AbsoluteFill, Composition, IFrame, Img, registerRoot, Sequence, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
+import { flushSync } from 'react-dom';
+import { BrowserIntro } from './legacy/shared/BrowserIntro';
+import { TourPresenter } from './presenter.jsx';
+import { presenterArrow } from './tour-presenter.mjs';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
 import { repoCaption } from './repo-caption.mjs';
@@ -13,6 +17,8 @@ import {
   frameChibiStateAt,
   frameTransitionAt,
   frameWindows,
+  libraryClock,
+  libraryTimeAt,
 } from './frame-timeline.mjs';
 
 function applyChibiDom(doc, highlightTargetId, style) {
@@ -83,6 +89,11 @@ function FramePage({ page, designWidth, designHeight, scale, highlightTargetId, 
         }, cancelRender);
       }}
       style={{
+        // Out of the AbsoluteFill flex column: as a flex item the 1920px-tall iframe shrank to the
+        // video height (640px at 360x640) before the scale, so only the top third of the page showed.
+        position: 'absolute',
+        left: 0,
+        top: 0,
         width: designWidth,
         height: designHeight,
         display: 'block',
@@ -94,15 +105,15 @@ function FramePage({ page, designWidth, designHeight, scale, highlightTargetId, 
   );
 }
 
-function LibraryPage({ page, seconds, designWidth, designHeight, scale }) {
+function LibraryPage({ page, seconds, designWidth, designHeight, scale, onBoxes }) {
   const ref = useRef(null);
   const loaded = useRef(false);
   const identity = useId();
   const { cancelRender, continueRender, delayRender } = useDelayRender();
   const [pending, setPending] = useState(() => delayRender(`Load Frame library page ${page}`));
   const seek = useCallback(() => {
-    ref.current?.contentWindow?.postMessage({ type: 'contentkit.frame.seek', id: identity, seconds }, '*');
-  }, [identity, seconds]);
+    ref.current?.contentWindow?.postMessage({ type: 'contentkit.frame.seek', id: identity, seconds, measure: Boolean(onBoxes) }, '*');
+  }, [identity, seconds, onBoxes]);
 
   useLayoutEffect(() => {
     const handle = pending ?? delayRender(`Seek Frame library page ${page}`);
@@ -111,7 +122,11 @@ function LibraryPage({ page, seconds, designWidth, designHeight, scale }) {
         || event.data?.type !== 'contentkit.frame.ready' || event.data.id !== identity
         || event.data.seconds !== seconds) return;
       if (event.data.error) cancelRender(new Error(`${page}: ${event.data.error}`));
-      else continueRender(handle);
+      else {
+        // The boxes measured after this seek reach the presenter before the frame is captured.
+        if (onBoxes && event.data.boxes) flushSync(() => onBoxes({ page, seconds, boxes: event.data.boxes }));
+        continueRender(handle);
+      }
       window.removeEventListener('message', acknowledge);
     };
     window.addEventListener('message', acknowledge);
@@ -135,6 +150,7 @@ function LibraryPage({ page, seconds, designWidth, designHeight, scale }) {
         seek();
       }}
       style={{
+        position: 'absolute', left: 0, top: 0,
         width: designWidth, height: designHeight, display: 'block', border: 0,
         transformOrigin: '0 0', transform: `scale(${scale})`,
       }}
@@ -254,10 +270,12 @@ function CaptionOverlay({ cue, options, scale }) {
       data-safe-zone={options.safeZoneProfile}
       style={{
         position: 'absolute',
-        left: '50%',
-        bottom: options.bottomPx * scale,
-        transform: 'translateX(-50%)',
-        width: `min(${760 * scale}px, calc(100% - ${320 * scale}px))`,
+        // With Chibi in the presenter zone the caption moves into the band, right of it (PRESENTER_ZONE.caption).
+        left: options.left !== undefined ? options.left * scale : '50%',
+        ...(options.topPx !== undefined ? { top: options.topPx * scale } : { bottom: options.bottomPx * scale }),
+        transform: options.left !== undefined ? 'none' : 'translateX(-50%)',
+        width: options.width !== undefined ? options.width * scale : `min(${760 * scale}px, calc(100% - ${320 * scale}px))`,
+        ...(options.width !== undefined && { boxSizing: 'border-box' }),
         padding: `${18 * scale}px ${34 * scale}px`,
         borderRadius: 28 * scale,
         background: styles.background,
@@ -284,6 +302,7 @@ function FrameChibiOverlay({
   chibiState,
   chibiConfig,
   chibiLayout,
+  zone,
   assets,
   style,
   measuredBoxes,
@@ -292,7 +311,7 @@ function FrameChibiOverlay({
   scale,
 }) {
   if (!chibiState || !chibiConfig) return null;
-  const geo = chibiLayoutGeometry(chibiLayout, designWidth, designHeight);
+  const geo = chibiLayoutGeometry(chibiLayout, designWidth, designHeight, zone);
   const pose = chibiState.pose;
   const accent = style?.accent ?? '#89ead1';
   const stroke = Math.max(2, 5 * scale);
@@ -408,7 +427,42 @@ function FrameChibiOverlay({
   );
 }
 
-function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style, library }) {
+/** Frames of the legacy browser intro over the first frame: its duration, at most the frame less 0.2 s (frame-browser-intro.mjs). */
+function browserIntroFramesFor(intro, firstWindow, fps) {
+  if (!intro?.url) return 0;
+  const requested = Number.isFinite(intro.durationSeconds) ? intro.durationSeconds : 3.2;
+  const available = (firstWindow.endFrame - firstWindow.startFrame) / fps;
+  return Math.round(Math.max(1.2, Math.min(requested, Math.max(1.2, available - 0.2))) * fps);
+}
+
+const MIN_TARGET = 12;
+
+/** A measured target the presenter can point at: inside the frame and big enough to see. */
+function usableTarget(box, width, height) {
+  return Boolean(box) && box.width >= MIN_TARGET && box.height >= MIN_TARGET
+    && box.x >= -0.5 && box.y >= -0.5 && box.x + box.width <= width + 0.5 && box.y + box.height <= height + 0.5;
+}
+
+/**
+ * Chibi of a generated Frame page in the shared presenter zone. It points at
+ * the box the page clock measured for chibi.highlight.targetId on this very
+ * frame; a missing, hidden, tiny or off-frame target leaves it neutral with no arrow.
+ */
+function ZonePresenter({ chibiState, measured, page, seconds, zone, renderer, assets, style, scale, designWidth, designHeight, probe, frame }) {
+  const targetId = chibiState?.highlight?.targetId ?? null;
+  const fresh = Boolean(measured) && measured.page === page && measured.seconds === seconds;
+  const raw = chibiState?.pose === 'point-right' && targetId && fresh ? measured.boxes[targetId] : null;
+  const box = usableTarget(raw, designWidth, designHeight) ? raw : null;
+  const pose = box ? 'point-right' : 'neutral';
+  useLayoutEffect(() => {
+    if (!probe || !fresh) return;
+    console.log(`contentkit-probe ${JSON.stringify({ frame, presenter: { page, targetId, pose, box, arrow: box ? presenterArrow(box, zone) : null } })}`);
+  });
+  return <TourPresenter cue={{ pose }} zone={zone} renderer={renderer} assets={assets} style={style} shutter={0} unit={scale}
+    highlight={box && { left: box.x * scale, top: box.y * scale, width: box.width * scale, height: box.height * scale }} />;
+}
+
+function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer, style, library, browserIntro, presenterZone, probe }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const scale = width / 1080;
@@ -419,18 +473,27 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
     [scenes, timing, frameConfig?.transition],
   );
   const { window, localFrame } = frameAt(frame, windows);
-  const librarySeconds = library && Math.min(library.seconds - 0.0001,
-    library.playback === 'real-time' ? localFrame / fps
-      : localFrame / Math.max(1, window.endFrame - window.startFrame - 1) * library.seconds);
+  // Library packs run at a rate bounded to [0.5, 2] (libraryClock); real-time packs at 1x.
+  const libraryRate = library && (library.playback === 'real-time' ? { rate: 1 }
+    : libraryClock(Math.max(1, window.endFrame - window.startFrame - 1) / fps, library.seconds));
+  const librarySeconds = library && libraryTimeAt(localFrame / fps, libraryRate, library.seconds);
+  // frame-ai pages run GSAP timelines: the page clock is seeked to the time since the frame started, as legacy recorded it.
+  const introFrames = browserIntroFramesFor(browserIntro, windows[0], fps);
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
   const repoWords = (renderer?.repoCard || window.layout) && repoCaption(cue, sample);
   const code = library && window.layout?.kind === 'code' ? window.layout.lines : null;
   const captions = captionStyleFor(window, frameConfig?.captions);
+  // frame-ai pages: Chibi only when the plan gives the scenes presenter cues (Chibi on for the run).
+  const scripted = Boolean(frameConfig?.scripted);
+  const hasChibi = Boolean(renderer?.chibi) && (!scripted || scenes.some(({ chibi }) => chibi));
+  const zonePresenter = Boolean(hasChibi && scripted && presenterZone);
   const captionOpts = library?.captionBottom
     ? { ...captions, bottomPx: library.captionBottom, maxLines: 2 }
-    : captions;
+    : zonePresenter ? { ...captions, left: presenterZone.caption.x, width: presenterZone.caption.width,
+      topPx: presenterZone.band.y + 24, maxLines: presenterZone.caption.maxLines }
+      : captions;
   const brandingEnabled = window.overlay?.branding ?? frameConfig?.branding?.enabled ?? false;
   const branding = {
     ...frameConfig?.branding,
@@ -440,7 +503,6 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   };
   const isFinalWindow = window.index === windows.length - 1;
   const buyCtaActive = window.overlay?.buyCta ?? (isFinalWindow && frameConfig?.variant === 'ads-chibi');
-  const hasChibi = Boolean(renderer?.chibi);
   const effectiveStyle = useMemo(() => ({
     background: '#163453',
     accent: '#89ead1',
@@ -449,17 +511,19 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   }), [frameConfig?.palette, style]);
   const chibiState = hasChibi ? frameChibiStateAt(frame, window, cues, timing) : null;
   const [measuredByPage, setMeasuredByPage] = useState({});
+  const [measured, setMeasured] = useState(null);
   const handleMeasuredBoxes = useCallback((pageId, boxes) => {
     setMeasuredByPage((prev) => ({ ...prev, [pageId]: boxes }));
   }, []);
 
   return (
     <AbsoluteFill style={{ background: hasChibi ? effectiveStyle.background : '#08090d', overflow: 'hidden', pointerEvents: 'none' }}>
-      {library ? (
+      {library || scripted ? (
         <LibraryPage
-          key={window.id}
-          page={window.id}
-            seconds={librarySeconds}
+          key={library ? window.id : window.page}
+          page={library ? window.id : window.page}
+          seconds={library ? librarySeconds : localFrame / fps}
+          onBoxes={zonePresenter ? setMeasured : undefined}
           designWidth={designWidth}
           designHeight={designHeight}
           scale={scale}
@@ -483,11 +547,17 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
           }}
         />
       )}
-      {hasChibi && (
+      {zonePresenter && (
+        <ZonePresenter chibiState={chibiState} measured={measured} page={window.page} seconds={localFrame / fps}
+          zone={presenterZone} renderer={renderer} assets={assets} style={effectiveStyle} scale={scale}
+          designWidth={designWidth} designHeight={designHeight} probe={probe} frame={frame} />
+      )}
+      {hasChibi && !zonePresenter && (
         <FrameChibiOverlay
           chibiState={chibiState}
           chibiConfig={renderer.chibi}
           chibiLayout={frameConfig?.chibiLayout}
+          zone={presenterZone}
           assets={assets}
           style={effectiveStyle}
           measuredBoxes={measuredByPage[window.page]}
@@ -504,6 +574,13 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         fps={fps}
         scale={scale}
       />
+      {introFrames > 0 && (
+        <Sequence durationInFrames={introFrames}>
+          <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: '0 0', width: designWidth, height: designHeight }}>
+            <BrowserIntro intro={browserIntro} theme="repo" durationInFrames={introFrames} />
+          </AbsoluteFill>
+        </Sequence>
+      )}
       <BrandingOverlay seed={window.id} branding={branding} assets={assets} scale={scale} />
       {code && <pre style={{ position: 'absolute', left: '5%', right: '5%', top: '8%',
         margin: 0, padding: 24 * scale, borderRadius: 18 * scale, color: '#a9f4dc', background: '#071524ef',

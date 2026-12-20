@@ -8,9 +8,11 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
+import { frameAiDesign, validateFrameAiPlan } from './media/frame-ai.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
+import { slideTargetIds } from './slide-targets.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -28,23 +30,35 @@ async function manifestAt(path) {
     frame: 'frame-plan/v1',
     'ads-video': 'ads-plan/v1',
   };
-  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard;
   const { slideStyle, tourTheme } = manifest;
+  // A repository Tour is a generated Tour in repo mode; repoCard carries its branding and outro.
+  const repoTour = Boolean(tourTheme && manifest.repoMode);
+  // A repository Frame writes one AI page per frame in legacy repo mode (frameAi).
+  const frameAi = Boolean(manifest.frameAi);
+  const repoFrame = frameAi && Boolean(manifest.repoMode);
+  const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard && !repoTour && !repoFrame;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
   if (!manifest.outputs.includes('script') || !manifest.outputs.includes('metadata')
       || (hasVideo !== Boolean(manifest.renderer))
       || (hasVideo && manifest.outputSchema !== (repoVideo ? 'slide-plan/v1' : rendererSchema[manifest.renderer.composition]))
       || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || (!manifest.assetsDir && !tourTheme)))
-      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary)))
+      || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary && !frameAi)))
+      || (frameAi && (manifest.outputSchema !== 'frame-plan/v1' || manifest.renderer?.composition !== 'frame' || manifest.frameLibrary
+        || hasFrameDeps || tourTheme || manifest.examples?.length))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
-        || (!repoVideo && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
-      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle) || !manifest.inputs.includes('url')))
+        || (!repoVideo && !repoTour && !repoFrame && (manifest.renderer.composition !== 'editorial-slides' || manifest.renderer.chibi))))
+      || (manifest.githubTrendingEditorial && ((!repoVideo && !slideStyle && !repoTour && !repoFrame) || !manifest.inputs.includes('url')))
+      || ((manifest.repoMode || manifest.repoPrompts) && !tourTheme && !frameAi)
+      || (repoFrame && manifest.repoPrompts?.length !== 2)
       || (slideStyle && (manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi || manifest.renderer.repoCard))
       || (tourTheme && (manifest.outputSchema !== 'tour-plan/v1' || manifest.renderer?.composition !== 'html-tour'
-        || manifest.assetsDir || manifest.examples?.length))
-      || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')) {
+        || (manifest.assetsDir && !repoTour && !manifest.renderer?.chibi) || manifest.examples?.length))
+      || (hasFrameDeps && manifest.outputSchema !== 'frame-plan/v1')
+      || ((manifest.promptFormat || manifest.stylePrompt) && (manifest.outputSchema !== 'slide-plan/v1'
+        || manifest.renderer?.composition !== 'editorial-slides' || manifest.renderer.chibi))
+      || (manifest.stylePrompt && manifest.promptFormat !== 'legacy-slides')) {
     throw new Error(`${file}/outputs or /renderer is incompatible with ${manifest.outputSchema}`);
   }
   if (manifest.renderer?.chibi && !manifest.assetsDir && !hasFrameDeps) {
@@ -233,6 +247,48 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   }
   const prompt = await add(manifest.prompt, 128_000);
   if (!prompt.trim()) throw new Error(`${path}/${manifest.prompt} is empty`);
+  // Generated Tours carry the legacy page and camera prompts next to the script prompt.
+  const tourPrompts = {};
+  for (const key of ['pagePrompt', 'cameraPrompt']) {
+    if (!manifest[key]) continue;
+    if (!manifest.tourTheme) throw new Error(`${path}/${key} requires tourTheme`);
+    tourPrompts[key] = await add(manifest[key], 128_000);
+    if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
+  }
+  // Slide templates in the legacy prompt format may add a style override (legacy stickman-to-slides.md).
+  if (manifest.stylePrompt) {
+    tourPrompts.stylePrompt = await add(manifest.stylePrompt, 128_000);
+    if (!tourPrompts.stylePrompt.trim()) throw new Error(`${path}/${manifest.stylePrompt} is empty`);
+  }
+  if (manifest.repoPrompts) {
+    tourPrompts.repoPrompts = [];
+    for (const name of manifest.repoPrompts) {
+      const text = await add(name, 64_000);
+      if (!text.trim()) throw new Error(`${path}/${name} is empty`);
+      tourPrompts.repoPrompts.push(text);
+    }
+  }
+  // Per-frame AI HTML (frame-ai): the legacy plan and frame prompts and the design template the pages copy.
+  let frameAi;
+  if (manifest.frameAi) {
+    const { planPrompt, htmlPrompt, design, adFilter = false } = manifest.frameAi;
+    const designRoot = relative(root, resolve(root, design)).split(sep).join('/');
+    async function visitDesign(dir, depth = 0) {
+      if (depth > 4) throw new Error('Frame design directory exceeds depth limit');
+      for (const item of (await readdir(await localPackPath(root, dir), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const file = `${dir}/${item.name}`;
+        if (item.isDirectory()) await visitDesign(file, depth + 1);
+        else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
+        else throw new Error(`Invalid Frame design resource: ${file}`);
+      }
+    }
+    await visitDesign(designRoot);
+    frameAi = {
+      planPrompt: await add(planPrompt, 128_000), htmlPrompt: await add(htmlPrompt, 128_000), adFilter,
+      design: frameAiDesign({ ...manifest, frameAi: { ...manifest.frameAi, design: designRoot } }, files),
+    };
+    if (!frameAi.planPrompt.trim() || !frameAi.htmlPrompt.trim()) throw new Error(`${path}/frameAi prompts must not be empty`);
+  }
   let frameLibrary;
   if (manifest.frameLibrary) {
     async function visitLibrary(dir, depth = 0) {
@@ -262,7 +318,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     pages: new Map([['layout', frameLibrary.html]]),
     config: mergeFrameConfig([manifest.renderer.frame]),
     rulesDigest: sha256(raw),
-  } : manifest.outputSchema === 'frame-plan/v1'
+  } : manifest.outputSchema === 'frame-plan/v1' && !frameAi
     ? prepareFramePack({
       manifest,
       virtualFiles,
@@ -280,6 +336,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   const template = {
     manifest,
     prompt,
+    ...tourPrompts,
     examples: [],
     assets,
     assetIds,
@@ -288,6 +345,7 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     ...(tourPages && { tourPages }),
     ...(framePack && { framePack, assetOwners, dependencies: resolvedDeps.map((dep) => dep.manifest.id) }),
     ...(adsPack && { adsPack }),
+    ...(frameAi && { frameAi }),
   };
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
@@ -319,11 +377,20 @@ export function validateTemplatePlan(template, plan, location) {
     resolveAdsPlan(plan, template, location);
     return plan;
   }
-  validatePlan(outputSchema, plan, template.assetIds, location);
+  // A frame-ai scene is drawn by the page generated for it, not by a template asset.
+  const pageIds = template.frameAi ? new Set([...template.assetIds, ...(template.frameAi.pages?.keys() ?? [])]) : template.assetIds;
+  validatePlan(outputSchema, plan, pageIds, location);
   if (outputSchema === 'slide-plan/v1' && Boolean(plan.flow) !== Boolean(renderer?.chibi && !renderer.repoCard)) {
     throw new Error(`${location}/flow and template renderer/chibi must be used together`);
   }
   if (outputSchema === 'slide-plan/v1') {
+    // A presenter highlight names a data-slide-el of its own scene (src/services/slide-targets.mjs).
+    for (const [index, { chibi, layout }] of plan.scenes.entries()) {
+      const targetId = chibi?.highlight?.targetId;
+      if (targetId && !slideTargetIds(layout).includes(targetId)) {
+        throw new Error(`${location}/scenes/${index}/chibi/highlight/targetId ${targetId} is not an element of this ${layout.kind} scene`);
+      }
+    }
     if (renderer?.repoCard && plan.scenes.some(({ layout }) => !['repo', 'title', 'bullets', 'image', 'workflow', 'code'].includes(layout.kind))) {
       throw new Error(`${location}/scenes uses layouts outside the Repo Card template`);
     }
@@ -352,7 +419,77 @@ export function validateTemplatePlan(template, plan, location) {
     throw new Error(`${location}/scenes/data requires a Frame library template`);
   }
   if (template.framePack) resolveFrameScenes(plan, template, location);
+  if (template.frameAi) validateFrameAiPlan(template, plan, location);
   return plan;
+}
+
+// --- legacy slide prompt rules (prompts/script-to-slides.md "Output rules") ---
+
+const words = (text) => String(text ?? '').trim().split(/\s+/u).filter(Boolean).length;
+// Measurement units that legacy treats as one display token with their number ("9.9 MB", "48.7 ms", "99.9%").
+const UNIT = '(?:%|‰|×|x|ms|µs|ns|s|sec|min|h|KB|MB|GB|TB|PB|kB|Kb|Mb|Gb|KiB|MiB|GiB|TiB|k|K|M|B|px|fps|Hz|kHz|MHz|GHz|°C|°F|USD|VND|đ)';
+const LEADING_UNIT = new RegExp(`^\\s*${UNIT}(?![\\p{L}\\p{N}])`, 'u');
+const SPLIT_INSIDE = new RegExp(`\\d\\s*\\n\\s*${UNIT}(?![\\p{L}\\p{N}])`, 'u');
+const TRAILING_NUMBER = /\d(?:[.,]\d+)?\s*$/u;
+const legacyType = (kind) => (kind === 'repo' ? 'title' : kind);
+
+/** Visible text of a layout, in reading order. */
+function layoutTexts(layout) {
+  const text = (value) => (typeof value === 'string' ? value : value?.text);
+  switch (layout.kind) {
+    case 'bullets': return [layout.heading, ...layout.items.map(text)];
+    case 'workflow': return [layout.heading, ...layout.steps.flatMap(({ title, detail }) => [title, detail])];
+    case 'timeline': return [layout.heading, ...layout.items.flatMap(({ time, label, sub }) => [time, label, sub])];
+    case 'comparison': return [layout.heading, layout.left.title, ...layout.left.points, layout.right.title, ...layout.right.points];
+    case 'quiz': return [layout.heading, ...layout.options.map(text)];
+    case 'stat': return [layout.tag, layout.label, layout.sub];
+    case 'chart': return [layout.heading, ...layout.items.map(({ label }) => label)];
+    default: return [layout.heading, layout.subheading];
+  }
+}
+
+/**
+ * The per-slide rules of the legacy slide prompts: 6–12 slides, headings of at
+ * most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
+ * slides of one type, `punch` on at most a third of the slides, and a number
+ * kept on one line with its unit. Returns one Vietnamese line per broken rule.
+ */
+export function slideContentViolations(plan) {
+  const { scenes } = plan;
+  const issues = [];
+  const at = (index) => `cảnh ${index + 1} (${scenes[index].id})`;
+  if (scenes.length < 6 || scenes.length > 12) issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ 6 đến 12 slide.`);
+  for (const [index, { layout }] of scenes.entries()) {
+    if (layout.heading && words(layout.heading) > 9) {
+      issues.push(`${at(index)}: tiêu đề "${layout.heading}" có ${words(layout.heading)} từ. Luật: tiêu đề tối đa 9 từ.`);
+    }
+    if (layout.kind === 'bullets') {
+      if (layout.items.length > 5) issues.push(`${at(index)}: có ${layout.items.length} bullet. Luật: tối đa 5 bullet.`);
+      for (const item of layout.items) {
+        const text = typeof item === 'string' ? item : item.text;
+        if (words(text) > 12) issues.push(`${at(index)}: bullet "${text}" có ${words(text)} từ. Luật: bullet tối đa 12 từ.`);
+      }
+    }
+    const texts = layoutTexts(layout).filter(Boolean);
+    const split = texts.some((text) => SPLIT_INSIDE.test(text))
+      || texts.some((text, position) => position > 0 && TRAILING_NUMBER.test(texts[position - 1]) && LEADING_UNIT.test(text))
+      || (layout.kind === 'stat' && !layout.unit && [layout.label, layout.sub].some((text) => text && LEADING_UNIT.test(text)));
+    if (split) issues.push(`${at(index)}: số và đơn vị nằm trên hai dòng. Luật: giữ số và đơn vị đo thành một cụm trên cùng một dòng (ví dụ 9.9 MB), phần mô tả để ở nhãn riêng.`);
+  }
+  // One line per run of three or more slides of the same legacy type.
+  for (let start = 0; start < scenes.length;) {
+    const kind = legacyType(scenes[start].layout.kind);
+    let end = start;
+    while (end + 1 < scenes.length && legacyType(scenes[end + 1].layout.kind) === kind) end++;
+    if (end - start >= 2) {
+      const numbers = Array.from({ length: end - start + 1 }, (_, offset) => start + offset + 1).join(', ');
+      issues.push(`Cảnh ${numbers} cùng loại ${kind}. Luật: không dùng 3 slide liên tiếp cùng loại.`);
+    }
+    start = end + 1;
+  }
+  const punch = scenes.filter(({ motion }) => motion === 'punch').length;
+  if (punch * 3 > scenes.length) issues.push(`Có ${punch}/${scenes.length} slide motion punch. Luật: punch tối đa một phần ba số slide.`);
+  return issues;
 }
 
 function presentationModes(manifest, library) {
@@ -510,6 +647,13 @@ export function selectPresentation(template, request) {
   const chibi = request.chibi ?? template.presentation?.chibi
     ?? (possible.length > 1 && !defaultChibi ? defaultChibi : undefined);
   if (chibi === undefined) return template;
+  if (chibi && template.frameLibrary && typeof template.frameLibrary.presenterZone !== 'object') {
+    throw new CliError('chibi_unsupported_for_pack',
+      `Frame library pack ${template.manifest.id} declares no presenter zone, so Chibi is unavailable for it`, {
+        exitCode: 3, retryable: false,
+        details: { template: template.manifest.id, reason: 'chibi_unsupported_for_pack' },
+      });
+  }
   if (!possible.includes(chibi)) {
     throw new CliError('capability_unavailable',
       `Template ${template.manifest.id} does not support presentation.chibi=${chibi}`, {

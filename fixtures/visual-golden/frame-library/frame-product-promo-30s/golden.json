@@ -1,0 +1,30 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-product-promo-30s, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
+  "renderer": "frame-library",
+  "case": "frame-product-promo-30s",
+  "capturedAt": "2026-12-19T13:20:19.959Z",
+  "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
+  "legacyDurationSec": 30,
+  "seconds": 30,
+  "frames": [
+    {
+      "frame": 225,
+      "seconds": 7.5,
+      "file": "frame-000225.png",
+      "note": "25% of the 30s pack timeline"
+    },
+    {
+      "frame": 450,
+      "seconds": 15,
+      "file": "frame-000450.png",
+      "note": "50% of the 30s pack timeline"
+    },
+    {
+      "frame": 810,
+      "seconds": 27,
+      "file": "frame-000810.png",
+      "note": "90% of the 30s pack timeline"
+    }
+  ]
+}

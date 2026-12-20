@@ -1,0 +1,88 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "npx remotion render src/index.ts HtmlTour-mattpocock-skills out/mattpocock-skills-vi-tour.mp4 --bundle-cache=false",
+  "renderer": "tour",
+  "case": "mattpocock-skills",
+  "capturedAt": "2026-12-19T09:13:33.771Z",
+  "source": "git archive HEAD of the legacy project, node_modules packages linked from the checkout, fixture fixtures/visual/mattpocock-skills",
+  "assets": [
+    {
+      "path": "public/avatar.webp",
+      "sha256": "b0263207b12c6c90a05e81bf5c0058998a6b3eef100654489e5b900687db5fc6"
+    },
+    {
+      "path": "public/end-video.mp4",
+      "sha256": "41ce6e2ede39f32e22b76484f04e5393e817451e0ba6fd4eebedc15db0c8c16e"
+    }
+  ],
+  "timing": {
+    "fps": 30,
+    "sceneFrames": 150,
+    "scenes": 11
+  },
+  "frames": [
+    {
+      "frame": 36,
+      "file": "frame-000036.png",
+      "note": "browser intro (1.5 s) typing the repository URL over scene 1",
+      "knownDifference": "Legacy loads the tour page into the browser intro without its Tailwind and ds.css (the relative links 404 under Remotion), so the golden shows an unstyled page. The kit page carries its compiled CSS and renders styled. Measured and reported, not asserted."
+    },
+    {
+      "frame": 75,
+      "file": "frame-000075.png",
+      "note": "middle of scene 1 repo-intro (repo)"
+    },
+    {
+      "frame": 162,
+      "file": "frame-000162.png",
+      "note": "transition repo-intro -> engineering-problems"
+    },
+    {
+      "frame": 225,
+      "file": "frame-000225.png",
+      "note": "middle of scene 2 engineering-problems (bullets)"
+    },
+    {
+      "frame": 375,
+      "file": "frame-000375.png",
+      "note": "middle of scene 3 skill-workflow (workflow)"
+    },
+    {
+      "frame": 525,
+      "file": "frame-000525.png",
+      "note": "middle of scene 4 installation-options: topic chip rail mid-marquee and progress bar",
+      "knownDifference": "The bullets are plain text without a ds-* font class. Legacy draws them in the host system-ui, SF Pro on the macOS that shot the golden, where the second bullet fits on one line. The kit draws plain Tour text in the bundled Be Vietnam Pro so macOS and Ubuntu render alike, and the wider face wraps that bullet to two lines (0.9014 on macOS, 0.8986 on Ubuntu). Measured and reported, not asserted."
+    },
+    {
+      "frame": 612,
+      "file": "frame-000612.png",
+      "note": "transition installation-options -> install-claude"
+    },
+    {
+      "frame": 675,
+      "file": "frame-000675.png",
+      "note": "middle of scene 5 install-claude (code)"
+    },
+    {
+      "frame": 825,
+      "file": "frame-000825.png",
+      "note": "middle of scene 6: narration caption with the active word highlighted"
+    },
+    {
+      "frame": 1425,
+      "file": "frame-001425.png",
+      "note": "middle of scene 10 handoff (workflow)"
+    },
+    {
+      "frame": 1575,
+      "file": "frame-001575.png",
+      "note": "middle of scene 11 takeaway (title)",
+      "knownDifference": "The subheading is plain text without a ds-* font class. Legacy draws it in the host system-ui, SF Pro on the macOS that shot the golden, where it fits on one line. The kit draws plain Tour text in the bundled Be Vietnam Pro so macOS and Ubuntu (DejaVu Sans) render alike, and the wider face wraps it to two lines. Measured and reported, not asserted."
+    },
+    {
+      "frame": 1720,
+      "file": "frame-001720.png",
+      "note": "end card: end-video with EndCardCTA, frame 70 of 79"
+    }
+  ]
+}

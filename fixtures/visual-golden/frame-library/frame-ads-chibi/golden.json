@@ -1,0 +1,31 @@
+{
+  "legacySha": "87f26b21a55d1881cd088311d0c0c59d04023591",
+  "command": "Voice UI template demo (buildFrameTemplatePreviewHtml) of templates/frame/frame-ads-chibi, seeked with __frameTemplatePreview.seek(t) and every timeline the demo does not seek, at t",
+  "renderer": "frame-library",
+  "case": "frame-ads-chibi",
+  "capturedAt": "2026-12-19T13:18:53.308Z",
+  "source": "git archive HEAD of the legacy project; Google Fonts, Tailwind and GSAP from their CDNs as the pack links them",
+  "legacyDurationSec": 8,
+  "seconds": 8,
+  "frames": [
+    {
+      "frame": 60,
+      "seconds": 2,
+      "file": "frame-000060.png",
+      "note": "25% of the 8s pack timeline"
+    },
+    {
+      "frame": 120,
+      "seconds": 4,
+      "file": "frame-000120.png",
+      "note": "50% of the 8s pack timeline"
+    },
+    {
+      "frame": 216,
+      "seconds": 7.2,
+      "file": "frame-000216.png",
+      "note": "90% of the 8s pack timeline",
+      "knownDifference": "Legacy demo cycles its three hard-coded campaigns every 4 s (beauty from 4 s); the kit shows the one campaign the scene data selects for the whole scene."
+    }
+  ]
+}

@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -47,6 +48,13 @@
       ".eyebrow": "eyebrow",
       ".title": "title",
       ".caption": "caption"
+    }
+  },
+  "sample": {
+    "data": {
+      "eyebrow": "Ngữ Cảnh · Ký Ức · Tiến Hóa",
+      "title": "Trợ lý thiết kế\nbiết ghi nhớ.",
+      "caption": "Tám nút ngữ cảnh nuôi một lõi tiến hóa — mỗi dự án làm dự án kế sắc nét hơn."
     }
   }
 }

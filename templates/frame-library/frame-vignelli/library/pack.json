@@ -8,6 +8,10 @@
       false
     ]
   },
+  "presenterZone": "none",
+  "aRoll": {
+    "poster": "assets/a-roll-poster.jpg"
+  },
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -50,6 +54,20 @@
       ".label, .large-label, .text-block": "labels",
       ".number, .large-number": "figures",
       ".heavy": "title"
+    }
+  },
+  "sample": {
+    "data": {
+      "labels": [
+        "Đồ Họa Chuyển Động",
+        "Nội Dung Tĩnh",
+        "3 trên 4 thiếu kỹ năng chỉnh sửa"
+      ],
+      "figures": [
+        "47%",
+        "62%"
+      ],
+      "title": "HYPERFRAMES"
     }
   }
 }

@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -52,6 +53,19 @@
       "nav span, .nav span": "nav",
       ".card-label": "card_label",
       ".card-title": "title"
+    }
+  },
+  "sample": {
+    "data": {
+      "section": "01/04",
+      "nav": [
+        "Tín hiệu",
+        "Xây dựng",
+        "Phát hành",
+        "Mở rộng"
+      ],
+      "card_label": "Ra mắt · 2026",
+      "title": "Mang theo\nagent của\nriêng bạn."
     }
   }
 }

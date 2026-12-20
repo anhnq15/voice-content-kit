@@ -8,6 +8,7 @@
       false
     ]
   },
+  "presenterZone": "none",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -41,6 +42,13 @@
       ".tagline": "tagline",
       ".tagline + div span:first-child": "primary_url",
       ".meta span:first-child": "primary_url"
+    }
+  },
+  "sample": {
+    "data": {
+      "brand_name": "HTML Anything",
+      "tagline": "Mọi thứ → HTML tuyệt đẹp",
+      "primary_url": "htmlanything.dev"
     }
   }
 }

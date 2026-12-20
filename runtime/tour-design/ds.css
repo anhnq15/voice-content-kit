@@ -1,0 +1,261 @@
+/* Be Vietnam Pro — local files, no network (iframe bakes offline).
+   font-display:block so the headless capture never grabs a fallback frame. */
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-vietnamese-400-normal.woff2") format("woff2");
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-vietnamese-700-normal.woff2") format("woff2");
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 900; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-vietnamese-900-normal.woff2") format("woff2");
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 900; font-display: block;
+  src: url("../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-latin-900-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+/* public/ds.css — AIDEV dark-tech design kit.
+   Hand-owned contract shared by HtmlTour (linked from generated HTML) and
+   mirrored by src/SlideVideo/theme.ts. FOREGROUND ONLY — must never set a
+   page/body background (the existing dark backgrounds are kept). */
+
+:root {
+  --ds-accent: #FF7A2F;
+  --ds-accent-grad: linear-gradient(135deg, #FF7A2F 0%, #FFB061 100%);
+  --ds-accent-tint: rgba(255, 140, 40, 0.10);
+  --ds-accent-edge: rgba(255, 140, 40, 0.35);
+  --ds-accent2: #2DD4BF;
+  --ds-accent2-text: #5EEAD4;
+  --ds-accent2-tint: rgba(45, 212, 191, 0.06);
+  --ds-accent2-edge: rgba(45, 212, 191, 0.28);
+  --ds-accent-text: #F0A35A;
+  --ds-accent-text-dim: #F3B27A;
+  --ds-title-grad: linear-gradient(180deg, #FFFFFF 0%, #AAB4C4 55%, #6F7888 100%);
+  --ds-ink: #E8EDF5;
+  --ds-dim: #8A93A3;
+  --ds-ok: #6EE7B7;
+  --ds-fail: #FDA4AF;
+  --ds-panel: rgba(255, 255, 255, 0.04);
+  --ds-panel-edge: rgba(255, 255, 255, 0.08);
+  --ds-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --ds-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body, p {
+  color: var(--ds-ink);
+}
+
+.ds-eyebrow {
+  display: inline-flex; align-items: center; gap: .5em;
+  font-family: var(--ds-font); font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ds-accent-text);
+  background: var(--ds-panel); border: 1px solid var(--ds-panel-edge);
+  padding: .5em 1em; border-radius: 999px;
+}
+.ds-eyebrow::before {
+  content: ""; width: .45em; height: .45em; border-radius: 50%;
+  background: var(--ds-accent); box-shadow: 0 0 .6em var(--ds-accent);
+}
+
+.ds-title {
+  font-family: var(--ds-font); font-weight: 900; letter-spacing: -.02em;
+  line-height: 1.15;
+  background: var(--ds-title-grad);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-top: 0.1em;
+  padding-bottom: 0.1em;
+  margin-top: -0.1em;
+  margin-bottom: -0.1em;
+}
+
+.ds-badge {
+  display: inline-flex; align-items: center; gap: .4em;
+  font-family: var(--ds-font); font-weight: 700; color: var(--ds-ink);
+  background: var(--ds-panel); border: 1px solid var(--ds-panel-edge);
+  padding: .45em .9em; border-radius: .7em;
+}
+.ds-badge--mono { font-family: var(--ds-mono); }
+.ds-badge--accent {
+  color: var(--ds-accent-text); background: var(--ds-accent-tint);
+  border-color: var(--ds-accent-edge);
+}
+
+.ds-trend {
+  display: inline-block; font-family: var(--ds-mono); font-weight: 700;
+  color: var(--ds-accent-text-dim); background: var(--ds-accent-tint);
+  border: 1px solid var(--ds-accent-edge); padding: .5em .9em; border-radius: .6em;
+}
+
+/* Big stat. Value is a SHORT token (109K, −75%, 9×); the unit is a
+   separate smaller element. balance + normal overflow-wrap kills the
+   "3 thán / g" orphan wrap. */
+.ds-stat {
+  font-family: var(--ds-font); font-weight: 900; line-height: 1;
+  color: var(--ds-accent); letter-spacing: -.02em;
+  white-space: nowrap; text-wrap: nowrap;
+  overflow-wrap: normal; word-break: keep-all;
+}
+.ds-stat__unit {
+  font-weight: 700; color: var(--ds-dim);
+  white-space: nowrap; word-break: keep-all;
+}
+
+.ds-card-hl {
+  display: inline-flex; align-items: center; gap: .8em;
+  background: var(--ds-accent2-tint); border: 1px solid var(--ds-accent2-edge);
+  border-radius: 1em; padding: .8em 1.1em;
+}
+.ds-card-hl__delta {
+  font-family: var(--ds-font); font-weight: 900; color: var(--ds-accent2-text);
+}
+
+.ds-bullets { list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: .6em; }
+.ds-bullets > li { display: flex; align-items: flex-start; gap: .6em;
+  color: var(--ds-ink); }
+.ds-bullets > li::before {
+  content: ""; flex: 0 0 auto; width: .5em; height: .5em; margin-top: .5em;
+  border-radius: 50%; background: var(--ds-accent);
+}
+
+.ds-compare { display: flex; flex-direction: column; gap: .4em;
+  font-family: var(--ds-font); }
+.ds-compare__ok { color: var(--ds-ok); }
+.ds-compare__fail { color: var(--ds-fail); }
+
+/* ── Theme variants (HTML mode) ───────────────────────────────────────
+   Selected by a data-theme attribute on the iframe <body> (CameraStage
+   stamps it). They override the --ds-* tokens (and a couple of component
+   rules) so the SAME .ds-* components re-skin per video. repo = base. */
+
+/* stat — number-forward: keep orange, add a glow to the big stat. */
+[data-theme="stat"] .ds-stat {
+  filter: drop-shadow(0 0 36px rgba(var(--ds-accent-rgb, 255, 122, 47), 0.45));
+}
+[data-theme="stat"] .ds-eyebrow { opacity: 0.85; }
+
+/* terminal — mono everywhere, teal/green accent, flat (non-silver) title,
+   a faint window border on the eyebrow/badges. */
+[data-theme="terminal"] {
+  --ds-accent: #2DD4BF;
+  --ds-accent-rgb: 45, 212, 191;
+  --ds-accent-text: #5EEAD4;
+  --ds-accent-text-dim: #6EE7B7;
+  --ds-font: var(--ds-mono);
+}
+[data-theme="terminal"] .ds-title {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #E8EDF5;
+  letter-spacing: 0;
+}
+[data-theme="terminal"] .ds-eyebrow,
+[data-theme="terminal"] .ds-badge {
+  border-color: rgba(45, 212, 191, 0.35);
+}
+
+/* ─── Terminal demo tile ───────────────────────────────────────────
+   Dark terminal window for 9:16 tiles. Use .ds-term as a flex
+   container inside the tile; put .reveal on .ds-term__scr so
+   lines stagger in as the narration progresses.                    */
+.ds-term {
+  background: #0b1117;
+  border: 1px solid #30363d;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  font-family: var(--ds-mono);
+  display: flex;
+  flex-direction: column;
+}
+.ds-term__bar {
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.ds-term__dot {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.ds-term__path {
+  margin-left: 0.5rem;
+  color: #8b949e;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+.ds-term__scr {
+  padding: 1.25rem 1.75rem;
+  flex: 1;
+  overflow: hidden;
+  font-size: 1.85rem;
+  line-height: 1.65;
+}
+.ds-term__line { color: #f0f6fc; margin: 0; }
+.ds-term__line--cmd { color: #f0f6fc; font-weight: 700; }
+.ds-term__ps1 { color: #7ee787; }
+.ds-term__line--dim { color: #8b949e; }
+.ds-term__line--tool { color: #d2a8ff; }
+.ds-term__line--ok { color: #3fb950; }
+.ds-term__line--ai { color: #e3b341; }
+.ds-term__line--err { color: var(--ds-fail); }
+.ds-term__line--info { color: #79c0ff; }
+
+/* ─── Flow demo tile ───────────────────────────────────────────────
+   Step-based flow visualization. Place .ds-flow-step elements as
+   direct children of a .reveal so they stagger in one by one.      */
+.ds-flow-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-panel-edge);
+  border-left: 4px solid var(--ds-accent);
+  border-radius: 0 1rem 1rem 0;
+}
+.ds-flow-step__head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.ds-flow-step__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--ds-accent-tint);
+  border: 2px solid var(--ds-accent-edge);
+  color: var(--ds-accent-text);
+  font-family: var(--ds-font);
+  font-weight: 900;
+  font-size: 1.65rem;
+  flex-shrink: 0;
+}
+.ds-flow-step__label {
+  font-family: var(--ds-font);
+  font-weight: 700;
+  font-size: 2.4rem;
+  color: var(--ds-ink);
+  line-height: 1.2;
+}
+.ds-flow-step__desc {
+  color: var(--ds-dim);
+  font-family: var(--ds-font);
+  font-size: 1.9rem;
+  line-height: 1.5;
+  padding-left: calc(3.25rem + 0.9rem);
+}

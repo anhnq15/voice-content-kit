@@ -21,6 +21,17 @@
       }
     },
     "captions": { "type": "boolean" },
+    "browserIntro": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": {
+      "url": { "type": "string", "pattern": "^https://", "maxLength": 400 },
+      "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "stars": { "oneOf": [{ "type": "string", "maxLength": 40 }, { "type": "integer", "minimum": 0 }] },
+      "forks": { "oneOf": [{ "type": "string", "maxLength": 40 }, { "type": "integer", "minimum": 0 }] },
+      "durationSeconds": { "type": "number", "minimum": 1.5, "maximum": 8 }
+    } },
+    "repoLabels": { "type": "object", "maxProperties": 10, "patternProperties": { "^[1-9][0-9]?$": {
+      "type": "object", "additionalProperties": false, "required": ["owner", "repo"],
+      "properties": { "owner": { "type": "string", "minLength": 1, "maxLength": 100 }, "repo": { "type": "string", "minLength": 1, "maxLength": 100 } }
+    } }, "additionalProperties": false },
     "scenes": {
       "type": "array",
       "minItems": 1,
@@ -50,6 +61,7 @@
               "kind": { "enum": ["click", "hover"] }
             }
           },
+          "tileId": { "$ref": "#/definitions/id" },
           "page": { "$ref": "#/definitions/id" },
           "viewport": {
             "type": "object",
@@ -66,7 +78,7 @@
             "required": ["pose"],
             "properties": {
               "pose": { "enum": ["neutral", "point-right"] },
-              "highlight": { "$ref": "#/definitions/box" }
+              "highlight": { "oneOf": [{ "$ref": "#/definitions/box" }, { "type": "object", "additionalProperties": false, "required": ["targetId"], "properties": { "targetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } } }] }
             }
           },
           "focus": {

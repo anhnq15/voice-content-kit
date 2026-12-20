@@ -6,7 +6,7 @@ const SAFE_REJECTIONS = new Set([400, 401, 403, 409, 422, 429]);
 const WRAPPER_FAILURES = {
   409: ['attempt_conflict'],
   502: ['invalid_workspace', 'start_failed', 'output_limit', 'provider_failed', 'empty_output'],
-  503: ['binary_missing', 'credential_missing', 'settings_missing'],
+  503: ['binary_missing', 'credential_missing', 'settings_missing', 'account_unavailable', 'disabled', 'not_authenticated'],
   504: ['timeout'],
 };
 const WRAPPER_EVENT_FAILURES = new Set(['busy', ...Object.values(WRAPPER_FAILURES).flat()]);

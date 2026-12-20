@@ -40,6 +40,9 @@ const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
   'settings_missing',
   'credential_missing',
   'start_failed',
+  'account_unavailable',
+  'disabled',
+  'not_authenticated',
 ]);
 
 const CONFIG_STOP_ERRORS = new Set([

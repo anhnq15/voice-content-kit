@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, tokenFor } from '../config/index.mjs';
-import { atomicWrite, json, readBounded, sha256 } from '../services/files.mjs';
+import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
+import { canPurgeContent } from '../services/artifacts.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
@@ -26,6 +27,7 @@ import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
+import { hashFile } from '../services/media/store.mjs';
 import { findBrowser, preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
@@ -805,7 +807,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     try {
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
-        const run = await runGeneration(await artifacts.load(id), options);
+        const stored = await artifacts.load(id);
+        if (stored.state === 'cleaned' && !stored.artifacts) {
+          throw new CliError('content_unavailable', 'Content has been purged', { exitCode: 3 });
+        }
+        const run = await runGeneration(stored, options);
         const finalRun = run.video ? await resumeVideo(run, artifacts, config, options) : run;
         syncHistory(finalRun, options);
         return finalRun;
@@ -845,19 +851,48 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         } }),
       },
       plan,
+      planSha256: run.artifacts['plan.json'],
       capabilities: {
         reviseDraft: slide,
         regenerateDraft: slide,
-        prepareVoice: false,
-        purgeContent: false,
+        prepareVoice: slide && Boolean(template.manifest.renderer),
+        purgeContent: slide && canPurgeContent(run),
         captions: ['disabled', 'segment',
           ...(config.tools.whisperBin && config.captions?.modelPath ? ['word'] : [])],
       },
     };
   }
 
+  async function previewVoice(id, key, { signal } = {}) {
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new CliError('invalid_arguments', 'Invalid voice key', { exitCode: 2 });
+    const existing = await artifacts.tryLoad(id);
+    if (!existing) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    return artifacts.lock(id, async () => {
+      try {
+        const run = await artifacts.load(id);
+        if (!run.artifacts || run.state === 'cleaned') throw new Error('Draft unavailable');
+        const root = await realpath(artifacts.runPath(id));
+        const dir = join(root, 'media', `voice-${key}`);
+        if (await realpath(dir) !== dir || !isWithin(root, dir)) throw new Error('Invalid voice checkpoint directory');
+        const path = join(dir, 'audio.wav');
+        const receiptPath = join(dir, 'commit.json');
+        if (!(await lstat(receiptPath)).isFile()) throw new Error('Invalid voice receipt');
+        const info = await lstat(path);
+        const receipt = JSON.parse(await readBounded(receiptPath, 256_000));
+        const digest = receipt.hashes?.['audio.wav'];
+        if (!info.isFile() || receipt.key !== key || !/^[a-f0-9]{64}$/.test(digest)
+          || await hashFile(path, signal) !== digest) throw new Error('Invalid voice checkpoint');
+        return { runId: id, voice: { key, sha256: digest, bytes: info.size, path } };
+      } catch (error) {
+        signal?.throwIfAborted();
+        throw new CliError('voice_unavailable', 'The requested voice checkpoint is unavailable', { exitCode: 3 });
+      }
+    }, { signal });
+  }
+
   async function forkDraft(parentRunId, input, options) {
-    const { run: parent, template, snapshot, plan } = await readContent(parentRunId);
+    await artifacts.load(parentRunId);
+    const { run: parent, template, snapshot, plan } = await artifacts.lock(parentRunId, () => readContent(parentRunId));
     if (template.manifest.outputSchema !== 'slide-plan/v1') {
       throw new CliError('content_action_unsupported', 'Draft editing and regeneration require a Slide template', {
         exitCode: 3,
@@ -1061,9 +1096,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await artifacts.load(id);
       return await artifacts.lock(id, async () => {
         const run = await artifacts.load(id);
-        if (!await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
+        if (!run.artifacts || !await artifacts.committed(run)) throw new Error('Render requires a committed plan. Resume generation first.');
         const { template, source: snapshot } = await artifacts.snapshots(run);
         assertTrendingSource(snapshot, template, true);
+        if (options.voiceOnly && template.manifest.outputSchema !== 'slide-plan/v1') {
+          throw new CliError('content_action_unsupported', 'Preparing voice requires a Slide template', { exitCode: 3 });
+        }
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
         const media = await preflight(config, template, {
           ...options,
@@ -1072,12 +1110,19 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
+        if (options.voiceRevision) media.settings.voiceRevision = options.voiceRevision;
         if (media.settings.publishMeta) {
           buildPublishMeta(plan, media.settings.publishMeta);
         }
         return withMediaHostLock(
           { jobId: id, ownerKind: 'render', env: config.env, signal: options.signal },
           async (_lease, lockedSignal) => {
+            if (options.voiceOnly) {
+              const video = await videoState(media, artifacts.runPath(id));
+              return resumeVideo({ ...run, video }, artifacts, config, {
+                ...options, signal: lockedSignal, _hostLockHeld: true,
+              });
+            }
             if (options.rerender) {
               if (run.schemaVersion === 1) run.schemaVersion = 2;
               const now = new Date().toISOString();
@@ -1166,6 +1211,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    inspectContent, forkDraft, render, renderPlan, resume,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume,
   };
 }

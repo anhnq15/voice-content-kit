@@ -1044,3 +1044,38 @@ test('V05 extra: S03 stale boot / recycled PID recovery never signals unrelated 
   assert.throws(() => computeArtifactId(h1, m1.toUpperCase()), /64-char lowercase hex/);
 });
 
+
+test('V17-A04 prepares a fresh voice, reuses it for caption changes and renders only on request', async (t) => {
+  const gateway = await createMockGateway(t);
+  const project = await createV05Project(t, { baseUrl: gateway.baseUrl, useSharedCache: false });
+  const invoke = async (...args) => {
+    const result = await runCli([...args, '--config', project.configPath, '--json'], {
+      cwd: project.root, env: project.env,
+    });
+    const message = assertValidV1Envelope(result.stdout, result.code);
+    assert.equal(message.ok, true, JSON.stringify(message));
+    return message.data;
+  };
+  const draft = await invoke('generate', '--template-path', v1SlideDir, '--text', 'Nội dung kiểm tra giọng.');
+  const prepare = (...args) => invoke('prepare-voice', '--run-id', draft.runId, ...args);
+  const first = await prepare('--request-id', 'v17-voice-initial');
+  assert.equal(first.state, 'voice_prepared');
+  assert.match(first.voice.sha256, /^[a-f\d]{64}$/);
+  const fresh = await prepare('--request-id', 'v17-voice-fresh', '--voice-revision', 'v17-fresh');
+  assert.notEqual(fresh.voice.key, first.voice.key);
+  assert.equal((await prepare('--request-id', 'v17-voice-fresh', '--voice-revision', 'v17-fresh')).voice.key, fresh.voice.key);
+  const preview = await invoke('preview-voice', '--run-id', draft.runId, '--voice-key', fresh.voice.key);
+  assert.equal(preview.voice.sha256, fresh.voice.sha256);
+  assert.equal(sha256Buffer(await readFile(preview.voice.path)), fresh.voice.sha256);
+
+  const status = await invoke('status', '--run-id', draft.runId);
+  assert.equal(status.state, 'completed');
+  assert.equal(status.artifactId, undefined);
+  const rendered = await invoke('render', '--run-id', draft.runId, '--request-id', 'v17-render',
+    '--voice-revision', 'v17-fresh', '--video-settings', '{"captions":"disabled"}');
+  assert.equal(rendered.state, 'rendered');
+  assert.equal(rendered.video.checkpoints.voice.key, fresh.voice.key);
+  assert.equal(rendered.video.checkpoints.voice.hashes['audio.wav'], fresh.voice.sha256);
+  assert.notEqual(rendered.video.checkpoints.captions.key, fresh.captions.key);
+  assert.equal((await invoke('inspect-content', '--run-id', draft.runId)).capabilities.purgeContent, false);
+});

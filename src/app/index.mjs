@@ -169,6 +169,7 @@ export function createApp(config, dependencies = {}) {
     tryStatus: artifacts.tryLoad,
     cleanup: cleanupService.cleanup,
     cleanupOrphans: cleanupService.cleanupOrphans,
+    purgeContent: cleanupService.purgeContent,
     cleanupService,
     requests,
     history,

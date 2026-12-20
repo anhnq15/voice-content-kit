@@ -12,6 +12,12 @@ const FINAL_FILES = ['plan.json', 'script.md', 'metadata.json'];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const NOW = () => new Date().toISOString();
 
+export function canPurgeContent(run) {
+  return run.state === 'completed' && Boolean(run.artifacts?.['plan.json'])
+    && !run.video && !run.artifactId
+    && run.attempts.every(({ state }) => state !== 'dispatch_unknown' && state !== 'dispatching');
+}
+
 export function createArtifactService(root) {
   function runPath(id) {
     if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid run ID');

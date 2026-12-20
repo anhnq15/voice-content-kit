@@ -604,6 +604,8 @@ export function createHistoryStore(configOrDbPath) {
     rerender = false,
     rerenderReason = null,
     parentRunId = null,
+    verifiedParent = false,
+    passiveDraft = false,
   }) {
     const scope = normalizeWorkflowScope(workflowScope);
     const policy = normalizeDedupPolicy(dedupPolicy);
@@ -651,7 +653,7 @@ export function createHistoryStore(configOrDbPath) {
         });
 
         let effectiveParentRunId = parentRunId ?? null;
-        if (effectiveParentRunId) {
+        if (effectiveParentRunId && !verifiedParent) {
           const parentRow = db.prepare('SELECT run_id FROM run_history WHERE run_id = ?').get(effectiveParentRunId);
           if (!parentRow) {
             throw new CliError('not_found', `Parent run ${effectiveParentRunId} not found in history`, {
@@ -661,7 +663,7 @@ export function createHistoryStore(configOrDbPath) {
           }
         }
 
-        if (collision) {
+        if (collision && !passiveDraft) {
           if (!rerender) {
             return {
               acquired: false,
@@ -720,7 +722,7 @@ export function createHistoryStore(configOrDbPath) {
               status, artifact_id, parent_run_id, lineage_decision, lineage_reason,
               reservation_active, release_reason, provenance_json, legacy_ref,
               imported_from_request_id, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, NULL, NULL, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)
           `).run(
             runId,
             requestId,
@@ -738,6 +740,7 @@ export function createHistoryStore(configOrDbPath) {
             effectiveParentRunId,
             lineageDecision,
             lineageReason,
+            passiveDraft ? 0 : 1,
             now,
             now,
           );

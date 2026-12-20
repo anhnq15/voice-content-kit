@@ -58,6 +58,9 @@ const help = `contentkit <command>
          [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
          [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
+  inspect-content [--config PATH] --run-id ID [--json]
+  revise-draft [--config PATH] --run-id ID --plan PATH --request-id ID [--json] [--correlation-id ID]
+  regenerate-draft [--config PATH] --run-id ID --request-id ID [--json] [--correlation-id ID]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
   resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
   history [--config PATH] [--run-id ID] [--source-key KEY] [--template ID] [--status STATE]
@@ -359,6 +362,9 @@ async function main([command, ...args], ctx) {
       'rerender-reason': string,
       ...v1TrackedOptions,
     },
+    'inspect-content': { ...configOption, 'run-id': string, ...v1CommonOptions },
+    'revise-draft': { ...configOption, 'run-id': string, plan: string, ...v1TrackedOptions },
+    'regenerate-draft': { ...configOption, 'run-id': string, ...v1TrackedOptions },
     status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
     resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
     cleanup: {
@@ -405,6 +411,8 @@ async function main([command, ...args], ctx) {
     if (!ctx.jsonMode && !report.ok) process.exitCode = 1;
     return report;
   }
+
+  if (command === 'inspect-content') return app.inspectContent(required(values, 'run-id'));
 
   if (command === 'status') {
     const lookupRequestId = values['lookup-request-id'];
@@ -458,6 +466,39 @@ async function main([command, ...args], ctx) {
     : undefined;
 
   try {
+    if (command === 'revise-draft' || command === 'regenerate-draft') {
+      const parentRunId = required(values, 'run-id');
+      const requestId = required(values, 'request-id');
+      let plan;
+      if (command === 'revise-draft') {
+        const planPath = resolve(required(values, 'plan'));
+        ctx.redaction.sensitivePaths.push(planPath);
+        plan = JSON.parse(await readBounded(planPath, 4_000_000));
+      }
+      return await app.requests.withRequest({
+        requestId, command, payload: { parentRunId, plan }, correlationId, signal: abort.signal,
+        onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
+      }, async ({ record, reused, updateState }) => {
+        let run = reused ? await app.tryStatus(record.runId) : null;
+        try {
+          if (run?.state !== 'completed') {
+            const execution = { signal: abort.signal, correlationId, onEvent };
+            run = run
+              ? await app.resume(run.id, execution)
+              : await app.forkDraft(parentRunId, plan, {
+                ...execution, runId: record.runId, commandRequestId: requestId,
+              });
+          }
+          const updated = await updateState(run.state);
+          return ctx.jsonMode ? formatRunStatusData(run, updated) : run;
+        } catch (error) {
+          const failed = await app.tryStatus(record.runId).catch(() => null);
+          await updateState(failed?.state ?? 'failed');
+          throw error;
+        }
+      });
+    }
+
     if (command === 'collect') {
       const directFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
       const isCollectorMode = values.collector !== undefined || values['collector-config'] !== undefined;

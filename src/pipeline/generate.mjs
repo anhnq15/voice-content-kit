@@ -816,16 +816,126 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
-  async function start(request, options = {}, video) {
-    validate('request/v1', request, 'request');
-    const template = await selectTemplate(request, config);
+  async function readContent(id) {
+    const run = await artifacts.tryLoad(id);
+    if (!run) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    if (!run.artifacts || !await artifacts.committed(run)) {
+      throw new CliError('content_unavailable', 'The run has no committed draft', { exitCode: 3 });
+    }
+    const { template, source: snapshot } = await artifacts.snapshots(run);
+    const bytes = await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000);
+    if (sha256(bytes) !== run.artifacts['plan.json']) throw new Error('Plan hash mismatch');
+    const plan = validateTemplatePlan(template, JSON.parse(bytes), 'content plan');
+    return { run, template, snapshot, plan };
+  }
+
+  async function inspectContent(id) {
+    const { run, template, snapshot, plan } = await readContent(id);
+    const slide = template.manifest.outputSchema === 'slide-plan/v1';
+    const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
+    return {
+      schemaVersion: 1,
+      runId: id,
+      ...(run.lineage?.parentRunId && run.lineage.parentRunId !== id
+        ? { parentRunId: run.lineage.parentRunId } : {}),
+      source: {
+        kind, sourceKey, sourceHash, text,
+        ...(provenance && { provenance: {
+          url: provenance.url, finalUrl: provenance.finalUrl, name: provenance.name,
+        } }),
+      },
+      plan,
+      capabilities: {
+        reviseDraft: slide,
+        regenerateDraft: slide,
+        prepareVoice: false,
+        purgeContent: false,
+        captions: ['disabled', 'segment',
+          ...(config.tools.whisperBin && config.captions?.modelPath ? ['word'] : [])],
+      },
+    };
+  }
+
+  async function forkDraft(parentRunId, input, options) {
+    const { run: parent, template, snapshot, plan } = await readContent(parentRunId);
+    if (template.manifest.outputSchema !== 'slide-plan/v1') {
+      throw new CliError('content_action_unsupported', 'Draft editing and regeneration require a Slide template', {
+        exitCode: 3,
+      });
+    }
+    const language = plan.narration.language;
+    const request = { source: { kind: 'snapshot', value: parentRunId }, language };
+    const forkOptions = {
+      ...options,
+      workflowScope: parent.workflowScope,
+      dedupPolicy: parent.dedupPolicy,
+      sourceKey: parent.sourceKey,
+      parentRunId,
+      rerender: true,
+      rerenderReason: input === undefined ? 'regenerate_draft' : 'revise_draft',
+    };
+    if (input === undefined) return start(request, forkOptions, false, { template, snapshot });
+
+    const edited = validateTemplatePlan(template, input, 'edited plan');
+    if (edited.narration.language !== language) {
+      throw new CliError('invalid_arguments', 'Edited draft must retain the narration language', { exitCode: 2 });
+    }
+    const editorial = usesTrendingEditorial(snapshot, template);
+    if (editorial) validateTrendingPlan(edited, snapshot, config.tts?.tempo ?? 1, undefined, template);
+    const workflowScope = normalizeWorkflowScope(parent.workflowScope ?? config.dedup?.workflowScope);
+    const dedupPolicy = normalizeDedupPolicy(parent.dedupPolicy ?? config.dedup?.policy);
+    const sourceKey = resolveSourceKey(snapshot, parent.sourceKey);
+    const id = options.runId ?? randomUUID();
+    const reservation = history?.reserve({
+      runId: id,
+      requestId: options.commandRequestId ?? null,
+      correlationId: options.correlationId ?? null,
+      workflowScope,
+      dedupPolicy,
+      sourceKey,
+      sourceHash: resolveSourceHash(snapshot),
+      templateId: template.manifest.id,
+      templateVersion: template.manifest.version,
+      language,
+      presentation: dedupPresentation(template, editorial),
+      rerender: true,
+      rerenderReason: 'revise_draft',
+      parentRunId,
+      verifiedParent: true,
+      passiveDraft: true,
+    });
+    const lineage = reservation?.lineage ?? {
+      parentRunId,
+      workflowScope,
+      decision: 'intentional_rerender',
+      reason: 'revise_draft',
+      decidedAt: new Date().toISOString(),
+    };
+    await artifacts.prepare(snapshot, template, config, async (dir, child) => {
+      const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
+        startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
+      child.attempts.push(attempt);
+      child.artifacts = await artifacts.commit(child, attempt, edited, dir);
+      child.state = 'completed';
+    }, {
+      id, commandRequestId: options.commandRequestId, correlationId: options.correlationId,
+      sourceKey, workflowScope, dedupPolicy, lineage,
+    });
+    const child = await artifacts.load(id);
+    syncHistory(child, options);
+    return child;
+  }
+
+  async function start(request, options = {}, video, pinned) {
+    if (!pinned) validate('request/v1', request, 'request');
+    const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
     if (!template.manifest.languages.includes(request.language)) throw new Error('Template does not support the content language');
-    let snapshot;
-    if (request.source.kind === 'snapshot') {
+    let snapshot = pinned?.snapshot;
+    if (!snapshot && request.source.kind === 'snapshot') {
       snapshot = await source(request.source, options);
       assertTrendingSource(snapshot, template, video);
       if (!template.manifest.inputs.includes(snapshot.kind)) {
@@ -862,6 +972,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,
+        verifiedParent: Boolean(pinned),
       });
 
       if (reservation.skipped) {
@@ -1055,6 +1166,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    render, renderPlan, resume,
+    inspectContent, forkDraft, render, renderPlan, resume,
   };
 }

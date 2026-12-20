@@ -550,3 +550,53 @@ test('V01 extra: --snapshot-id lookup and redaction of secrets/sensitive paths',
   assert.doesNotMatch(redacted, /\.ssh\/id_rsa/);
   assert.doesNotMatch(redacted, /raw-secret-value/);
 });
+
+test('V17 draft edits and regeneration preserve the parent and pin its source', async (t) => {
+  const gateway = await createMockGateway(t, async ({ res }) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ run_id: 'gw-v17', provider: 'codex', text: JSON.stringify(fixturePlan) }));
+  });
+  const project = await createTempProject(t, { baseUrl: gateway.baseUrl });
+  const invoke = async (...args) => {
+    const result = await runCli([...args, '--config', project.configPath, '--json'], {
+      cwd: project.root, env: project.env,
+    });
+    return assertValidV1Envelope(result.stdout, result.code);
+  };
+
+  const first = await invoke('generate', '--template', 'editorial-vertical', '--file', project.inputFile,
+    '--request-id', 'v17-parent');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  const parentId = first.data.runId;
+  const original = await invoke('inspect-content', '--run-id', parentId);
+  assert.equal(original.data.capabilities.reviseDraft, true);
+  const edit = structuredClone(original.data.plan);
+  edit.metadata.title = 'Bản nháp đã sửa';
+  const file = join(project.root, 'edited.json');
+  await writeFile(file, JSON.stringify(edit));
+  const save = () => invoke('revise-draft', '--run-id', parentId, '--request-id', 'v17-edit', '--plan', file);
+  const revised = await save();
+  assert.equal(revised.ok, true, JSON.stringify(revised));
+  assert.notEqual(revised.data.runId, parentId);
+  assert.equal(revised.data.lineage.parentRunId, parentId);
+  assert.equal((await save()).data.runId, revised.data.runId);
+  const edited = await invoke('inspect-content', '--run-id', revised.data.runId);
+  assert.equal(edited.data.plan.metadata.title, edit.metadata.title);
+  assert.equal(edited.data.parentRunId, parentId);
+
+  edit.metadata.title = 'Nội dung khác';
+  await writeFile(file, JSON.stringify(edit));
+  assert.equal((await save()).error.code, 'conflict');
+  assert.deepEqual((await invoke('inspect-content', '--run-id', parentId)).data, original.data);
+
+  await rm(project.inputFile);
+  const regenerated = await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate');
+  assert.equal(regenerated.ok, true, JSON.stringify(regenerated));
+  assert.equal(regenerated.data.lineage.parentRunId, parentId);
+  assert.notEqual(regenerated.data.runId, parentId);
+  const regeneratedContent = await invoke('inspect-content', '--run-id', regenerated.data.runId);
+  assert.equal(regeneratedContent.data.source.text, original.data.source.text);
+  assert.equal((await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate')).data.runId,
+    regenerated.data.runId);
+  assert.equal(gateway.getCalls(), 2);
+});

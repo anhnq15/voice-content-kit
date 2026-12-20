@@ -115,6 +115,28 @@ flowchart LR
 | Kiểm tra một tài khoản AI | ID tài khoản, workspace và quyền quản trị phù hợp | Trạng thái xác thực, mã lỗi đã lọc, thời điểm kiểm và capability còn dùng được |
 | Bàn giao một bản đã duyệt | ID bản MP4, ý định và thời điểm đăng, tài khoản đã duyệt, hash manifest | ID bàn giao, trạng thái từng đích và receipt dùng đối soát/dọn video |
 
+## Yêu cầu UI/UX khi triển khai
+
+### Giao diện và khả năng truy cập dùng chung
+
+- Dùng bố cục bảng điều hành để người vận hành quét nhanh tiêu đề, trạng thái và bước tiếp theo. Mỗi màn hình hoặc tab có một hành động chính theo ngữ cảnh. Dùng lại HTML, JavaScript và các biến CSS của Studio cho màu chữ, nền, viền và trạng thái. Chuẩn hóa nút, nhãn trạng thái, ô nhập, thông báo và hộp thoại ngay trong đợt Thư viện. Kiểm dấu tiếng Việt và cách xuống dòng của tiêu đề, URL và mã dài.
+- Ở desktop, Thư viện dùng bảng có tiêu đề cột và checkbox được gắn tên bài. Ở màn hình hẹp, mỗi bài xếp thành một mục dọc, giữ tiêu đề, trạng thái, thời gian cập nhật, checkbox và menu thao tác. Đưa các bộ lọc phụ vào **Bộ lọc** và giữ bộ lọc đang áp dụng ở nơi nhìn thấy được. Trang vừa chiều rộng màn hình, kể cả khi tăng cỡ chữ. Vùng bấm các điều khiển chính trên điện thoại hướng tới 44 × 44 CSS px.
+- Chữ thường đạt tương phản tối thiểu 4,5:1 và chữ lớn đạt 3:1. Nhãn trạng thái có chữ và nút chỉ có biểu tượng có tên truy cập được. Thứ tự Tab theo giao diện, focus nhìn thấy được và thanh cố định chừa chỗ cho phần tử đang focus. Tôn trọng `prefers-reduced-motion`. Biểu mẫu có nhãn hiển thị và lỗi ngay tại trường. Khi gửi biểu mẫu có nhiều lỗi, chuyển focus đến phần tóm tắt có liên kết về từng trường lỗi.
+
+### Thư viện và chi tiết bài
+
+- Phân biệt đang tải lần đầu, thư viện chưa có bài, không có kết quả lọc và lỗi tải. Thư viện trống có lối tới **Tạo nội dung**. Không có kết quả thì cho xóa bộ lọc. Lỗi mạng có nút **Thử lại** và giữ bộ lọc. Tìm kiếm có độ trễ ngắn giữa các lần gõ, phản hồi cũ bị bỏ qua nếu đã có truy vấn mới. Đổi bộ lọc đưa về trang đầu và bỏ lựa chọn hàng loạt ngoài trang. Sau khi chuyển hết bài ở trang cuối vào Thùng rác, về trang liền trước nếu còn dữ liệu.
+- Hộp chi tiết có tên theo bài, đưa focus vào khi mở, giữ Tab trong hộp và hỗ trợ nút **Đóng** cùng Escape. Khi đóng, trả focus về nút đã mở bài. Với link trực tiếp hoặc khi dòng đã biến mất khỏi danh sách, trả focus về tiêu đề Thư viện. Giữ bộ lọc, phân trang và vị trí cuộn khi quay lại. Nếu còn sửa đổi chưa lưu, cho người dùng chọn **Tiếp tục sửa** hoặc **Bỏ thay đổi** trước khi đóng hoặc đổi phiên bản.
+- Hiện phiên bản đang xem và nhãn **Bản hiện hành** nếu trùng. Mỗi thao tác dựng lại cho biết đầu vào đang dùng, bước sẽ chạy lại và đầu ra dự kiến trước khi gửi. MP4 và WAV có điều khiển phát/dừng, tải khi mở phần xem tương ứng và chỉ phát khi người dùng yêu cầu. Nếu media chưa sẵn sàng hoặc đã được dọn, hiện lý do và thao tác khả dụng.
+- Sau khi gửi thao tác, chặn gửi lặp trong lúc chờ phản hồi và hiển thị tiến độ ngay cạnh hành động. SSE cập nhật đúng lượt đang xem. Khi mất kết nối, hiển thị đang kết nối lại và đồng bộ trạng thái từ server khi kết nối trở lại. Thông báo cho trình đọc màn hình theo mốc đổi bước, hoàn tất hoặc lỗi, giữ nguyên focus. Với xung đột phiên bản, giữ nội dung đang sửa và cho tải phiên bản mới để đối chiếu. Với **Chờ đối soát**, hiện lý do và bước tiếp theo theo trạng thái server.
+
+### AI và xuất bản
+
+- Màn hình AI hiển thị riêng kết quả xác thực gần nhất, thời điểm kiểm tra và trạng thái nhận lượt mới. Trong khi kiểm tra, phản hồi nằm ở đúng hàng tài khoản. Các lựa chọn thứ tự ưu tiên và xoay vòng có nút **Lên** và **Xuống** dùng được bằng bàn phím nếu giao diện có kéo thả. Luồng xác thực qua Gateway cho biết người dùng cần làm gì tiếp theo và hiển thị kết quả khi quay về Studio.
+- Màn hình duyệt hiển thị bản MP4, tài khoản và giờ theo múi giờ hiển thị trước khi xác nhận. Khi bàn giao, hiện kết quả từng đích và cho thực hiện lại với đích lỗi khi Publisher trả về thao tác tương ứng. Thông báo lỗi và kết quả từng đích vẫn xem được sau khi tải lại trang.
+
+Định hướng bảng điều hành, thứ tự ưu tiên nội dung và các yêu cầu về focus, phản hồi bất đồng bộ và lỗi biểu mẫu tham chiếu [skill ui-ux-pro-max](../../.agents/skills/ui-ux-pro-max/SKILL.md). Cơ sở tái sử dụng giao diện là [CSS của Studio](../../../content-studio-ui/src/ui/styles.css) tại `5e51bbc`.
+
 ## Thứ tự triển khai và nghiệm thu
 
 | Đợt | Repo sở hữu và công việc | Đạt khi |
@@ -125,5 +147,16 @@ flowchart LR
 | **4. Chốt luồng vận hành** | Studio chỉnh Tổng quan, Tạo nội dung, Cấu hình, Lịch dựng và Xuất bản theo menu mới. Kiểm truyền media qua adapter và đối chiếu cả luồng với Publisher fixture. | Một bài đi từ nguồn đến preview, duyệt, bàn giao và dọn theo receipt. Kiểm với các kit ở hai root dữ liệu độc lập, cùng với dữ liệu cũ, SSE reconnect, capability thiếu ở bản cũ và rollback migration. |
 
 Làm từng đợt với fixture và dữ liệu tạm. Trước khi triển khai dữ liệu thật, diễn tập migration trên bản sao DB và kiểm cả producer lẫn consumer với cùng bộ schema/fixture. Các lựa chọn trong bản thiết kế này gồm mặc định xóa qua Thùng rác, dùng bản nháp để kiểm nội dung mới và ưu tiên Slide cho ca nghiệm thu đầu tiên. [Quy trình SDD](../../../content-studio-ui/docs/07-implementation/03-task-plan.md)
+
+### Ca nghiệm thu UI/UX theo đợt
+
+| Đợt | Ca kiểm trên trình duyệt với fixture |
+|---|---|
+| **1. Thư viện** | Kiểm ở 375, 768 và 1440 CSS px, thêm mức zoom 200%. Dùng bàn phím từ tìm kiếm đến phân trang, mở tab chi tiết và đóng bằng Escape. Kiểm focus khi mở qua link trực tiếp và sau khi hàng biến mất. Thử lần tải đầu, dữ liệu trống, lọc không có kết quả, lỗi tải, phản hồi tìm kiếm về sai thứ tự và thao tác hàng loạt đúng phạm vi trang. |
+| **2. Dựng lại và xóa nội dung** | Đổi giọng và bật/tắt phụ đề trên đúng bản, xem bước dự kiến rồi kiểm tiến độ khi mất/kết nối lại SSE. Kiểm chưa lưu khi đóng, xung đột từ tab khác và preview thiếu media. Trong Thùng rác, kiểm xác nhận xóa, bài bị chặn, kết quả thành công một phần và nút thử lại cho bài lỗi. |
+| **3. Tài khoản AI** | Kiểm hai tài khoản cùng provider, xác thực thành công/hết hạn, tài khoản tắt vẫn hiện trong lượt cũ và tài khoản bị chặn có lý do. Dùng bàn phím để đổi thứ tự ưu tiên. Kiểm khi xác thực bị hủy và khi thao tác trả lỗi, giao diện chỉ rõ bước kế tiếp. |
+| **4. Chốt luồng vận hành** | Đi từ **Tạo nội dung** đến duyệt và bàn giao bằng bàn phím. Kiểm biểu mẫu giữ dữ liệu khi lỗi, bảng duyệt đúng phiên bản và múi giờ, kết quả hỗn hợp theo đích, tải lại trang và đối soát. Kiểm bằng trình đọc màn hình luồng mở chi tiết, đổi trạng thái tác vụ và đọc lỗi biểu mẫu. |
+
+Ghi ca kiểm, viewport, trạng thái fixture và bằng chứng bàn phím hoặc ảnh chụp vào hồ sơ nghiệm thu của task Studio.
 
 Đối chiếu tĩnh tại các checkout Studio `e0730bb`, Voice Kit `2b71ae8`, Gateway `7879a6d` và Publisher `ba5ef48`.

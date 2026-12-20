@@ -828,3 +828,78 @@ test('slide with Chibi keeps y<1536 like the slide without Chibi and points at t
   const delta = a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
   assert.ok(delta > 40, `arrow pixels differ from the slide without Chibi (${delta})`);
 });
+
+// Slide choices of legacy Voice UI: the hero skin round-robin and the Mixed A content profile.
+test('slide hero skins rotate through repo-card, big-stat and terminal like legacy nextTemplate', async () => {
+  const { SLIDE_HEROES, slideHeroFor } = await import('../src/services/slide-options.mjs');
+  assert.deepEqual([...SLIDE_HEROES], ['repo-card', 'big-stat', 'terminal']);
+  assert.deepEqual([0, 1, 2, 3, 4].map(slideHeroFor), ['repo-card', 'big-stat', 'terminal', 'repo-card', 'big-stat']);
+  assert.equal(slideHeroFor(-1), 'repo-card');
+  assert.equal(slideHeroFor(Number.NaN), 'repo-card');
+  // The plan schema accepts each skin as hero.
+  const template = await loadTemplate('editorial-vertical');
+  for (const hero of SLIDE_HEROES) assert.ok(validateTemplatePlan(template, { ...slidePlan(['title', 'bullets']), hero }, 'plan'));
+});
+
+test('the Mixed A content profile adds the legacy directive to the Mixed A prompt only', async () => {
+  const { mixedProfileDirective } = await import('../src/services/slide-options.mjs');
+  const mixed = await loadTemplate('slide-mixed-a');
+  const legacy = await readFile(new URL('../../create-video-from-md/my-ai-news-video/src/voice/mixed-profile.mjs', import.meta.url), 'utf8')
+    .catch(() => null);
+  for (const profile of ['algorithm', 'cli', 'news']) {
+    const directive = mixedProfileDirective(profile);
+    assert.match(directive, new RegExp(`^# Mixed content profile: ${profile}\\n`, 'u'));
+    // The guidance sentence is the legacy text, character for character.
+    if (legacy) assert.ok(legacy.includes(directive.split('\n')[1]), profile);
+    const { prompt } = assemblePrompt(generatedSource, mixed, { ...generatedConfig, mixedProfile: profile }, false);
+    assert.ok(prompt.includes(directive), profile);
+    assert.ok(prompt.indexOf(directive) > prompt.indexOf('# Mixed visual direction'), 'after the Mixed A style prompt');
+  }
+  assert.equal(mixedProfileDirective('auto'), '');
+  assert.doesNotMatch(assemblePrompt(generatedSource, mixed, { ...generatedConfig, mixedProfile: 'auto' }, false).prompt, /# Mixed content profile/u);
+  assert.doesNotMatch(assemblePrompt(generatedSource, await loadTemplate('editorial-vertical'), { ...generatedConfig, mixedProfile: 'cli' }, false).prompt,
+    /# Mixed content profile/u);
+  assert.ok(validate('video-settings/v1', { mixedProfile: 'news' }));
+  assert.throws(() => validate('video-settings/v1', { mixedProfile: 'stickman' }));
+});
+
+test('three slide runs render the repo-card, big-stat and terminal hero skins in turn', { timeout: 600_000 }, async (t) => {
+  const p = await project(t, [slidePlan(['title', 'bullets'])], { PARITY_SECONDS: '1.5' });
+  const target = await p.pack('editorial-vertical', { width: 360, height: 640 });
+  const heroes = [];
+  const frames = [];
+  for (const text of ['Nguồn thứ nhất cho slide.', 'Nguồn thứ hai cho slide.', 'Nguồn thứ ba cho slide.']) {
+    const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', text]);
+    assert.equal(code, 0, JSON.stringify(output) + stderr);
+    const plan = JSON.parse(await readFile(join(p.runs, output.data.runId, 'generation', 'plan.json'), 'utf8'));
+    heroes.push(plan.hero);
+    frames.push(await frameHash(output.data.video.output, 0.8));
+    // CONTENTKIT_VISUAL_OUT keeps the title frame of each skin for a look.
+    if (process.env.CONTENTKIT_VISUAL_OUT) {
+      await mkdir(process.env.CONTENTKIT_VISUAL_OUT, { recursive: true });
+      await exec('ffmpeg', ['-v', 'error', '-y', '-ss', '0.8', '-i', output.data.video.output, '-frames:v', '1',
+        join(process.env.CONTENTKIT_VISUAL_OUT, `slide-hero-${plan.hero}.png`)]);
+    }
+  }
+  assert.deepEqual(heroes, ['repo-card', 'big-stat', 'terminal']);
+  assert.equal(new Set(frames).size, 3, 'each hero skin draws a different title slide');
+});
+
+test('Studio video settings carry the Mixed A content profile into the prompt and run', { timeout: 300_000 }, async (t) => {
+  const p = await project(t, [slidePlan(['title', 'stickman', 'terminal'])]);
+  const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn chạy lệnh npm install kit.',
+    '--video-settings', JSON.stringify({ mixedProfile: 'cli' })]);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.match(p.prompts[0], /# Mixed content profile: cli\nTeach one practical task/u);
+  const state = JSON.parse(await readFile(join(p.runs, output.data.runId, 'run.json'), 'utf8'));
+  assert.equal(state.generation.mixedProfile, 'cli');
+  assert.ok((await probe(output.data.video.output)).audio);
+  // Another template refuses the profile before any AI call.
+  const calls = p.calls();
+  const refused = await p.cliRun(['run', '--template', 'editorial-vertical', '--text', 'Nguồn khác.',
+    '--video-settings', JSON.stringify({ mixedProfile: 'news' })]);
+  assert.equal(refused.code, 2);
+  assert.equal(refused.output.error.code, 'invalid_arguments');
+  assert.equal(p.calls(), calls);
+});

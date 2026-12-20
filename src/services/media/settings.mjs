@@ -143,6 +143,10 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
   if (Object.keys(geometry).length && template.manifest.renderer.composition !== 'editorial-slides') {
     throw new CliError('invalid_arguments', 'Video size and FPS overrides are available for Slide templates', { exitCode: 2, retryable: false });
   }
+  const mixedProfile = preferences.mixedProfile && preferences.mixedProfile !== 'auto' ? preferences.mixedProfile : undefined;
+  if (mixedProfile && template.manifest.slideStyle !== 'mixed-a') {
+    throw new CliError('invalid_arguments', 'The mixed content profile is available for the Mixed A slide template', { exitCode: 2, retryable: false });
+  }
   let presenter;
   const { character, presenter: libraryPresenter } = template.frameLibrary ?? {};
   if (chibiProfile) {
@@ -232,6 +236,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     reference, referenceHash: reference && await hashFile(reference, signal),
     presenter,
     music,
+    ...(mixedProfile && { mixedProfile }),
     settings: {
       ...(!musicFile && pinnedMusic && { backgroundMusic: { ...pinnedMusic, volume } }),
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),

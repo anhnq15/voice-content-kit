@@ -1,3 +1,4 @@
+import { mixedProfileDirective } from './slide-options.mjs';
 import { parsePlanText } from '../adapters/ai.mjs';
 import { promptSchema } from '../contracts/index.mjs';
 import { slideContentViolations, validateTemplatePlan } from './template.mjs';
@@ -110,6 +111,7 @@ const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp)$/iu;
  */
 function assembleLegacySlidePrompt(source, template, config, repairing, editorial) {
   const fixed = [template.prompt.trim(), template.stylePrompt?.trim()].filter(Boolean).join('\n\n');
+  const profile = template.manifest.slideStyle === 'mixed-a' ? mixedProfileDirective(config.mixedProfile) : '';
   const images = [...template.assetIds].filter((id) => IMAGE_EXTENSIONS.test(template.assets[id] ?? ''))
     .filter((id) => !Object.values(template.manifest.renderer?.chibi ?? {}).includes(id))
     .map((id) => `- images/${id}${template.assets[id].match(IMAGE_EXTENSIONS)[0].toLowerCase()} — ${id}`);
@@ -124,6 +126,7 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
     ...(editorial ? [editorial] : []),
     `Source provenance: ${JSON.stringify(promptProvenance(source.provenance))}`,
     LEGACY_SLIDE_LANG + fixed,
+    ...(profile ? [profile] : []),
     ...(imageBlock ? [imageBlock] : []),
     ...correction,
   ].join('\n\n') + '\n\n';

@@ -12,6 +12,7 @@ sources:
   - src/services/template.mjs
   - src/services/artifacts.mjs
   - src/services/media/settings.mjs
+  - src/services/slide-options.mjs
   - src/services/media/ads-pack.mjs
   - src/pipeline/video.mjs
   - templates/ads-vertical/template.yaml
@@ -411,6 +412,15 @@ Cách chụp lại ảnh mẫu khi legacy đổi giao diện, cùng định dạ
 ## Mẫu Slide, Frame và HTML Tour của Studio
 
 Chạy `contentkit templates list --details --json` để xem ID, phiên bản, loại nguồn và tùy chọn Chibi. Slide có ba cách viết với ID `editorial-vertical`, `slide-mixed-a` và `slide-algorithm`. Với nguồn GitHub Trending, Voice Kit kiểm tên repo, lệnh trong README và thời lượng MP4 từ 150 đến dưới 180 giây.
+
+Mỗi run Slide mới đổi bố cục mở đầu theo thứ tự `repo-card`, `big-stat`, `terminal`, như `gen-config.mjs` của Voice UI gốc. Bố cục này là lớp vỏ của cả video: khung, kiểu chữ, màu nhấn và slide mở đầu. Voice Kit đếm số run đã có của cùng ID template trong lịch sử, chọn bố cục theo số đó, rồi ghi vào `generation.slideHero` của run và trường `hero` của plan, nên resume và render lại giữ nguyên bố cục. Video từ nguồn GitHub Trending luôn dùng `repo-card`. Plan đã có `hero`, ví dụ config nhập từ bản gốc, giữ giá trị của nó.
+
+Mẫu `slide-mixed-a` nhận thêm kiểu nội dung hỗn hợp qua `--video-settings`. Trường `mixedProfile` nhận `auto` (tự chọn theo nguồn, mặc định), `algorithm` (giải thích thuật toán), `cli` (hướng dẫn công cụ hoặc CLI) và `news` (tin công nghệ hoặc báo cáo). Ba giá trị khác `auto` thêm đúng đoạn chỉ dẫn của `src/voice/mixed-profile.mjs` bản gốc vào prompt, sau prompt phong cách Hỗn hợp A, và được ghi vào `generation.mixedProfile` của run. Template khác nhận `mixedProfile` khác `auto` thì lệnh dừng với `invalid_arguments` trước khi gọi AI. Studio hiện ô **Kiểu nội dung hỗn hợp** khi người vận hành chọn mẫu Slide Hỗn hợp A.
+
+```sh
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --text 'Cách cài và kiểm tra một công cụ dòng lệnh' --video-settings '{"mixedProfile":"cli"}' --json
+```
 
 Gallery Frame hiển thị poster và chuyển động từ chính pack. Nút **Chọn xoay vòng** chọn một mẫu cụ thể trong nhóm đang hiển thị. Studio lưu `ID@VERSION` khi tạo video hoặc lưu lịch và dùng lại lựa chọn đó khi chạy. Để lấy trang preview độc lập, chạy `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
 

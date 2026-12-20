@@ -57,3 +57,37 @@ Các clip dùng fixture. Clip Trending Kinetic Type chạy ở 3 fps và các cl
 | Voice Kit `npm run test:frame-library` | 35 đạt, bao gồm 28 ID thư viện |
 | Voice Kit `npm run test:pack` | Cài và chạy gói 731 file |
 | Studio `npm test` | 88 đạt, gồm store fixture cho tạo video và chạy lịch |
+
+## Bổ sung ngày 2026-12-20: hai lựa chọn Slide còn thiếu
+
+Lần đối chiếu Studio với Voice UI gốc `87f26b2` ngày 2026-12-20 cho thấy Frame và HTML Tour đã đủ mẫu, còn Slide thiếu hai lựa chọn. Anh AnhNQ duyệt bổ sung cả hai trên `main` của Voice Kit và Studio.
+
+| Lựa chọn | Bản gốc | Trước bản sửa | Sau bản sửa |
+|---|---|---|---|
+| Kiểu nội dung hỗn hợp của Hỗn hợp A | Ô chọn `mixed-profile` trong `voice-ui.html` (dòng 1324–1327) với `auto`, `algorithm`, `cli`, `news`. `gen-config.mjs` thêm `mixedProfileDirective` vào prompt và lưu `mixedProfile` trong config. | Voice Kit chỉ đọc `mixedProfile` khi nhập config cũ (`src/services/legacy-slides.mjs`). Template và Studio không có chỗ chọn. | `video-settings/v1` có `mixedProfile`. Với `slide-mixed-a`, prompt nhận đúng đoạn chỉ dẫn của bản gốc và run ghi `generation.mixedProfile`. Template khác bị từ chối bằng `invalid_arguments`. Studio có ô **Kiểu nội dung hỗn hợp**, chỉ hiện khi chọn Slide Hỗn hợp A. |
+| Bố cục mở đầu luân phiên | `gen-config.mjs` (dòng 480–495) xoay `repo-card`, `big-stat`, `terminal` theo con trỏ `SLIDE_TEMPLATE_CURSOR`. Video repo luôn dùng `repo-card`. | Renderer có đủ ba bố cục, nhưng run mới không đặt `hero`, nên video Slide mới luôn ra `repo-card`. | Run Slide mới đặt `generation.slideHero` theo số run của cùng template trong lịch sử, rồi ghi vào `hero` của plan. Nguồn GitHub Trending giữ `repo-card`. |
+
+Bản gốc dùng một con trỏ chung cho mọi video Slide. Voice Kit đếm theo từng ID template, giống cách HTML Tour xoay theme, vì lịch sử run đã có sẵn trong SQLite và không cần thêm file trạng thái.
+
+### Ca nghiệm thu
+
+1. `slideHeroFor` trả `repo-card`, `big-stat`, `terminal` rồi lặp lại, và schema plan nhận cả ba giá trị `hero`.
+2. Ba run `editorial-vertical` liên tiếp với ba nguồn khác nhau cho plan có `hero` lần lượt `repo-card`, `big-stat`, `terminal`. Frame đầu của ba MP4 khác nhau.
+3. Prompt `slide-mixed-a` có đoạn `# Mixed content profile: <profile>` giống từng ký tự với chỉ dẫn của bản gốc, đặt sau prompt phong cách. `auto` và template khác không có đoạn này.
+4. `contentkit run --video-settings '{"mixedProfile":"cli"}'` trên `slide-mixed-a` gửi đoạn chỉ dẫn cho Gateway, ghi `generation.mixedProfile` và xuất MP4 có tiếng. Cùng giá trị trên `editorial-vertical` dừng với `invalid_arguments` và không gọi AI.
+5. Studio nhận `videoSettings.mixedProfile` cho `slide-mixed-a`, truyền nguyên cho Voice Kit khi chạy job, và từ chối giá trị khác `auto` trên mẫu khác bằng `invalid_video_settings`.
+6. Trên trình duyệt, ô **Kiểu nội dung hỗn hợp** chỉ hiện với Slide Hỗn hợp A, có bốn lựa chọn của bản gốc. Job tạo từ Hỗn hợp A gửi `mixedProfile`, job từ Slide thường không gửi.
+
+Ca 1 đến 4 nằm cuối [tests/v14-template-parity.test.mjs](../../../tests/v14-template-parity.test.mjs). Ca 5 và phần tĩnh của ca 6 nằm trong `tests/content-workspace.test.mjs` của Studio.
+
+### Kết quả
+
+| Lệnh hoặc bước kiểm | Kết quả trên macOS, Node 25.9.0 |
+|---|---|
+| Voice Kit `npm test` | 189 đạt, 1 ca dành cho Linux được bỏ qua. Ca `wrapper SSE` của `tests/m1.test.mjs` nay kỳ vọng plan có `hero: 'repo-card'`, vì đó là run Slide đầu tiên của template. |
+| Voice Kit `npm run test:pack` | Cài và chạy gói đạt |
+| Studio `npm test` | 91 đạt |
+| Render thử ba bố cục | Ba MP4 `editorial-vertical` 360×640 cho slide mở đầu khác nhau: `repo-card` là thẻ kính, `big-stat` là tiêu đề lớn không khung, `terminal` là cửa sổ terminal có dòng `$ npx run`. |
+| Studio trên Chromium | Ô **Kiểu nội dung hỗn hợp** ẩn với Slide thường và Slide Algorithm, hiện với Slide Hỗn hợp A. Job Hỗn hợp A gửi `{"mixedProfile":"cli"}`, job Slide thường không gửi trường này. |
+
+Phần render thử chạy bằng Gateway và VieNeu fixture, chưa chạy trên `anhnq-sv` hay qua Studio thật.

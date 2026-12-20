@@ -124,7 +124,9 @@ test('wrapper SSE decodes fragmented UTF-8, CRLF, and commits only at completion
   const run = await app.generate(request);
   assert.equal(run.state, 'completed');
   assert.equal(run.attempts[0].requestId, 'request-1');
-  assert.deepEqual(JSON.parse(await readFile(join(config.paths.runsDir, run.id, 'generation', 'plan.json'))), fixturePlan);
+  // The first Slide run of the template wears the first hero skin of the legacy round-robin.
+  assert.deepEqual(JSON.parse(await readFile(join(config.paths.runsDir, run.id, 'generation', 'plan.json'))),
+    { ...fixturePlan, hero: 'repo-card' });
 });
 
 for (const [name, seen, expectedId] of [

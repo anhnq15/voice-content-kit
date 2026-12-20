@@ -8,6 +8,7 @@ import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
+import { slideHeroFor } from '../services/slide-options.mjs';
 import {
   assembleFrameHtmlPrompt, assembleFramePlanPrompt, assembleFrameStoryPrompt, assembleFrameUiReviewPrompt,
   decodeFrameHtml, decodeFramePlan, decodeFrameStory, decodeFrameUiReview, FRAME_AI_CODES, frameAiStep,
@@ -329,6 +330,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           } });
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
+        if (plan && run.generation.slideHero && !plan.hero) plan = { ...plan, hero: run.generation.slideHero };
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
@@ -904,6 +906,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
           run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous) };
         }
+        // Legacy gen-config rotates the slide hero skin per video; a GitHub repo video keeps repo-card.
+        if (template.manifest.slideStyle && !editorial) {
+          const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
+          run.generation = { ...run.generation, slideHero: slideHeroFor(previous) };
+        }
+        if (media?.mixedProfile) run.generation = { ...run.generation, mixedProfile: media.mixedProfile };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),

@@ -181,6 +181,8 @@ Wrapper hiện giới hạn prompt 12.000 ký tự, stdout theo ngưỡng 2.000.
 
 Mất phản hồi AI. Pipeline ghi attempt trước khi gửi. JSON chỉ cấp `run_id` khi có kết quả. SSE cấp ID qua `run.started` và chỉ được commit plan sau `run.completed` và schema pass. `429` của JSON và `error: busy` của SSE là trường hợp wrapper báo chưa chạy provider. Khi kết nối đứt và chưa thể chứng minh request chưa tới gateway, kể cả trước `run.started`, ghi `dispatch_unknown`, giữ ID nếu đã có và chặn `resume` tự gửi lại. Wrapper hiện chưa có tra cứu kết quả hoặc idempotency. Người dùng xác nhận gửi lại qua lựa chọn rõ ràng, và lần gửi mới có attempt riêng. Tự động nối lại cần cả tra cứu trạng thái lẫn idempotency ở wrapper. Legacy giữ quy tắc nhận kết quả riêng của adapter.
 
+Với job từ Studio, `--ai-account-policy` có thể mang `provider`, `workspaceId`, `model` tùy chọn và cặp `strategy`/`accountIds` tùy chọn. Voice Kit lấy kết nối từ profile Wrapper đang hoạt động rồi ghi snapshot cấu hình đã chọn vào run. Lựa chọn theo lượt được chuyển thành `workspace_id`, `provider`, `model` và chính sách tài khoản trong API Gateway. Lượt dùng cấu hình YAML và policy cũ theo `profileId` tiếp tục được hỗ trợ.
+
 ## Stage, run và artifact
 
 1. Resolve source. `topic` là chủ đề do người dùng đưa, `text` là nội dung tự nhập, `file` đọc `.txt`/`.md`, `url` lấy nội dung từ bài viết public. Lưu nguồn đã chuẩn hóa và provenance gồm URL cuối, tiêu đề nguồn, thời điểm lấy và hash. Chủ đề không có URL tự động chỉ sinh từ dữ liệu đã cung cấp. Tra cứu bổ sung là capability riêng của source adapter.

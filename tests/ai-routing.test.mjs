@@ -167,6 +167,29 @@ test('account policy is pinned through an uncertain dispatch and reconciled by a
   assert.equal(dispatches, 1);
 });
 
+test('Studio selects provider, model and workspace without a matching Voice Kit profile', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  delete config.aiProfiles.antigravity;
+  const policy = { provider: 'antigravity', model: 'gemini-3-flash-preview', workspaceId: 'studio-editorial' };
+  let dispatches = 0;
+  const app = createApp(config, { fetch: async (url, init) => {
+    assert.equal(String(url), 'http://127.0.0.1:8893/v1/runs');
+    assert.equal(init.headers.Authorization, 'Bearer fixture-token');
+    const { provider, model, workspace_id, account_id, account_policy } = JSON.parse(init.body);
+    assert.deepEqual({ provider, model, workspaceId: workspace_id }, policy);
+    assert.equal(account_id, undefined);
+    assert.equal(account_policy, undefined);
+    dispatches++;
+    return Response.json({ run_id: 'gateway-run', provider, text: validPlan });
+  } });
+  const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Lượt AI với cấu hình từ Studio.' } };
+  const result = await app.generate(request, { aiAccountPolicy: policy });
+  assert.equal(result.state, 'completed');
+  assert.equal(dispatches, 1);
+});
+
 test('fixed policy rejects an unexpected account and sends no requests for invalid policies', async (t) => {
   const { dir, configPath } = await makeWorkspace();
   t.after(() => rm(dir, { recursive: true, force: true }));

@@ -66,7 +66,7 @@ const help = `contentkit <command>
   preview-voice [--config PATH] --run-id ID --voice-key HASH [--json]
   purge-content [--config PATH] --run-id ID --plan-sha256 HASH [--dry-run] [--json]
   revise-draft [--config PATH] --run-id ID --plan PATH --request-id ID [--json] [--correlation-id ID]
-  regenerate-draft [--config PATH] --run-id ID --request-id ID [--json] [--correlation-id ID]
+  regenerate-draft [--config PATH] --run-id ID --request-id ID [--json] [--correlation-id ID] [--ai-account-policy JSON]
   status [--config PATH] (--run-id ID | --lookup-request-id ID) [--json] [--request-id ID]
   resume [--config PATH] --run-id ID [--resend-unknown] [--json] [--request-id ID] [--correlation-id ID]
   history [--config PATH] [--run-id ID] [--source-key KEY] [--template ID] [--status STATE]
@@ -377,7 +377,7 @@ async function main([command, ...args], ctx) {
     'preview-voice': { ...configOption, 'run-id': string, 'voice-key': string, ...v1CommonOptions },
     'purge-content': { ...configOption, 'run-id': string, 'plan-sha256': string, 'dry-run': boolean, ...v1CommonOptions },
     'revise-draft': { ...configOption, 'run-id': string, plan: string, ...v1TrackedOptions },
-    'regenerate-draft': { ...configOption, 'run-id': string, ...v1TrackedOptions },
+    'regenerate-draft': { ...configOption, 'run-id': string, ...v1TrackedOptions, 'ai-account-policy': string },
     status: { ...configOption, 'run-id': string, 'lookup-request-id': string, ...v1CommonOptions },
     resume: { ...configOption, 'run-id': string, 'resend-unknown': boolean, ...v1TrackedOptions },
     cleanup: {
@@ -417,7 +417,11 @@ async function main([command, ...args], ctx) {
 
   const config = await loadConfig(values.config);
   ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
-  if (command === 'ai-profiles') return { profiles: listAiAccountProfiles(config) };
+  if (command === 'ai-profiles') return {
+    profiles: listAiAccountProfiles(config),
+    supportsStudioRouting: config.ai.transport === 'ai-cli-wrapper',
+    ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
+  };
 
   let aiAccountPolicy;
   if (values['ai-account-policy'] !== undefined) {
@@ -509,7 +513,8 @@ async function main([command, ...args], ctx) {
         plan = JSON.parse(await readBounded(planPath, 4_000_000));
       }
       return await app.requests.withRequest({
-        requestId, command, payload: { parentRunId, plan }, correlationId, signal: abort.signal,
+        requestId, command, payload: { parentRunId, plan, ...(aiAccountPolicy && { aiAccountPolicy }) },
+        correlationId, signal: abort.signal,
         onReserved: (rec) => emitProgress?.('request.reserved', { runId: rec.runId }),
       }, async ({ record, reused, updateState }) => {
         let run = reused ? await app.tryStatus(record.runId) : null;
@@ -519,7 +524,7 @@ async function main([command, ...args], ctx) {
             run = run
               ? await app.resume(run.id, execution)
               : await app.forkDraft(parentRunId, plan, {
-                ...execution, runId: record.runId, commandRequestId: requestId,
+                ...execution, runId: record.runId, commandRequestId: requestId, aiAccountPolicy,
               });
           }
           const updated = await updateState(run.state);

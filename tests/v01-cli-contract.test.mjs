@@ -553,9 +553,11 @@ test('V01 extra: --snapshot-id lookup and redaction of secrets/sensitive paths',
 });
 
 test('V17 draft edits and regeneration preserve the parent and pin its source', async (t) => {
-  const gateway = await createMockGateway(t, async ({ res }) => {
+  let lastRequest;
+  const gateway = await createMockGateway(t, async ({ res, body }) => {
+    lastRequest = body;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ run_id: 'gw-v17', provider: 'codex', text: JSON.stringify(fixturePlan) }));
+    res.end(JSON.stringify({ run_id: 'gw-v17', provider: body.provider, text: JSON.stringify(fixturePlan) }));
   });
   const project = await createTempProject(t, { baseUrl: gateway.baseUrl });
   const invoke = async (...args) => {
@@ -591,14 +593,20 @@ test('V17 draft edits and regeneration preserve the parent and pin its source', 
   assert.deepEqual((await invoke('inspect-content', '--run-id', parentId)).data, original.data);
 
   await rm(project.inputFile);
-  const regenerated = await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate');
+  const regenerate = (...args) => invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate', ...args);
+  const policy = { provider: 'antigravity', workspaceId: 'editorial', model: 'gemini-3-flash-preview' };
+  const regenerated = await regenerate('--ai-account-policy', JSON.stringify(policy));
   assert.equal(regenerated.ok, true, JSON.stringify(regenerated));
+  assert.equal(lastRequest.provider, policy.provider);
+  assert.equal(lastRequest.workspace_id, policy.workspaceId);
+  assert.equal(lastRequest.model, policy.model);
   assert.equal(regenerated.data.lineage.parentRunId, parentId);
   assert.notEqual(regenerated.data.runId, parentId);
   const regeneratedContent = await invoke('inspect-content', '--run-id', regenerated.data.runId);
   assert.equal(regeneratedContent.data.source.text, original.data.source.text);
-  assert.equal((await invoke('regenerate-draft', '--run-id', parentId, '--request-id', 'v17-regenerate')).data.runId,
+  assert.equal((await regenerate('--ai-account-policy', JSON.stringify(policy))).data.runId,
     regenerated.data.runId);
+  assert.equal((await regenerate('--ai-account-policy', JSON.stringify({ ...policy, model: 'gemini-2.5-pro' }))).error.code, 'conflict');
   assert.equal(gateway.getCalls(), 2);
 });
 

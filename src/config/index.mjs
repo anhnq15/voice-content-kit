@@ -180,6 +180,22 @@ export function resolveAiAccountProfile(config, override) {
   if (!override || typeof override !== 'object' || Array.isArray(override)) {
     throw new Error('Expected a Voice Kit profile and account policy');
   }
+  if (Object.hasOwn(override, 'provider')) {
+    const { provider, workspaceId, model, ...accountPolicy } = override;
+    if (config.ai?.transport !== 'ai-cli-wrapper'
+      || !['codex', 'antigravity', 'claude'].includes(provider)
+      || typeof workspaceId !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(workspaceId)
+      || (model !== undefined && (typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,119}$/.test(model)))) {
+      throw new Error('Studio AI routing requires a Gateway connection, provider, workspace and valid model');
+    }
+    const hasAccountPolicy = Object.keys(accountPolicy).length > 0;
+    if (hasAccountPolicy) validate('ai-account-policy/v1', accountPolicy, 'account policy');
+    const { baseUrl, tokenEnv, timeoutSeconds, stream } = config.ai;
+    return {
+      transport: 'ai-cli-wrapper', baseUrl, tokenEnv, timeoutSeconds, stream, provider, workspaceId,
+      ...(model && { model }), ...(hasAccountPolicy && { accountPolicy }),
+    };
+  }
   const { profileId, ...accountPolicy } = override;
   const profile = typeof profileId === 'string' && Object.hasOwn(config.aiProfiles ?? {}, profileId)
     ? config.aiProfiles[profileId] : undefined;

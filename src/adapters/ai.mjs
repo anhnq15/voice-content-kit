@@ -133,7 +133,8 @@ export function createGateway(fetchFn = fetch) {
       : policy.strategy === 'fixed' ? { account_id: policy.accountIds[0] }
         : { account_policy: { strategy: policy.strategy, account_ids: policy.accountIds } };
     const body = wrapper
-      ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt, stream: profile.stream, ...account }
+      ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt,
+        stream: profile.stream, ...(profile.model && { model: profile.model }), ...account }
       : { model: profile.model, messages: [{ role: 'user', content: prompt }], stream: profile.stream };
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;

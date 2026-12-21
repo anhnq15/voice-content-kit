@@ -512,3 +512,5 @@ Cập nhật ngày 2026-12-19. Phần 0 đến Phần 5 đã làm trên nhánh `
 | 4 | 3.1 đến 3.3 | Video `repo-frame` |
 | 5 | 4.1 đến 4.4 | Contact sheet 28 pack |
 | 6 | 5.1 đến 5.3 | Nghiệm thu trên `anhnq-sv` |
+
+V15 và V16 đã merge vào `main` qua `78a0b2e`. Hồi quy tại `7ab4eca` đạt 195 ca trên macOS, bỏ qua ca Chromium chỉ chạy trên Linux. [Trạng thái](../02-status.md)

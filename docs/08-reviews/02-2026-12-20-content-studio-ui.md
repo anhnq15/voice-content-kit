@@ -160,3 +160,7 @@ Làm từng đợt với fixture và dữ liệu tạm. Trước khi triển kha
 Ghi ca kiểm, viewport, trạng thái fixture và bằng chứng bàn phím hoặc ảnh chụp vào hồ sơ nghiệm thu của task Studio.
 
 Đối chiếu tĩnh tại các checkout Studio `e0730bb`, Voice Kit `2b71ae8`, Gateway `7879a6d` và Publisher `ba5ef48`.
+
+## Kiểm tra lại UI trên source ngày 2026-12-21
+
+S14–S17 đã có trên `main` của Studio. Bản sửa dùng viền focus màu sáng ở menu nền tối. Chrome đạt ở 375, 768, 1440 CSS px và zoom thật 200%. Cây trợ năng hiển thị đúng tên hộp thoại và tên tab. Nghiệm thu bằng trình đọc màn hình và nghiệm thu trên máy đích vẫn mở. [Kết quả Chrome](../../../content-studio-ui/docs/07-implementation/08-evidence/02-s14-local-acceptance.md)

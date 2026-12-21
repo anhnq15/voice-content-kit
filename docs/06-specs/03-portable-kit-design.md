@@ -183,6 +183,8 @@ Mất phản hồi AI. Pipeline ghi attempt trước khi gửi. JSON chỉ cấp
 
 Với job từ Studio, `--ai-account-policy` có thể mang `provider`, `workspaceId`, `model` tùy chọn và cặp `strategy`/`accountIds` tùy chọn. Voice Kit lấy kết nối từ profile Wrapper đang hoạt động rồi ghi snapshot cấu hình đã chọn vào run. Lựa chọn theo lượt được chuyển thành `workspace_id`, `provider`, `model` và chính sách tài khoản trong API Gateway. Lượt dùng cấu hình YAML và policy cũ theo `profileId` tiếp tục được hỗ trợ.
 
+Hợp đồng danh sách tài khoản nhận `targets` có `accountId`, `provider` và model. Khi Studio đã chọn tài khoản theo cursor xoay vòng, Voice Kit ghim target đó như chế độ mặc định. Với danh sách ưu tiên, từng target tạo một candidate riêng, kể cả khi chung provider. Replay đối chiếu bằng candidate và Gateway attempt để tránh gửi lại khi trạng thái chưa xác định.
+
 ## Stage, run và artifact
 
 1. Resolve source. `topic` là chủ đề do người dùng đưa, `text` là nội dung tự nhập, `file` đọc `.txt`/`.md`, `url` lấy nội dung từ bài viết public. Lưu nguồn đã chuẩn hóa và provenance gồm URL cuối, tiêu đề nguồn, thời điểm lấy và hash. Chủ đề không có URL tự động chỉ sinh từ dữ liệu đã cung cấp. Tra cứu bổ sung là capability riêng của source adapter.

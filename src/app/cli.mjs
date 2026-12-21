@@ -5,7 +5,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
-import { listAiAccountProfiles, resolveAiAccountProfile } from '../config/index.mjs';
+import { listAiAccountProfiles, resolveAiAccountProfiles } from '../config/index.mjs';
 import {
   CliError,
   assertValidId,
@@ -420,6 +420,7 @@ async function main([command, ...args], ctx) {
   if (command === 'ai-profiles') return {
     profiles: listAiAccountProfiles(config),
     supportsStudioRouting: config.ai.transport === 'ai-cli-wrapper',
+    supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -427,7 +428,7 @@ async function main([command, ...args], ctx) {
   if (values['ai-account-policy'] !== undefined) {
     try {
       aiAccountPolicy = JSON.parse(values['ai-account-policy']);
-      resolveAiAccountProfile(config, aiAccountPolicy);
+      resolveAiAccountProfiles(config, aiAccountPolicy);
     } catch {
       throw new CliError('invalid_ai_account_policy', 'Invalid --ai-account-policy', { exitCode: 2, retryable: false });
     }

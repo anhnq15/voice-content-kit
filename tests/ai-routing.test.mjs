@@ -190,6 +190,31 @@ test('Studio selects provider, model and workspace without a matching Voice Kit 
   assert.equal(dispatches, 1);
 });
 
+test('Studio priority tries each named account and model across providers after a confirmed failure', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  const targets = [
+    { accountId: 'codex-first', provider: 'codex', model: 'gpt-6.3-astra' },
+    { accountId: 'codex-second', provider: 'codex', model: 'gpt-6.2-sol' },
+    { accountId: 'agy-fallback', provider: 'antigravity', model: 'gemini-helium-high' },
+  ];
+  const seen = [];
+  const app = createApp(config, { fetch: async (_url, init) => {
+    const { account_id, provider, model } = JSON.parse(init.body);
+    seen.push({ accountId: account_id, provider, model });
+    if (provider === 'codex') return Response.json({ detail: { code: 'provider_failed' } }, { status: 502 });
+    return Response.json({ run_id: 'gateway-ok', account_id, provider, text: validPlan });
+  } });
+  const source = { kind: 'text', value: 'Ba tài khoản độc lập, mỗi tài khoản có cấu hình model riêng.' };
+  const result = await app.generate({ template: 'editorial-vertical', language: 'vi', source }, {
+    aiAccountPolicy: { strategy: 'priority', workspaceId: 'content-generation', targets },
+  });
+  assert.equal(result.state, 'completed');
+  assert.deepEqual(seen, targets);
+  assert.deepEqual(result.attempts.map(({ profileId }) => profileId), targets.map(({ accountId }) => accountId));
+});
+
 test('fixed policy rejects an unexpected account and sends no requests for invalid policies', async (t) => {
   const { dir, configPath } = await makeWorkspace();
   t.after(() => rm(dir, { recursive: true, force: true }));

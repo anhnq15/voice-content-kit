@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
-import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, resolveAiAccountProfile, tokenFor } from '../config/index.mjs';
+import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, resolveAiAccountProfiles, tokenFor } from '../config/index.mjs';
 import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
@@ -977,8 +977,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
   async function start(request, options = {}, video, pinned) {
     if (!pinned) validate('request/v1', request, 'request');
-    const selectedProfile = options.aiAccountPolicy === undefined
-      ? undefined : resolveAiAccountProfile(config, options.aiAccountPolicy);
+    const studioTargets = options.aiAccountPolicy?.targets;
+    const selectedProfiles = options.aiAccountPolicy === undefined
+      ? undefined : resolveAiAccountProfiles(config, options.aiAccountPolicy);
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
@@ -994,8 +995,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
     }
     const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
-    const configured = selectedProfile ? [selectedProfile]
-      : (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
+    const configured = selectedProfiles ??
+      (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
@@ -1060,7 +1061,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       lineage = reservation.lineage ?? null;
     }
 
-    const candidates = selectedProfile ? [selectedProfile] : await selectAiCandidates(config, options.signal);
+    const candidates = selectedProfiles ?? await selectAiCandidates(config, options.signal);
     let id;
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
@@ -1078,8 +1079,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),
-          ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
-          ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
+          ...(studioTargets ? {
+            failoverAllowlist: [...DEFAULT_FAILOVER_ALLOWLIST, 'account_disabled', 'account_not_found'],
+            maxFailovers: candidates.length - 1,
+          } : {
+            ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
+            ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
+          }),
           ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),
         };
         if (media) run.video = await videoState(media, dir);

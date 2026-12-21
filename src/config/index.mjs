@@ -206,6 +206,24 @@ export function resolveAiAccountProfile(config, override) {
   return { ...profile, accountPolicy };
 }
 
+export function resolveAiAccountProfiles(config, policy) {
+  if (!Object.hasOwn(policy ?? {}, 'targets')) return [resolveAiAccountProfile(config, policy)];
+  const { strategy, workspaceId, targets } = policy;
+  if (!Array.isArray(targets) || targets.length < 1 || targets.length > 64
+    || (strategy === 'priority' ? targets.length < 2
+      : !['default', 'round-robin'].includes(strategy) || targets.length !== 1)
+    || !targets.every((target) => target && typeof target.accountId === 'string')
+    || new Set(targets.map(({ accountId }) => accountId)).size !== targets.length) {
+    throw new Error('Invalid Studio account targets');
+  }
+  return targets.map(({ accountId, provider, model }) => ({
+    ...resolveAiAccountProfile(config, {
+      provider, workspaceId, model, strategy: 'fixed', accountIds: [accountId],
+    }),
+    profileId: accountId,
+  }));
+}
+
 export function tokenFor(profile, env) {
   if (!profile.tokenEnv) return undefined;
   const token = Object.hasOwn(env, profile.tokenEnv) ? env[profile.tokenEnv] : undefined;

@@ -18,3 +18,7 @@ Tra quy tắc đọc nguồn, dedup, failover, render và dọn artifact của V
 3. [Thiết kế portable kit](03-portable-kit-design.md). Ranh giới service, template và artifact từ đợt tách kit.
 
 [Theo dõi triển khai](../07-implementation/00-README.md) ghi task còn mở, merge SHA và nơi tra hồ sơ đã nghiệm thu.
+
+## V19 · Kế hoạch tích hợp Studio ngày 22/12/2026
+
+[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Đã triển khai và kiểm local. Chưa phát hành hoặc xác minh quyền chạy trên máy đích.

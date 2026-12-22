@@ -75,6 +75,9 @@ export async function publicAddress(input, lookupFn, signal) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new SourceSecurityError('Source URL must be HTTP(S) without credentials');
   }
+  if ([...url.searchParams.keys()].some(key => /(?:token|secret|password|api[_-]?key|signature|credential|authorization)/i.test(key))) {
+    throw new SourceSecurityError('Source URL must not include credentials');
+  }
   url.hash = '';
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (host === 'localhost' || /\.(localhost|local|internal)$/i.test(host)) {
@@ -190,9 +193,9 @@ function createChromiumResourceLoader(page, { settings, lookupFn, request, budge
   };
 }
 
-async function readPage(input, { lookupFn, request, signal, budget }) {
+async function readPage(input, { lookupFn, request, signal, budget, maxRedirects = 4 }) {
   let current = input;
-  for (let redirects = 0; redirects <= 4; redirects++) {
+  for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     const { url, address } = await publicAddress(current, lookupFn, signal);
     const response = await request(url, address, signal);
     try {
@@ -809,9 +812,90 @@ export function createSourceService(config, dependencies = {}) {
     return { items };
   }
 
+  // Read only direct HTTP content. Never launch Chromium, AI or third-party readers during preview.
+  async function previewSource(input, { signal, select = false } = {}) {
+    const { kind, value, limit = 10, research, sourceRef, itemId, expectedDigest } = input;
+    const invalid = () => { throw new CliError('invalid_arguments', 'Invalid source preview request', { exitCode: 2 }); };
+    if (!select && research && !kind && !sourceRef) {
+      if (typeof research.topic !== 'string' || !research.topic.trim() || research.topic.length > 300
+          || typeof research.category !== 'string' || research.category.length > 80) invalid();
+      return { selectionMode: 'research', items: [], warnings: [], research: { topic: research.topic, category: research.category } };
+    }
+    if (!select && sourceRef && !kind && !research) {
+      if (typeof sourceRef !== 'string' || !/^[a-zA-Z0-9_.-]{1,100}$/.test(sourceRef)) invalid();
+      return { selectionMode: 'collector', items: [], warnings: ['resolved_at_collect'], sourceRef };
+    }
+    if (sourceRef || research || !['url', 'rss-url'].includes(kind) || typeof value !== 'string'
+        || !Number.isInteger(limit) || limit < 1 || limit > 10) invalid();
+    const timeout = deadline(signal, 10000);
+    const budget = createReadBudget(PAGE_LIMIT);
+    const pageFor = url => withUrlBudget(() => readPage(url, { lookupFn, request, signal: timeout, budget, maxRedirects: 3 }));
+    try {
+      const page = await pageFor(value);
+      const feed = kind === 'rss-url';
+      if (feed && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(page.body)) throw new SourceSecurityError('Invalid XML declaration');
+      const entries = feed ? parseFeedXml(page.body).items.slice(0, limit) : [{ link: value }];
+      const items = [];
+      const warnings = [];
+      for (const entry of entries) {
+        const id = sha256(json([value, entry.guid || entry.link || entry.title]));
+        if (select && id !== itemId) continue;
+        let article = feed ? null : page;
+        if (feed && entry.link) {
+          try {
+            article = await pageFor(entry.link);
+          } catch (error) {
+            if (select || error instanceof SourceSecurityError) throw error;
+            warnings.push('article_unavailable');
+            if (timeout.aborted || budget.exhausted) break;
+            continue;
+          }
+        }
+        const parsed = !article ? { title: entry.title, text: formatRssText(entry) }
+          : article.type === 'text/plain' ? { text: normalizeSourceText(article.body) } : extractHtml(article.body);
+        const text = parsed.isLoginWall ? '' : parsed.text || formatRssText(entry);
+        const title = (parsed.title || entry.title || text.split('\n')[0]).slice(0, 200);
+        const digest = sha256(json([id, entry, title, text, article?.finalUrl]));
+        const ready = text.length >= MIN_READABLE_CHARS;
+        if (!select) {
+          items.push({ itemId: id, digest, title, excerpt: buildExcerpt(text), publishedAt: entry.publishedAt ?? null, ready });
+          continue;
+        }
+        if (digest !== expectedDigest) continue;
+        if (!ready) throw new CliError('source_unavailable', 'Selected source is not readable');
+        const fetchedAt = new Date().toISOString();
+        const sourceHash = sha256(text);
+        const reader = article ? 'http' : 'rss';
+        const finalUrl = article ? canonicalizeUrl(article.finalUrl) : null;
+        const snapshot = {
+          schemaVersion: 1, snapshotId: 'snap-' + randomUUID(), sourceKey: finalUrl || entry.guid || id,
+          kind: article ? 'url' : 'text', state: 'ready', sourceHash, sha256: sourceHash, text,
+          textBytes: Buffer.byteLength(text), fetchedAt, reader,
+          provenance: { title, fetchedAt, reader, originalUrl: entry.link || null, finalUrl,
+            ...(feed && { feedUrl: page.finalUrl }), fallbackReason: null, reasonCode: null,
+            citations: [{ url: finalUrl || page.finalUrl, role: article ? 'article' : 'feed', excerpt: buildExcerpt(text) }] },
+        };
+        await writeVerifiedSnapshot(snapshotsDir, snapshot);
+        return { items: [formatSnapshotItem(snapshot)] };
+      }
+      if (select) throw new CliError('source_changed', 'Preview the source again before collecting');
+      if (items.some(i => !i.ready)) warnings.push('needs_review');
+      return { selectionMode: 'item', items, warnings: [...new Set(warnings)] };
+    } catch (error) {
+      if (error instanceof CliError) throw error;
+      if (error instanceof SourceSecurityError) throw new CliError('source_blocked', 'Source URL is not permitted');
+      throw new CliError('source_unavailable', 'Unable to read the selected source');
+    }
+  }
+
   async function collect(input, { signal, onEvent } = {}) {
     signal?.throwIfAborted();
     onEvent?.('collect.started');
+    if (input.itemId !== undefined || input.expectedDigest !== undefined) {
+      const result = await previewSource(input, { signal, select: true });
+      onEvent?.('collect.completed');
+      return result;
+    }
     let result;
 
     if (input.kind === 'file') {
@@ -982,6 +1066,7 @@ export function createSourceService(config, dependencies = {}) {
     return { kind: source.kind, sourceKey, sourceHash, provenance, text, sha256: sourceHash };
   }
 
+  resolveSource.preview = previewSource;
   resolveSource.collect = collect;
   resolveSource.getSnapshot = (snapshotId, options) => loadSnapshot(snapshotsDir, snapshotId, { allowNeedsReview: true, ...options });
   resolveSource.formatSnapshotItem = formatSnapshotItem;

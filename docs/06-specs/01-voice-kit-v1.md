@@ -54,3 +54,11 @@ Timer chỉ xét run mồ côi đã xác minh, không còn claim hoặc tham chi
 | `VCK-A03` | Fixture 2 provider ghi `dispatch_unknown` và giữ số lượt gọi bằng 1 nếu mất phản hồi chưa được đối soát. |
 | `VCK-A04` | MP4, sidecar và manifest khớp hash. Voice ref và model-default chạy theo cấu hình, `ffprobe` đối chiếu định dạng và thời lượng với fixture. |
 | `VCK-A05` | Cleanup dry-run không ghi dữ liệu. Dọn tiếp sau gián đoạn, không xóa input chung hoặc artifact còn pin và giữ dedup sau khi hoàn tất. |
+
+## V19 · Thiết lập từ Studio
+
+CLI validate-profile, profile-save và preview-source nhận JSON qua stdin, dùng --config, --request-id và --json. Lệnh kiểm trả checks.tts, checks.aiConfigured, checks.captionsConfigured, checks.runPermission. Gateway cũ hoặc không truy cập được có thể trả unknown. Phân biệt với denied và allowed. Không xem kiểm tra cục bộ là bằng chứng gọi AI thành công.
+
+profile-save nhận profileId, expectedRevision và patch cho voiceProfile, engine, aiProfileId. Cùng requestId và nội dung trả lại revision đã ghi. Khi chạy, ghim --profile-id và --profile-revision. Lưu phiên bản trong studio-profiles.v1.json cạnh thư mục runs, cần sao lưu cùng state. Không hạ phiên bản kit khi còn job đòi hỏi phiên bản profile.
+
+preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector được phân giải ở collect. Nghiên cứu chỉ trả thông tin đề tài khi xem thử. collect --selected-source-stdin nhận kind, value, itemId và expectedDigest. Khi dữ liệu thay đổi, source_changed buộc chọn lại. Không dùng thông tin xác thực trong URL. Tham khảo [ca kiểm V19](../../tests/v19-studio.test.mjs).

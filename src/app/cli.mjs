@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { studioProfile } from '../services/studio-profiles.mjs';
+import { createSourceService } from '../services/source.mjs';
+import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
@@ -42,6 +45,9 @@ const help = `contentkit <command>
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--json] [--request-id ID] [--correlation-id ID]
+  preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
+  collect selection: --item-id ID --expected-digest HEX
+  run/generate profile: --profile-id ID --profile-revision N
   ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
@@ -255,7 +261,7 @@ async function main([command, ...args], ctx) {
           default: config.tts.defaultProfileByLanguage?.[profile.language] === id,
           ...(profile.voice.kind === 'reference' && { referenceName: basename(profile.voice.audioPath) }),
         }));
-        return { templates: list, voiceProfiles, chibiProfiles: true, videoSettingsSchema,
+        return { templates: list, voiceProfiles, studioSourcePreview: true, chibiProfiles: true, videoSettingsSchema,
           wordCaptions: Boolean(config.tools.whisperBin && config.captions?.modelPath) };
       }
       return ctx.jsonMode ? { templates: list } : list;
@@ -325,9 +331,14 @@ async function main([command, ...args], ctx) {
     });
   }
 
+  const profileFlags = { 'profile-id': string, 'profile-revision': string };
   const definitions = {
+    'validate-profile': { ...configOption, ...v1CommonOptions },
+    'profile-save': { ...configOption, ...v1CommonOptions },
+    'preview-source': { ...configOption, ...v1CommonOptions },
     doctor: { ...configOption, ...v1CommonOptions },
     collect: {
+      'item-id': string, 'expected-digest': string, 'selected-source-stdin': boolean,
       ...configOption,
       file: string,
       url: string,
@@ -357,8 +368,8 @@ async function main([command, ...args], ctx) {
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
-    generate: { ...configOption, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
-    run: { ...configOption, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions },
+    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
+    run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions },
     render: {
       ...configOption,
       ...templateOptions,
@@ -417,6 +428,28 @@ async function main([command, ...args], ctx) {
 
   const config = await loadConfig(values.config);
   ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  if (['validate-profile', 'profile-save', 'preview-source'].includes(command)) {
+    let input;
+    try {
+      input = JSON.parse(await readResponse(process.stdin, 16384));
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error();
+    } catch {
+      throw new CliError('invalid_arguments', 'Expected a JSON object on stdin (max 16 KiB)', { exitCode: 2 });
+    }
+    if (command === 'preview-source') return createSourceService(config).preview(input);
+    return studioProfile(config, input, { save: command === 'profile-save', requestId: providedRequestId, checkGateway: true });
+  }
+  let profileRef;
+  if (values['profile-id'] !== undefined || values['profile-revision'] !== undefined) {
+    profileRef = { profileId: required(values, 'profile-id'), revision: Number(required(values, 'profile-revision')) };
+    const report = await studioProfile(config, profileRef);
+    if (!report.valid) throw new CliError('profile_unavailable', 'Profile dependency unavailable');
+    const { voiceProfile, aiProfileId } = report.selection;
+    values['voice-profile'] ??= voiceProfile;
+    config.ai = config.aiRouting.candidates.find(c => c.profileId === aiProfileId);
+    config.aiRouting = { ...config.aiRouting, candidates: [config.ai], strategy: 'fixed' };
+    config.aiProfilePinned = true;
+  }
   if (command === 'ai-profiles') return {
     profiles: listAiAccountProfiles(config),
     supportsStudioRouting: config.ai.transport === 'ai-cli-wrapper',
@@ -539,6 +572,18 @@ async function main([command, ...args], ctx) {
     }
 
     if (command === 'collect') {
+      if (values['selected-source-stdin']) {
+        try {
+          const input = JSON.parse(await readResponse(process.stdin, 16384));
+          if (!['url','rss-url'].includes(input.kind) || typeof input.value !== 'string'
+              || values[input.kind] !== undefined || !input.itemId || !input.expectedDigest) throw new Error();
+          values[input.kind] = input.value;
+          values['item-id'] = input.itemId;
+          values['expected-digest'] = input.expectedDigest;
+        } catch {
+          throw new CliError('invalid_arguments', 'Expected a selected source on stdin', { exitCode: 2 });
+        }
+      }
       const directFlags = ['file', 'url', 'rss-url', 'rss-file'].filter((key) => values[key] !== undefined);
       const isCollectorMode = values.collector !== undefined || values['collector-config'] !== undefined;
       const modeCount = directFlags.length + (isCollectorMode ? 1 : 0);
@@ -605,6 +650,15 @@ async function main([command, ...args], ctx) {
           kind: flag,
           value: (flag === 'file' || flag === 'rss-file') ? resolve(values[flag]) : values[flag],
         };
+      }
+      if (values['item-id'] !== undefined || values['expected-digest'] !== undefined) {
+        if (!['url', 'rss-url'].includes(input.kind) ||
+            ![values['item-id'], values['expected-digest']].every(v => /^[a-f0-9]{64}$/.test(v))) {
+          throw new CliError('invalid_arguments', 'Expected URL and preview item ID and digest', { exitCode: 2 });
+        }
+        input.itemId = values['item-id'];
+        input.expectedDigest = values['expected-digest'];
+        normalizedPayload = { ...input };
       }
       const onCollectEvent = emitProgress ? (stage) => emitProgress(stage) : undefined;
       const collected = await app.collect(input, {
@@ -818,6 +872,7 @@ async function main([command, ...args], ctx) {
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const runOptions = {
+      profileRef,
       aiAccountPolicy,
       signal: abort.signal,
       musicFile,
@@ -1017,6 +1072,7 @@ async function main([command, ...args], ctx) {
         value: kind === 'file' ? resolve(values[flag]) : values[flag],
       },
       language: requestPayload.language,
+      ...(profileRef && { profileRef }),
       ...(aiAccountPolicy && { aiAccountPolicy }),
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,

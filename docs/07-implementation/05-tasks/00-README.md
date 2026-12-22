@@ -16,3 +16,5 @@ Các task Voice Kit của đợt 3 đã chuyển vào [hồ sơ đã nghiệm th
 [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.
 
 - [V17. Phiên bản nội dung cho Content Studio](03-V17.md)
+
+- [V19 · Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) (dự thảo)

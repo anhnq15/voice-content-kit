@@ -101,7 +101,8 @@ function normalizeCollectPayload(input, config) {
   if (input?.kind === 'file' || input?.kind === 'rss-file') {
     return { kind: input.kind, value: resolve(config.cwd, input.value) };
   }
-  return { kind: input?.kind, value: input?.value };
+  return { kind: input?.kind, value: input?.value,
+    ...(input?.itemId && { itemId: input.itemId, expectedDigest: input.expectedDigest }) };
 }
 
 export function createApp(config, dependencies = {}) {

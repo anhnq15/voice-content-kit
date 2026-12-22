@@ -1,3 +1,4 @@
+import { studioProfile } from '../services/studio-profiles.mjs';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -823,6 +824,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (stored.state === 'cleaned' && !stored.artifacts) {
           throw new CliError('content_unavailable', 'Content has been purged', { exitCode: 3 });
         }
+        const pin = await readBounded(join(artifacts.runPath(id), 'studio-profile.json'), 1024)
+          .catch(error => { if (error.code !== 'ENOENT') throw error; });
+        if (pin && !(await studioProfile(config, JSON.parse(pin))).valid) {
+          throw new CliError('profile_unavailable', 'Pinned profile dependency unavailable');
+        }
         const run = await runGeneration(stored, options);
         const finalRun = run.video ? await resumeVideo(run, artifacts, config, options) : run;
         syncHistory(finalRun, options);
@@ -1065,6 +1071,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let id;
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
+        if (options.profileRef) await atomicWrite(join(dir, 'studio-profile.json'), json(options.profileRef));
         if (editorial) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;

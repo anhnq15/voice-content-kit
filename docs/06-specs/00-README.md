@@ -21,4 +21,4 @@ Tra quy tắc đọc nguồn, dedup, failover, render và dọn artifact của V
 
 ## V19 · Kế hoạch tích hợp Studio ngày 22/12/2026
 
-[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Đã triển khai và kiểm local. Chưa phát hành hoặc xác minh quyền chạy trên máy đích.
+[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Bản fd43bbf có trong gói đang chạy trên anhnq-sv. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng.

@@ -62,3 +62,5 @@ CLI validate-profile, profile-save và preview-source nhận JSON qua stdin, dù
 profile-save nhận profileId, expectedRevision và patch cho voiceProfile, engine, aiProfileId. Cùng requestId và nội dung trả lại revision đã ghi. Khi chạy, ghim --profile-id và --profile-revision. Lưu phiên bản trong studio-profiles.v1.json cạnh thư mục runs, cần sao lưu cùng state. Không hạ phiên bản kit khi còn job đòi hỏi phiên bản profile.
 
 preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector được phân giải ở collect. Nghiên cứu chỉ trả thông tin đề tài khi xem thử. collect --selected-source-stdin nhận kind, value, itemId và expectedDigest. Khi dữ liệu thay đổi, source_changed buộc chọn lại. Không dùng thông tin xác thực trong URL. Tham khảo [ca kiểm V19](../../tests/v19-studio.test.mjs).
+
+**Đối chiếu V19 ngày 22/12/2026.** Gói studio-9ce13bd-fd43bbf-20261222T132535 trên anhnq-sv ghim fd43bbf. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng. Đã khôi phục thử DB lịch sử schema 1 ở vùng tách biệt, checksum khớp. Khi status theo requestId trả not_found, Studio giữ job chờ đối soát. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB.

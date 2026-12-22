@@ -69,6 +69,10 @@ Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường ch�
 
 ## V19 · Kế hoạch tích hợp Studio ngày 22/12/2026
 
-[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Đã triển khai và kiểm local. Chưa phát hành hoặc xác minh quyền chạy trên máy đích.
+[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Bản fd43bbf có trong gói đang chạy trên anhnq-sv. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng.
 
 V19 trên nền d1705d7. npm test có 201 đạt, 0 lỗi, 1 bỏ qua do V07 cần sandbox Chromium Linux. Đã kiểm chọn đúng bài RSS, thay đổi digest, chặn redirect nội bộ, revision và replay. Studio kiểm CLI thật với nghiên cứu, địa chỉ chặn và profile thiếu điều kiện. Chưa chạy trên máy đích.
+
+**Đối chiếu V19 ngày 22/12/2026.** Gói studio-9ce13bd-fd43bbf-20261222T132535 trên anhnq-sv ghim fd43bbf. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng. Đã khôi phục thử DB lịch sử schema 1 ở vùng tách biệt, checksum khớp. Khi status theo requestId trả not_found, Studio giữ job chờ đối soát. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB.
+
+Bộ npm test local đạt 203/204, bỏ qua một ca Chromium Linux. Chạy riêng tests/v07-chromium-reader.test.mjs trên bản sao fd43bbf tại anhnq-sv đạt 8/8, gồm ca sandbox bị bỏ qua trên macOS. Đã đo bốn lượt Slide 720×1280 ở 24 fps với VieNeu, xem biên bản S07 của Studio.

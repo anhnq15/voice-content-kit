@@ -226,6 +226,16 @@ async function readPage(input, { lookupFn, request, signal, budget, maxRedirects
   throw new Error('Source exceeds four redirects');
 }
 
+/** `fetch`-shaped view of the public page reader, for callers that only need the body. */
+export function createPublicFetch({ lookupFn = lookup, request = pinnedRequest, timeoutMs = 15_000 } = {}) {
+  return async (input, { signal } = {}) => {
+    const page = await readPage(input, { lookupFn, request, signal: deadline(signal, timeoutMs) });
+    const response = new Response(page.body, { headers: { 'content-type': page.type || 'text/plain' } });
+    Object.defineProperty(response, 'url', { value: page.finalUrl });
+    return response;
+  };
+}
+
 function extractHtml(body) {
   const $ = load(body);
   const documents = $('script[type="application/ld+json"]').toArray().flatMap((element) => {

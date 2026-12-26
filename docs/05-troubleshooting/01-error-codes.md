@@ -66,6 +66,12 @@ Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có m
 | `layout_violation` | 4 | Trang do AI sinh vẫn sai bố cục sau các lần sửa. | Rút ngắn nguồn rồi tạo lượt mới. |
 | `execution_error` | 4 | Lỗi thực thi chưa có mã riêng. | Đọc `error.message` và trạng thái run. |
 
+## Gom tín hiệu xu hướng
+
+| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+|---|---|---|---|
+| `trend_no_signals` | 4 | Không adapter nào của `trends collect` trả tín hiệu. | Đọc `error.details.warnings` để biết từng nguồn lỗi gì, sửa rồi chạy lại. [Mã cảnh báo](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng) |
+
 ## Nguồn
 
 | Mã | Mã thoát | Nguyên nhân | Cách xử lý |

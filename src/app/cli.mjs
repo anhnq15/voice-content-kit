@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { studioProfile } from '../services/studio-profiles.mjs';
 import { createSourceService } from '../services/source.mjs';
+import { collectTrends } from '../pipeline/trends-collect.mjs';
 import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -44,6 +45,8 @@ const help = `contentkit <command>
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
+          [--json] [--request-id ID] [--correlation-id ID]
+  trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
   preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
   collect selection: --item-id ID --expected-digest HEX
@@ -267,6 +270,29 @@ async function main([command, ...args], ctx) {
       return ctx.jsonMode ? { templates: list } : list;
     }
     throw new Error('Expected templates list, check or preview');
+  }
+
+  if (command === 'trends') {
+    const [action, ...flags] = args;
+    if (action !== 'collect') throw new CliError('invalid_arguments', 'Expected trends collect', { exitCode: 2 });
+    const values = options(flags, {
+      ...configOption, 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions,
+    });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    const correlationId = values['correlation-id'] !== undefined
+      ? assertValidId('correlation-id', values['correlation-id'])
+      : undefined;
+    const config = await loadConfig(values.config);
+    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
+    return collectTrends(config, {
+      trendsConfig: values['trends-config'],
+      performance: values.performance,
+      researchWorkspace: values['research-workspace'],
+      requestId: ctx.requestId,
+      correlationId,
+      onEvent: emit ? (stage) => emit(stage) : undefined,
+    });
   }
 
   if (command === 'history') {

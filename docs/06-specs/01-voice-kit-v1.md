@@ -64,3 +64,7 @@ profile-save nhận profileId, expectedRevision và patch cho voiceProfile, engi
 preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector được phân giải ở collect. Nghiên cứu chỉ trả thông tin đề tài khi xem thử. collect --selected-source-stdin nhận kind, value, itemId và expectedDigest. Khi dữ liệu thay đổi, source_changed buộc chọn lại. Không dùng thông tin xác thực trong URL. Tham khảo [ca kiểm V19](../../tests/v19-studio.test.mjs).
 
 **Đối chiếu V19 ngày 22/12/2026.** Gói studio-9ce13bd-fd43bbf-20261222T132535 trên anhnq-sv ghim fd43bbf. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng. Đã khôi phục thử DB lịch sử schema 1 ở vùng tách biệt, checksum khớp. Khi status theo requestId trả not_found, Studio giữ job chờ đối soát. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB.
+
+## V20 · Gom tín hiệu xu hướng
+
+`contentkit trends collect` chạy các adapter tín hiệu và ghi một gói bằng chứng theo `trend-evidence.v1`. Một adapter lỗi chỉ sinh cảnh báo. Lệnh trả `trend_no_signals` và không ghi gói khi không adapter nào có tín hiệu. Cùng `--request-id` và cùng tham số trả lại gói cũ. API key của YouTube chỉ đọc từ `CONTENTKIT_YOUTUBE_API_KEY` và không nằm trong gói, log hay `url` của tín hiệu. [Luồng và giới hạn](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng)

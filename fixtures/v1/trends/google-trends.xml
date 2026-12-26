@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss">
+  <channel>
+    <title>Daily Search Trends</title>
+    <link>https://trends.google.com/trending/rss?geo=VN</link>
+    <item>
+      <title>mô hình AI mới</title>
+      <ht:approx_traffic>2,000+</ht:approx_traffic>
+      <pubDate>Fri, 25 Dec 2026 20:00:00 -0800</pubDate>
+      <ht:news_item>
+        <ht:news_item_title>Ra mắt mô hình mới</ht:news_item_title>
+        <ht:news_item_url>https://news.example.com/model</ht:news_item_url>
+      </ht:news_item>
+    </item>
+    <item>
+      <title>giá vàng</title>
+      <ht:approx_traffic>100+</ht:approx_traffic>
+      <pubDate>Fri, 25 Dec 2026 19:00:00 -0800</pubDate>
+    </item>
+  </channel>
+</rss>

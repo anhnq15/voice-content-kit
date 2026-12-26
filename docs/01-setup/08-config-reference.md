@@ -175,3 +175,14 @@ Danh sách renderer nhận `editorial-slides`, `html-tour`, `frame`, `ads-video`
 | `ai.profiles.*.projectRef` | Không có | Tên project gửi cho Gateway, chỉ dùng với `chat-completions`. |
 | `ai.profiles.*.settleSeconds` | 45 | Thời gian im lặng trước khi kết thúc luồng SSE, chỉ dùng với `chat-completions`. |
 | `ai.profiles.*.completeSettleSeconds` | 8 | Thời gian im lặng khi nội dung đã đủ, chỉ dùng với `chat-completions`. |
+
+## Gom tín hiệu xu hướng
+
+Các khoá này là giá trị mặc định khi dùng Voice Kit độc lập. Khi có `--trends-config`, `geo` và `adapters` lấy từ file đó. API key của YouTube đặt bằng [biến `CONTENTKIT_YOUTUBE_API_KEY`](02-environment.md), không ghi vào file này.
+
+| Khoá | Mặc định | Ý nghĩa |
+|---|---|---|
+| `trends.adapters` | Cả 7 adapter | Các adapter chạy khi `trends collect` không có `--trends-config`. |
+| `trends.geo` | `VN` | Mã quốc gia 2 chữ cái, dùng khi không có `--trends-config`. |
+| `trends.validityHours` | `24` | Số giờ một báo cáo xu hướng còn hiệu lực. Kit nhận khoá này nhưng `trends collect` chưa dùng. |
+| `trends.research` | `preferred` | Nhận `preferred` hoặc `required`. Kit nhận khoá này nhưng `trends collect` chưa dùng. |

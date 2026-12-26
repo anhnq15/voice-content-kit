@@ -59,6 +59,8 @@ export function collectSecretsFromConfig(config) {
   if (firecrawlEnv && typeof config.env[firecrawlEnv] === 'string' && config.env[firecrawlEnv].length >= 4) {
     secrets.push(config.env[firecrawlEnv]);
   }
+  const youtubeKey = config.env.CONTENTKIT_YOUTUBE_API_KEY;
+  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) secrets.push(youtubeKey);
   return [...new Set(secrets)];
 }
 

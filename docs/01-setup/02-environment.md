@@ -24,6 +24,7 @@ last_verified: 2026-12-26
 | `CONTENTKIT_AI_BASE_URL` | Thay URL gateway của mọi profile trong `ai.profiles`. | `baseUrl` của profile | [Config](../../src/config/index.mjs) |
 | `CONTENT_AI_TOKEN`, `LEGACY_AI_TOKEN` | Tên ví dụ trong YAML. CLI đọc tên được chọn bằng `ai.profiles.*.tokenEnv` trước khi gửi. Cần token khi endpoint đã cấu hình yêu cầu xác thực. | Không có giá trị mặc định | [Config](../../src/config/index.mjs) |
 | Tên ở `source.firecrawl.tokenEnv` | Cấp token riêng cho Firecrawl khi bật nguồn URL tùy chọn. | Tắt khi không cấu hình | [Reader](../../src/services/source.mjs) |
+| `CONTENTKIT_YOUTUBE_API_KEY` | API key của YouTube Data API v3 cho adapter `youtube-search` của `trends collect`. Tạo key trong Google Cloud Console sau khi bật YouTube Data API v3. Mỗi từ khoá gốc tốn khoảng 101 đơn vị quota. | Không đặt, adapter báo `source_not_configured` | [Gom tín hiệu](../../src/pipeline/trends-collect.mjs) |
 | `HF_HOME` | Đường dẫn tuyệt đối tới cache model. Dùng cùng giá trị khi chuẩn bị media và khi render. | Do công cụ cache/model quyết định, cấu hình cài Ubuntu đặt riêng cho project | [Script chuẩn bị media](../../runtime/setup-media.sh) |
 | `HF_HUB_CACHE` | Không dùng với kit. Script chuẩn bị media dừng nếu biến này đang được đặt, nên chạy `unset HF_HUB_CACHE` trước. | Không đặt | [Script chuẩn bị media](../../runtime/setup-media.sh) |
 | `NODE_EXTRA_CA_CERTS` | Đường PEM CA nội bộ cho tiến trình Node khi gọi gateway TLS. | Theo môi trường Node | [Hướng dẫn TLS](03-configure-gateway.md#gateway-qua-tls) |

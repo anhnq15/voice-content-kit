@@ -73,3 +73,38 @@ Pipeline đo timing từ WAV đã chuẩn hóa và chỉ dùng lại checkpoint 
 4. Lịch sử chống trùng vẫn còn, nên nguồn cũ không bị dựng lại ngoài ý muốn.
 
 Nếu bị ngắt ở bước 3, lần chạy sau đọc nhật ký và làm tiếp. [Cleanup](../../src/services/cleanup.mjs)
+
+## Gom tín hiệu xu hướng
+
+`contentkit trends collect` lấy tín hiệu về các chủ đề đang được quan tâm và ghi thành một gói bằng chứng theo `trend-evidence.v1`. Lệnh không gọi AI Gateway.
+
+```sh
+contentkit trends collect --config ./contentkit.yaml --trends-config ./trends.json \
+  --performance ./performance.json --research-workspace ./research --json --request-id trends-2026-12-26
+```
+
+File `--trends-config` theo `trend-config.v1`. File này liệt kê quốc gia (`geo`), các mảng nội dung kèm từ khoá gốc và feed, cùng danh sách adapter được chạy. Khi bỏ cờ này, lệnh dùng `trends.geo` và `trends.adapters` trong `contentkit.yaml` và không có mảng nội dung nào, nên 3 adapter cần feed hoặc từ khoá gốc báo `source_not_configured`. File `--performance` theo `topic-performance.v1`. Thư mục `--research-workspace` phải có sẵn.
+
+| Adapter | Lấy gì | `metric.name` |
+|---|---|---|
+| `google-trends-rss` | Từ khoá trong RSS xu hướng tìm kiếm của quốc gia `geo` | `approx_traffic` |
+| `feed-cooccurrence` | Tin trong 72 giờ từ các feed của từng mảng, gộp tin có tiêu đề gần giống, tối đa 30 tin mỗi mảng | `feed_count` |
+| `github-trending` | Repo trên trang GitHub Trending theo ngày và theo tuần, đọc bằng parser của collector `github-trending` | `stars` |
+| `hackernews` | 30 bài đầu của Hacker News | `score` |
+| `autocomplete` | Gợi ý tìm kiếm của Google cho tối đa 10 từ khoá gốc mỗi mảng | `rank` |
+| `youtube-search` | Video đăng trong 7 ngày có nhiều lượt xem, tối đa 2 từ khoá gốc mỗi mảng để giữ quota | `view_count` |
+| `own-performance` | Từng chủ đề trong file `--performance`, `title` là `topicKey` | `views` |
+
+Adapter chỉ chạy khi có tên trong danh sách `adapters`. Vì vậy `--performance` chỉ có tác dụng khi danh sách có `own-performance`.
+
+Gói bằng chứng nằm ở `data/trends/<evidenceId>/evidence.json`, trong đó `data` là thư mục cha của `paths.runsDir`. Khi có `--research-workspace`, lệnh chép thêm một bản vào `<workspace>/evidence/<evidenceId>.json`. Với `--json`, `data` gồm `evidenceId`, `evidencePath`, `workspaceEvidencePath`, `signalCounts` và `warnings`.
+
+Một nguồn lỗi không làm lệnh thất bại. Lệnh ghi cảnh báo vào `warnings` với một trong 3 mã:
+
+| Mã cảnh báo | Nghĩa | Cách xử lý |
+|---|---|---|
+| `source_unavailable` | Không đọc được nguồn do lỗi mạng, lỗi HTTP hoặc địa chỉ bị chặn. | Chạy lại sau với `--request-id` mới. Với feed, mở URL để kiểm. |
+| `source_format_changed` | Nguồn trả nội dung không đúng dạng mà adapter đọc được. | Mở URL nguồn để so. Nếu nguồn đã đổi dạng thì phải sửa adapter. |
+| `source_not_configured` | Thiếu feed, từ khoá gốc, `CONTENTKIT_YOUTUBE_API_KEY` hoặc file `--performance`. | Bổ sung phần còn thiếu, hoặc bỏ adapter khỏi danh sách. |
+
+Khi không adapter nào trả tín hiệu, lệnh trả lỗi `trend_no_signals` và không ghi gói. Gọi lại cùng `--request-id` và cùng tham số sau một lần thành công thì lệnh trả gói cũ mà không gọi mạng. Feed và GitHub chỉ được đọc từ địa chỉ IP công khai, mỗi phản hồi tối đa 2 MB và 15 giây.

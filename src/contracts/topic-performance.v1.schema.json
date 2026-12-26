@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:topic-performance:v1",
+  "title": "Topic Performance V1",
+  "description": "Post metrics aggregated by topic, fed back into trend collection.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "generatedAtUtc",
+    "items"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "generatedAtUtc": {
+      "$ref": "#/$defs/rfc3339Utc"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicKey",
+          "topicGroup",
+          "posts",
+          "views",
+          "likes",
+          "comments",
+          "shares"
+        ],
+        "properties": {
+          "topicKey": {
+            "$ref": "#/$defs/topicKey"
+          },
+          "topicGroup": {
+            "$ref": "#/$defs/topicGroup"
+          },
+          "posts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "views": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "likes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "comments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "shares": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "rfc3339Utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "topicGroup": {
+      "enum": [
+        "tech",
+        "ai",
+        "chips",
+        "security",
+        "github",
+        "science",
+        "life"
+      ]
+    },
+    "topicKey": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(tech|ai|chips|security|github|science|life)/[a-z0-9-]+$"
+    }
+  }
+}

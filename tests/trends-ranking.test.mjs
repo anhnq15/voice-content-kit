@@ -125,6 +125,39 @@ test('V22-B keywords match whole words only, ignoring case and Unicode form', ()
   });
 });
 
+test('V22-B symbols that are part of a name stay part of the word', () => {
+  const hit = (keyword, title) => scoreItem({ title }, report([topic('ai/k', [keyword], 50)])).matchedTopicKeys.length === 1;
+
+  for (const [keyword, title] of [
+    ['C++', 'Vitamin C giá rẻ'], ['C#', 'C++ 26 released'], ['.NET', 'net profit falls'], ['F#', 'F-16 crash'],
+    ['C', 'C++ 26 released'], ['.NET', 'ASP.NET adds a router'], ['.NET', 'The end...net result'],
+  ]) assert.equal(hit(keyword, title), false, `${keyword} must not match ${title}`);
+  for (const [keyword, title] of [
+    ['C++', 'What is new in C++?'], ['C#', 'C# 14, released'], ['F#', 'Why F#.'], ['.NET', 'Microsoft ships .NET 11'],
+    ['.NET', '(.net) tooling'], ['ASP.NET', 'ASP.NET adds a router'], ['Node.js', 'Node.js 26 is out'],
+    ['open model', 'An open model.'],
+  ]) assert.equal(hit(keyword, title), true, `${keyword} must match ${title}`);
+});
+
+test('V22-B an upper-case acronym of two or three letters is case-sensitive', () => {
+  const keys = (keyword, title) => scoreItem({ title }, report([topic('ai/k', [keyword], 50)])).matchedTopicKeys;
+
+  assert.deepEqual(keys('AI', 'AI tạo sinh'), ['ai/k']);
+  assert.deepEqual(keys('AI', 'ai cũng biết'), []);
+  assert.deepEqual(keys('AI', 'He said so'), []);
+  assert.deepEqual(keys('GPU', 'gpu prices'), []);
+  assert.deepEqual(keys('ai', 'AI tạo sinh'), ['ai/k']);
+  // Longer or mixed-case keywords ignore case as before.
+  assert.deepEqual(keys('NASA', 'nasa launch'), ['ai/k']);
+  assert.deepEqual(keys('Go', 'go language'), ['ai/k']);
+
+  // The same rule decides which topics an override item points at.
+  const data = report([topic('ai/k', ['robot'], 50, { label: 'ai cũng biết' })]);
+  const block = (keyword) => ({ schemaVersion: 1, revision: 1, items: [{ action: 'block', topicGroup: 'ai', keyword }] });
+  assert.equal(scoreItem({ title: 'robot' }, data, block('AI')).score, 50);
+  assert.equal(scoreItem({ title: 'robot' }, data, block('ai')).score, 0);
+});
+
 test('V22-B overrides decide pins, and a blocked topic counts as no match', () => {
   const data = report([topic('ai/ai', ['AI'], 40, { pinned: true }), topic('ai/vi', ['robot'], 70)]);
   const overrides = (items) => ({ schemaVersion: 1, revision: 1, items });
@@ -333,6 +366,35 @@ test('V22-G a skipped duplicate still reports the trend warning, also on replay'
     assert.deepEqual(result.data.warnings, [{ code: 'trend_report_stale' }, { code: 'trend_topic_not_found' }]);
   }
   assert.equal(prompts.length, 0);
+});
+
+test('V22-G templates that cannot take the topic guidance warn and still run', async (t) => {
+  const { config, env } = await videoProject(t);
+  const app = createApp({ ...config, env: { ...config.env, ...env } });
+  const trend = topicGuidance(angled(), 'ai/x', Date.parse(NOW));
+  const warnings = async (template, runId) => {
+    await assert.rejects(app.generate(
+      { template, source: { kind: 'text', value: `Nguồn thử ${template}.` }, language: 'vi' }, { trend, runId },
+    ));
+    return (await app.status(runId)).generation.trend.warnings;
+  };
+
+  for (const [index, template] of ['frame-ai', 'html-tour-generated'].entries()) {
+    assert.deepEqual(await warnings(template, `33333333-3333-4333-8333-33333333333${index}`),
+      [{ code: 'trend_topic_unsupported_template' }], template);
+  }
+  assert.deepEqual(await warnings('editorial-vertical', '44444444-4444-4444-8444-444444444444'), []);
+});
+
+test('V22-D --only-new needs a template for news collectors, and CVE keeps ignoring it', async (t) => {
+  const { root } = await project(t);
+  for (const [collector, extra] of [['tech24', []], ['weekly', ['--period', '2026-W52', '--topic-group', 'ai']]]) {
+    const result = await collect(root, [...extra, '--only-new'], collector);
+    assert.equal(result.error?.code, 'invalid_arguments', JSON.stringify(result));
+    assert.match(result.error.message, /--only-new requires --template/);
+  }
+  const cve = await collect(root, ['--only-new'], 'cve');
+  assert.equal(cve.ok, true, JSON.stringify(cve));
 });
 
 // Golden values below were recorded from the code before V22.

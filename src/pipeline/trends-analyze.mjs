@@ -5,11 +5,11 @@ import { CliError, generateRequestId } from '../services/cli-v1.mjs';
 import { json, sha256 } from '../services/files.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
 import { readEvidence } from '../services/trends/evidence-store.mjs';
+import { readInput } from '../services/trends/input.mjs';
 import { buildPrompt, outputSchema } from '../services/trends/prompt.mjs';
 import { checkReport, readReport, topicCount, writeReport } from '../services/trends/report-store.mjs';
 import { matches } from '../services/trends/scoring.mjs';
 import { selectAiCandidates } from './generate.mjs';
-import { readInput } from './trends-collect.mjs';
 
 const MAX_TOPICS = 15; // per group, from trend-report.v1
 const HEADER_ID = /^[A-Za-z0-9_-]{1,128}$/;

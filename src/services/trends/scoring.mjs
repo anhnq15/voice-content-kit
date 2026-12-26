@@ -1,20 +1,31 @@
-import { readInput } from '../../pipeline/trends-collect.mjs';
 import { json, sha256 } from '../files.mjs';
 import { computePayloadDigest } from '../requests.mjs';
+import { readInput } from './input.mjs';
 import { readReport } from './report-store.mjs';
 
 // Keeps the editorial guidance small next to the Gateway prompt limit.
 const GUIDANCE_CHARS = 1500;
 
+// A word keeps a trailing + or # and a leading dot, so C++, C#, F# and .NET are not "c", "f" or "net".
+const WORD = /(?:(?<![\p{L}\p{M}\p{N}.])\.(?=\p{L}))?[\p{L}\p{M}\p{N}]+(?:[+#]+(?![\p{L}\p{M}\p{N}]))?/gu;
+// Upper-case acronyms of 2 or 3 letters keep their case: "AI" is not the Vietnamese word "ai".
+const ACRONYM = /^\p{Lu}{2,3}$/u;
+
+const spaced = (text) => ` ${(text.normalize('NFC').match(WORD) ?? []).join(' ')} `;
 /** Lower-case words; diacritics are kept so "mã" never matches "ma". */
-export const words = (text) => ` ${text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).join(' ')} `;
+const words = (text) => spaced(text).toLowerCase();
+
+/** A test for "this text holds the keyword as whole words". */
+function mentions(keyword) {
+  const read = ACRONYM.test(keyword.normalize('NFC').trim()) ? spaced : words;
+  const needle = read(keyword);
+  return (text) => needle.trim() !== '' && read(text).includes(needle);
+}
 
 /** Whether an override item points at this topic: by key, or by keyword inside its group. */
 export function matches(item, group, topic) {
   if (item.topicKey) return topic.topicKey === item.topicKey;
-  const needle = words(item.keyword);
-  return group === item.topicGroup && needle.trim() !== ''
-    && [topic.label, ...topic.keywords].some((text) => words(text).includes(needle));
+  return group === item.topicGroup && [topic.label, ...topic.keywords].some(mentions(item.keyword));
 }
 
 /**
@@ -22,11 +33,8 @@ export function matches(item, group, topic) {
  * With `overrides` its pins replace the ones stored in the report, and blocked topics never match.
  */
 export function scoreItem({ title, summary }, report, overrides) {
-  const texts = [words(title ?? ''), words(summary ?? '')];
-  const found = (keyword) => {
-    const needle = words(keyword);
-    return needle.trim() !== '' && texts.some((text) => text.includes(needle));
-  };
+  const texts = [title ?? '', summary ?? ''];
+  const found = (keyword) => texts.some(mentions(keyword));
   const rule = (action, group, topic) => overrides.items.some((item) => item.action === action && matches(item, group, topic));
   const hits = report.groups.flatMap(({ topicGroup, topics }) => topics.map((topic) => ({ topicGroup, topic })))
     .filter(({ topicGroup, topic }) => !(overrides && rule('block', topicGroup, topic)))

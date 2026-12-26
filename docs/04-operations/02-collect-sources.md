@@ -78,7 +78,7 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
   --trend-report latest --only-new --template my-editorial --json
 ```
 
-`--only-new` bỏ qua bài đã được giữ chỗ cho template đó và lấy bài kế tiếp. Dựng video theo một chủ đề thì thêm `--trend-report latest --trend-topic ai/open-model` vào lệnh `run`. Khi `data.warnings` có `trend_report_stale`, lượt cào đã xếp theo ngày đăng, nên hãy làm mới báo cáo.
+`--only-new` bỏ qua bài đã được giữ chỗ cho template đó và lấy bài kế tiếp. Với `tech24` và `weekly`, cờ này bắt buộc kèm `--template`. Collector `cve` không áp dụng cờ này. Bản tin `weekly` được giữ chỗ theo `weekly:<period>:<group>`, nên `--only-new` ở đó chỉ bỏ qua bài đã dùng bởi lượt `url` hoặc `tech24`. Dựng video theo một chủ đề thì thêm `--trend-report latest --trend-topic ai/open-model` vào lệnh `run`. Khi `data.warnings` có `trend_report_stale`, lượt cào đã xếp theo ngày đăng, nên hãy làm mới báo cáo.
 
 ## Chống trùng
 

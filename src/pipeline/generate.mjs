@@ -86,6 +86,18 @@ function validateAnyToken(candidates, env) {
   throw firstError;
 }
 
+/**
+ * Frame AI packs and the page phase of a generated Tour build their own prompts, which take no
+ * topic guidance. The run goes on and says so.
+ */
+function topicSupport(trend, template) {
+  const code = 'trend_topic_unsupported_template';
+  if (!(template.frameAi || template.manifest.tourTheme) || trend.warnings.some((warning) => warning.code === code)) {
+    return trend;
+  }
+  return { ...trend, warnings: [...trend.warnings, { code }] };
+}
+
 export function createPipeline(config, { artifacts, source, gateway, history } = {}) {
   function syncHistory(run, opts = {}) {
     if (!history || !run) return;
@@ -914,6 +926,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
+    const trend = options.trend && topicSupport(options.trend, template);
 
     const workflowScope = normalizeWorkflowScope(options.workflowScope ?? config.dedup?.workflowScope);
     const dedupPolicy = normalizeDedupPolicy(options.dedupPolicy ?? config.dedup?.policy);
@@ -959,7 +972,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           templateVersion: template.manifest.version,
           language: request.language,
           ...(reservation.holdingRun.artifactId ? { artifactId: reservation.holdingRun.artifactId } : {}),
-          ...(options.trend?.warnings.length && { warnings: options.trend.warnings }),
+          ...(trend?.warnings.length && { warnings: trend.warnings }),
         };
       }
 
@@ -993,7 +1006,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         }
         if (media?.mixedProfile) run.generation = { ...run.generation, mixedProfile: media.mixedProfile };
         // Pinned on the run, so a resume sends the same guidance.
-        if (options.trend) run.generation = { ...run.generation, trend: options.trend };
+        if (trend) run.generation = { ...run.generation, trend };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),

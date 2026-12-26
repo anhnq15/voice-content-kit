@@ -1,26 +1,10 @@
-import { realpath } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { validate } from '../contracts/index.mjs';
 import { CliError, generateRequestId, sanitizeMessage } from '../services/cli-v1.mjs';
-import { readBounded } from '../services/files.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
 import { createPublicFetch } from '../services/source.mjs';
 import { copyToWorkspace, evidencePath, readEvidence, writeEvidence } from '../services/trends/evidence-store.mjs';
 import { SIGNAL_ADAPTERS } from '../services/trends/signals/index.mjs';
+import { readInput } from '../services/trends/input.mjs';
 import { resolveWorkspace } from '../services/trends/workspace.mjs';
-
-const INPUT_LIMIT = 1_000_000;
-
-const invalid = (message) => new CliError('invalid_arguments', message, { exitCode: 2 });
-
-export async function readInput(config, file, schema, option) {
-  try {
-    const raw = await readBounded(await realpath(resolve(config.cwd, file)), INPUT_LIMIT);
-    return validate(schema, JSON.parse(raw.toString('utf8')), option);
-  } catch (error) {
-    throw invalid(`${option}: ${error.code === 'ENOENT' ? 'file not found' : error.message}`);
-  }
-}
 
 async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal }) {
   const results = await Promise.all(trendConfig.adapters.map(async (name) => {

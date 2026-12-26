@@ -167,6 +167,38 @@ test('account policy is pinned through an uncertain dispatch and reconciled by a
   assert.equal(dispatches, 1);
 });
 
+for (const errorCode of ['account_disabled', 'account_not_found']) {
+  test(`a not_dispatched record with ${errorCode} stays held for --resend-unknown under an account policy`, async (t) => {
+    const { dir, configPath } = await makeWorkspace();
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+    const aiAccountPolicy = {
+      strategy: 'priority', workspaceId: 'content-generation',
+      targets: [{ accountId: 'codex-first', provider: 'codex' }, { accountId: 'codex-second', provider: 'codex' }],
+    };
+    const runId = 'b1b1b1b1-eed1-4250-9886-ba09f7ac3ec0';
+    const accounts = [];
+    let attemptId;
+    const app = createApp(config, { fetch: async (_url, init) => {
+      if (init.method === 'POST') {
+        accounts.push(JSON.parse(init.body).account_id);
+        attemptId = init.headers['X-Attempt-Id'];
+        throw new Error('Fixture lost response');
+      }
+      return Response.json({
+        attempt_id: attemptId, workspace_id: 'content-generation', provider: 'codex', account_id: 'codex-first',
+        state: 'not_dispatched', error_code: errorCode, outcome_confirmed: true,
+      });
+    } });
+    const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Giữ lượt chờ đối soát.' } };
+    await assert.rejects(app.generate(request, { runId, aiAccountPolicy }), { code: 'response_lost' });
+    assert.deepEqual(accounts, ['codex-first']);
+    await assert.rejects(app.resume(runId), { code: errorCode });
+    assert.deepEqual(accounts, ['codex-first']);
+    assert.equal((await app.status(runId)).state, 'dispatch_unknown');
+  });
+}
+
 test('Studio selects provider, model and workspace without a matching Voice Kit profile', async (t) => {
   const { dir, configPath } = await makeWorkspace();
   t.after(() => rm(dir, { recursive: true, force: true }));

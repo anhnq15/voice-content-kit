@@ -8,8 +8,6 @@ export const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
   'account_unavailable',
   'disabled',
   'not_authenticated',
-  'account_disabled',
-  'account_not_found',
 ]);
 
 export const CONFIG_STOP_ERRORS = new Set([
@@ -29,6 +27,7 @@ export async function sleep(ms, signal) {
       signal?.removeEventListener('abort', onAbort);
       resolve();
     }, ms);
+    timer.unref?.();
     function onAbort() {
       clearTimeout(timer);
       reject(signal.reason);

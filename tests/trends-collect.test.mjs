@@ -215,3 +215,79 @@ test('V20-C the default fetch refuses private addresses', async () => {
   const response = await open('https://feed.example.com/rss');
   assert.deepEqual([response.ok, await response.text(), response.url], [true, '<rss/>', 'https://feed.example.com/rss']);
 });
+
+test('V20-A approximate traffic reads separators and suffixes', async (t) => {
+  const { config, options } = await setup(t, { adapters: ['google-trends-rss'] });
+  const raw = ['2,000+', '2.000+', '200K+', '1.5M+', 'many'];
+  const xml = `<rss version="2.0"><channel><title>x</title>${raw.map((traffic, index) => (
+    `<item><title>k${index}</title><ht:approx_traffic>${traffic}</ht:approx_traffic></item>`)).join('')}</channel></rss>`;
+  const data = await collectTrends(config, options, fakeFetch({ 'trends.google.com': () => new Response(xml) }));
+  assert.deepEqual((await load(config, data.evidenceId)).signals.map((s) => s.metric.value),
+    [2000, 2000, 200_000, 1_500_000, null]);
+});
+
+test('V20-C a wrong GitHub Trending setting is a warning', async (t) => {
+  const { config, options } = await setup(t);
+  const broken = { ...config, source: { ...config.source, githubTrending: { windows: 'yearly' } } };
+  const data = await collectTrends(broken, options, fakeFetch());
+  assert.deepEqual(data.warnings.map((w) => [w.source, w.code]), [['github-trending', 'source_not_configured']]);
+  assert.equal(data.signalCounts.hackernews, 2);
+});
+
+test('V20-C a blank title is dropped instead of failing the bundle', async (t) => {
+  const { config, options } = await setup(t);
+  const data = await collectTrends(config, options, fakeFetch({
+    '/v0/item/101.json': () => new Response('{"id":101,"title":"   "}'),
+  }));
+  assert.equal(data.signalCounts.hackernews, 1);
+  const refs = (await load(config, data.evidenceId)).signals.map((s) => s.ref);
+  assert.equal(refs.at(-1), `sig_${String(refs.length).padStart(3, '0')}`);
+});
+
+for (const [label, body] of [
+  ['an HTML page', '<!doctype html><html><body>Sorry</body></html>'],
+  ['a feed without items', '<rss version="2.0"><channel><title>x</title></channel></rss>'],
+]) {
+  test(`V20-C a feed that returns ${label} is a warning`, async (t) => {
+    const { config, options } = await setup(t);
+    const data = await collectTrends(config, options, fakeFetch({ 'b.example.com': () => new Response(body) }));
+    assert.deepEqual(data.warnings.map((w) => [w.source, w.code]), [['feed-cooccurrence', 'source_format_changed']]);
+    assert.match(data.warnings[0].message, /^Feed B: /);
+    assert.equal(data.signalCounts['feed-cooccurrence'], 2);
+  });
+}
+
+for (const [label, match, source] of [
+  ['Hacker News top stories', '/v0/topstories.json', 'hackernews'],
+  ['a Hacker News story', '/v0/item/101.json', 'hackernews'],
+  ['YouTube search', 'youtube/v3/search', 'youtube-search'],
+  ['YouTube statistics', 'youtube/v3/videos', 'youtube-search'],
+]) {
+  test(`V20-C broken JSON from ${label} is source_format_changed`, async (t) => {
+    const { config, options } = await setup(t);
+    const data = await collectTrends(config, options, fakeFetch({ [match]: () => new Response('{broken') }));
+    assert.deepEqual(data.warnings.map((w) => [w.source, w.code]), [[source, 'source_format_changed']]);
+  });
+}
+
+for (const [label, fail] of [
+  ['an HTTP error', () => new Response(`bad key ${KEY}`, { status: 403 })],
+  ['a transport error naming the URL', () => { throw new Error(`fetch https://www.googleapis.com/?key=${KEY} failed`); }],
+]) {
+  test(`V20-C YouTube ${label} never exposes the key`, async (t) => {
+    const { config, options } = await setup(t);
+    const events = [];
+    const data = await collectTrends(config, { ...options, onEvent: (stage) => events.push(stage) },
+      fakeFetch({ 'youtube/v3/search': fail }));
+    assert.deepEqual(data.warnings.map((w) => [w.source, w.code]), [['youtube-search', 'source_unavailable']]);
+    const written = await readFile(data.evidencePath, 'utf8');
+    assert.equal([written, JSON.stringify(data), events.join()].some((out) => out.includes(KEY)), false);
+  });
+}
+
+test('V20-A YouTube signal URLs are watch links without the key', async (t) => {
+  const { config, options } = await setup(t);
+  const data = await collectTrends(config, options, fakeFetch());
+  assert.deepEqual(bySource(await load(config, data.evidenceId), 'youtube-search').map((s) => s.url),
+    ['https://www.youtube.com/watch?v=vid-1', 'https://www.youtube.com/watch?v=vid-2']);
+});

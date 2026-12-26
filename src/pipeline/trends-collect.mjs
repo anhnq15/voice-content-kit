@@ -44,7 +44,8 @@ async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal })
     return [JSON.stringify(safe), safe];
   }));
   return {
-    signals: results.flatMap((result) => result.signals)
+    // A headline of only whitespace would fail the whole bundle against the schema.
+    signals: results.flatMap((result) => result.signals).filter((item) => item.title)
       .map((item, index) => ({ ref: `sig_${String(index + 1).padStart(3, '0')}`, ...item })),
     warnings: [...warnings.values()],
   };

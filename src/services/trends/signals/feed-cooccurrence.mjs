@@ -38,6 +38,7 @@ async function readFeed(entry, fetchImpl, now) {
     } catch {
       throw new SourceFormatError('Response is not a feed');
     }
+    if (!parsed.items.length) throw new SourceFormatError('Feed has no items');
     return { items: parsed.items };
   } catch (error) {
     return { warning: failureWarning(SOURCE, error, entry.name ?? entry.id ?? new URL(entry.url).hostname) };

@@ -86,4 +86,4 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 
 ## V20 · Gom tín hiệu xu hướng ngày 26/12/2026
 
-[Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã có trên nhánh `sdd/V20` ở commit `9344992`, chưa merge. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube.
+[Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã có trên nhánh `sdd/V20` ở commit `9344992`, chưa merge. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube. Sau lượt sửa theo review, `tests/trends-collect.test.mjs` đạt 24/24.

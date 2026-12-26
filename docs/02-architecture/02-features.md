@@ -36,7 +36,6 @@ Kit có 25 lệnh. Chạy `contentkit --help` để xem đủ tham số của t�
 | `contentkit status` | Đọc trạng thái theo `--run-id` hoặc `--lookup-request-id`. |
 | `contentkit resume` | Tiếp tục run từ checkpoint còn hợp lệ. |
 | `contentkit history` | Tra lịch sử run và chống trùng. `history import` nhập lịch sử từ manifest. |
-
 | `contentkit trends collect` | Gom tín hiệu xu hướng từ 7 nguồn thành một gói bằng chứng. Lệnh không gọi AI. [Cách gom tín hiệu](03-data-flow.md#gom-tín-hiệu-xu-hướng) |
 
 ## Giọng đọc và video

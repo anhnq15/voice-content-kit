@@ -84,18 +84,30 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 - Khoá máy dựng chưa hỗ trợ Windows, nên Windows chỉ sinh được nội dung.
 - `scripts/build-release.sh` chỉ nhận wrapper `14696b4`. Chưa nghiệm thu bản wrapper mới cho gói phát hành 0.1.0.
 
+## Phân tích xu hướng sau merge
+
+`V20`, `V21` và `V22` đã merge local vào `main` ngày 26/12/2026 ở `ce323e1`, chưa push, chưa triển khai lên máy đích (nhánh `sdd/V22` tại `0e3e25d`). Bộ test đầy đủ trên macOS có 303 ca đạt, 0 lỗi, 1 bỏ qua (`V07 Linux Chromium`, chỉ chạy trên Linux). Các mục V20 đến V22 dưới đây ghi số liệu tại thời điểm làm từng task.
+
 ## V20 · Gom tín hiệu xu hướng ngày 26/12/2026
 
-[Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã có trên nhánh `sdd/V20` ở commit `9344992`, chưa merge. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube. Sau lượt sửa theo review, `tests/trends-collect.test.mjs` đạt 24/24.
+[Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã làm trên nhánh `sdd/V20` ở commit `9344992`. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube. Sau lượt sửa theo review, `tests/trends-collect.test.mjs` đạt 24/24.
 
 ## V21 · Skill trend-research và phân tích xu hướng ngày 26/12/2026
 
-[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã có trên nhánh `sdd/V21` ở commit `e1d07f4`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Sau lượt sửa theo review ở commit `ddcbfa4`, file test này đạt 38/38. Lượt sửa thứ hai ở commit `f383ac7` giữ nguyên quy tắc đối soát của `generate`. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.
+[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã làm trên nhánh `sdd/V21` ở commit `e1d07f4`. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Sau lượt sửa theo review ở commit `ddcbfa4`, file test này đạt 38/38. Lượt sửa thứ hai ở commit `f383ac7` giữ nguyên quy tắc đối soát của `generate`. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.
 
 ## V22 · Xếp hạng theo xu hướng ngày 26/12/2026
 
-[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã có trên nhánh `sdd/V22` ở commit `d56e036`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 21/21 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.
+[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã làm trên nhánh `sdd/V22` ở commit `d56e036`. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 21/21 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.
 
 ## Lượt sửa sau review tổng phân tích xu hướng ngày 26/12/2026
 
-Trên nhánh `sdd/V22`, chưa merge: `trends analyze` hỏi lại lượt `research` bị mất phản hồi theo `trends.recoveryPollSeconds`, trả `reconcile_pending` khi chưa rõ kết quả, có thêm `--research-workspace`, cắt văn bản quá dài của agent và bỏ qua file báo cáo hỏng. Skill `trend-research` đổi nội dung, nên workspace đã cài cần chạy lại `trends install-skill`. Kiểm bằng Gateway giả, chưa chạy với Gateway và provider thật.
+Trên nhánh `sdd/V22`: `trends analyze` hỏi lại lượt `research` bị mất phản hồi theo `trends.recoveryPollSeconds`, trả `reconcile_pending` khi chưa rõ kết quả, có thêm `--research-workspace`, cắt văn bản quá dài của agent và bỏ qua file báo cáo hỏng. Skill `trend-research` đổi nội dung, nên workspace đã cài cần chạy lại `trends install-skill`. Kiểm bằng Gateway giả, chưa chạy với Gateway và provider thật.
+
+## Chưa kiểm chứng với hệ thống thật
+
+Mọi kiểm thử ngày 26/12/2026 chạy trên macOS với fixture và bản giả của repo kia.
+
+- Chưa gọi nguồn thật: Google Trends, gợi ý tìm kiếm, YouTube, Hacker News.
+- Chưa chạy `trends analyze` với Gateway và provider thật.
+- `output_schema` rút gọn chưa thử với `claude` và `codex` thật.

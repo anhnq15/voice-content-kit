@@ -18,5 +18,6 @@ Code của các task dưới đây đã merge vào `main`. Mỗi task còn ít n
 | [V17. Phiên bản nội dung cho Content Studio](03-V17.md) | Đã kiểm bằng fixture và merge ở `1e298ba`. Chưa ghi kết quả trên máy đích. |
 | [V18. Ràng buộc tài khoản AI](04-V18.md) | Kiểm chuyển tài khoản với provider thật. |
 | [V19. Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) | Kiểm chuyển tài khoản AI thật, và khôi phục đồng thời file media, profile và DB. |
+| [V20. Gom tín hiệu xu hướng](06-V20.md) | Kiểm bằng fixture trên nhánh `sdd/V20`. Chưa merge, chưa gọi nguồn thật. |
 
 Các task đã xong nằm trong [hồ sơ đã nghiệm thu](../06-archive/00-README.md). [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.

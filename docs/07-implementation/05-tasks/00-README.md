@@ -20,5 +20,6 @@ Code của các task dưới đây đã merge vào `main`. Mỗi task còn ít n
 | [V19. Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) | Kiểm chuyển tài khoản AI thật, và khôi phục đồng thời file media, profile và DB. |
 | [V20. Gom tín hiệu xu hướng](06-V20.md) | Kiểm bằng fixture trên nhánh `sdd/V20`. Chưa merge, chưa gọi nguồn thật. |
 | [V21. Skill trend-research và phân tích xu hướng](07-V21.md) | Kiểm bằng Gateway giả trên nhánh `sdd/V21`. Chưa merge, chưa chạy với Gateway và provider thật. |
+| [V22. Xếp hạng bài theo điểm xu hướng](08-V22.md) | Đang làm trên nhánh `sdd/V22`. |
 
 Các task đã xong nằm trong [hồ sơ đã nghiệm thu](../06-archive/00-README.md). [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.

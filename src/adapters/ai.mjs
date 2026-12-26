@@ -4,7 +4,9 @@ const MAX_WIRE_BYTES = 12_000_000;
 const MAX_TEXT_BYTES = 2_000_000;
 const SAFE_REJECTIONS = new Set([400, 401, 403, 409, 422, 429]);
 const WRAPPER_FAILURES = {
+  403: ['research_not_allowed'],
   409: ['attempt_conflict'],
+  422: ['research_unsupported'],
   502: ['invalid_workspace', 'start_failed', 'output_limit', 'provider_failed', 'empty_output'],
   503: ['binary_missing', 'credential_missing', 'settings_missing', 'account_unavailable', 'disabled', 'not_authenticated'],
   504: ['timeout'],
@@ -119,7 +121,9 @@ function normalizeGatewayAttempt(data, fallback = {}) {
 }
 
 export function createGateway(fetchFn = fetch) {
-  async function generate({ prompt, profile, token, signal, onDelta, onStarted, attemptId, correlationId }) {
+  async function generate({
+    prompt, profile, token, signal, onDelta, onStarted, attemptId, correlationId, policy, outputSchema,
+  }) {
     signal?.throwIfAborted();
     const wrapper = profile.transport === 'ai-cli-wrapper';
     const controller = new AbortController();
@@ -127,14 +131,15 @@ export function createGateway(fetchFn = fetch) {
       ? AbortSignal.any([signal, controller.signal])
       : controller.signal, Math.ceil(profile.timeoutSeconds * 1000));
     const endpoint = wrapper ? 'v1/runs' : 'v1/chat/completions';
-    const policy = wrapper ? profile.accountPolicy : undefined;
-    if (policy && !attemptId) throw new Error('Gateway account policy requires an attempt ID');
-    const account = !policy ? {}
-      : policy.strategy === 'fixed' ? { account_id: policy.accountIds[0] }
-        : { account_policy: { strategy: policy.strategy, account_ids: policy.accountIds } };
+    const accountPolicy = wrapper ? profile.accountPolicy : undefined;
+    if (accountPolicy && !attemptId) throw new Error('Gateway account policy requires an attempt ID');
+    const account = !accountPolicy ? {}
+      : accountPolicy.strategy === 'fixed' ? { account_id: accountPolicy.accountIds[0] }
+        : { account_policy: { strategy: accountPolicy.strategy, account_ids: accountPolicy.accountIds } };
     const body = wrapper
       ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt,
-        stream: profile.stream, ...(profile.model && { model: profile.model }), ...account }
+        stream: profile.stream, ...(profile.model && { model: profile.model }), ...account,
+        ...(policy && { policy }), ...(outputSchema && { output_schema: outputSchema }) }
       : { model: profile.model, messages: [{ role: 'user', content: prompt }], stream: profile.stream };
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;

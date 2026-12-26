@@ -10,14 +10,17 @@ import {
   normalizeFeedSpecs,
   parseItemTimestamp,
   parseNewsFeedBody,
+  prepareTrendOrder,
   parseUtcIso,
   resolveReferenceClock,
   safeCanonicalItemUrl,
   validateBoundaryPolicy,
   validateLimit,
+  usedSourceCheck,
   validateSortOrder,
   validateWindowHours,
 } from './common.mjs';
+import { trendProvenance } from '../trends/scoring.mjs';
 
 function resolveTech24Window(input, referenceClock) {
   const boundaryPolicy = validateBoundaryPolicy(input.boundaryPolicy);
@@ -67,7 +70,10 @@ export async function collectTech24(input, ctx) {
   const window = resolveTech24Window(input, referenceClock);
   const feeds = normalizeFeedSpecs(input.feeds ?? input.sources);
   const limit = validateLimit(input.limit, 20);
-  const sortOrder = validateSortOrder(input.sortOrder, 'published_desc');
+  const order = await prepareTrendOrder(
+    validateSortOrder(input.sortOrder, 'published_desc', { trend: true }), input, ctx.config, referenceClock.ms,
+  );
+  const isUsed = await usedSourceCheck(input, ctx);
 
   const sourceOutcomes = [];
   const dropped = [];
@@ -245,14 +251,13 @@ export async function collectTech24(input, ctx) {
     deduped.push(candidate);
   }
 
-  deduped.sort((a, b) => compareCandidates(a, b, sortOrder));
+  order.score(deduped);
+  deduped.sort((a, b) => compareCandidates(a, b, order.sortOrder));
 
-  const selected = deduped.slice(0, limit);
-  const overflow = deduped.slice(limit);
-  for (const item of overflow) {
+  const drop = (item, reason) => {
     item._outcome.droppedCount++;
     dropped.push({
-      reason: 'limit_exceeded',
+      reason,
       feedId: item.feedId,
       feedUrl: item.feedFinalUrl ?? item.feedUrl,
       title: item.title,
@@ -260,10 +265,19 @@ export async function collectTech24(input, ctx) {
       canonicalUrl: item.canonicalUrl,
       publishedAt: item.publishedAt,
     });
-  }
+  };
 
   const items = [];
-  for (const item of selected) {
+  for (const item of deduped) {
+    // A used article gives its place to the next one, so it is checked before the limit.
+    if (isUsed(item.canonicalUrl)) {
+      drop(item, 'already_used');
+      continue;
+    }
+    if (items.length >= limit) {
+      drop(item, 'limit_exceeded');
+      continue;
+    }
     let bodyText = normalizeSourceText(item.snippet);
     let finalUrl = item.canonicalUrl;
     let reader = item.reader;
@@ -289,6 +303,11 @@ export async function collectTech24(input, ctx) {
       articleAttempts = articleResult.attempts;
       articleReasonCode = articleResult.reasonCode ?? null;
       bodyText = normalizeSourceText(articleResult.text ?? '');
+    }
+    // The source key is the final URL, known only after a redirect.
+    if (finalUrl !== item.canonicalUrl && isUsed(finalUrl)) {
+      drop(item, 'already_used');
+      continue;
     }
 
     const sufficientBody = bodyText.length >= MIN_READABLE_CHARS;
@@ -334,6 +353,7 @@ export async function collectTech24(input, ctx) {
         publishedAt: item.publishedAt,
         publisher: item.publisher,
         ...(item.topic ? { topic: item.topic } : {}),
+        ...(item.trend && { trend: trendProvenance(order.trend, item.trend) }),
         feedId: item.feedId,
         ...(item.feedUrl ? { feedUrl: item.feedUrl } : {}),
         ...(item.feedFinalUrl ? { feedFinalUrl: item.feedFinalUrl } : {}),
@@ -369,5 +389,6 @@ export async function collectTech24(input, ctx) {
     items,
     sourceOutcomes,
     dropped,
+    ...(order.warnings.length && { warnings: order.warnings }),
   };
 }

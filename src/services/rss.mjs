@@ -57,14 +57,14 @@ function escapeTagName(tag) {
   return tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function extractTag(block, tagName) {
+export function extractTag(block, tagName) {
   const escaped = escapeTagName(tagName);
   const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'i');
   const match = block.match(re);
   return match ? unwrapXmlValue(match[1]) : '';
 }
 
-function extractBlocks(xml, tagName) {
+export function extractBlocks(xml, tagName) {
   const escaped = escapeTagName(tagName);
   const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'gi');
   const results = [];

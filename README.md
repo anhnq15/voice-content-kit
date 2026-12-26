@@ -67,10 +67,13 @@ Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đườ
 | Việc | Lệnh |
 |---|---|
 | Lưu nguồn từ RSS, GitHub Trending hoặc tin tức | `contentkit collect`, xem [Thu thập nguồn](docs/04-operations/02-collect-sources.md) |
+| Gom tín hiệu xu hướng cho từng mảng nội dung | `contentkit trends collect`, xem [Gom tín hiệu xu hướng](docs/02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng) |
+| Lập báo cáo xu hướng từ gói tín hiệu bằng agent nghiên cứu | `contentkit trends analyze`, `show`, `list`, `install-skill`, xem [Làm mới báo cáo xu hướng](docs/04-operations/04-trend-reports.md) |
+| Xếp bài theo xu hướng, đưa từ khoá vào kịch bản | `contentkit collect --sort-order trend_score`, `contentkit run --trend-topic`, xem [Xếp theo xu hướng](docs/04-operations/02-collect-sources.md#xếp-theo-xu-hướng) |
 | Tra run cũ và chống trùng | `contentkit history` |
 | Giải phóng ổ đĩa | `contentkit cleanup`, `contentkit cleanup-orphans`, xem [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md) |
 
-[Danh sách 24 lệnh](docs/02-architecture/02-features.md) ghi việc của từng lệnh.
+[Danh sách 29 lệnh](docs/02-architecture/02-features.md) ghi việc của từng lệnh.
 
 ### Kiểm thử
 

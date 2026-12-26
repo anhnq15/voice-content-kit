@@ -68,6 +68,18 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
 
 Với `weekly`, thêm `--period 2026-W50` và `--topic-group ai`. Dùng `--window-hours`, hoặc `--window-start` cùng `--window-end`, để đổi khoảng thời gian. `--now` đặt mốc hiện tại khi cần chạy lại cho một thời điểm cũ.
 
+## Xếp theo xu hướng
+
+`tech24` và `weekly` đưa được bài khớp chủ đề đang được quan tâm lên đầu. Cần có sẵn [báo cáo xu hướng](04-trend-reports.md).
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector tech24 \
+  --collector-config ./tech24.yaml --sort-order trend_score \
+  --trend-report latest --only-new --template my-editorial --json
+```
+
+`--only-new` bỏ qua bài đã được giữ chỗ cho template đó và lấy bài kế tiếp. Với `tech24` và `weekly`, cờ này bắt buộc kèm `--template`. Collector `cve` không áp dụng cờ này. Bản tin `weekly` được giữ chỗ theo `weekly:<period>:<group>`, nên `--only-new` ở đó chỉ bỏ qua bài đã dùng bởi lượt `url` hoặc `tech24`. Dựng video theo một chủ đề thì thêm `--trend-report latest --trend-topic ai/open-model` vào lệnh `run`. Khi `data.warnings` có `trend_report_stale`, lượt cào đã xếp theo ngày đăng, nên hãy làm mới báo cáo.
+
 ## Chống trùng
 
 Trước khi gọi AI, `generate` và `run` giữ chỗ nguồn trong `data/state/history.db`. Mặc định, kit coi là trùng khi cùng nguồn, template, ngôn ngữ và lựa chọn bật tắt Chibi. Lượt trùng trả trạng thái `skipped` kèm run đang giữ chỗ. Ba cờ sau đổi cách xét:

@@ -41,7 +41,10 @@ function describeSlideSchema(schema) {
 }
 
 // The prompt only needs who/when/where; raw URLs and per-item citations are already stored in the run snapshot.
-const promptProvenance = (provenance) => {
+const promptProvenance = (stored) => {
+  // The ranking record of a trend_score collection is bookkeeping, not evidence for the script.
+  const { trend, ...unranked } = stored ?? {};
+  const provenance = trend ? unranked : stored;
   if (!Array.isArray(provenance?.items)) return provenance;
   const { citations, ...rest } = provenance;
   return {
@@ -55,9 +58,10 @@ const promptProvenance = (provenance) => {
  * with the page outline. The template prompt is fixed text, so only the source
  * counts against the prompt budget.
  */
-function assembleTourCameraPrompt(source, template, config, repairing) {
+function assembleTourCameraPrompt(source, template, config, repairing, guidance) {
   const intro = [
     template.cameraPrompt.trim(),
+    ...(guidance ? [guidance] : []),
     'Camera phase. Anchor every segment to one tile tag from the outline. Each tile fills the 1080×1920 video frame.',
     ...(template.manifest.renderer?.chibi ? [
       'PRESENTER: when Chibi is enabled for this video, give every segment chibi: {"pose": "neutral" | "point-right"}. '
@@ -109,7 +113,7 @@ const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp)$/iu;
  * Available images, then the source. The answer is a legacy slide config. The
  * fixed prompt text does not count against the prompt budget.
  */
-function assembleLegacySlidePrompt(source, template, config, repairing, editorial) {
+function assembleLegacySlidePrompt(source, template, config, repairing, editorial, guidance) {
   const fixed = [template.prompt.trim(), template.stylePrompt?.trim()].filter(Boolean).join('\n\n');
   const profile = template.manifest.slideStyle === 'mixed-a' ? mixedProfileDirective(config.mixedProfile) : '';
   const images = [...template.assetIds].filter((id) => IMAGE_EXTENSIONS.test(template.assets[id] ?? ''))
@@ -124,6 +128,7 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
   ] : [];
   const intro = [
     ...(editorial ? [editorial] : []),
+    ...(guidance ? [guidance] : []),
     `Source provenance: ${JSON.stringify(promptProvenance(source.provenance))}`,
     LEGACY_SLIDE_LANG + fixed,
     ...(profile ? [profile] : []),
@@ -141,9 +146,17 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
     omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length };
 }
 
-export function assemblePrompt(source, template, config, repairing, editorial = '') {
-  if (template.tourTargets && template.cameraPrompt) return assembleTourCameraPrompt(source, template, config, repairing);
-  if (template.manifest.promptFormat === 'legacy-slides') return assembleLegacySlidePrompt(source, template, config, repairing, editorial);
+/**
+ * `editorial` switches the prompt to the GitHub Trending contract. `guidance` (a trend topic) is
+ * only extra editorial text in the same place.
+ */
+export function assemblePrompt(source, template, config, repairing, editorial = '', guidance = '') {
+  if (template.tourTargets && template.cameraPrompt) {
+    return assembleTourCameraPrompt(source, template, config, repairing, guidance);
+  }
+  if (template.manifest.promptFormat === 'legacy-slides') {
+    return assembleLegacySlidePrompt(source, template, config, repairing, editorial, guidance);
+  }
   const library = template.frameLibrary;
   const renderer = template.manifest.renderer;
   const chibi = library ? template.presentation.chibi && library.presenter === 'compare'
@@ -178,6 +191,7 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
       `Each tile is ${tourViewport.width}×${tourViewport.height} pixels and fills the video frame. Use focus: {selector} with one tile selector for each scene and cover at least two tiles. Line focus is 1-based. Record narration in Vietnamese.`,
     ] : []),
     ...(editorial ? [editorial] : []),
+    ...(guidance ? [guidance] : []),
     ...(trendingFrame ? [
       'Mỗi cảnh có layout biên tập và data riêng để vẽ đúng mẫu Frame đã chọn. Data diễn đạt cùng dữ kiện với layout, dùng tiếng Việt. Dữ liệu mẫu chỉ minh họa cấu trúc. Không sao chép số liệu, giá hoặc lời quảng cáo từ mẫu.',
     ] : []),

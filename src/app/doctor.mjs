@@ -7,6 +7,7 @@ import { listTemplates, resolveTemplate } from '../services/template.mjs';
 import { resolveExecutable, regularFile } from '../adapters/process.mjs';
 import { ADS_DEFAULT_PROFILE_ID, findBrowser, mediaEnv, resolveModelRevision } from '../services/media/settings.mjs';
 import { voiceRuntime } from '../services/media/voice.mjs';
+import { checkSkillInstalls } from '../services/trends/skill-install.mjs';
 
 export async function doctor(config, fetchFn = fetch) {
   const checks = [];
@@ -84,6 +85,15 @@ export async function doctor(config, fetchFn = fetch) {
     const strategy = config.aiRouting?.strategy ?? 'fixed';
     return `${strategy} (${results.join(', ')})`;
   });
+
+  // Only a configuration that ran `trends install-skill` has something to compare.
+  const skill = await checkSkillInstalls(config).then((detail) => detail && { detail }, (error) => ({ error }));
+  if (skill) {
+    await check('trend-skill', false, () => {
+      if (skill.error) throw skill.error;
+      return skill.detail;
+    });
+  }
 
   const toolResults = {};
   for (const [key, binary] of Object.entries(config.tools)) {

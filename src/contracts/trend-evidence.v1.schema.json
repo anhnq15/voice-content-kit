@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:trend-evidence:v1",
+  "title": "Trend Evidence Bundle V1",
+  "description": "Signals gathered by Voice Kit before trend analysis.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "evidenceId",
+    "collectedAtUtc",
+    "configDigest",
+    "signals",
+    "warnings"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "evidenceId": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^ev_\\S+$"
+    },
+    "collectedAtUtc": {
+      "$ref": "#/$defs/rfc3339Utc"
+    },
+    "configDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "source",
+          "title",
+          "url",
+          "observedAtUtc",
+          "topicGroupHint",
+          "metric"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^sig_\\S+$"
+          },
+          "source": {
+            "$ref": "#/$defs/signalSource"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "observedAtUtc": {
+            "$ref": "#/$defs/rfc3339Utc"
+          },
+          "topicGroupHint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "tech",
+              "ai",
+              "chips",
+              "security",
+              "github",
+              "science",
+              "life",
+              null
+            ]
+          },
+          "metric": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "code"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_.-]*$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "rfc3339Utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "signalSource": {
+      "enum": [
+        "google-trends-rss",
+        "feed-cooccurrence",
+        "github-trending",
+        "hackernews",
+        "autocomplete",
+        "youtube-search",
+        "own-performance"
+      ]
+    }
+  }
+}

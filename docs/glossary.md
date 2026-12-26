@@ -27,3 +27,7 @@ last_verified: 2026-12-26
 | Receipt | File JSON do Publisher phát hành, xác nhận trạng thái từng đích đăng. `cleanup` kiểm file này trước khi dọn. |
 | Khoá máy dựng | Khoá chung cho kit và Studio, để mỗi máy chỉ dựng 1 video tại một thời điểm. |
 | Export | MP4 được công bố trong output root. Kết quả đo và hash được ghi dưới `video` trong manifest run. |
+| Gói bằng chứng | File `evidence.json` do `trends collect` ghi, chứa các tín hiệu về chủ đề đang được quan tâm. Mỗi tín hiệu có một `ref`. |
+| Báo cáo xu hướng | File theo `trend-report.v1` do `trends analyze` ghi, xếp chủ đề theo mảng kèm điểm và bằng chứng. |
+| `topicKey` | Khoá ổn định của một chủ đề qua các báo cáo, gồm mảng nội dung và tên rút gọn không dấu. Ghim và chặn dùng khoá này. |
+| Workspace nghiên cứu | Workspace trên Gateway bật `allow_research`, chỉ chứa skill `trend-research` và gói bằng chứng. |

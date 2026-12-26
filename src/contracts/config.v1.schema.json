@@ -21,6 +21,21 @@
         "chibiProfiles": { "$ref": "#/definitions/name" }
       }
     },
+    "trends": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapters": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["google-trends-rss", "feed-cooccurrence", "github-trending", "hackernews", "autocomplete", "youtube-search", "own-performance"] }
+        },
+        "geo": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "validityHours": { "type": "integer", "minimum": 1, "maximum": 720 },
+        "research": { "enum": ["preferred", "required"] },
+        "recoveryPollSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 }
+      }
+    },
     "cleanup": {
       "type": "object",
       "additionalProperties": false,

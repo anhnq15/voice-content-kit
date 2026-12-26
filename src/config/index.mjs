@@ -83,6 +83,16 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
       : (raw.cleanup?.cleanupDir
         ? resolve(root, raw.cleanup.cleanupDir)
         : resolve(dataRoot, 'state', 'cleanup')));
+  paths.trendsDir = resolve(dataRoot, 'trends');
+  const trends = {
+    adapters: ['google-trends-rss', 'feed-cooccurrence', 'github-trending', 'hackernews', 'autocomplete',
+      'youtube-search', 'own-performance'],
+    geo: 'VN',
+    validityHours: 24,
+    research: 'preferred',
+    recoveryPollSeconds: 15,
+    ...raw.trends,
+  };
   const cleanup = {
     orphanDays: raw.cleanup?.orphanDays ?? 7,
     wavCacheDays: raw.cleanup?.wavCacheDays ?? 14,
@@ -156,7 +166,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     };
   }
   return {
-    root, cwd, paths, dedup, cleanup, tools, tts, render: raw.render, captions: raw.captions && {
+    root, cwd, paths, dedup, cleanup, trends, tools, tts, render: raw.render, captions: raw.captions && {
       ...raw.captions,
       ...(raw.captions.modelPath && { modelPath: resolve(root, raw.captions.modelPath) }),
     }, source, capabilities: raw.capabilities ?? {}, env,

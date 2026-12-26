@@ -59,6 +59,8 @@ export function collectSecretsFromConfig(config) {
   if (firecrawlEnv && typeof config.env[firecrawlEnv] === 'string' && config.env[firecrawlEnv].length >= 4) {
     secrets.push(config.env[firecrawlEnv]);
   }
+  const youtubeKey = config.env.CONTENTKIT_YOUTUBE_API_KEY;
+  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) secrets.push(youtubeKey);
   return [...new Set(secrets)];
 }
 
@@ -240,6 +242,7 @@ export function formatRunStatusData(run, record = null) {
       templateVersion: run.templateVersion ?? null,
       language: run.language,
       ...(run.artifactId ? { artifactId: run.artifactId } : {}),
+      ...(run.warnings && { warnings: run.warnings }),
       ...(record?.command ? { command: record.command } : {}),
       ...(record?.requestId ? { commandRequestId: record.requestId } : {}),
       ...(record?.correlationId ? { correlationId: record.correlationId } : {}),
@@ -262,6 +265,7 @@ export function formatRunStatusData(run, record = null) {
       ...(record.templateVersion !== undefined ? { templateVersion: record.templateVersion } : {}),
       ...(record.language ? { language: record.language } : {}),
       ...(record.artifactId ? { artifactId: record.artifactId } : {}),
+      ...(record.warnings && { warnings: record.warnings }),
       ...(record.command ? { command: record.command } : {}),
       ...(record.requestId ? { commandRequestId: record.requestId } : {}),
       ...(record.correlationId ? { correlationId: record.correlationId } : {}),
@@ -287,6 +291,7 @@ export function formatRunStatusData(run, record = null) {
     state,
     snapshotReady: Boolean(run),
     ...(run?.presentation && { presentation: run.presentation }),
+    ...(run?.generation?.trend?.warnings.length && { warnings: run.generation.trend.warnings }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

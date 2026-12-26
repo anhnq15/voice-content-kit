@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:trend-config:v1",
+  "title": "Trend Collection Config V1",
+  "description": "Content groups, feeds and enabled signal adapters passed to contentkit trends collect.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "geo",
+    "groups",
+    "adapters"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "geo": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicGroup",
+          "seedKeywords",
+          "feeds"
+        ],
+        "properties": {
+          "topicGroup": {
+            "$ref": "#/$defs/topicGroup"
+          },
+          "seedKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "feeds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "publisher": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "maxLength": 2048
+                },
+                "format": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "adapters": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/signalSource"
+      }
+    }
+  },
+  "$defs": {
+    "topicGroup": {
+      "enum": [
+        "tech",
+        "ai",
+        "chips",
+        "security",
+        "github",
+        "science",
+        "life"
+      ]
+    },
+    "signalSource": {
+      "enum": [
+        "google-trends-rss",
+        "feed-cooccurrence",
+        "github-trending",
+        "hackernews",
+        "autocomplete",
+        "youtube-search",
+        "own-performance"
+      ]
+    }
+  }
+}

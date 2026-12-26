@@ -6,6 +6,8 @@ import { CliError } from '../cli-v1.mjs';
 import { sha256 } from '../files.mjs';
 import { parseFeedXml } from '../rss.mjs';
 import { canonicalizeUrl, normalizeSourceText, SourceSecurityError } from '../source.mjs';
+import { checkTemplateCapability } from '../template.mjs';
+import { isStale, loadTrend, scoreItem } from '../trends/scoring.mjs';
 
 export const MIN_READABLE_CHARS = 80;
 export const MAX_SNAPSHOT_TEXT_BYTES = 2_000_000;
@@ -165,9 +167,10 @@ export function validateWindowHours(raw, defaultHours = 24, { allowZero = false 
   return parsed;
 }
 
-export function validateSortOrder(raw, defaultOrder = 'published_desc') {
+/** `trend` is set by the news collectors that can rank by a trend report. */
+export function validateSortOrder(raw, defaultOrder = 'published_desc', { trend = false } = {}) {
   if (raw === undefined || raw === null || raw === '') return defaultOrder;
-  const allowed = new Set(['published_desc', 'published_asc', 'feed_order']);
+  const allowed = new Set(['published_desc', 'published_asc', 'feed_order', ...(trend ? ['trend_score'] : [])]);
   if (!allowed.has(raw)) {
     throw new CliError('invalid_arguments', `Unsupported sortOrder: ${raw}`, {
       exitCode: 2,
@@ -176,6 +179,51 @@ export function validateSortOrder(raw, defaultOrder = 'published_desc') {
   }
   return raw;
 }
+
+/**
+ * Sort order of one collection. For trend_score every candidate gets its `trend` score; without a
+ * valid report the order falls back to published_desc and `warnings` says so.
+ */
+export async function prepareTrendOrder(sortOrder, input, config, nowMs) {
+  if (sortOrder !== 'trend_score') return { sortOrder, warnings: [], score: () => {} };
+  const trend = input.trend ?? await loadTrend(config, input);
+  if (!trend.report || isStale(trend.report, nowMs)) {
+    return { sortOrder: 'published_desc', warnings: [...trend.warnings, { code: 'trend_report_stale' }], score: () => {} };
+  }
+  return {
+    sortOrder,
+    trend,
+    warnings: trend.warnings,
+    score: (candidates) => {
+      for (const item of candidates) {
+        item.trend = scoreItem({ title: item.title, summary: item.snippet }, trend.report, trend.overrides);
+      }
+    },
+  };
+}
+
+/** With `onlyNew`, the history check for one article source key. */
+export async function usedSourceCheck(input, { config, isReserved }) {
+  if (!input.onlyNew) return () => false;
+  // History is kept per template, so without one nothing would be skipped.
+  if (!input.template) {
+    throw new CliError('invalid_arguments', '--only-new requires --template for the tech24 and weekly collectors', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+  if (!isReserved) return () => false;
+  const capability = await checkTemplateCapability(input.template, config, {
+    requireVideo: ['run', 'render'].includes(input.action), presentation: input.presentation,
+  });
+  return reservedSource(isReserved, capability, input);
+}
+
+/** Whether the history already holds a source key for this template and presentation. */
+export const reservedSource = (isReserved, capability, { workflowScope, dedupPolicy }) => (sourceKey) => isReserved({
+  sourceKey, templateId: capability.template, language: 'vi', presentation: capability.dedupPresentation,
+  workflowScope, dedupPolicy,
+});
 
 export function safeCanonicalItemUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
@@ -441,6 +489,12 @@ export function makeSnapshot({
 export function compareCandidates(a, b, sortOrder) {
   if (sortOrder === 'feed_order') {
     return (a._seq ?? 0) - (b._seq ?? 0);
+  }
+  if (sortOrder === 'trend_score') {
+    // Pinned matches, then other matches by score; the rest and all ties fall through to newest first.
+    const rank = ({ trend }) => (trend.pinned ? 2 : Number(trend.matchedTopicKeys.length > 0));
+    const trendCmp = rank(b) - rank(a) || b.trend.score - a.trend.score;
+    if (trendCmp !== 0) return trendCmp;
   }
   const timeCmp = sortOrder === 'published_asc'
     ? (a.publishedMs - b.publishedMs)

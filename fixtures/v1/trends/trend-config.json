@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "geo": "VN",
+  "groups": [
+    {
+      "topicGroup": "ai",
+      "seedKeywords": ["trí tuệ nhân tạo"],
+      "feeds": [
+        { "name": "Feed A", "url": "https://a.example.com/feed.xml" },
+        { "name": "Feed B", "url": "https://b.example.com/feed.xml" }
+      ]
+    }
+  ],
+  "adapters": ["google-trends-rss", "feed-cooccurrence", "github-trending", "hackernews", "autocomplete", "youtube-search", "own-performance"]
+}

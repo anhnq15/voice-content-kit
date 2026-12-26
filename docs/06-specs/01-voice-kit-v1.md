@@ -64,3 +64,59 @@ profile-save nhận profileId, expectedRevision và patch cho voiceProfile, engi
 preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector được phân giải ở collect. Nghiên cứu chỉ trả thông tin đề tài khi xem thử. collect --selected-source-stdin nhận kind, value, itemId và expectedDigest. Khi dữ liệu thay đổi, source_changed buộc chọn lại. Không dùng thông tin xác thực trong URL. Tham khảo [ca kiểm V19](../../tests/v19-studio.test.mjs).
 
 **Đối chiếu V19 ngày 22/12/2026.** Gói studio-9ce13bd-fd43bbf-20261222T132535 trên anhnq-sv ghim fd43bbf. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng. Đã khôi phục thử DB lịch sử schema 1 ở vùng tách biệt, checksum khớp. Khi status theo requestId trả not_found, Studio giữ job chờ đối soát. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB.
+
+## V20 · Gom tín hiệu xu hướng
+
+`contentkit trends collect` chạy các adapter tín hiệu và ghi một gói bằng chứng theo `trend-evidence.v1`. Một adapter lỗi chỉ sinh cảnh báo. Lệnh trả `trend_no_signals` và không ghi gói khi không adapter nào có tín hiệu. Cùng `--request-id` và cùng tham số trả lại gói cũ. API key của YouTube chỉ đọc từ `CONTENTKIT_YOUTUBE_API_KEY` và không nằm trong gói, log hay `url` của tín hiệu. [Luồng và giới hạn](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng)
+
+## V21 · Phân tích xu hướng
+
+`contentkit trends analyze --evidence-id <id>` gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway và ghi báo cáo theo `trend-report.v1`. Lệnh nhận thêm `--overrides <file>` theo `trend-overrides.v1`, `--previous-report <id|latest>` và `--ai-account-policy <json>` cùng dạng với `generate` và `run`. `data` gồm `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount` và `warnings`. `digest` là SHA-256 của file báo cáo đã ghi.
+
+| Lệnh | `data` |
+|---|---|
+| `trends show (--id <id> \| --latest)` | Toàn bộ báo cáo `trend-report.v1`. |
+| `trends list [--limit <n>]` | `items[]` gồm `trendReportId`, `generatedAtUtc`, `validUntilUtc`, `provider`, `researchMode`, `topicCount`. Mặc định 20 báo cáo mới nhất. |
+| `trends install-skill --workspace <path>` | `paths[]` của hai bản chép và `digest` của skill. |
+
+Quy tắc của `analyze`:
+
+- Câu trả lời phải là đúng một object JSON, hoặc một khối code duy nhất chiếm cả câu trả lời.
+- Voice Kit tự ghi `trendReportId`, `topicId`, `generatedAtUtc`, `validUntilUtc`, `provider` và `pinned`. Với bằng chứng `signal`, `source` và `url` lấy từ gói bằng chứng.
+- Báo cáo bị từ chối bằng `trend_report_invalid` khi sai schema, sai `evidenceId`, trùng `topicGroup`, có `ref` không nằm trong gói, có `topicKey` không cùng mảng với nhóm chứa nó, `warnings` không phải mảng, có đường dẫn không bắt đầu bằng `http://` hay `https://`, hoặc agent tự khai bằng chứng `operator`. Khi đó không file nào được ghi.
+- Chủ đề bị chặn bị loại. Chủ đề được ghim còn thiếu được thêm với `pinned: true` (`topicKey` tạo từ từ khoá viết `+` thành `-plus`, `#` thành `-sharp`, dấu `.` đầu từ thành `dot-`), `score: 0` và bằng chứng `origin: "operator"`. Chủ đề vừa ghim vừa chặn bị loại. Chủ đề chỉ có bằng chứng `agent_web` nhận `confidence: "low"`.
+- Với `trends.research: preferred` và lỗi `research_unsupported`, lệnh gọi lại một lần bằng `policy: "read_only"`, ghi `researchMode: "evidence_only"` và cảnh báo `research_downgraded`. Với `required`, lệnh trả `trend_research_unsupported`. Lỗi `research_not_allowed` luôn thành `trend_research_not_allowed` và không gọi lại.
+- Ghim quá 15 chủ đề trong một mảng trả `invalid_arguments` trước khi gọi Gateway.
+- Cùng `--request-id` và cùng tham số trả lại báo cáo cũ. Báo cáo trước được chốt ở lần gọi đầu, nên lần gọi lại gửi cùng prompt.
+- Khi mất phản hồi, lệnh đọc `GET /v1/attempts/{id}`. Nếu lượt chạy chưa xong, lệnh trả `reconcile_pending`, và lần gọi sau với cùng `--request-id` lấy kết quả của lượt đó.
+- Khi lượt chạy hết giờ, lỗi chưa được xác nhận hoặc ở trạng thái không rõ, lần gọi lại với cùng `--request-id` không mở lượt mới. Muốn chạy lại thì dùng `--request-id` khác.
+- Gateway chỉ giữ câu trả lời của lượt `research`. Khi lệnh đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được: lệnh trả `completed_payload_missing`, và lần gọi sau mở lượt mới.
+
+## V22 · Xếp hạng bài theo xu hướng
+
+`contentkit collect` xếp được bài theo một báo cáo xu hướng khi `sortOrder` là `trend_score`. Đặt giá trị này bằng cờ `--sort-order trend_score` hoặc khoá `sortOrder` trong `--collector-config`. Chỉ `tech24` và `weekly` nhận `trend_score`. Collector `cve` và `github-trending` trả `invalid_arguments` với thông báo `Unsupported sortOrder: trend_score`.
+
+| Cờ của `collect` | Ý nghĩa |
+|---|---|
+| `--trend-report <id\|latest>` | Báo cáo dùng để chấm điểm, mặc định `latest`. |
+| `--overrides <file>` | Danh sách ghim và chặn theo `trend-overrides.v1`. File này thay cho trạng thái ghim đã lưu trong báo cáo. |
+
+Hai cờ trên chỉ dùng được cùng `trend_score`, nếu không lệnh trả `invalid_arguments`.
+
+Quy tắc chấm điểm:
+
+- Lệnh không gọi AI. Từ khoá và tiêu đề, tóm tắt bài được chuẩn hoá Unicode NFC và chuyển chữ thường. Từ khoá khớp khi đứng trọn giữa hai ranh giới từ, nên `AI` không khớp `said` và `chip` không khớp `chips`. Dấu tiếng Việt được giữ nguyên khi so.
+- Dấu `+` và `#` đi liền sau từ, cùng dấu `.` đứng đầu từ, là một phần của từ. Phần đứng sau các dấu đó là một từ khác, nên `C++` khớp `C++26`. Vì vậy `C++`, `C#`, `F#` và `.NET` không bị hiểu thành `c`, `f` hay `net`. Từ khoá `.NET` không khớp `ASP.NET`, nên muốn bắt cả hai thì chủ đề cần thêm từ khoá `ASP.NET`.
+- Từ khoá viết tắt gồm 2 hoặc 3 chữ cái viết hoa, ví dụ `AI`, `VR`, `GPU`, được so có phân biệt hoa thường, nên `AI` không khớp chữ "ai" trong "ai cũng biết". Mọi từ khoá khác, kể cả `ai` viết thường, không phân biệt hoa thường. Quy tắc này áp dụng cả cho từ khoá trong file ghim, chặn của `collect` và `trends analyze`.
+- Điểm của bài là điểm cao nhất trong các chủ đề nó khớp. Bài khớp chủ đề được ghim xếp đầu, rồi đến bài khớp khác theo điểm giảm dần, rồi bài không khớp. Bài bằng điểm xếp theo ngày đăng giảm dần.
+- Bài chỉ khớp chủ đề bị chặn được chấm như bài không khớp.
+- Việc xếp hạng diễn ra trước khi cắt theo `--limit`.
+- Báo cáo không tìm thấy, hoặc có `validUntilUtc` trước mốc `--now` của lượt cào, thì lệnh xếp theo `published_desc`, trả `data.warnings: [{"code": "trend_report_stale"}]` và vẫn thành công.
+
+Snapshot của `tech24` có `provenance.trend` gồm `trendReportId`, `reportDigest`, `score`, `matchedTopicKeys` (điểm cao đứng trước) và `matchedKeywords`. Snapshot của `weekly` gom nhiều bài, nên mỗi phần tử trong `provenance.items` có `trend` riêng, còn `provenance.trend` gộp các chủ đề của cả bản tin. Phần `trend` không được đưa vào prompt. Digest của báo cáo và của file ghim, chặn nằm trong payload idempotency, nên cùng `--request-id` mà báo cáo đã đổi thì lệnh trả lỗi xung đột.
+
+`tech24` và `weekly` nhận `--only-new`, bắt buộc kèm `--template ID` (thiếu thì trả `invalid_arguments`), và thêm `--chibi`, `--workflow-scope`, `--dedup-policy` khi cần, giống collector `github-trending`. Bài đã được giữ chỗ bị bỏ qua khi cào, ghi trong `dropped` với lý do `already_used`, và bài kế tiếp được lấy thay. Khi không có `--only-new`, lệnh không đọc lịch sử. Cờ này không áp dụng cho collector `cve`: lệnh nhận cờ và bỏ qua.
+
+Bản tin `weekly` được giữ chỗ theo `weekly:<period>:<group>`, không theo URL từng bài. Vì vậy `--only-new` với `weekly` chỉ bỏ qua bài đã được dùng bởi một lượt `url` hoặc `tech24`. Bài đã nằm trong một bản tin tuần trước không bị bỏ qua.
+
+`contentkit run` nhận `--trend-report <id|latest>` cùng `--trend-topic <topicKey>`, ví dụ `--trend-report latest --trend-topic ai/open-model`. Từ khoá và góc khai thác của chủ đề được đưa vào phần hướng dẫn biên tập của prompt, và được lưu cùng run để `resume` dùng lại. Hai cờ phải đi cùng nhau. Khi chủ đề không có trong báo cáo, `run` chạy không có hướng dẫn và trả cảnh báo `trend_topic_not_found`. Khi báo cáo đã quá hạn, `run` vẫn dùng chủ đề đã chỉ định và trả thêm `trend_report_stale`. Cảnh báo của `run` nằm trong `data.warnings` của mọi kết quả thành công, gồm cả `rendered`, và được trả lại khi gọi lại cùng `--request-id`, khi đọc bằng `status` hoặc `resume`. Cảnh báo của `collect` được trả lại khi gọi lại cùng `--request-id`. Template `frame-ai`, `repo-frame` chưa nhận hướng dẫn này. Tour sinh tự động chỉ nhận ở bước viết lời đọc, còn bước sinh trang thì không. Với các template đó, `run` vẫn chạy và trả cảnh báo `trend_topic_unsupported_template`.

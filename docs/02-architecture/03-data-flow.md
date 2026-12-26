@@ -108,3 +108,21 @@ Một nguồn lỗi không làm lệnh thất bại. Lệnh ghi cảnh báo vào
 | `source_not_configured` | Thiếu feed, từ khoá gốc, `CONTENTKIT_YOUTUBE_API_KEY` hoặc file `--performance`. | Bổ sung phần còn thiếu, hoặc bỏ adapter khỏi danh sách. |
 
 Khi không adapter nào trả tín hiệu, lệnh trả lỗi `trend_no_signals` và không ghi gói. Gọi lại cùng `--request-id` và cùng tham số sau một lần thành công thì lệnh trả gói cũ mà không gọi mạng. Feed và GitHub chỉ được đọc từ địa chỉ IP công khai, mỗi phản hồi tối đa 2 MB và 15 giây.
+
+## Phân tích xu hướng
+
+`contentkit trends analyze` biến một gói bằng chứng thành báo cáo xu hướng. Agent chạy trong workspace nghiên cứu trên máy Gateway, đọc skill `trend-research` và file `evidence/<evidenceId>.json`, rồi trả về một object JSON.
+
+```sh
+contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
+  --overrides ./overrides.json --previous-report latest --json --request-id analyze-2026-12-26
+```
+
+1. Lệnh đọc gói bằng chứng tại `data/trends/<evidenceId>/evidence.json`.
+2. Lệnh dựng prompt ngắn hơn 12.000 ký tự. Prompt nêu tên skill, đường dẫn gói trong workspace, danh sách ghim và chặn, cùng `topicKey` và nhãn của báo cáo trước. Nội dung gói không nằm trong prompt. Khi danh sách quá dài, prompt bỏ bớt phần cuối, còn ghim và chặn vẫn được áp lại lên câu trả lời.
+3. Lệnh gửi `POST /v1/runs` với `policy: "research"` và `output_schema`. Profile được chọn và chuyển dự phòng theo `ai.order`, `ai.strategy` và `ai.failoverAllowlist` như khi sinh nội dung. Profile `chat-completions` bị bỏ qua vì không có workspace.
+4. Lệnh kiểm câu trả lời, áp ghim và chặn, rồi ghi `data/trends/reports/<trendReportId>.json`.
+
+Báo cáo còn hiệu lực trong `trends.validityHours` giờ. `trends show` và `trends list` đọc các file trong `data/trends/reports/`.
+
+Câu trả lời sai được tính như lỗi `invalid_plan`: nếu còn profile dự phòng thì lệnh chuyển sang profile đó, còn không thì trả `trend_report_invalid`. Gọi lại cùng `--request-id` sau một lỗi đã xác nhận sẽ mở lượt chạy mới.

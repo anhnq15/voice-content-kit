@@ -71,6 +71,12 @@ Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có m
 | Mã | Mã thoát | Nguyên nhân | Cách xử lý |
 |---|---|---|---|
 | `trend_no_signals` | 4 | Không adapter nào của `trends collect` trả tín hiệu. | Đọc `error.details.warnings` để biết từng nguồn lỗi gì, sửa rồi chạy lại. [Mã cảnh báo](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng) |
+| `trend_evidence_not_found` | 3 | `trends analyze` không thấy `data/trends/<evidenceId>/evidence.json`. | Kiểm `--evidence-id` và `--config`, hoặc chạy lại `trends collect`. |
+| `trend_report_invalid` | 4 | Câu trả lời của agent không phải đúng một object JSON hợp lệ, hoặc bằng chứng không truy được. | Đọc `error.message`. Kiểm gói bằng chứng đã nằm trong `<workspace>/evidence/` và skill không cũ, rồi chạy lại. |
+| `trend_research_not_allowed` | 3 | Workspace của profile chưa bật `allow_research`. | Bật `allow_research = true` cho workspace đó trên Gateway và khởi động lại. |
+| `trend_research_unsupported` | 3 | Provider không tìm được web và `trends.research` là `required`, hoặc không có profile `ai-cli-wrapper`. | Dùng provider `claude` hoặc `codex`, hoặc đặt `trends.research: preferred`. |
+
+`trends analyze` còn có thể trả `reconcile_pending` khi lượt chạy chưa xong trên Gateway. Gọi lại cùng `--request-id`. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web.
 
 ## Nguồn
 

@@ -16,8 +16,8 @@
 ## Architecture
 
 - [Tổng quan](docs/02-architecture/01-overview.md): Các thành phần từ thu thập nguồn tới dọn dữ liệu.
-- [Tính năng](docs/02-architecture/02-features.md): 25 lệnh CLI, 4 loại video và Node API.
-- [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, MP4, bước dọn và việc gom tín hiệu xu hướng.
+- [Tính năng](docs/02-architecture/02-features.md): 30 lệnh CLI, 4 loại video và Node API.
+- [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, MP4, bước dọn cùng việc gom và phân tích xu hướng.
 - [Giới hạn](docs/02-architecture/04-limits.md): Trần dữ liệu, prompt, số lần sửa plan và thời gian gọi.
 - [Bố cục và hình ảnh](docs/02-architecture/05-video-layout.md): Vùng Chibi, nhịp timeline, font và ảnh mẫu.
 
@@ -26,6 +26,7 @@
 - [Triển khai và quay lui](docs/04-operations/01-deploy-rollback.md): Cập nhật máy Studio và khôi phục bản trước.
 - [Thu thập nguồn](docs/04-operations/02-collect-sources.md): URL, RSS, GitHub Trending, tin tức và chống trùng.
 - [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md): Receipt, run bỏ dở, cache WAV và SQLite.
+- [Làm mới báo cáo xu hướng](docs/04-operations/04-trend-reports.md): Gom tín hiệu, phân tích và đọc báo cáo.
 
 ## Troubleshooting
 

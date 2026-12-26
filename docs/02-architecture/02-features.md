@@ -14,7 +14,7 @@ last_verified: 2026-12-26
 
 # Tính năng Voice Content Kit
 
-Kit có 25 lệnh. Chạy `contentkit --help` để xem đủ tham số của từng lệnh. Mọi lệnh nhận `--json` để trả một đối tượng JSON trên stdout, dùng khi chương trình khác gọi kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so danh sách dưới đây với `src/app/cli.mjs`.
+Kit có 30 lệnh. Chạy `contentkit --help` để xem đủ tham số của từng lệnh. Mọi lệnh nhận `--json` để trả một đối tượng JSON trên stdout, dùng khi chương trình khác gọi kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so danh sách dưới đây với `src/app/cli.mjs`.
 
 ## Chuẩn bị và kiểm tra
 
@@ -37,6 +37,10 @@ Kit có 25 lệnh. Chạy `contentkit --help` để xem đủ tham số của t�
 | `contentkit resume` | Tiếp tục run từ checkpoint còn hợp lệ. |
 | `contentkit history` | Tra lịch sử run và chống trùng. `history import` nhập lịch sử từ manifest. |
 | `contentkit trends collect` | Gom tín hiệu xu hướng từ 7 nguồn thành một gói bằng chứng. Lệnh không gọi AI. [Cách gom tín hiệu](03-data-flow.md#gom-tín-hiệu-xu-hướng) |
+| `contentkit trends analyze` | Gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway, kiểm câu trả lời và ghi báo cáo xu hướng. [Cách phân tích](03-data-flow.md#phân-tích-xu-hướng) |
+| `contentkit trends show` | Đọc một báo cáo xu hướng theo `--id` hoặc `--latest`. |
+| `contentkit trends list` | Liệt kê các báo cáo xu hướng, mới nhất trước. |
+| `contentkit trends install-skill` | Chép skill `trend-research` vào workspace nghiên cứu. |
 
 ## Giọng đọc và video
 

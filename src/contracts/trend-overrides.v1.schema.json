@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:trend-overrides:v1",
+  "title": "Trend Overrides V1",
+  "description": "Pinned and blocked topics exported by Studio.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "revision",
+    "items"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "topicGroup"
+        ],
+        "properties": {
+          "action": {
+            "enum": [
+              "pin",
+              "block"
+            ]
+          },
+          "topicGroup": {
+            "$ref": "#/$defs/topicGroup"
+          },
+          "topicKey": {
+            "$ref": "#/$defs/topicKey"
+          },
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "maxLength": 120
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "topicKey"
+            ]
+          },
+          {
+            "required": [
+              "keyword"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "topicGroup": {
+      "enum": [
+        "tech",
+        "ai",
+        "chips",
+        "security",
+        "github",
+        "science",
+        "life"
+      ]
+    },
+    "topicKey": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(tech|ai|chips|security|github|science|life)/[a-z0-9-]+$"
+    }
+  }
+}

@@ -68,3 +68,22 @@ preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector đ�
 ## V20 · Gom tín hiệu xu hướng
 
 `contentkit trends collect` chạy các adapter tín hiệu và ghi một gói bằng chứng theo `trend-evidence.v1`. Một adapter lỗi chỉ sinh cảnh báo. Lệnh trả `trend_no_signals` và không ghi gói khi không adapter nào có tín hiệu. Cùng `--request-id` và cùng tham số trả lại gói cũ. API key của YouTube chỉ đọc từ `CONTENTKIT_YOUTUBE_API_KEY` và không nằm trong gói, log hay `url` của tín hiệu. [Luồng và giới hạn](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng)
+
+## V21 · Phân tích xu hướng
+
+`contentkit trends analyze --evidence-id <id>` gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway và ghi báo cáo theo `trend-report.v1`. Lệnh nhận thêm `--overrides <file>` theo `trend-overrides.v1` và `--previous-report <id|latest>`. `data` gồm `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount` và `warnings`. `digest` là SHA-256 của file báo cáo đã ghi.
+
+| Lệnh | `data` |
+|---|---|
+| `trends show (--id <id> \| --latest)` | Toàn bộ báo cáo `trend-report.v1`. |
+| `trends list [--limit <n>]` | `items[]` gồm `trendReportId`, `generatedAtUtc`, `validUntilUtc`, `provider`, `researchMode`, `topicCount`. Mặc định 20 báo cáo mới nhất. |
+| `trends install-skill --workspace <path>` | `paths[]` của hai bản chép và `digest` của skill. |
+
+Quy tắc của `analyze`:
+
+- Câu trả lời phải là đúng một object JSON, hoặc một khối code duy nhất chiếm cả câu trả lời.
+- Voice Kit tự ghi `trendReportId`, `topicId`, `generatedAtUtc`, `validUntilUtc`, `provider` và `pinned`. Với bằng chứng `signal`, `source` và `url` lấy từ gói bằng chứng.
+- Báo cáo bị từ chối bằng `trend_report_invalid` khi sai schema, sai `evidenceId`, trùng `topicGroup`, có `ref` không nằm trong gói, có đường dẫn không bắt đầu bằng `http://` hay `https://`, hoặc agent tự khai bằng chứng `operator`. Khi đó không file nào được ghi.
+- Chủ đề bị chặn bị loại. Chủ đề được ghim còn thiếu được thêm với `pinned: true`, `score: 0` và bằng chứng `origin: "operator"`. Chủ đề vừa ghim vừa chặn bị loại. Chủ đề chỉ có bằng chứng `agent_web` nhận `confidence: "low"`.
+- Với `trends.research: preferred` và lỗi `research_unsupported`, lệnh gọi lại một lần bằng `policy: "read_only"`, ghi `researchMode: "evidence_only"` và cảnh báo `research_downgraded`. Với `required`, lệnh trả `trend_research_unsupported`. Lỗi `research_not_allowed` luôn thành `trend_research_not_allowed` và không gọi lại.
+- Cùng `--request-id` và cùng tham số trả lại báo cáo cũ. Khi mất phản hồi, lệnh đọc `GET /v1/attempts/{id}`. Nếu lượt chạy chưa xong, lệnh trả `reconcile_pending`, và lần gọi sau với cùng `--request-id` lấy kết quả của lượt đó.

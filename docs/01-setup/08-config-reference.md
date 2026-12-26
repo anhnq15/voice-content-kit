@@ -184,5 +184,5 @@ Các khoá này là giá trị mặc định khi dùng Voice Kit độc lập. K
 |---|---|---|
 | `trends.adapters` | Cả 7 adapter | Các adapter chạy khi `trends collect` không có `--trends-config`. |
 | `trends.geo` | `VN` | Mã quốc gia 2 chữ cái, dùng khi không có `--trends-config`. |
-| `trends.validityHours` | `24` | Số giờ một báo cáo xu hướng còn hiệu lực. Kit nhận khoá này nhưng `trends collect` chưa dùng. |
-| `trends.research` | `preferred` | Nhận `preferred` hoặc `required`. Kit nhận khoá này nhưng `trends collect` chưa dùng. |
+| `trends.validityHours` | `24` | Số giờ một báo cáo của `trends analyze` còn hiệu lực. |
+| `trends.research` | `preferred` | `preferred` cho `trends analyze` chạy lại không tìm web khi provider không hỗ trợ. `required` làm lệnh trả lỗi. |

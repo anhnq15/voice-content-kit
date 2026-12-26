@@ -12,7 +12,7 @@ const INPUT_LIMIT = 1_000_000;
 
 const invalid = (message) => new CliError('invalid_arguments', message, { exitCode: 2 });
 
-async function readInput(config, file, schema, option) {
+export async function readInput(config, file, schema, option) {
   try {
     const raw = await readBounded(await realpath(resolve(config.cwd, file)), INPUT_LIMIT);
     return validate(schema, JSON.parse(raw.toString('utf8')), option);
@@ -21,14 +21,14 @@ async function readInput(config, file, schema, option) {
   }
 }
 
-async function resolveWorkspace(config, path) {
+export async function resolveWorkspace(config, path, option = '--research-workspace') {
   try {
     const real = await realpath(resolve(config.cwd, path));
     if ((await stat(real)).isDirectory()) return real;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  throw invalid('--research-workspace must be an existing directory');
+  throw invalid(`${option} must be an existing directory`);
 }
 
 async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal }) {

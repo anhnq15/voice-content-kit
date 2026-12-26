@@ -87,3 +87,7 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 ## V20 · Gom tín hiệu xu hướng ngày 26/12/2026
 
 [Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã có trên nhánh `sdd/V20` ở commit `9344992`, chưa merge. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube. Sau lượt sửa theo review, `tests/trends-collect.test.mjs` đạt 24/24.
+
+## V21 · Skill trend-research và phân tích xu hướng ngày 26/12/2026
+
+[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã có trên nhánh `sdd/V21`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.

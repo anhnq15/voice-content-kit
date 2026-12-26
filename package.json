@@ -17,6 +17,7 @@
     "src",
     "templates",
     "runtime",
+    "skills",
     "docs/01-setup/05-install-release.md",
     "docs/01-setup/03-configure-gateway.md",
     "docs/01-setup/04-prepare-media.md",

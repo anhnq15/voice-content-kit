@@ -57,7 +57,7 @@ const CONFIG_STOP_ERRORS = new Set([
   'invalid_workspace',
 ]);
 
-async function sleep(ms, signal) {
+export async function sleep(ms, signal) {
   if (!ms || ms <= 0) return;
   signal?.throwIfAborted();
   await new Promise((resolve, reject) => {
@@ -87,7 +87,7 @@ function findCandidateIndex(candidates, attempt) {
   return 0;
 }
 
-async function selectAiCandidates(config, signal) {
+export async function selectAiCandidates(config, signal) {
   const candidates = config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai];
   if (candidates.length <= 1 || config.aiRouting?.strategy !== 'round-robin') return candidates;
   const cacheDir = config.paths?.cacheDir;

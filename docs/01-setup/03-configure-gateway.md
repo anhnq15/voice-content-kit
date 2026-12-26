@@ -116,3 +116,48 @@ accountPolicy:
 `contentkit ai-profiles --json` báo khả năng nhận cấu hình của Studio và workspace mặc định khi profile đang hoạt động dùng `ai-cli-wrapper`. Studio gửi lựa chọn theo lượt qua `generate`, `run` hoặc `regenerate-draft`, chẳng hạn `--ai-account-policy '{"provider":"antigravity","workspaceId":"content-generation","model":"gemini-3-flash-preview"}'`. Voice Kit dùng URL và token của kết nối đang hoạt động. Nếu không có `strategy` và `accountIds`, Gateway chọn tài khoản mặc định. Policy cũ có `profileId` vẫn dùng được. Lượt giữ cấu hình đã chọn khi đối soát. `status --json` trả `gatewayAccountId` nếu Gateway đã xác định tài khoản.
 
 Với chính sách theo tài khoản của Studio, `--ai-account-policy` nhận `workspaceId`, `strategy` và `targets`. Mỗi target có `accountId`, `provider` và `model` tùy chọn. Studio gửi đúng một target cho `default` và lượt đã chọn bằng `round-robin`. Với `priority`, Voice Kit thử các target theo thứ tự, chuyển tiếp khi lỗi được xác nhận đủ điều kiện. Mất phản hồi và timeout sau dispatch tiếp tục đối soát attempt cũ. Từng lời gọi gửi `account_id` cho Gateway.
+
+## Workspace nghiên cứu cho phân tích xu hướng
+
+`contentkit trends analyze` cần một workspace riêng trên Gateway, vì agent ở đó được đọc web. Workspace này chỉ chứa skill và gói bằng chứng, không chứa mã nguồn, cấu hình hay bí mật. Gateway phải là bản có chính sách `research` (task G07 của `ai-cli-wrapper`). Các bước dưới đây áp dụng khi Voice Kit và Gateway chạy cùng máy, vì `install-skill` và `collect --research-workspace` ghi thẳng vào thư mục workspace.
+
+1. Trên máy Gateway, tạo thư mục rỗng, ví dụ `./trend-research`.
+2. Trong cấu hình TOML của Gateway, khai báo workspace và thêm `research` vào `workspaces` của client gọi nó, rồi khởi động lại Gateway. Chỉ provider `claude` và `codex` tìm được web.
+
+```toml
+[service]
+timeout_seconds = 900
+
+[workspaces.research]
+path = "./trend-research"
+allow_research = true
+```
+
+3. Cạnh `contentkit.yaml`, tạo `research.yaml`. Hai file ở cùng thư mục nên dùng chung dữ liệu trong `data/`. `timeoutSeconds` phải lớn hơn `timeout_seconds` của Gateway vì một lượt nghiên cứu chạy lâu.
+
+```yaml
+schemaVersion: 1
+ai:
+  active: research
+  profiles:
+    research:
+      transport: ai-cli-wrapper
+      baseUrl: http://127.0.0.1:8893
+      workspaceId: research
+      provider: claude
+      tokenEnv: CONTENT_AI_TOKEN
+      timeoutSeconds: 960
+trends:
+  research: preferred
+```
+
+4. Chép skill vào workspace, rồi kiểm lại bằng `doctor`.
+
+```sh
+contentkit trends install-skill --config ./research.yaml --workspace ./trend-research
+contentkit doctor --config ./research.yaml
+```
+
+`install-skill` chép cùng một bản vào `.claude/skills/trend-research/` cho claude và `.agents/skills/trend-research/` cho codex và antigravity, kèm file `.digest`. Sau khi nâng cấp Voice Kit, mục `trend-skill` của `doctor` báo `unavailable` nếu bản trong workspace đã cũ. Khi đó chạy lại `install-skill`.
+
+Biến `CONTENTKIT_AI_PROFILE=research` cũng chọn được profile này từ `contentkit.yaml`, nhưng khi đó lệnh không chuyển dự phòng sang profile khác.

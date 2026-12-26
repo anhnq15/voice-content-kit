@@ -2,6 +2,9 @@
 import { studioProfile } from '../services/studio-profiles.mjs';
 import { createSourceService } from '../services/source.mjs';
 import { collectTrends } from '../pipeline/trends-collect.mjs';
+import { analyzeTrends } from '../pipeline/trends-analyze.mjs';
+import { listReports, readReport } from '../services/trends/report-store.mjs';
+import { installSkill } from '../services/trends/skill-install.mjs';
 import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -48,6 +51,11 @@ const help = `contentkit <command>
           [--json] [--request-id ID] [--correlation-id ID]
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
+  trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
+          [--json] [--request-id ID] [--correlation-id ID]
+  trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
+  trends list [--config PATH] [--limit N] [--json] [--request-id ID]
+  trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
   preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
   collect selection: --item-id ID --expected-digest HEX
   run/generate profile: --profile-id ID --profile-revision N
@@ -274,24 +282,52 @@ async function main([command, ...args], ctx) {
 
   if (command === 'trends') {
     const [action, ...flags] = args;
-    if (action !== 'collect') throw new CliError('invalid_arguments', 'Expected trends collect', { exitCode: 2 });
-    const values = options(flags, {
-      ...configOption, 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions,
-    });
+    const definitions = {
+      collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
+      analyze: { 'evidence-id': string, overrides: string, 'previous-report': string, ...v1TrackedOptions },
+      show: { id: string, latest: boolean, ...v1CommonOptions },
+      list: { limit: string, ...v1CommonOptions },
+      'install-skill': { workspace: string, ...v1CommonOptions },
+    };
+    if (!Object.hasOwn(definitions, action)) {
+      throw new CliError('invalid_arguments', 'Expected trends collect, analyze, show, list or install-skill', { exitCode: 2 });
+    }
+    const values = options(flags, { ...configOption, ...definitions[action] });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
     const correlationId = values['correlation-id'] !== undefined
       ? assertValidId('correlation-id', values['correlation-id'])
       : undefined;
     const config = await loadConfig(values.config);
     ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const store = { dir: config.paths.trendsDir };
+    if (action === 'show') {
+      if (Boolean(values.id) === Boolean(values.latest)) {
+        throw new CliError('invalid_arguments', 'Provide exactly one of --id or --latest', { exitCode: 2 });
+      }
+      return readReport(values.id ?? 'latest', store);
+    }
+    if (action === 'list') {
+      if (values.limit !== undefined && !/^[1-9]\d{0,3}$/.test(values.limit)) {
+        throw new CliError('invalid_arguments', '--limit must be a positive integer', { exitCode: 2 });
+      }
+      return { items: await listReports({ ...store, ...(values.limit && { limit: Number(values.limit) }) }) };
+    }
+    if (action === 'install-skill') return installSkill(config, { workspace: required(values, 'workspace') });
     const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
+    const common = { requestId: ctx.requestId, correlationId, onEvent: emit ? (stage) => emit(stage) : undefined };
+    if (action === 'analyze') {
+      return analyzeTrends(config, {
+        ...common,
+        evidenceId: required(values, 'evidence-id'),
+        overrides: values.overrides,
+        previousReport: values['previous-report'],
+      });
+    }
     return collectTrends(config, {
+      ...common,
       trendsConfig: values['trends-config'],
       performance: values.performance,
       researchWorkspace: values['research-workspace'],
-      requestId: ctx.requestId,
-      correlationId,
-      onEvent: emit ? (stage) => emit(stage) : undefined,
     });
   }
 

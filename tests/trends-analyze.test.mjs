@@ -548,3 +548,12 @@ test('V21-H research_unsupported with required fails without a second call', asy
   assert.equal(gateway.posts.length, 1);
   await noReports(store);
 });
+
+test('V22-B pins of C++, C# and .NET in one group get their own topicKey', async (t) => {
+  const { root, config, store } = await setup(t);
+  const pins = ['C++', 'C#', '.NET', 'open weights'].map((keyword) => ({ action: 'pin', topicGroup: 'ai', keyword }));
+  await run(config, fakeGateway(() => answer()), { overrides: await overrides(root, pins) });
+
+  const keys = topicsOf(await readReport('latest', store)).filter((item) => item.pinned).map((item) => item.topicKey);
+  assert.deepEqual(keys.sort(), ['ai/c-plus-plus', 'ai/c-sharp', 'ai/dot-net', 'ai/open-weights']);
+});

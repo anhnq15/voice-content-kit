@@ -6,8 +6,9 @@ import { readReport } from './report-store.mjs';
 // Keeps the editorial guidance small next to the Gateway prompt limit.
 const GUIDANCE_CHARS = 1500;
 
-// A word keeps a trailing + or # and a leading dot, so C++, C#, F# and .NET are not "c", "f" or "net".
-const WORD = /(?:(?<![\p{L}\p{M}\p{N}.])\.(?=\p{L}))?[\p{L}\p{M}\p{N}]+(?:[+#]+(?![\p{L}\p{M}\p{N}]))?/gu;
+// A word keeps the + or # after it and a leading dot, so C++, C#, F# and .NET are not "c", "f" or "net".
+// Whatever follows the symbols is another word: "C++26" reads as "c++ 26".
+const WORD = /(?:(?<![\p{L}\p{M}\p{N}.])\.(?=\p{L}))?[\p{L}\p{M}\p{N}]+(?:[+#]+(?![+#]))?/gu;
 // Upper-case acronyms of 2 or 3 letters keep their case: "AI" is not the Vietnamese word "ai".
 const ACRONYM = /^\p{Lu}{2,3}$/u;
 

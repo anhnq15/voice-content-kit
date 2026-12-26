@@ -94,4 +94,4 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 
 ## V22 · Xếp hạng theo xu hướng ngày 26/12/2026
 
-[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã có trên nhánh `sdd/V22` ở commit `d56e036`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 20/20 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.
+[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã có trên nhánh `sdd/V22` ở commit `d56e036`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 21/21 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.

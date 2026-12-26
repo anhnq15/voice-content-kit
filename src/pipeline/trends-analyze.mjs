@@ -64,7 +64,9 @@ async function dispatch(gateway, call) {
   return recoverText(gateway, call, lost);
 }
 
-const slug = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+// Symbols that name a different thing are spelled out, so C++, C# and .NET do not share a topicKey.
+const slug = (text) => text.replaceAll('+', '-plus').replaceAll('#', '-sharp')
+  .replace(/(?<![\p{L}\p{M}\p{N}.])\.(?=\p{L})/gu, 'dot-').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || sha256(text).slice(0, 12);
 
 /** Fill the fields Voice Kit owns, then check the answer before any of it is trusted. */

@@ -139,6 +139,17 @@ test('V22-B symbols that are part of a name stay part of the word', () => {
   ]) assert.equal(hit(keyword, title), true, `${keyword} must match ${title}`);
 });
 
+test('V22-B a version number glued to a language name is its own word', () => {
+  const hit = (keyword, title) => scoreItem({ title }, report([topic('ai/k', [keyword], 50)])).matchedTopicKeys.length === 1;
+
+  for (const [keyword, title] of [
+    ['C++', 'C++26 is out'], ['C++', 'C++20 features'], ['C++', 'C++のガイド'], ['C#', 'C# 13'], ['C#', 'C#13 preview'],
+  ]) assert.equal(hit(keyword, title), true, `${keyword} must match ${title}`);
+  for (const [keyword, title] of [['C#', 'C++26 is out'], ['C', 'C++26 is out'], ['AI', 'GenAI tools']]) {
+    assert.equal(hit(keyword, title), false, `${keyword} must not match ${title}`);
+  }
+});
+
 test('V22-B an upper-case acronym of two or three letters is case-sensitive', () => {
   const keys = (keyword, title) => scoreItem({ title }, report([topic('ai/k', [keyword], 50)])).matchedTopicKeys;
 

@@ -84,7 +84,7 @@ Quy tắc của `analyze`:
 - Câu trả lời phải là đúng một object JSON, hoặc một khối code duy nhất chiếm cả câu trả lời.
 - Voice Kit tự ghi `trendReportId`, `topicId`, `generatedAtUtc`, `validUntilUtc`, `provider` và `pinned`. Với bằng chứng `signal`, `source` và `url` lấy từ gói bằng chứng.
 - Báo cáo bị từ chối bằng `trend_report_invalid` khi sai schema, sai `evidenceId`, trùng `topicGroup`, có `ref` không nằm trong gói, có `topicKey` không cùng mảng với nhóm chứa nó, `warnings` không phải mảng, có đường dẫn không bắt đầu bằng `http://` hay `https://`, hoặc agent tự khai bằng chứng `operator`. Khi đó không file nào được ghi.
-- Chủ đề bị chặn bị loại. Chủ đề được ghim còn thiếu được thêm với `pinned: true`, `score: 0` và bằng chứng `origin: "operator"`. Chủ đề vừa ghim vừa chặn bị loại. Chủ đề chỉ có bằng chứng `agent_web` nhận `confidence: "low"`.
+- Chủ đề bị chặn bị loại. Chủ đề được ghim còn thiếu được thêm với `pinned: true` (`topicKey` tạo từ từ khoá viết `+` thành `-plus`, `#` thành `-sharp`, dấu `.` đầu từ thành `dot-`), `score: 0` và bằng chứng `origin: "operator"`. Chủ đề vừa ghim vừa chặn bị loại. Chủ đề chỉ có bằng chứng `agent_web` nhận `confidence: "low"`.
 - Với `trends.research: preferred` và lỗi `research_unsupported`, lệnh gọi lại một lần bằng `policy: "read_only"`, ghi `researchMode: "evidence_only"` và cảnh báo `research_downgraded`. Với `required`, lệnh trả `trend_research_unsupported`. Lỗi `research_not_allowed` luôn thành `trend_research_not_allowed` và không gọi lại.
 - Ghim quá 15 chủ đề trong một mảng trả `invalid_arguments` trước khi gọi Gateway.
 - Cùng `--request-id` và cùng tham số trả lại báo cáo cũ. Báo cáo trước được chốt ở lần gọi đầu, nên lần gọi lại gửi cùng prompt.
@@ -106,7 +106,7 @@ Hai cờ trên chỉ dùng được cùng `trend_score`, nếu không lệnh tr�
 Quy tắc chấm điểm:
 
 - Lệnh không gọi AI. Từ khoá và tiêu đề, tóm tắt bài được chuẩn hoá Unicode NFC và chuyển chữ thường. Từ khoá khớp khi đứng trọn giữa hai ranh giới từ, nên `AI` không khớp `said` và `chip` không khớp `chips`. Dấu tiếng Việt được giữ nguyên khi so.
-- Dấu `+` và `#` ở cuối từ, cùng dấu `.` đứng đầu từ, là một phần của từ. Vì vậy `C++`, `C#`, `F#` và `.NET` không bị hiểu thành `c`, `f` hay `net`. Từ khoá `.NET` không khớp `ASP.NET`, nên muốn bắt cả hai thì chủ đề cần thêm từ khoá `ASP.NET`.
+- Dấu `+` và `#` đi liền sau từ, cùng dấu `.` đứng đầu từ, là một phần của từ. Phần đứng sau các dấu đó là một từ khác, nên `C++` khớp `C++26`. Vì vậy `C++`, `C#`, `F#` và `.NET` không bị hiểu thành `c`, `f` hay `net`. Từ khoá `.NET` không khớp `ASP.NET`, nên muốn bắt cả hai thì chủ đề cần thêm từ khoá `ASP.NET`.
 - Từ khoá viết tắt gồm 2 hoặc 3 chữ cái viết hoa, ví dụ `AI`, `VR`, `GPU`, được so có phân biệt hoa thường, nên `AI` không khớp chữ "ai" trong "ai cũng biết". Mọi từ khoá khác, kể cả `ai` viết thường, không phân biệt hoa thường. Quy tắc này áp dụng cả cho từ khoá trong file ghim, chặn của `collect` và `trends analyze`.
 - Điểm của bài là điểm cao nhất trong các chủ đề nó khớp. Bài khớp chủ đề được ghim xếp đầu, rồi đến bài khớp khác theo điểm giảm dần, rồi bài không khớp. Bài bằng điểm xếp theo ngày đăng giảm dần.
 - Bài chỉ khớp chủ đề bị chặn được chấm như bài không khớp.

@@ -46,7 +46,7 @@ const answer = (topics = [topic('ai/open-model')], extra = {}) => ({
   groups: [{ topicGroup: 'ai', topics }], droppedOffNiche: 1, warnings: [], ...extra,
 });
 
-async function setup(t, { research, profiles = ['codex'] } = {}) {
+async function setup(t, { research, profiles = ['codex'], timeoutSeconds } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'trends-analyze-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const yaml = profiles.map((name) => `    ${name}:
@@ -55,9 +55,11 @@ async function setup(t, { research, profiles = ['codex'] } = {}) {
       workspaceId: research
       provider: ${name}
       tokenEnv: CONTENT_AI_TOKEN
-`).join('');
+${timeoutSeconds ? `      timeoutSeconds: ${timeoutSeconds}\n` : ''}`).join('');
   await writeFile(join(root, 'contentkit.yaml'), `schemaVersion: 1
-${research ? `trends:\n  research: ${research}\n` : ''}ai:
+trends:
+  recoveryPollSeconds: 0.01
+${research ? `  research: ${research}\n` : ''}ai:
   active: ${profiles[0]}
   order: [${profiles.join(', ')}]
   strategy: fixed
@@ -322,7 +324,7 @@ test('V21-F a lost response is recovered through attempts without a new run', as
 });
 
 test('V21-F a run still in progress is picked up by the same requestId', async (t) => {
-  const { config } = await setup(t);
+  const { config } = await setup(t, { timeoutSeconds: 0.2 });
   let done = false;
   const attempt = (post) => completed(post, done
     ? { text: JSON.stringify(answer()) }
@@ -419,7 +421,7 @@ test('V21-A a previous report reaches the prompt and stays fixed for the request
     if (n === 1) throw new Error('socket hang up');
     return answer();
   });
-  await assert.rejects(run(config, gateway, { previousReport: 'latest' }), { code: 'response_lost' });
+  await assert.rejects(run(config, gateway, { previousReport: 'latest' }), { code: 'reconcile_pending' });
   assert.match(gateway.posts[0].body.prompt, /ai\/khoa-cu/);
   assert.match(gateway.posts[0].body.prompt, /Nhãn cũ/);
   await writeReport({ ...old, trendReportId: 'tr_newer', generatedAtUtc: '2026-12-26T00:00:00Z',
@@ -556,4 +558,162 @@ test('V22-B pins of C++, C# and .NET in one group get their own topicKey', async
 
   const keys = topicsOf(await readReport('latest', store)).filter((item) => item.pinned).map((item) => item.topicKey);
   assert.deepEqual(keys.sort(), ['ai/c-plus-plus', 'ai/c-sharp', 'ai/dot-net', 'ai/open-weights']);
+});
+
+const hangUp = () => { throw new Error('socket hang up'); };
+const running = (post) => completed(post, { state: 'running', outcome_confirmed: false });
+
+test('V21-I a lost research response is polled until the attempt ends, past failed lookups', async (t) => {
+  const { config } = await setup(t);
+  const gateway = fakeGateway(hangUp, {
+    attempt: (post, n) => {
+      if (n === 2) return new Response('', { status: 502 });
+      return n < 8 ? running(post) : completed(post, { text: JSON.stringify(answer()) });
+    },
+  });
+  assert.equal((await run(config, gateway)).topicCount, 1);
+  assert.equal(gateway.posts.length, 1);
+  assert.equal(gateway.gets.length, 8);
+});
+
+test('V21-I an HTTP deadline still reads the attempt once', async (t) => {
+  const { config } = await setup(t, { timeoutSeconds: 0.1 });
+  let post;
+  const fetch = async (url, init) => {
+    if (init.method !== 'POST') return completed(post, { text: JSON.stringify(answer()) });
+    post = { attemptId: init.headers['X-Attempt-Id'] };
+    // Keeps the loop alive while the unref'ed deadline runs.
+    const alive = setInterval(() => {}, 1000);
+    return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => {
+      clearInterval(alive);
+      reject(init.signal.reason);
+    }));
+  };
+  assert.equal((await run(config, { fetch })).topicCount, 1);
+});
+
+test('V21-I polling stops at the profile deadline with reconcile_pending', async (t) => {
+  const { config, store } = await setup(t, { timeoutSeconds: 0.2, profiles: ['codex', 'claude'] });
+  const gateway = fakeGateway(hangUp, { attempt: running });
+  await assert.rejects(run(config, gateway), { code: 'reconcile_pending' });
+  assert.ok(gateway.gets.length > 3);
+  assert.equal(gateway.posts.length, 1);
+  await noReports(store);
+});
+
+test('V21-I a Gateway that does not hold the attempt, or a read_only run, is not polled for long', async (t) => {
+  const { config } = await setup(t);
+  const missing = fakeGateway(hangUp);
+  await assert.rejects(run(config, missing), { code: 'reconcile_pending' });
+  assert.equal(missing.gets.length, 3);
+
+  const readOnly = fakeGateway((body) => (body.policy === 'research' ? reply(422, 'research_unsupported') : hangUp()),
+    { attempt: running });
+  await assert.rejects(run(config, readOnly, { requestId: 'req-ro' }), { code: 'reconcile_pending' });
+  assert.equal(readOnly.gets.length, 1 + config.aiRouting.reconcile.lookupPollAttempts);
+});
+
+test('V21-I recoveryPollSeconds defaults to 15 and the CLI stays alive between polls', async (t) => {
+  const { root } = await setup(t);
+  const yaml = await readFile(join(root, 'contentkit.yaml'), 'utf8');
+  await writeFile(join(root, 'default.yaml'), yaml.replace('  recoveryPollSeconds: 0.01\n', '  geo: VN\n'));
+  assert.equal((await loadConfig('default.yaml', { cwd: root })).trends.recoveryPollSeconds, 15);
+
+  await writeFile(join(root, 'contentkit.yaml'), yaml.replace('0.01', '0.3'));
+  let attemptId;
+  let gets = 0;
+  const server = createServer((request, response) => {
+    response.shouldKeepAlive = false;
+    request.resume();
+    if (request.method === 'POST') {
+      attemptId = request.headers['x-attempt-id'];
+      request.socket.destroy();
+      return;
+    }
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({
+      attempt_id: attemptId, run_id: 'run-lost', workspace_id: 'research', provider: 'codex',
+      ...(++gets < 3 ? { state: 'running' } : { state: 'completed', text: JSON.stringify(answer()) }),
+    }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const env = {
+    ...process.env, CONTENT_AI_TOKEN: 'fixture-token',
+    CONTENTKIT_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+  };
+  const { stdout } = await promisify(execFile)(process.execPath,
+    [cliPath, 'trends', 'analyze', '--evidence-id', EVIDENCE_ID, '--json'], { cwd: root, env })
+    .catch((error) => error);
+  assert.equal(JSON.parse(stdout).data?.topicCount, 1, stdout);
+});
+
+test('V21-J --research-workspace is checked before the Gateway is called', async (t) => {
+  const { root, config } = await setup(t);
+  const gateway = fakeGateway(() => answer());
+  const notReady = async (missing) => assert.rejects(run(config, gateway, { researchWorkspace: 'ws' }), (error) => {
+    assert.equal(error.code, 'trend_research_workspace_not_ready');
+    assert.equal(error.retryable, false);
+    assert.equal(error.details.missing.length, missing.length, JSON.stringify(error.details));
+    missing.forEach((part, i) => assert.ok(error.details.missing[i].includes(part), error.details.missing[i]));
+    return true;
+  });
+  await notReady([`evidence/${EVIDENCE_ID}.json`, '.claude/skills/trend-research', '.agents/skills/trend-research']);
+  await mkdir(join(root, 'ws', 'evidence'), { recursive: true });
+  await writeFile(join(root, 'ws', 'evidence', `${EVIDENCE_ID}.json`), '{}');
+  const { paths } = await installSkill(config, { workspace: 'ws' });
+  await writeFile(join(paths[1], 'SKILL.md'), 'changed');
+  await notReady(['.agents/skills/trend-research']);
+  assert.equal(gateway.posts.length, 0);
+  await installSkill(config, { workspace: 'ws' });
+  assert.equal((await run(config, gateway, { researchWorkspace: 'ws' })).topicCount, 1);
+
+  const cli = await promisify(execFile)(process.execPath, [cliPath, 'trends', 'analyze', '--evidence-id', EVIDENCE_ID,
+    '--research-workspace', 'nowhere', '--json'], { cwd: root }).catch((error) => error);
+  assert.equal(JSON.parse(cli.stdout).error.code, 'trend_research_workspace_not_ready');
+});
+
+test('V21-K long agent text is cut, with one kit warning', async (t) => {
+  const { config, store } = await setup(t);
+  const long = 'ă'.repeat(1000);
+  const web = { origin: 'agent_web', source: long, url: 'https://example.com/a', title: long };
+  const data = await run(config, fakeGateway(() => answer(
+    [topic('ai/x', { suggestedAngles: Array(9).fill(long), evidence: [web] })],
+    { warnings: Array(30).fill({ code: 'a'.repeat(200), message: long, source: long }) },
+  )));
+  const [kept] = topicsOf(await readReport('latest', store));
+  assert.deepEqual(kept.suggestedAngles.map((item) => item.length), Array(5).fill(200));
+  assert.deepEqual([kept.evidence[0].title.length, kept.evidence[0].source.length], [300, 100]);
+  assert.equal(data.warnings.length, 11);
+  // trend-report.v1 limits a code to 64 characters.
+  assert.deepEqual([data.warnings[0].code.length, data.warnings[0].message.length, data.warnings[0].source.length],
+    [64, 300, 100]);
+  assert.deepEqual(data.warnings.at(-1), { code: 'report_text_truncated' });
+
+  const short = await run(config, fakeGateway(() => answer(undefined, {
+    warnings: [{ code: 'report_text_truncated' }],
+  })), { requestId: 'req-short' });
+  assert.deepEqual(short.warnings, []);
+});
+
+test('V21-L an invalid report file is skipped by latest and list', async (t) => {
+  const { store } = await setup(t);
+  await writeReport({ ...answer(), trendReportId: 'tr_good', provider: 'codex' }, store);
+  await writeFile(join(store.dir, 'reports', 'tr_broken.json'), '{ "schemaVersion": 1');
+  const skipped = [];
+  const onInvalid = (name) => skipped.push(name);
+  assert.equal((await readReport('latest', { ...store, onInvalid })).trendReportId, 'tr_good');
+  assert.deepEqual((await listReports({ ...store, onInvalid })).map((item) => item.trendReportId), ['tr_good']);
+  assert.deepEqual(skipped, ['tr_broken.json', 'tr_broken.json']);
+});
+
+test('V21-M the skill allows read commands and explains warnings, dropped topics, sources and scores', async () => {
+  const read = (path) => readFile(new URL(`../skills/trend-research/${path}`, import.meta.url), 'utf8');
+  const skill = await read('SKILL.md');
+  assert.doesNotMatch(skill, /no shell/i);
+  assert.match(skill, /read-only commands/);
+  assert.match(skill, /`warnings: \[\]`/);
+  assert.match(skill, /domain name/);
+  assert.match(skill, /`droppedOffNiche` is/);
+  assert.match(await read('references/scoring.md'), /\| Independent sources \|/);
 });

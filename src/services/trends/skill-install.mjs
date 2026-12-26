@@ -52,21 +52,27 @@ export async function installSkill(config, { workspace }) {
   return { paths, digest };
 }
 
+/** Skill directories of a workspace that are missing or differ from the kit. */
+export async function staleSkillCopies(workspace, digest) {
+  const expected = digest ?? digestOf(await readSkill(SOURCE));
+  const stale = [];
+  for (const parent of PARENTS) {
+    const target = join(workspace, ...parent, 'trend-research');
+    const current = await readBounded(join(target, '.digest'), FILE_LIMIT)
+      .then(async (recorded) => recorded.toString('utf8').trim() === expected && digestOf(await readSkill(target)) === expected)
+      .catch(() => false);
+    if (!current) stale.push(target);
+  }
+  return stale;
+}
+
 /** `null` when the skill was never installed from this configuration. */
 export async function checkSkillInstalls(config) {
   const workspaces = await installedWorkspaces(config);
   if (!workspaces.length) return null;
   const digest = digestOf(await readSkill(SOURCE));
   const stale = [];
-  for (const workspace of workspaces) {
-    for (const parent of PARENTS) {
-      const target = join(workspace, ...parent, 'trend-research');
-      const current = await readBounded(join(target, '.digest'), FILE_LIMIT)
-        .then(async (recorded) => recorded.toString('utf8').trim() === digest && digestOf(await readSkill(target)) === digest)
-        .catch(() => false);
-      if (!current) stale.push(target);
-    }
-  }
+  for (const workspace of workspaces) stale.push(...await staleSkillCopies(workspace, digest));
   if (stale.length) {
     throw new Error(`Skill trend-research differs from the kit, run trends install-skill again: ${stale.join(', ')}`);
   }

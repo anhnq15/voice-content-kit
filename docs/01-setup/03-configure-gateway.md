@@ -133,7 +133,7 @@ path = "./trend-research"
 allow_research = true
 ```
 
-3. Cạnh `contentkit.yaml`, tạo `research.yaml`. Hai file ở cùng thư mục nên dùng chung dữ liệu trong `data/`. `timeoutSeconds` phải lớn hơn `timeout_seconds` của Gateway vì một lượt nghiên cứu chạy lâu.
+3. Cạnh `contentkit.yaml`, tạo `research.yaml`. Hai file ở cùng thư mục nên dùng chung dữ liệu trong `data/`. Đặt `timeout_seconds` của Gateway từ 900 giây trở lên, tối đa 1800, vì một lượt nghiên cứu chạy lâu. `timeoutSeconds` của profile phía Voice Kit phải bằng hoặc lớn hơn giá trị đó, nên để dư vài chục giây. Khi truyền `--ai-account-policy` theo `provider` hoặc `targets`, lệnh lấy `timeoutSeconds` của profile đang hoạt động trong file config.
 
 ```yaml
 schemaVersion: 1
@@ -149,7 +149,10 @@ ai:
       timeoutSeconds: 960
 trends:
   research: preferred
+  recoveryPollSeconds: 15
 ```
+
+Một lượt `research` có thể mất phản hồi HTTP trước khi Gateway chạy xong. Khi đó `trends analyze` hỏi lại `GET /v1/attempts/{id}` mỗi `trends.recoveryPollSeconds` giây (mặc định 15) cho tới khi lượt kết thúc hoặc quá `timeoutSeconds` tính từ lúc gửi. Token phải có quyền `attempts:read`. Hết thời hạn mà chưa rõ kết quả thì lệnh trả `reconcile_pending`, và gọi lại cùng `--request-id` không mở lượt mới. Nếu Gateway trả 404 liên tiếp đủ `ai.reconcile.lookupPollAttempts` lần, lệnh dừng hỏi sớm vì Gateway không giữ lượt nào.
 
 4. Chép skill vào workspace, rồi kiểm lại bằng `doctor`.
 
@@ -157,6 +160,8 @@ trends:
 contentkit trends install-skill --config ./research.yaml --workspace ./trend-research
 contentkit doctor --config ./research.yaml
 ```
+
+Thêm `--research-workspace ./trend-research` vào `trends analyze` để lệnh kiểm workspace trước khi gọi Gateway. Lệnh đòi file `evidence/<evidenceId>.json` và hai bản skill khớp với Voice Kit, thiếu thì trả `trend_research_workspace_not_ready`.
 
 `install-skill` chép cùng một bản vào `.claude/skills/trend-research/` cho claude và `.agents/skills/trend-research/` cho codex và antigravity, kèm file `.digest`. Sau khi nâng cấp Voice Kit, mục `trend-skill` của `doctor` báo `unavailable` nếu bản trong workspace đã cũ. Khi đó chạy lại `install-skill`.
 

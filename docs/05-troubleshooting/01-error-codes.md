@@ -74,15 +74,17 @@ Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có m
 | `trend_evidence_not_found` | 3 | `trends analyze` không thấy `data/trends/<evidenceId>/evidence.json`. | Kiểm `--evidence-id` và `--config`, hoặc chạy lại `trends collect`. |
 | `trend_report_invalid` | 4 | Câu trả lời của agent không phải đúng một object JSON hợp lệ, hoặc bằng chứng không truy được. | Đọc `error.message`. Kiểm gói bằng chứng đã nằm trong `<workspace>/evidence/` và skill không cũ, rồi chạy lại. |
 | `trend_research_not_allowed` | 3 | Workspace của profile chưa bật `allow_research`. | Bật `allow_research = true` cho workspace đó trên Gateway và khởi động lại. |
+| `trend_research_workspace_not_ready` | 3 | `--research-workspace` thiếu file `evidence/<evidenceId>.json`, hoặc thiếu skill, hoặc skill khác bản của kit. Gateway chưa được gọi. | Đọc `error.details.missing`. Chạy `trends collect --research-workspace` và `trends install-skill`. |
 | `trend_research_unsupported` | 3 | Provider không tìm được web và `trends.research` là `required`, hoặc không có profile `ai-cli-wrapper`. | Dùng provider `claude` hoặc `codex`, hoặc đặt `trends.research: preferred`. |
 
-`trends analyze` còn có thể trả `reconcile_pending` khi lượt chạy chưa xong trên Gateway. Gọi lại cùng `--request-id`. Với `timeout` và `dispatch_unknown`, gọi lại cùng `--request-id` không mở lượt mới, nên hãy kiểm Gateway rồi dùng `--request-id` khác. `completed_payload_missing` nghĩa là Gateway không giữ câu trả lời, và lần gọi lại sẽ chạy lại. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web.
+`trends analyze` còn có thể trả `reconcile_pending` khi chưa rõ kết quả của lượt chạy trên Gateway, kể cả khi hỏi lại attempt cũng lỗi. Gọi lại cùng `--request-id`. Với `timeout` và `dispatch_unknown`, gọi lại cùng `--request-id` không mở lượt mới, nên hãy kiểm Gateway rồi dùng `--request-id` khác. `completed_payload_missing` nghĩa là Gateway không giữ câu trả lời, và lần gọi lại sẽ chạy lại. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web. Cảnh báo `report_text_truncated` nghĩa là Voice Kit đã cắt bớt văn bản quá dài của agent.
 
-`collect` và `run` trả 3 cảnh báo trong `data.warnings`, và lệnh không thất bại vì chúng.
+`collect` và `run` trả 4 cảnh báo trong `data.warnings`, và lệnh không thất bại vì chúng.
 
 | Cảnh báo | Ý nghĩa | Cách xử lý |
 |---|---|---|
 | trend_report_stale | Báo cáo không tìm thấy hoặc đã quá `validUntilUtc`. `collect` đã xếp theo `published_desc`. | Chạy lại `trends collect` rồi `trends analyze`, sau đó cào lại. |
+| trend_report_unreadable | `collect` gặp file báo cáo hỏng, tên file nằm ở `source`, và đã bỏ qua file đó. Lệnh `run`, `trends show`, `trends list` và `analyze` chỉ in cảnh báo ra stderr. | Xoá hoặc khôi phục file trong `data/trends/reports/`. |
 | trend_topic_not_found | `--trend-topic` không có trong báo cáo, nên `run` chạy không có hướng dẫn xu hướng. | Lấy `topicKey` đúng bằng `contentkit trends show --latest`. |
 | trend_topic_unsupported_template | Template là Frame AI hoặc Tour sinh tự động, nên hướng dẫn xu hướng không vào được mọi bước. Lượt chạy vẫn tiếp tục. | Dùng template Slide khi cần kịch bản bám từ khoá. |
 

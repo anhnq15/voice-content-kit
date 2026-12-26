@@ -95,3 +95,7 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 ## V22 · Xếp hạng theo xu hướng ngày 26/12/2026
 
 [`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã có trên nhánh `sdd/V22` ở commit `d56e036`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 21/21 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.
+
+## Lượt sửa sau review tổng phân tích xu hướng ngày 26/12/2026
+
+Trên nhánh `sdd/V22`, chưa merge: `trends analyze` hỏi lại lượt `research` bị mất phản hồi theo `trends.recoveryPollSeconds`, trả `reconcile_pending` khi chưa rõ kết quả, có thêm `--research-workspace`, cắt văn bản quá dài của agent và bỏ qua file báo cáo hỏng. Skill `trend-research` đổi nội dung, nên workspace đã cài cần chạy lại `trends install-skill`. Kiểm bằng Gateway giả, chưa chạy với Gateway và provider thật.

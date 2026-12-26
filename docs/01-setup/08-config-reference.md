@@ -186,3 +186,4 @@ Các khoá này là giá trị mặc định khi dùng Voice Kit độc lập. K
 | `trends.geo` | `VN` | Mã quốc gia 2 chữ cái, dùng khi không có `--trends-config`. |
 | `trends.validityHours` | `24` | Số giờ một báo cáo của `trends analyze` còn hiệu lực. |
 | `trends.research` | `preferred` | `preferred` cho `trends analyze` chạy lại không tìm web khi provider không hỗ trợ. `required` làm lệnh trả lỗi. |
+| `trends.recoveryPollSeconds` | `15` | Số giây giữa hai lần `trends analyze` hỏi lại một lượt `research` bị mất phản hồi. Lệnh hỏi tới khi lượt kết thúc hoặc quá `timeoutSeconds` của profile, tính từ lúc gửi. |

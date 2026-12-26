@@ -188,12 +188,12 @@ export async function prepareTrendOrder(sortOrder, input, config, nowMs) {
   if (sortOrder !== 'trend_score') return { sortOrder, warnings: [], score: () => {} };
   const trend = input.trend ?? await loadTrend(config, input);
   if (!trend.report || isStale(trend.report, nowMs)) {
-    return { sortOrder: 'published_desc', warnings: [{ code: 'trend_report_stale' }], score: () => {} };
+    return { sortOrder: 'published_desc', warnings: [...trend.warnings, { code: 'trend_report_stale' }], score: () => {} };
   }
   return {
     sortOrder,
     trend,
-    warnings: [],
+    warnings: trend.warnings,
     score: (candidates) => {
       for (const item of candidates) {
         item.trend = scoreItem({ title: item.title, summary: item.snippet }, trend.report, trend.overrides);
@@ -202,7 +202,7 @@ export async function prepareTrendOrder(sortOrder, input, config, nowMs) {
   };
 }
 
-/** With `onlyNew`, the history check the GitHub collector applies, for one article source key. */
+/** With `onlyNew`, the history check for one article source key. */
 export async function usedSourceCheck(input, { config, isReserved }) {
   if (!input.onlyNew) return () => false;
   // History is kept per template, so without one nothing would be skipped.
@@ -216,11 +216,14 @@ export async function usedSourceCheck(input, { config, isReserved }) {
   const capability = await checkTemplateCapability(input.template, config, {
     requireVideo: ['run', 'render'].includes(input.action), presentation: input.presentation,
   });
-  return (sourceKey) => isReserved({
-    sourceKey, templateId: capability.template, language: 'vi', presentation: capability.dedupPresentation,
-    workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy,
-  });
+  return reservedSource(isReserved, capability, input);
 }
+
+/** Whether the history already holds a source key for this template and presentation. */
+export const reservedSource = (isReserved, capability, { workflowScope, dedupPolicy }) => (sourceKey) => isReserved({
+  sourceKey, templateId: capability.template, language: 'vi', presentation: capability.dedupPresentation,
+  workflowScope, dedupPolicy,
+});
 
 export function safeCanonicalItemUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {

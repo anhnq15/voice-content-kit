@@ -1,6 +1,8 @@
+import { stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { createGateway, GatewayError, parsePlanText } from '../adapters/ai.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, resolveAiAccountProfiles, tokenFor } from '../config/index.mjs';
-import { CONFIG_STOP_ERRORS, evaluateAttempt, sleep } from '../services/attempts.mjs';
+import { CONFIG_STOP_ERRORS, evaluateAttempt, pending, sleep } from '../services/attempts.mjs';
 import { CliError, generateRequestId } from '../services/cli-v1.mjs';
 import { json, sha256 } from '../services/files.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
@@ -9,28 +11,63 @@ import { readInput } from '../services/trends/input.mjs';
 import { buildPrompt, outputSchema } from '../services/trends/prompt.mjs';
 import { checkReport, readReport, topicCount, writeReport } from '../services/trends/report-store.mjs';
 import { matches } from '../services/trends/scoring.mjs';
+import { staleSkillCopies } from '../services/trends/skill-install.mjs';
 import { selectAiCandidates } from './generate.mjs';
 
 const MAX_TOPICS = 15; // per group, from trend-report.v1
 const HEADER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const DOWNGRADED = 'research_downgraded';
+const TRUNCATED = 'report_text_truncated';
+// Ceilings for text the agent writes; the report schema stays equal to the Studio copy, so they live here.
+const MAX_WARNINGS = 10;
+const MAX_ANGLES = 5;
+const LIMITS = { code: 64, message: 300, angle: 200, title: 300, source: 100 }; // 64 is the schema's own limit
 
 const reportInvalid = (error) => new CliError('trend_report_invalid', `Trend report rejected: ${error.message.slice(0, 1500)}`);
 
-/** Result of an attempt the Gateway already holds, without starting another run. */
-async function recoverText(gateway, { profile, token, attemptId, signal, reconcile, allowlist }, lost) {
+/**
+ * Result of an attempt the Gateway already holds, without starting another run.
+ * With `recovery` (a research run) the attempt is polled until it ends or the deadline passes.
+ */
+async function recoverText(gateway, { profile, token, attemptId, signal, reconcile, allowlist, recovery }) {
   // `settled`: a known terminal state that will never hold an answer, so a retry may run a new attempt.
   const fail = (code, message, uncertain = true, settled = false) => Object.assign(
     new GatewayError(code, message, { uncertain }), { settled },
   );
-  const lookup = () => gateway.lookupAttempt({
+  const read = () => gateway.lookupAttempt({
     attemptId, profile, token, signal, timeoutSeconds: reconcile.lookupTimeoutSeconds,
   });
-  const first = await lookup();
-  if (!first.found) throw lost ?? fail('reconcile_pending', `Gateway attempt ${attemptId} cannot be read yet`);
-  const { outcome, code, text, record } = await evaluateAttempt(first.attempt, {
-    lookup, policy: reconcile, allowlist, signal,
-  });
+  let lookup = read;
+  let policy = reconcile;
+  let keepAlive;
+  if (recovery) {
+    let seen = { state: 'accepted' };
+    let missing = 0;
+    // A failed lookup proves nothing, so the last known record stands in until the deadline.
+    lookup = async () => {
+      const found = await read();
+      // Repeated 404s come from a Gateway that answers and holds no such attempt: nothing to wait for.
+      missing = found.status === 404 ? missing + 1 : 0;
+      if (found.found) {
+        seen = found.attempt;
+        if (!pending(seen)) return found;
+      }
+      const over = Date.now() >= recovery.deadline || (missing > 0 && missing >= reconcile.lookupPollAttempts);
+      return over ? { found: false } : { found: true, attempt: seen };
+    };
+    policy = { ...reconcile, lookupPollAttempts: Infinity, lookupPollIntervalMs: recovery.intervalMs };
+    // `sleep` does not hold the process open, and between two polls nothing else may.
+    keepAlive = setInterval(() => {}, 60_000);
+  }
+  let result;
+  try {
+    const first = await lookup();
+    if (!first.found) throw fail('reconcile_pending', `Gateway attempt ${attemptId} cannot be read yet; retry with the same request ID`);
+    result = await evaluateAttempt(first.attempt, { lookup, policy, allowlist, signal });
+  } finally {
+    clearInterval(keepAlive);
+  }
+  const { outcome, code, text, record } = result;
   if (outcome === 'completed_text') return text;
   const message = `Gateway attempt ${attemptId} is ${record.state}: ${code}`;
   if (outcome !== 'hold_unknown') throw fail(code, message, false);
@@ -39,7 +76,6 @@ async function recoverText(gateway, { profile, token, attemptId, signal, reconci
 }
 
 async function dispatch(gateway, call) {
-  let lost;
   for (let busy = 0; ; busy++) {
     try {
       const result = await gateway(call);
@@ -57,11 +93,10 @@ async function dispatch(gateway, call) {
         continue;
       }
       if (!error.uncertain || call.signal?.aborted) throw error;
-      lost = error;
       break;
     }
   }
-  return recoverText(gateway, call, lost);
+  return recoverText(gateway, call);
 }
 
 // Symbols that name a different thing are spelled out, so C++, C# and .NET do not share a topicKey.
@@ -74,12 +109,26 @@ function parseAnswer(text, evidence, owned) {
   const report = parsePlanText(text);
   Object.assign(report, owned.fields);
   if (!Array.isArray(report.warnings)) throw new Error('report/warnings must be an array');
-  report.warnings = [
-    ...report.warnings.map((warning) => Object.fromEntries(
-      Object.entries(warning ?? {}).filter(([, value]) => value !== null),
-    )).filter((warning) => warning.code !== DOWNGRADED), // only Voice Kit reports its own codes
-    ...owned.warnings,
-  ];
+  let truncated = false;
+  const cut = (value, max) => {
+    if (typeof value !== 'string' || value.length <= max) return value;
+    const chars = Array.from(value);
+    if (chars.length <= max) return value;
+    truncated = true;
+    return chars.slice(0, max).join('');
+  };
+  const cutList = (list, max) => {
+    if (list.length <= max) return list;
+    truncated = true;
+    return list.slice(0, max);
+  };
+  const cutFields = (item, names) => {
+    for (const name of names) if (item && Object.hasOwn(item, name)) item[name] = cut(item[name], LIMITS[name]);
+  };
+  const agentWarnings = cutList(report.warnings.map((warning) => Object.fromEntries(
+    Object.entries(warning ?? {}).filter(([, value]) => value !== null),
+  )).filter((warning) => ![DOWNGRADED, TRUNCATED].includes(warning.code)), MAX_WARNINGS); // only Voice Kit reports its own codes
+  for (const warning of agentWarnings) cutFields(warning, ['code', 'message', 'source']);
   let count = 0;
   for (const topic of (Array.isArray(report.groups) ? report.groups : []).flatMap((group) => group?.topics ?? [])) {
     topic.topicId = `tp_${String(++count).padStart(3, '0')}`;
@@ -87,8 +136,13 @@ function parseAnswer(text, evidence, owned) {
     // Strict structured output writes null for a ref that does not apply.
     for (const item of Array.isArray(topic.evidence) ? topic.evidence : []) {
       if (item?.ref === null) delete item.ref;
+      cutFields(item, ['title', 'source']);
+    }
+    if (Array.isArray(topic.suggestedAngles)) {
+      topic.suggestedAngles = cutList(topic.suggestedAngles, MAX_ANGLES).map((angle) => cut(angle, LIMITS.angle));
     }
   }
+  report.warnings = [...agentWarnings, ...owned.warnings, ...(truncated ? [{ code: TRUNCATED }] : [])];
   checkReport(report, evidence);
   for (const group of report.groups) {
     if (group.topics.some((topic) => !topic.topicKey.startsWith(`${group.topicGroup}/`))) {
@@ -183,6 +237,21 @@ function applyRules(report, items, previous) {
   return report;
 }
 
+/** Refuse, before any AI run, a research workspace that lacks the evidence copy or the current skill. */
+async function assertWorkspaceReady(config, path, evidenceId) {
+  const workspace = resolve(config.cwd, path);
+  const evidenceFile = join(workspace, 'evidence', `${evidenceId}.json`);
+  const hasEvidence = await stat(evidenceFile).then((info) => info.isFile(), () => false);
+  const missing = [
+    ...(hasEvidence ? [] : [evidenceFile]),
+    ...await staleSkillCopies(workspace),
+  ];
+  if (!missing.length) return;
+  throw new CliError('trend_research_workspace_not_ready',
+    `Research workspace is not ready, missing or out of date: ${missing.join(', ')}`,
+    { exitCode: 3, details: { workspace, missing } });
+}
+
 /**
  * Send one evidence bundle to the research agent behind the Gateway and store the trend report.
  * The gateway workspace of the AI profile must hold the skill and `evidence/<evidenceId>.json`.
@@ -216,9 +285,9 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     signal,
   }, async ({ record, reused, updateState }) => {
     const trendReportId = `tr_${record.runId}`;
-    const summary = (report) => ({
+    const summary = (report, digest = sha256(json(report))) => ({
       trendReportId,
-      digest: sha256(json(report)),
+      digest,
       validUntilUtc: report.validUntilUtc,
       researchMode: report.researchMode,
       topicCount: topicCount(report),
@@ -244,6 +313,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       throw error;
     }) : undefined;
     assertPinsFit(items, previous);
+    if (options.researchWorkspace) await assertWorkspaceReady(config, options.researchWorkspace, evidenceId);
 
     let candidates = (selected ?? await selectAiCandidates(config, signal))
       .filter((item) => item.transport === 'ai-cli-wrapper');
@@ -277,8 +347,12 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
         profileKey: profileKey(profile), round, previousReportId: previous?.trendReportId ?? null,
       });
       onEvent?.('trends.analyze.dispatch');
+      const recovery = policy === 'research' ? {
+        deadline: Date.now() + profile.timeoutSeconds * 1000,
+        intervalMs: Math.min(config.trends.recoveryPollSeconds, profile.timeoutSeconds) * 1000,
+      } : undefined;
       const text = await dispatch(gateway, {
-        profile, token, signal, attemptId, policy, reconcile, allowlist,
+        profile, token, signal, attemptId, policy, reconcile, allowlist, recovery,
         correlationId: HEADER_ID.test(correlationId ?? '') ? correlationId : undefined,
         prompt: buildPrompt({ evidenceId, research: policy === 'research', items, previous }),
         outputSchema: outputSchema(),
@@ -337,8 +411,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       }
     }
 
-    await writeReport(report, store);
+    const { digest } = await writeReport(report, store);
     await updateState('completed', { trendReportId });
-    return summary(report);
+    return summary(report, digest);
   });
 }

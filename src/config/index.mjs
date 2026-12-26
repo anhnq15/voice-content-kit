@@ -90,6 +90,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     geo: 'VN',
     validityHours: 24,
     research: 'preferred',
+    recoveryPollSeconds: 15,
     ...raw.trends,
   };
   const cleanup = {

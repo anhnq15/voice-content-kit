@@ -54,7 +54,7 @@ const help = `contentkit <command>
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
-          [--ai-account-policy JSON] [--json] [--request-id ID] [--correlation-id ID]
+          [--ai-account-policy JSON] [--research-workspace PATH] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
@@ -300,6 +300,7 @@ async function main([command, ...args], ctx) {
       collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
+        'research-workspace': string,
         ...v1TrackedOptions,
       },
       show: { id: string, latest: boolean, ...v1CommonOptions },
@@ -338,6 +339,7 @@ async function main([command, ...args], ctx) {
         evidenceId: required(values, 'evidence-id'),
         overrides: values.overrides,
         previousReport: values['previous-report'],
+        researchWorkspace: values['research-workspace'],
         aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
       });
     }

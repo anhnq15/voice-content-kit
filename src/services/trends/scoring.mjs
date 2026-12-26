@@ -55,8 +55,8 @@ export function scoreItem({ title, summary }, report, overrides) {
 }
 
 /** `null` when the report does not exist. */
-export function findReport(config, idOrLatest) {
-  return readReport(idOrLatest, { dir: config.paths.trendsDir }).catch((error) => {
+export function findReport(config, idOrLatest, onInvalid) {
+  return readReport(idOrLatest, { dir: config.paths.trendsDir, onInvalid }).catch((error) => {
     if (error.code !== 'not_found') throw error;
     return null;
   });
@@ -66,10 +66,13 @@ export const isStale = (report, nowMs) => Date.parse(report.validUntilUtc) < now
 
 /** The report and override list a ranked collection works from, with the digests of both. */
 export async function loadTrend(config, { trendReport = 'latest', overrides: file } = {}) {
-  const report = await findReport(config, trendReport);
+  const warnings = [];
+  const report = await findReport(config, trendReport,
+    (source) => warnings.push({ code: 'trend_report_unreadable', source }));
   const overrides = file ? await readInput(config, file, 'trend-overrides/v1', '--overrides') : undefined;
   return {
     report,
+    warnings,
     overrides,
     reportDigest: report && sha256(json(report)),
     overridesDigest: overrides && computePayloadDigest('trend-overrides', overrides),

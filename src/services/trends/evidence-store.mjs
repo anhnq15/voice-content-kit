@@ -1,12 +1,14 @@
 import { mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { validate } from '../../contracts/index.mjs';
 import { CliError } from '../cli-v1.mjs';
 import { atomicWrite, containedPath, json, readBounded } from '../files.mjs';
 
 const EVIDENCE_LIMIT = 4_000_000;
+/** Store used when a caller names none; the CLI passes `config.paths.trendsDir`. */
+export const DEFAULT_TRENDS_DIR = 'data/trends';
 
-export function evidencePath(evidenceId, { dir = resolve('data/trends') } = {}) {
+export function evidencePath(evidenceId, { dir = DEFAULT_TRENDS_DIR } = {}) {
   if (!/^ev_[A-Za-z0-9_-]{1,125}$/.test(evidenceId)) {
     throw new CliError('invalid_arguments', 'Invalid evidence ID', { exitCode: 2 });
   }

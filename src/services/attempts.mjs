@@ -36,7 +36,7 @@ export async function sleep(ms, signal) {
   });
 }
 
-const pending = (record) => record.state === 'accepted' || record.state === 'running';
+export const pending = (record) => record.state === 'accepted' || record.state === 'running';
 
 /** `hold_unknown` means the outcome is not known well enough to dispatch again. */
 function classify(record, allowlist) {

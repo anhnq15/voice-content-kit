@@ -471,3 +471,20 @@ test('V22-G a successful run returns the warning in data.warnings, also from rep
   }
   assert.equal(prompts.length, 1);
 });
+
+test('V22-C an unreadable report file falls back to published_desc like an expired one', async (t) => {
+  const { root, store } = await project(t);
+  await mkdir(join(store.dir, 'reports'), { recursive: true });
+  await writeFile(join(store.dir, 'reports', 'tr_broken.json'), '{');
+  const result = await collect(root, trendFlags);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(slugs(result.data.items), ['one', 'two', 'three', 'four', 'five']);
+  assert.deepEqual(result.data.warnings,
+    [{ code: 'trend_report_unreadable', source: 'tr_broken.json' }, { code: 'trend_report_stale' }]);
+
+  // A valid report still ranks, and the broken file is still reported.
+  await writeReport(hot(), store);
+  const ranked = await collect(root, trendFlags);
+  assert.equal(slugs(ranked.data.items)[0], 'five');
+  assert.deepEqual(ranked.data.warnings, [{ code: 'trend_report_unreadable', source: 'tr_broken.json' }]);
+});

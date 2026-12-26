@@ -4,7 +4,7 @@ import { CliError } from '../cli-v1.mjs';
 import { sha256 } from '../files.mjs';
 import { checkTemplateCapability } from '../template.mjs';
 import { trendingReadmeReady } from '../trending-editorial.mjs';
-import { validateSortOrder } from './common.mjs';
+import { reservedSource, validateSortOrder } from './common.mjs';
 
 export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
 export const DEFAULT_README_BASE_URL = 'https://raw.githubusercontent.com';
@@ -424,9 +424,7 @@ export async function collectGitHubTrending(input, ctx) {
       seen.add(candidate.sourceKey);
       windowEntry.newCandidatesAdded += 1;
       if (normalized.onlyNew && selection?.capability?.githubTrendingEditorial
-          && isReserved?.({ sourceKey: candidate.sourceKey, templateId: selection.capability.template,
-            workflowScope: normalized.workflowScope, dedupPolicy: normalized.dedupPolicy, language: 'vi',
-            presentation: selection.capability.dedupPresentation })) {
+          && isReserved && reservedSource(isReserved, selection.capability, normalized)(candidate.sourceKey)) {
         alreadyUsedCount += 1;
         continue;
       }

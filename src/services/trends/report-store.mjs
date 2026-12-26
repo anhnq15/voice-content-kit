@@ -1,12 +1,12 @@
 import { mkdir, readdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { validate } from '../../contracts/index.mjs';
 import { CliError } from '../cli-v1.mjs';
 import { atomicWrite, json, readBounded, sha256 } from '../files.mjs';
+import { DEFAULT_TRENDS_DIR } from './evidence-store.mjs';
 
 const REPORT_LIMIT = 4_000_000;
 const REPORT_ID = /^tr_[A-Za-z0-9_-]{1,125}$/;
-const DEFAULT_STORE = () => resolve('data/trends');
 
 function reportPath(trendReportId, dir) {
   if (!REPORT_ID.test(trendReportId)) {
@@ -21,14 +21,20 @@ async function load(path) {
   return validate('trend-report/v1', JSON.parse((await readBounded(path, REPORT_LIMIT)).toString('utf8')), 'report');
 }
 
-async function loadAll(dir) {
+const warnInvalid = (name) => process.emitWarning(`Trend report ${name} is not a valid report and was skipped`);
+
+/** Newest first. A broken file is reported through `onInvalid` and never hides the others. */
+async function loadAll(dir, onInvalid = warnInvalid) {
   const names = await readdir(join(dir, 'reports')).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
     return [];
   });
   const reports = await Promise.all(names.filter((name) => name.endsWith('.json') && REPORT_ID.test(name.slice(0, -5)))
-    .map((name) => load(join(dir, 'reports', name))));
-  return reports.sort((a, b) => Date.parse(b.generatedAtUtc) - Date.parse(a.generatedAtUtc)
+    .map((name) => load(join(dir, 'reports', name)).catch(() => {
+      onInvalid(name);
+      return null;
+    })));
+  return reports.filter(Boolean).sort((a, b) => Date.parse(b.generatedAtUtc) - Date.parse(a.generatedAtUtc)
     || b.trendReportId.localeCompare(a.trendReportId));
 }
 
@@ -50,9 +56,9 @@ export function checkReport(report, evidence) {
   return report;
 }
 
-export async function readReport(idOrLatest, { dir = DEFAULT_STORE() } = {}) {
+export async function readReport(idOrLatest, { dir = DEFAULT_TRENDS_DIR, onInvalid } = {}) {
   if (idOrLatest === 'latest') {
-    const [latest] = await loadAll(dir);
+    const [latest] = await loadAll(dir, onInvalid);
     if (!latest) throw notFound('latest');
     return latest;
   }
@@ -63,7 +69,7 @@ export async function readReport(idOrLatest, { dir = DEFAULT_STORE() } = {}) {
 }
 
 /** @returns {Promise<{path: string, digest: string}>} digest is the SHA-256 of the stored file. */
-export async function writeReport(report, { dir = DEFAULT_STORE() } = {}) {
+export async function writeReport(report, { dir = DEFAULT_TRENDS_DIR } = {}) {
   validate('trend-report/v1', report, 'report');
   const path = reportPath(report.trendReportId, dir);
   await mkdir(join(dir, 'reports'), { recursive: true, mode: 0o700 });
@@ -72,8 +78,8 @@ export async function writeReport(report, { dir = DEFAULT_STORE() } = {}) {
   return { path, digest: sha256(data) };
 }
 
-export async function listReports({ limit = 20, dir = DEFAULT_STORE() } = {}) {
-  return (await loadAll(dir)).slice(0, limit).map((report) => ({
+export async function listReports({ limit = 20, dir = DEFAULT_TRENDS_DIR, onInvalid } = {}) {
+  return (await loadAll(dir, onInvalid)).slice(0, limit).map((report) => ({
     trendReportId: report.trendReportId,
     generatedAtUtc: report.generatedAtUtc,
     validUntilUtc: report.validUntilUtc,

@@ -120,9 +120,11 @@ contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
 
 1. Lệnh đọc gói bằng chứng tại `data/trends/<evidenceId>/evidence.json`.
 2. Lệnh dựng prompt ngắn hơn 12.000 ký tự. Prompt nêu tên skill, đường dẫn gói trong workspace, danh sách ghim và chặn, cùng `topicKey` và nhãn của báo cáo trước. Nội dung gói không nằm trong prompt. Khi danh sách quá dài, prompt bỏ bớt phần cuối, còn ghim và chặn vẫn được áp lại lên câu trả lời.
-3. Lệnh gửi `POST /v1/runs` với `policy: "research"` và `output_schema`. Profile được chọn và chuyển dự phòng theo `ai.order`, `ai.strategy` và `ai.failoverAllowlist` như khi sinh nội dung. Profile `chat-completions` bị bỏ qua vì không có workspace.
+3. Lệnh gửi `POST /v1/runs` với `policy: "research"` và `output_schema`. Profile được chọn và chuyển dự phòng theo `ai.order`, `ai.strategy` và `ai.failoverAllowlist` như khi sinh nội dung. Profile `chat-completions` bị bỏ qua vì không có workspace. Mọi profile `ai-cli-wrapper` dùng cho lệnh này, kể cả profile dự phòng, phải trỏ tới workspace nghiên cứu. Khi có `--ai-account-policy`, tài khoản, provider, model và workspace lấy theo policy.
 4. Lệnh kiểm câu trả lời, áp ghim và chặn, rồi ghi `data/trends/reports/<trendReportId>.json`.
 
 Báo cáo còn hiệu lực trong `trends.validityHours` giờ. `trends show` và `trends list` đọc các file trong `data/trends/reports/`.
 
-Câu trả lời sai được tính như lỗi `invalid_plan`: nếu còn profile dự phòng thì lệnh chuyển sang profile đó, còn không thì trả `trend_report_invalid`. Gọi lại cùng `--request-id` sau một lỗi đã xác nhận sẽ mở lượt chạy mới.
+Câu trả lời sai được tính như lỗi `invalid_plan`: nếu còn profile dự phòng thì lệnh chuyển sang profile đó, còn không thì trả `trend_report_invalid`. Gọi lại cùng `--request-id` sau một lỗi đã xác nhận sẽ mở lượt chạy mới. Lượt hết giờ hoặc không rõ kết quả thì được giữ nguyên theo cùng quy tắc với `generate`. Quy tắc này nằm ở [`src/services/attempts.mjs`](../../src/services/attempts.mjs).
+
+Gateway chỉ giữ câu trả lời của lượt `research`. Lượt đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được qua `GET /v1/attempts/{id}`.

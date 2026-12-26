@@ -160,4 +160,6 @@ contentkit doctor --config ./research.yaml
 
 `install-skill` chép cùng một bản vào `.claude/skills/trend-research/` cho claude và `.agents/skills/trend-research/` cho codex và antigravity, kèm file `.digest`. Sau khi nâng cấp Voice Kit, mục `trend-skill` của `doctor` báo `unavailable` nếu bản trong workspace đã cũ. Khi đó chạy lại `install-skill`.
 
+Mọi profile `ai-cli-wrapper` trong `ai.order` của file này phải trỏ tới workspace nghiên cứu, vì lệnh có thể chuyển dự phòng sang bất kỳ profile nào trong đó. Với `--ai-account-policy`, `workspaceId` trong policy cũng phải là workspace nghiên cứu. Nếu trỏ sang workspace khác, lệnh trả `trend_research_not_allowed` hoặc agent không thấy gói bằng chứng.
+
 Biến `CONTENTKIT_AI_PROFILE=research` cũng chọn được profile này từ `contentkit.yaml`, nhưng khi đó lệnh không chuyển dự phòng sang profile khác.

@@ -14,7 +14,7 @@ last_verified: 2026-12-26
 
 # Tính năng Voice Content Kit
 
-Kit có 30 lệnh. Chạy `contentkit --help` để xem đủ tham số của từng lệnh. Mọi lệnh nhận `--json` để trả một đối tượng JSON trên stdout, dùng khi chương trình khác gọi kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so danh sách dưới đây với `src/app/cli.mjs`.
+Kit có 29 lệnh. Chạy `contentkit --help` để xem đủ tham số của từng lệnh. Mọi lệnh nhận `--json` để trả một đối tượng JSON trên stdout, dùng khi chương trình khác gọi kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so danh sách dưới đây với `src/app/cli.mjs`.
 
 ## Chuẩn bị và kiểm tra
 

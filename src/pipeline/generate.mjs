@@ -4,6 +4,7 @@ import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, DEFAULT_RECONCILE_POLICY, resolveAiAccountProfiles, tokenFor } from '../config/index.mjs';
+import { CONFIG_STOP_ERRORS, evaluateAttempt, sleep } from '../services/attempts.mjs';
 import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
@@ -37,42 +38,6 @@ import {
   resolveSourceKey,
 } from '../services/history-store.mjs';
 import { measureTrendingVideo, resumeVideo, videoState } from './video.mjs';
-
-const PRE_DISPATCH_PROVIDER_ERRORS = new Set([
-  'binary_missing',
-  'settings_missing',
-  'credential_missing',
-  'start_failed',
-  'account_unavailable',
-  'disabled',
-  'not_authenticated',
-]);
-
-const CONFIG_STOP_ERRORS = new Set([
-  'http_400',
-  'http_401',
-  'http_403',
-  'http_422',
-  'attempt_conflict',
-  'invalid_workspace',
-]);
-
-export async function sleep(ms, signal) {
-  if (!ms || ms <= 0) return;
-  signal?.throwIfAborted();
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    timer.unref?.();
-    function onAbort() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
 
 function findCandidateIndex(candidates, attempt) {
   if (!attempt || !candidates.length) return 0;
@@ -215,7 +180,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
 
     const evaluateGatewayRecord = async (initialRecord, attempt, profile, token) => {
-      let record = initialRecord;
       const syncRecord = (rec) => {
         ensureV2();
         if (rec.runId) recordGatewayRunId(attempt, rec.runId);
@@ -223,92 +187,34 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         attempt.gatewayState = rec.state;
         attempt.reconciledAt = new Date().toISOString();
       };
-      syncRecord(record);
-
-      let polls = 0;
-      while ((record.state === 'accepted' || record.state === 'running') && polls < policy.lookupPollAttempts) {
-        if (typeof gateway.lookupAttempt !== 'function' || profile.transport !== 'ai-cli-wrapper') break;
-        if (signal?.aborted) break;
-        polls++;
-        if (polls > 1 || record === initialRecord) {
-          await sleep(policy.lookupPollIntervalMs, signal);
-        }
-        const lookup = await gateway.lookupAttempt({
-          attemptId: attempt.id,
-          profile,
-          token,
-          signal,
-          timeoutSeconds: policy.lookupTimeoutSeconds,
-        });
-        if (!lookup.found) {
-          ensureV2();
-          attempt.reconciledAt = new Date().toISOString();
-          return {
-            outcome: 'hold_unknown',
-            code: 'reconcile_pending',
-            message: `Run ${id} attempt ${attempt.id} is still ${record.state} on Gateway; reconciliation pending.`,
-          };
-        }
-        record = lookup.attempt;
-        syncRecord(record);
+      const { record, lookupLost, ...decision } = await evaluateAttempt(initialRecord, {
+        lookup: typeof gateway.lookupAttempt === 'function' && profile.transport === 'ai-cli-wrapper'
+          ? () => gateway.lookupAttempt({
+            attemptId: attempt.id, profile, token, signal, timeoutSeconds: policy.lookupTimeoutSeconds,
+          })
+          : undefined,
+        onRecord: syncRecord,
+        policy,
+        allowlist,
+        signal,
+      });
+      if (lookupLost) {
+        ensureV2();
+        attempt.reconciledAt = new Date().toISOString();
       }
-
+      if (decision.outcome !== 'hold_unknown') return decision;
+      const unknown = `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`;
+      let message = unknown;
       if (record.state === 'accepted' || record.state === 'running') {
-        return {
-          outcome: 'hold_unknown',
-          code: 'reconcile_pending',
-          message: `Run ${id} attempt ${attempt.id} is still ${record.state} on Gateway; reconciliation pending.`,
-        };
+        message = `Run ${id} attempt ${attempt.id} is still ${record.state} on Gateway; reconciliation pending.`;
+      } else if (record.state === 'completed') {
+        message = `Run ${id} attempt ${attempt.id} completed on Gateway without readable payload. Use --resend-unknown to confirm a new attempt.`;
+      } else if (record.state === 'not_dispatched') {
+        message = `Run ${id} has dispatch_unknown status (${record.errorCode ?? 'not_dispatched'}). Use --resend-unknown to confirm a new attempt.`;
+      } else if (record.state === 'timeout') {
+        message = `Run ${id} attempt ${attempt.id} timed out on Gateway; awaiting reconciliation.`;
       }
-      if (record.state === 'completed') {
-        if (typeof record.text === 'string' && record.text.length > 0) {
-          return { outcome: 'completed_text', text: record.text };
-        }
-        return {
-          outcome: 'hold_unknown',
-          code: 'completed_payload_missing',
-          message: `Run ${id} attempt ${attempt.id} completed on Gateway without readable payload. Use --resend-unknown to confirm a new attempt.`,
-        };
-      }
-      if (record.state === 'busy') {
-        return { outcome: 'busy', code: 'busy' };
-      }
-      if (record.state === 'not_dispatched') {
-        if (record.errorCode && PRE_DISPATCH_PROVIDER_ERRORS.has(record.errorCode) && allowlist.has(record.errorCode)) {
-          return { outcome: 'failover_eligible', code: record.errorCode };
-        }
-        return {
-          outcome: 'hold_unknown',
-          code: record.errorCode ?? 'not_dispatched',
-          message: `Run ${id} has dispatch_unknown status (${record.errorCode ?? 'not_dispatched'}). Use --resend-unknown to confirm a new attempt.`,
-        };
-      }
-      if (record.state === 'failed') {
-        const code = record.errorCode ?? 'provider_failed';
-        if (record.outcomeConfirmed && !CONFIG_STOP_ERRORS.has(code) && allowlist.has(code)) {
-          return { outcome: 'failover_eligible', code };
-        }
-        if (record.outcomeConfirmed) {
-          return { outcome: 'terminal_stop', code };
-        }
-        return {
-          outcome: 'hold_unknown',
-          code: record.errorCode ?? 'dispatch_unknown',
-          message: `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`,
-        };
-      }
-      if (record.state === 'timeout') {
-        return {
-          outcome: 'hold_unknown',
-          code: 'timeout',
-          message: `Run ${id} attempt ${attempt.id} timed out on Gateway; awaiting reconciliation.`,
-        };
-      }
-      return {
-        outcome: 'hold_unknown',
-        code: record.errorCode ?? 'dispatch_unknown',
-        message: `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`,
-      };
+      return { ...decision, message };
     };
 
     const lookupAndEvaluate = async (attempt, profile, token) => {

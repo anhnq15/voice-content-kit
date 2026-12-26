@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -340,15 +341,167 @@ test('V21-F a run still in progress is picked up by the same requestId', async (
   assert.equal(gateway.posts[1].attemptId, gateway.posts[0].attemptId);
 });
 
-test('V21-F a settled attempt without an answer lets the same requestId run again', async (t) => {
+for (const [label, state] of [
+  ['timeout', { state: 'timeout', outcome_confirmed: false }],
+  ['unconfirmed failure', { state: 'failed', outcome_confirmed: false, error_code: 'provider_failed' }],
+  ['unknown state', { state: 'dispatch_unknown', outcome_confirmed: false }],
+]) {
+  test(`V21-F an attempt in ${label} is held: the same requestId never opens a new run`, async (t) => {
+    const { config, store } = await setup(t, { profiles: ['codex', 'claude'] });
+    const gateway = fakeGateway(() => { throw new Error('socket hang up'); }, {
+      attempt: (post) => completed(post, state),
+    });
+    await assert.rejects(run(config, gateway), { uncertain: true });
+    await assert.rejects(run(config, gateway), { uncertain: true });
+    assert.equal(new Set(gateway.posts.map((post) => post.attemptId)).size, 1);
+    await noReports(store);
+  });
+}
+
+test('V21-F an HTTP timeout is held like in generation', async (t) => {
+  const { config } = await setup(t, { profiles: ['codex', 'claude'] });
+  const gateway = fakeGateway(() => reply(504, 'timeout'));
+  await assert.rejects(run(config, gateway), { code: 'timeout' });
+  await assert.rejects(run(config, gateway), { code: 'timeout' });
+  assert.equal(new Set(gateway.posts.map((post) => post.attemptId)).size, 1);
+});
+
+test('V21-F a completed attempt without text lets the same requestId run again', async (t) => {
   const { config } = await setup(t);
   const gateway = fakeGateway((_body, n) => {
     if (n === 1) throw new Error('socket hang up');
     return answer();
-  }, { attempt: (post) => completed(post, { state: 'timeout', outcome_confirmed: false }) });
-  await assert.rejects(run(config, gateway), { code: 'timeout' });
+  }, { attempt: (post) => completed(post, {}) });
+  await assert.rejects(run(config, gateway), { code: 'completed_payload_missing' });
   assert.equal((await run(config, gateway)).topicCount, 1);
   assert.notEqual(gateway.posts[1].attemptId, gateway.posts[0].attemptId);
+});
+
+test('V21-A --ai-account-policy decides workspace, provider, model and account of the request', async (t) => {
+  const { config, store } = await setup(t);
+  const gateway = fakeGateway((body) => (body.provider === 'claude'
+    ? reply(502, 'provider_failed') : answer()));
+  const respond = gateway.fetch;
+  const fetchWithAccount = async (url, init) => {
+    const response = await respond(url, init);
+    if (!response.ok) return response;
+    return Response.json({ ...await response.json(), account_id: JSON.parse(init.body).account_id });
+  };
+  const aiAccountPolicy = {
+    strategy: 'priority', workspaceId: 'studio-research',
+    targets: [
+      { accountId: 'claude-one', provider: 'claude', model: 'model-a' },
+      { accountId: 'codex-two', provider: 'codex', model: 'model-b' },
+    ],
+  };
+  await run(config, { fetch: fetchWithAccount }, { aiAccountPolicy });
+  assert.deepEqual(gateway.posts.map(({ body }) => [body.workspace_id, body.provider, body.model, body.account_id]), [
+    ['studio-research', 'claude', 'model-a', 'claude-one'],
+    ['studio-research', 'codex', 'model-b', 'codex-two'],
+  ]);
+  assert.equal((await readReport('latest', store)).provider, 'codex');
+  await assert.rejects(run(config, gateway), { code: 'conflict' });
+
+  // A provider choice has no profile ID: another model or workspace is another attempt.
+  const choose = async (requestId, model) => {
+    await run(config, gateway, { requestId, aiAccountPolicy: { provider: 'codex', workspaceId: 'w-one', model } });
+    return gateway.posts.at(-1);
+  };
+  const one = await choose('req-p1', 'model-a');
+  assert.deepEqual([one.body.workspace_id, one.body.model, one.body.account_id], ['w-one', 'model-a', undefined]);
+});
+
+test('V21-A a previous report reaches the prompt and stays fixed for the requestId', async (t) => {
+  const { config, store } = await setup(t);
+  const old = { ...answer([topic('ai/khoa-cu', { label: 'Nhãn cũ' })]), provider: 'codex' };
+  await writeReport({ ...old, trendReportId: 'tr_old' }, store);
+  const gateway = fakeGateway((_body, n) => {
+    if (n === 1) throw new Error('socket hang up');
+    return answer();
+  });
+  await assert.rejects(run(config, gateway, { previousReport: 'latest' }), { code: 'response_lost' });
+  assert.match(gateway.posts[0].body.prompt, /ai\/khoa-cu/);
+  assert.match(gateway.posts[0].body.prompt, /Nhãn cũ/);
+  await writeReport({ ...old, trendReportId: 'tr_newer', generatedAtUtc: '2026-12-26T00:00:00Z',
+    groups: [{ topicGroup: 'ai', topics: [topic('ai/moi-hon')] }] }, store);
+  await run(config, gateway, { previousReport: 'latest' });
+  assert.deepEqual(gateway.posts[1], gateway.posts[0]);
+});
+
+test('V21-A the CLI analyzes with --overrides, --previous-report and --ai-account-policy', async (t) => {
+  const { root, store } = await setup(t);
+  await writeReport({ ...answer([topic('ai/khoa-cu')]), trendReportId: 'tr_old', provider: 'codex' }, store);
+  const file = await overrides(root, [{ action: 'pin', topicGroup: 'ai', keyword: 'Ghim qua CLI' }]);
+  const prompts = [];
+  const server = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks));
+    prompts.push(body);
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({ run_id: 'run-cli', provider: body.provider, text: JSON.stringify(answer()) }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const env = {
+    ...process.env, CONTENT_AI_TOKEN: 'fixture-token',
+    CONTENTKIT_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+  };
+  const cli = async (...args) => {
+    const result = await promisify(execFile)(process.execPath, [
+      cliPath, 'trends', 'analyze', '--evidence-id', EVIDENCE_ID, '--overrides', file, '--previous-report', 'tr_old',
+      ...args, '--json',
+    ], { cwd: root, env }).catch((error) => error);
+    return JSON.parse(result.stdout);
+  };
+  const result = await cli('--ai-account-policy', '{"provider":"claude","workspaceId":"cli-research"}');
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(result.data.topicCount, 2);
+  assert.deepEqual([prompts[0].workspace_id, prompts[0].provider], ['cli-research', 'claude']);
+  assert.match(prompts[0].prompt, /ai\/khoa-cu/);
+  assert.match(prompts[0].prompt, /Ghim qua CLI/);
+  assert.equal((await cli('--ai-account-policy', '{"provider":"nope"}')).error.code, 'invalid_ai_account_policy');
+});
+
+test('V21-D foreign topicKey prefixes and malformed warnings are rejected; kit codes from the agent are dropped', async (t) => {
+  const { config, store } = await setup(t);
+  for (const [requestId, text] of [
+    ['req-prefix', answer([topic('tech/lac-nhom')])],
+    ['req-warnings', answer(undefined, { warnings: 'none' })],
+  ]) {
+    await assert.rejects(run(config, fakeGateway(() => text), { requestId }), { code: 'trend_report_invalid' });
+  }
+  await noReports(store);
+  const data = await run(config, fakeGateway(() => answer(undefined, {
+    warnings: [{ code: 'research_downgraded' }, { code: 'agent_note', message: 'x' }],
+  })));
+  assert.deepEqual(data.warnings, [{ code: 'agent_note', message: 'x' }]);
+});
+
+test('V21-E more than 15 pins in a group fail before the Gateway is called', async (t) => {
+  const { root, config, store } = await setup(t);
+  const gateway = fakeGateway(() => answer());
+  const file = await overrides(root, Array.from({ length: 16 }, (_, i) => ({
+    action: 'pin', topicGroup: 'ai', topicKey: `ai/ghim-${i}`,
+  })));
+  await assert.rejects(run(config, gateway, { overrides: file }), { code: 'invalid_arguments' });
+  assert.equal(gateway.posts.length, 0);
+  await noReports(store);
+});
+
+test('V21-E a full group makes room for pins and never repeats a topicKey', async (t) => {
+  const { root, config, store } = await setup(t);
+  const full = Array.from({ length: 15 }, (_, i) => topic(`ai/chu-de-${i}`, { score: i + 1, keywords: ['chung'] }));
+  const file = await overrides(root, [
+    { action: 'pin', topicGroup: 'ai', keyword: 'chung' },
+    { action: 'pin', topicGroup: 'ai', keyword: 'Chủ đề 3' },
+    { action: 'pin', topicGroup: 'ai', topicKey: 'ai/them-moi' },
+  ]);
+  await run(config, fakeGateway(() => answer(full)), { overrides: file });
+  const topics = topicsOf(await readReport('latest', store));
+  assert.equal(topics.length, 15);
+  assert.equal(new Set(topics.map((item) => item.topicKey)).size, 15);
+  assert.ok(topics.some((item) => item.topicKey === 'ai/them-moi'));
 });
 
 test('V21-G install-skill writes two equal copies and doctor reports a changed one', async (t) => {

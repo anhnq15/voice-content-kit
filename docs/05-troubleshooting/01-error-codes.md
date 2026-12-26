@@ -76,7 +76,7 @@ Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có m
 | `trend_research_not_allowed` | 3 | Workspace của profile chưa bật `allow_research`. | Bật `allow_research = true` cho workspace đó trên Gateway và khởi động lại. |
 | `trend_research_unsupported` | 3 | Provider không tìm được web và `trends.research` là `required`, hoặc không có profile `ai-cli-wrapper`. | Dùng provider `claude` hoặc `codex`, hoặc đặt `trends.research: preferred`. |
 
-`trends analyze` còn có thể trả `reconcile_pending` khi lượt chạy chưa xong trên Gateway. Gọi lại cùng `--request-id`. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web.
+`trends analyze` còn có thể trả `reconcile_pending` khi lượt chạy chưa xong trên Gateway. Gọi lại cùng `--request-id`. Với `timeout` và `dispatch_unknown`, gọi lại cùng `--request-id` không mở lượt mới, nên hãy kiểm Gateway rồi dùng `--request-id` khác. `completed_payload_missing` nghĩa là Gateway không giữ câu trả lời, và lần gọi lại sẽ chạy lại. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web.
 
 ## Nguồn
 

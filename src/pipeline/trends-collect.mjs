@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { CliError, generateRequestId, sanitizeMessage } from '../services/cli-v1.mjs';
@@ -7,6 +7,7 @@ import { computePayloadDigest, createRequestIndex } from '../services/requests.m
 import { createPublicFetch } from '../services/source.mjs';
 import { copyToWorkspace, evidencePath, readEvidence, writeEvidence } from '../services/trends/evidence-store.mjs';
 import { SIGNAL_ADAPTERS } from '../services/trends/signals/index.mjs';
+import { resolveWorkspace } from '../services/trends/workspace.mjs';
 
 const INPUT_LIMIT = 1_000_000;
 
@@ -19,16 +20,6 @@ export async function readInput(config, file, schema, option) {
   } catch (error) {
     throw invalid(`${option}: ${error.code === 'ENOENT' ? 'file not found' : error.message}`);
   }
-}
-
-export async function resolveWorkspace(config, path, option = '--research-workspace') {
-  try {
-    const real = await realpath(resolve(config.cwd, path));
-    if ((await stat(real)).isDirectory()) return real;
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  throw invalid(`${option} must be an existing directory`);
 }
 
 async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal }) {

@@ -16,7 +16,7 @@
 ## Architecture
 
 - [Tổng quan](docs/02-architecture/01-overview.md): Các thành phần từ thu thập nguồn tới dọn dữ liệu.
-- [Tính năng](docs/02-architecture/02-features.md): 30 lệnh CLI, 4 loại video và Node API.
+- [Tính năng](docs/02-architecture/02-features.md): 29 lệnh CLI, 4 loại video và Node API.
 - [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, MP4, bước dọn cùng việc gom và phân tích xu hướng.
 - [Giới hạn](docs/02-architecture/04-limits.md): Trần dữ liệu, prompt, số lần sửa plan và thời gian gọi.
 - [Bố cục và hình ảnh](docs/02-architecture/05-video-layout.md): Vùng Chibi, nhịp timeline, font và ảnh mẫu.

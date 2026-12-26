@@ -52,7 +52,7 @@ const help = `contentkit <command>
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
-          [--json] [--request-id ID] [--correlation-id ID]
+          [--ai-account-policy JSON] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
@@ -157,6 +157,17 @@ function required(values, key) {
   const value = values[key];
   if (!value) throw new Error(`--${key} is required`);
   return value;
+}
+
+function parseAiAccountPolicy(config, raw) {
+  if (raw === undefined) return undefined;
+  try {
+    const policy = JSON.parse(raw);
+    resolveAiAccountProfiles(config, policy);
+    return policy;
+  } catch {
+    throw new CliError('invalid_ai_account_policy', 'Invalid --ai-account-policy', { exitCode: 2, retryable: false });
+  }
 }
 
 async function init(values) {
@@ -284,7 +295,10 @@ async function main([command, ...args], ctx) {
     const [action, ...flags] = args;
     const definitions = {
       collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
-      analyze: { 'evidence-id': string, overrides: string, 'previous-report': string, ...v1TrackedOptions },
+      analyze: {
+        'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
+        ...v1TrackedOptions,
+      },
       show: { id: string, latest: boolean, ...v1CommonOptions },
       list: { limit: string, ...v1CommonOptions },
       'install-skill': { workspace: string, ...v1CommonOptions },
@@ -321,6 +335,7 @@ async function main([command, ...args], ctx) {
         evidenceId: required(values, 'evidence-id'),
         overrides: values.overrides,
         previousReport: values['previous-report'],
+        aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
       });
     }
     return collectTrends(config, {
@@ -519,15 +534,7 @@ async function main([command, ...args], ctx) {
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
-  let aiAccountPolicy;
-  if (values['ai-account-policy'] !== undefined) {
-    try {
-      aiAccountPolicy = JSON.parse(values['ai-account-policy']);
-      resolveAiAccountProfiles(config, aiAccountPolicy);
-    } catch {
-      throw new CliError('invalid_ai_account_policy', 'Invalid --ai-account-policy', { exitCode: 2, retryable: false });
-    }
-  }
+  const aiAccountPolicy = parseAiAccountPolicy(config, values['ai-account-policy']);
   const app = createApp(config);
 
   if (command === 'doctor') {

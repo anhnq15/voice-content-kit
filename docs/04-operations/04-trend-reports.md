@@ -33,7 +33,7 @@ contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
 contentkit trends show --config ./research.yaml --latest --json
 ```
 
-Nếu `analyze` trả `reconcile_pending`, lượt chạy vẫn đang làm trên Gateway. Đợi vài phút rồi chạy lại đúng lệnh cũ với cùng `--request-id`. Nếu `researchMode` là `evidence_only`, agent chỉ phân tích gói bằng chứng. Khi `warnings` có `research_downgraded`, nguyên nhân là provider không tìm được web.
+Nếu `analyze` trả `reconcile_pending`, lượt chạy vẫn đang làm trên Gateway. Đợi vài phút rồi chạy lại đúng lệnh cũ với cùng `--request-id`. Nếu lệnh trả `timeout` hoặc `dispatch_unknown`, chạy lại với `--request-id` mới sau khi xem trạng thái lượt chạy trên Gateway. Khi lượt đã hạ xuống `read_only` mà mất phản hồi, câu trả lời không lấy lại được. Nếu `researchMode` là `evidence_only`, agent chỉ phân tích gói bằng chứng. Khi `warnings` có `research_downgraded`, nguyên nhân là provider không tìm được web.
 
 Gói bằng chứng và báo cáo nằm trong `data/trends/`. Sao lưu thư mục này cùng `data/` còn lại. Kit không tự xoá báo cáo cũ.
 

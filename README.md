@@ -72,7 +72,7 @@ Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đườ
 | Tra run cũ và chống trùng | `contentkit history` |
 | Giải phóng ổ đĩa | `contentkit cleanup`, `contentkit cleanup-orphans`, xem [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md) |
 
-[Danh sách 30 lệnh](docs/02-architecture/02-features.md) ghi việc của từng lệnh.
+[Danh sách 29 lệnh](docs/02-architecture/02-features.md) ghi việc của từng lệnh.
 
 ### Kiểm thử
 

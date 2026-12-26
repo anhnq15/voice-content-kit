@@ -1,8 +1,8 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveWorkspace } from '../../pipeline/trends-collect.mjs';
 import { atomicWrite, containedPath, json, readBounded, sha256 } from '../files.mjs';
+import { resolveWorkspace } from './workspace.mjs';
 
 const SOURCE = fileURLToPath(new URL('../../../skills/trend-research/', import.meta.url));
 const PARENTS = [['.claude', 'skills'], ['.agents', 'skills']];

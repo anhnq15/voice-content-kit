@@ -71,7 +71,7 @@ preview-source đọc tối đa 10 mục theo URL hay RSS. Nguồn collector đ�
 
 ## V21 · Phân tích xu hướng
 
-`contentkit trends analyze --evidence-id <id>` gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway và ghi báo cáo theo `trend-report.v1`. Lệnh nhận thêm `--overrides <file>` theo `trend-overrides.v1` và `--previous-report <id|latest>`. `data` gồm `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount` và `warnings`. `digest` là SHA-256 của file báo cáo đã ghi.
+`contentkit trends analyze --evidence-id <id>` gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway và ghi báo cáo theo `trend-report.v1`. Lệnh nhận thêm `--overrides <file>` theo `trend-overrides.v1`, `--previous-report <id|latest>` và `--ai-account-policy <json>` cùng dạng với `generate` và `run`. `data` gồm `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount` và `warnings`. `digest` là SHA-256 của file báo cáo đã ghi.
 
 | Lệnh | `data` |
 |---|---|
@@ -83,7 +83,11 @@ Quy tắc của `analyze`:
 
 - Câu trả lời phải là đúng một object JSON, hoặc một khối code duy nhất chiếm cả câu trả lời.
 - Voice Kit tự ghi `trendReportId`, `topicId`, `generatedAtUtc`, `validUntilUtc`, `provider` và `pinned`. Với bằng chứng `signal`, `source` và `url` lấy từ gói bằng chứng.
-- Báo cáo bị từ chối bằng `trend_report_invalid` khi sai schema, sai `evidenceId`, trùng `topicGroup`, có `ref` không nằm trong gói, có đường dẫn không bắt đầu bằng `http://` hay `https://`, hoặc agent tự khai bằng chứng `operator`. Khi đó không file nào được ghi.
+- Báo cáo bị từ chối bằng `trend_report_invalid` khi sai schema, sai `evidenceId`, trùng `topicGroup`, có `ref` không nằm trong gói, có `topicKey` không cùng mảng với nhóm chứa nó, `warnings` không phải mảng, có đường dẫn không bắt đầu bằng `http://` hay `https://`, hoặc agent tự khai bằng chứng `operator`. Khi đó không file nào được ghi.
 - Chủ đề bị chặn bị loại. Chủ đề được ghim còn thiếu được thêm với `pinned: true`, `score: 0` và bằng chứng `origin: "operator"`. Chủ đề vừa ghim vừa chặn bị loại. Chủ đề chỉ có bằng chứng `agent_web` nhận `confidence: "low"`.
 - Với `trends.research: preferred` và lỗi `research_unsupported`, lệnh gọi lại một lần bằng `policy: "read_only"`, ghi `researchMode: "evidence_only"` và cảnh báo `research_downgraded`. Với `required`, lệnh trả `trend_research_unsupported`. Lỗi `research_not_allowed` luôn thành `trend_research_not_allowed` và không gọi lại.
-- Cùng `--request-id` và cùng tham số trả lại báo cáo cũ. Khi mất phản hồi, lệnh đọc `GET /v1/attempts/{id}`. Nếu lượt chạy chưa xong, lệnh trả `reconcile_pending`, và lần gọi sau với cùng `--request-id` lấy kết quả của lượt đó.
+- Ghim quá 15 chủ đề trong một mảng trả `invalid_arguments` trước khi gọi Gateway.
+- Cùng `--request-id` và cùng tham số trả lại báo cáo cũ. Báo cáo trước được chốt ở lần gọi đầu, nên lần gọi lại gửi cùng prompt.
+- Khi mất phản hồi, lệnh đọc `GET /v1/attempts/{id}`. Nếu lượt chạy chưa xong, lệnh trả `reconcile_pending`, và lần gọi sau với cùng `--request-id` lấy kết quả của lượt đó.
+- Khi lượt chạy hết giờ, lỗi chưa được xác nhận hoặc ở trạng thái không rõ, lần gọi lại với cùng `--request-id` không mở lượt mới. Muốn chạy lại thì dùng `--request-id` khác.
+- Gateway chỉ giữ câu trả lời của lượt `research`. Khi lệnh đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được: lệnh trả `completed_payload_missing`, và lần gọi sau mở lượt mới.

@@ -145,7 +145,9 @@ test('V22-C an expired or missing report falls back to published_desc with a war
   await writeReport(report(hot().groups[0].topics, { validUntilUtc: '2026-12-26T11:00:00Z' }), store);
   const expired = await collect(root, trendFlags);
 
-  for (const result of [missing, expired]) {
+  const replay = [...trendFlags, '--request-id', 'req-c-1'];
+  const recorded = await collect(root, replay);
+  for (const result of [missing, expired, recorded, await collect(root, replay)]) {
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.deepEqual(slugs(result.data.items), ['one', 'two', 'three', 'four', 'five']);
     assert.deepEqual(result.data.warnings, [{ code: 'trend_report_stale' }]);
@@ -233,6 +235,24 @@ test('V22-F trend_score is rejected by CVE and GitHub, and trend flags need it',
   }
 });
 
+// argv[1] is the batch runtime script; a synthesis call writes one short tone per job.
+const VIENEU_STUB = `#!/usr/bin/env python3
+import json, math, os, struct, sys, wave
+args = sys.argv[2:]
+if '--check' in args:
+    print('vieneu-fixture')
+    sys.exit(0)
+value = lambda name: args[args.index(name) + 1]
+for line in open(value('--test_list'), encoding='utf-8'):
+    if not line.strip():
+        continue
+    with wave.open(os.path.join(value('--res_dir'), json.loads(line)['id'] + '.wav'), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(24000)
+        out.writeframes(b''.join(struct.pack('<h', int(12000 * math.sin(i / 9))) for i in range(6720)))
+`;
+
 /** The default answer is no plan: the run stops after the prompt, before any media work. */
 async function videoProject(t, answer = 'no plan') {
   const prompts = [];
@@ -268,9 +288,9 @@ tts:
   defaultProfileByLanguage: { vi: stub }
 `,
   });
-  await writeFile(join(made.root, 'vieneu-stub.py'), '#!/usr/bin/env python3\nprint("vieneu-fixture")\n', { mode: 0o755 });
-  const run = (extra) => cli(made.root, ['run', '--template', 'editorial-vertical', '--text', 'Nội dung về mô hình mới.',
-    ...extra], env);
+  await writeFile(join(made.root, 'vieneu-stub.py'), VIENEU_STUB, { mode: 0o755 });
+  const run = (extra, template = ['--template', 'editorial-vertical']) => cli(made.root,
+    ['run', ...template, '--text', 'Nội dung về mô hình mới.', ...extra], env);
   return { ...made, env, prompts, run };
 }
 
@@ -354,4 +374,27 @@ test('V22-G regenerate-draft keeps the topic guidance of its parent', async (t) 
 
   assert.equal(prompts.length, 2);
   for (const prompt of prompts) assert.match(prompt, /So sánh chi phí tự chạy/);
+});
+
+test('V22-G a successful run returns the warning in data.warnings, also from replay, status and resume', async (t) => {
+  const plan = await readFile(new URL('../fixtures/v1/slide-720x1280-24fps/plan.json', import.meta.url), 'utf8');
+  const { root, env, store, prompts, run } = await videoProject(t, plan);
+  await writeReport(angled(), store);
+  const template = ['--template-path', fileURLToPath(new URL('../fixtures/v1/slide-720x1280-24fps', import.meta.url))];
+  const args = ['--trend-report', 'latest', '--trend-topic', 'ai/unknown', '--request-id', 'req-g-4'];
+
+  const first = await run(args, template);
+  assert.equal(first.data?.state, 'rendered', JSON.stringify(first));
+  const reads = [
+    first,
+    await run(args, template),
+    await cli(root, ['status', '--run-id', first.data.runId], env),
+    await cli(root, ['status', '--lookup-request-id', 'req-g-4'], env),
+    await cli(root, ['resume', '--run-id', first.data.runId], env),
+  ];
+  for (const result of reads) {
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.data.warnings, [{ code: 'trend_topic_not_found' }], JSON.stringify(result.data));
+  }
+  assert.equal(prompts.length, 1);
 });

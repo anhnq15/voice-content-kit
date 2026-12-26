@@ -973,6 +973,7 @@ export function createSourceService(config, dependencies = {}) {
       result = await runNewsCollector(input, {
         config,
         snapshotsDir,
+        isReserved,
         signal,
         fetchPage: (url, opts = {}) => withUrlBudget(() => readPage(url, {
           lookupFn,

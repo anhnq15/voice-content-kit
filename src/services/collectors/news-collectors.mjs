@@ -3,6 +3,8 @@ import { extname, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { CliError } from '../cli-v1.mjs';
 import { readBounded } from '../files.mjs';
+import { loadTrend } from '../trends/scoring.mjs';
+import { validateSortOrder } from './common.mjs';
 import { collectCve, normalizeCveId, sanitizeDefensiveText } from './cve.mjs';
 import { collectTech24 } from './tech24.mjs';
 import { collectWeekly, normalizeWeeklySourceKey } from './weekly.mjs';
@@ -68,7 +70,8 @@ async function readCollectorConfigFile(configPath, cwd) {
   return { resolved: real, config: parsed };
 }
 
-export async function parseCollectorCliInput(values, cwd = process.cwd()) {
+/** `config` is needed to read the trend report of a trend_score collection. */
+export async function parseCollectorCliInput(values, cwd = process.cwd(), config = undefined) {
   if (values.now !== undefined && values.clock !== undefined && values.now !== values.clock) {
     throw new CliError('invalid_arguments', '--now and --clock cannot specify different timestamps', {
       exitCode: 2,
@@ -108,7 +111,28 @@ export async function parseCollectorCliInput(values, cwd = process.cwd()) {
     ...(values['window-end'] !== undefined ? { windowEndUtc: values['window-end'] } : {}),
     ...(values['window-hours'] !== undefined ? { windowHours: Number(values['window-hours']) } : {}),
     ...(values.limit !== undefined ? { limit: Number.parseInt(values.limit, 10) } : {}),
+    ...(values['sort-order'] !== undefined ? { sortOrder: values['sort-order'] } : {}),
+    ...(values['trend-report'] !== undefined ? { trendReport: values['trend-report'] } : {}),
+    ...(values.overrides !== undefined ? { overrides: values.overrides } : {}),
+    ...(values['only-new'] ? {
+      onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'],
+      ...(values.template !== undefined && { template: values.template }),
+      ...(values.action !== undefined && { action: values.action }),
+      ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+    } : {}),
   };
+
+  delete input.trend; // only loadTrend fills it
+  if (input.sortOrder === 'trend_score') {
+    // The CVE collector rejects the value here, before any report is read.
+    validateSortOrder(input.sortOrder, undefined, { trend: collector !== 'cve' });
+    input.trend = await loadTrend(config, input);
+  } else if (values['trend-report'] !== undefined || values.overrides !== undefined) {
+    throw new CliError('invalid_arguments', '--trend-report and --overrides require sortOrder trend_score', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
 
   const normalizedPayload = {
     kind: 'collector',
@@ -122,6 +146,16 @@ export async function parseCollectorCliInput(values, cwd = process.cwd()) {
     ...(input.windowHours !== undefined ? { windowHours: input.windowHours } : {}),
     ...(input.limit !== undefined ? { limit: input.limit } : {}),
     ...(cliFeeds !== undefined ? { feeds: cliFeeds } : {}),
+    ...(values['sort-order'] !== undefined || input.trend ? { sortOrder: input.sortOrder } : {}),
+    ...(input.trend && {
+      trendReport: input.trendReport ?? 'latest',
+      trendReportDigest: input.trend.reportDigest,
+      overridesDigest: input.trend.overridesDigest,
+    }),
+    ...(input.onlyNew && {
+      onlyNew: true, workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy,
+      template: input.template, action: input.action, presentation: input.presentation,
+    }),
   };
 
   return { input, normalizedPayload };

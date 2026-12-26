@@ -4,6 +4,7 @@ import { CliError } from '../cli-v1.mjs';
 import { sha256 } from '../files.mjs';
 import { checkTemplateCapability } from '../template.mjs';
 import { trendingReadmeReady } from '../trending-editorial.mjs';
+import { validateSortOrder } from './common.mjs';
 
 export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
 export const DEFAULT_README_BASE_URL = 'https://raw.githubusercontent.com';
@@ -205,6 +206,8 @@ export function parseGitHubTrendingHtml(html) {
 }
 
 export function normalizeGitHubTrendingInput(input = {}, config = {}) {
+  // GitHub Trending keeps its own order; trend_score is rejected like any unknown sort order.
+  validateSortOrder(input.sortOrder);
   const cfg = config?.source?.githubTrending ?? {};
   const rawLimit = input.limit ?? cfg.limit ?? DEFAULT_LIMIT;
   const limit = typeof rawLimit === 'string' && /^\d+$/.test(rawLimit.trim())

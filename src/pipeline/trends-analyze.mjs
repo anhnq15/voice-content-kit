@@ -7,6 +7,7 @@ import { computePayloadDigest, createRequestIndex } from '../services/requests.m
 import { readEvidence } from '../services/trends/evidence-store.mjs';
 import { buildPrompt, outputSchema } from '../services/trends/prompt.mjs';
 import { checkReport, readReport, topicCount, writeReport } from '../services/trends/report-store.mjs';
+import { matches } from '../services/trends/scoring.mjs';
 import { selectAiCandidates } from './generate.mjs';
 import { readInput } from './trends-collect.mjs';
 
@@ -63,18 +64,8 @@ async function dispatch(gateway, call) {
   return recoverText(gateway, call, lost);
 }
 
-/** Lower-case words; diacritics are kept so "mã" never matches "ma". */
-const words = (text) => ` ${text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).join(' ')} `;
-
 const slug = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || sha256(text).slice(0, 12);
-
-function matches(item, group, topic) {
-  if (item.topicKey) return topic.topicKey === item.topicKey;
-  const needle = words(item.keyword);
-  return group === item.topicGroup && needle.trim() !== ''
-    && [topic.label, ...topic.keywords].some((text) => words(text).includes(needle));
-}
 
 /** Fill the fields Voice Kit owns, then check the answer before any of it is trusted. */
 function parseAnswer(text, evidence, owned) {

@@ -78,6 +78,13 @@ Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có m
 
 `trends analyze` còn có thể trả `reconcile_pending` khi lượt chạy chưa xong trên Gateway. Gọi lại cùng `--request-id`. Với `timeout` và `dispatch_unknown`, gọi lại cùng `--request-id` không mở lượt mới, nên hãy kiểm Gateway rồi dùng `--request-id` khác. `completed_payload_missing` nghĩa là Gateway không giữ câu trả lời, và lần gọi lại sẽ chạy lại. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web.
 
+`collect` và `run` trả 2 cảnh báo trong `data.warnings`, và lệnh không thất bại vì chúng.
+
+| Cảnh báo | Ý nghĩa | Cách xử lý |
+|---|---|---|
+| trend_report_stale | Báo cáo không tìm thấy hoặc đã quá `validUntilUtc`. `collect` đã xếp theo `published_desc`. | Chạy lại `trends collect` rồi `trends analyze`, sau đó cào lại. |
+| trend_topic_not_found | `--trend-topic` không có trong báo cáo, nên `run` chạy không có hướng dẫn xu hướng. | Lấy `topicKey` đúng bằng `contentkit trends show --latest`. |
+
 ## Nguồn
 
 | Mã | Mã thoát | Nguyên nhân | Cách xử lý |

@@ -128,3 +128,7 @@ Báo cáo còn hiệu lực trong `trends.validityHours` giờ. `trends show` v�
 Câu trả lời sai được tính như lỗi `invalid_plan`: nếu còn profile dự phòng thì lệnh chuyển sang profile đó, còn không thì trả `trend_report_invalid`. Gọi lại cùng `--request-id` sau một lỗi đã xác nhận sẽ mở lượt chạy mới. Lượt hết giờ hoặc không rõ kết quả thì được giữ nguyên theo cùng quy tắc với `generate`. Quy tắc này nằm ở [`src/services/attempts.mjs`](../../src/services/attempts.mjs).
 
 Gateway chỉ giữ câu trả lời của lượt `research`. Lượt đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được qua `GET /v1/attempts/{id}`.
+
+## Dùng báo cáo khi cào và viết kịch bản
+
+Báo cáo xu hướng được dùng ở hai chỗ, cả hai đều không gọi thêm AI. `collect` với `sortOrder: trend_score` chấm từng bài bằng từ khoá của các chủ đề rồi xếp trước khi cắt `--limit`. Phép chấm nằm ở [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` thêm từ khoá và góc khai thác của một chủ đề vào prompt sinh kịch bản. Quy tắc đầy đủ nằm ở [đặc tả V22](../06-specs/01-voice-kit-v1.md#v22--xếp-hạng-bài-theo-xu-hướng).

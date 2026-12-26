@@ -91,3 +91,7 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 ## V21 · Skill trend-research và phân tích xu hướng ngày 26/12/2026
 
 [Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã có trên nhánh `sdd/V21` ở commit `e1d07f4`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Sau lượt sửa theo review ở commit `ddcbfa4`, file test này đạt 38/38. Lượt sửa thứ hai ở commit `f383ac7` giữ nguyên quy tắc đối soát của `generate`. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.
+
+## V22 · Xếp hạng theo xu hướng ngày 26/12/2026
+
+[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã có trên nhánh `sdd/V22`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 14/14 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.

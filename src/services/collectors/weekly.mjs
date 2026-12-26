@@ -11,14 +11,17 @@ import {
   normalizeFeedSpecs,
   parseItemTimestamp,
   parseNewsFeedBody,
+  prepareTrendOrder,
   parseUtcIso,
   resolveReferenceClock,
   safeCanonicalItemUrl,
   validateBoundaryPolicy,
   validateLimit,
+  usedSourceCheck,
   validateSortOrder,
   validateWindowHours,
 } from './common.mjs';
+import { trendProvenance } from '../trends/scoring.mjs';
 
 function normalizeKeySegment(value, label) {
   if (typeof value !== 'string' || !value.trim()) {
@@ -125,7 +128,10 @@ export async function collectWeekly(input, ctx) {
   const window = resolveWeeklyWindow(input, referenceClock);
   const feeds = normalizeFeedSpecs(input.feeds ?? input.sources);
   const limit = validateLimit(input.limit, 12);
-  const sortOrder = validateSortOrder(input.sortOrder, 'published_desc');
+  const order = await prepareTrendOrder(
+    validateSortOrder(input.sortOrder, 'published_desc', { trend: true }), input, ctx.config, referenceClock.ms,
+  );
+  const isUsed = await usedSourceCheck(input, ctx);
 
   const sourceOutcomes = [];
   const dropped = [];
@@ -304,14 +310,13 @@ export async function collectWeekly(input, ctx) {
     deduped.push(candidate);
   }
 
-  deduped.sort((a, b) => compareCandidates(a, b, sortOrder));
+  order.score(deduped);
+  deduped.sort((a, b) => compareCandidates(a, b, order.sortOrder));
 
-  const selected = deduped.slice(0, limit);
-  const overflow = deduped.slice(limit);
-  for (const item of overflow) {
+  const drop = (item, reason) => {
     item._outcome.droppedCount++;
     dropped.push({
-      reason: 'limit_exceeded',
+      reason,
       feedId: item.feedId,
       feedUrl: item.feedFinalUrl ?? item.feedUrl,
       title: item.title,
@@ -319,10 +324,19 @@ export async function collectWeekly(input, ctx) {
       canonicalUrl: item.canonicalUrl,
       publishedAt: item.publishedAt,
     });
-  }
+  };
 
   const keptItems = [];
-  for (const item of selected) {
+  for (const item of deduped) {
+    // A used article gives its place to the next one, so it is checked before the limit.
+    if (isUsed(item.canonicalUrl)) {
+      drop(item, 'already_used');
+      continue;
+    }
+    if (keptItems.length >= limit) {
+      drop(item, 'limit_exceeded');
+      continue;
+    }
     let bodyText = item.snippet;
     let finalUrl = item.canonicalUrl;
     let reader = item.reader;
@@ -346,6 +360,10 @@ export async function collectWeekly(input, ctx) {
       if (articleResult.text) {
         bodyText = articleResult.text;
       }
+    }
+    if (finalUrl !== item.canonicalUrl && isUsed(finalUrl)) {
+      drop(item, 'already_used');
+      continue;
     }
 
     item._outcome.keptCount++;
@@ -377,6 +395,7 @@ export async function collectWeekly(input, ctx) {
       fallbackReason,
       bodyText,
       citations: itemCitations,
+      ...(item.trend && { trend: trendProvenance(order.trend, item.trend) }),
     });
   }
 
@@ -389,7 +408,8 @@ export async function collectWeekly(input, ctx) {
   let reasonCode = null;
   if (keptItems.length === 0) {
     state = 'needs_review';
-    reasonCode = healthyCount === 0 ? 'all_sources_failed' : 'no_items_in_window';
+    reasonCode = healthyCount === 0 ? 'all_sources_failed'
+      : (dropped.some((entry) => entry.reason === 'already_used') ? 'all_items_used' : 'no_items_in_window');
   } else if (text.length < MIN_READABLE_CHARS) {
     state = 'needs_review';
     reasonCode = 'insufficient_content';
@@ -416,6 +436,7 @@ export async function collectWeekly(input, ctx) {
       collector: 'weekly',
       periodId,
       topicGroup,
+      ...(order.trend && { trend: trendProvenance(order.trend, ...keptItems.map((item) => item.trend)) }),
       referenceTimeUtc: window.referenceTimeUtc,
       windowStartUtc: window.windowStartUtc,
       windowEndUtc: window.windowEndUtc,
@@ -445,5 +466,6 @@ export async function collectWeekly(input, ctx) {
     items: [ctx.formatSnapshotItem(snapshot)],
     sourceOutcomes,
     dropped,
+    ...(order.warnings.length && { warnings: order.warnings }),
   };
 }

@@ -30,9 +30,9 @@ Kit có 29 lệnh. Chạy `contentkit --help` để xem đủ tham số của t�
 
 | Lệnh | Việc thực hiện |
 |---|---|
-| `contentkit collect` | Đọc file, URL, RSS hoặc chạy collector `github-trending`, `weekly`, `tech24`, `cve`, rồi lưu snapshot. Lệnh không gọi AI. [Cách thu thập nguồn](../04-operations/02-collect-sources.md) |
+| `contentkit collect` | Đọc file, URL, RSS hoặc chạy collector `github-trending`, `weekly`, `tech24`, `cve`, rồi lưu snapshot. `tech24` và `weekly` xếp được bài theo báo cáo xu hướng. Lệnh không gọi AI. [Cách thu thập nguồn](../04-operations/02-collect-sources.md) |
 | `contentkit generate` | Sinh plan, kịch bản và metadata từ một nguồn hoặc một snapshot. |
-| `contentkit run` | Sinh nội dung rồi dựng MP4 trong cùng một run. |
+| `contentkit run` | Sinh nội dung rồi dựng MP4 trong cùng một run. `--trend-topic` đưa từ khoá của một chủ đề xu hướng vào prompt. |
 | `contentkit status` | Đọc trạng thái theo `--run-id` hoặc `--lookup-request-id`. |
 | `contentkit resume` | Tiếp tục run từ checkpoint còn hợp lệ. |
 | `contentkit history` | Tra lịch sử run và chống trùng. `history import` nhập lịch sử từ manifest. |

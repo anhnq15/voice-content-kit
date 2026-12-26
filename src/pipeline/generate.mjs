@@ -500,7 +500,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             violations: run.generation.tourPageFeedback?.violations,
             error: run.generation.tourPageFeedback?.message,
           })
-          : assemblePrompt(snapshot, template, run.generation, round > 0, guidance);
+          : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, run.generation.trend?.guidance);
 
         let token;
         let attempt;
@@ -835,7 +835,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       rerender: true,
       rerenderReason: input === undefined ? 'regenerate_draft' : 'revise_draft',
     };
-    if (input === undefined) return start(request, forkOptions, false, { template, snapshot });
+    if (input === undefined) {
+      return start(request, { ...forkOptions, trend: parent.generation.trend }, false, { template, snapshot });
+    }
 
     const edited = validateTemplatePlan(template, input, 'edited plan');
     if (edited.narration.language !== language) {
@@ -957,6 +959,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           templateVersion: template.manifest.version,
           language: request.language,
           ...(reservation.holdingRun.artifactId ? { artifactId: reservation.holdingRun.artifactId } : {}),
+          ...(options.trend?.warnings.length && { warnings: options.trend.warnings }),
         };
       }
 
@@ -989,6 +992,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           run.generation = { ...run.generation, slideHero: slideHeroFor(previous) };
         }
         if (media?.mixedProfile) run.generation = { ...run.generation, mixedProfile: media.mixedProfile };
+        // Pinned on the run, so a resume sends the same guidance.
+        if (options.trend) run.generation = { ...run.generation, trend: options.trend };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),

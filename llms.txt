@@ -24,7 +24,7 @@
 ## Operations
 
 - [Triển khai và quay lui](docs/04-operations/01-deploy-rollback.md): Cập nhật máy Studio và khôi phục bản trước.
-- [Thu thập nguồn](docs/04-operations/02-collect-sources.md): URL, RSS, GitHub Trending, tin tức và chống trùng.
+- [Thu thập nguồn](docs/04-operations/02-collect-sources.md): URL, RSS, GitHub Trending, tin tức, xếp theo xu hướng và chống trùng.
 - [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md): Receipt, run bỏ dở, cache WAV và SQLite.
 - [Làm mới báo cáo xu hướng](docs/04-operations/04-trend-reports.md): Gom tín hiệu, phân tích và đọc báo cáo.
 

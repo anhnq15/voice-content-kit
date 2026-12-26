@@ -91,3 +91,28 @@ Quy tắc của `analyze`:
 - Khi mất phản hồi, lệnh đọc `GET /v1/attempts/{id}`. Nếu lượt chạy chưa xong, lệnh trả `reconcile_pending`, và lần gọi sau với cùng `--request-id` lấy kết quả của lượt đó.
 - Khi lượt chạy hết giờ, lỗi chưa được xác nhận hoặc ở trạng thái không rõ, lần gọi lại với cùng `--request-id` không mở lượt mới. Muốn chạy lại thì dùng `--request-id` khác.
 - Gateway chỉ giữ câu trả lời của lượt `research`. Khi lệnh đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được: lệnh trả `completed_payload_missing`, và lần gọi sau mở lượt mới.
+
+## V22 · Xếp hạng bài theo xu hướng
+
+`contentkit collect` xếp được bài theo một báo cáo xu hướng khi `sortOrder` là `trend_score`. Đặt giá trị này bằng cờ `--sort-order trend_score` hoặc khoá `sortOrder` trong `--collector-config`. Chỉ `tech24` và `weekly` nhận `trend_score`. Collector `cve` và `github-trending` trả `invalid_arguments` với thông báo `Unsupported sortOrder: trend_score`.
+
+| Cờ của `collect` | Ý nghĩa |
+|---|---|
+| `--trend-report <id\|latest>` | Báo cáo dùng để chấm điểm, mặc định `latest`. |
+| `--overrides <file>` | Danh sách ghim và chặn theo `trend-overrides.v1`. File này thay cho trạng thái ghim đã lưu trong báo cáo. |
+
+Hai cờ trên chỉ dùng được cùng `trend_score`, nếu không lệnh trả `invalid_arguments`.
+
+Quy tắc chấm điểm:
+
+- Lệnh không gọi AI. Từ khoá và tiêu đề, tóm tắt bài được chuẩn hoá Unicode NFC và chuyển chữ thường. Từ khoá khớp khi đứng trọn giữa hai ranh giới từ, nên `AI` không khớp `said` và `chip` không khớp `chips`. Dấu tiếng Việt được giữ nguyên khi so.
+- Điểm của bài là điểm cao nhất trong các chủ đề nó khớp. Bài khớp chủ đề được ghim xếp đầu, rồi đến bài khớp khác theo điểm giảm dần, rồi bài không khớp. Bài bằng điểm xếp theo ngày đăng giảm dần.
+- Bài chỉ khớp chủ đề bị chặn được chấm như bài không khớp.
+- Việc xếp hạng diễn ra trước khi cắt theo `--limit`.
+- Báo cáo không tìm thấy, hoặc có `validUntilUtc` trước mốc `--now` của lượt cào, thì lệnh xếp theo `published_desc`, trả `data.warnings: [{"code": "trend_report_stale"}]` và vẫn thành công.
+
+Snapshot của `tech24` có `provenance.trend` gồm `trendReportId`, `reportDigest`, `score`, `matchedTopicKeys` (điểm cao đứng trước) và `matchedKeywords`. Snapshot của `weekly` gom nhiều bài, nên mỗi phần tử trong `provenance.items` có `trend` riêng, còn `provenance.trend` gộp các chủ đề của cả bản tin. Phần `trend` không được đưa vào prompt. Digest của báo cáo và của file ghim, chặn nằm trong payload idempotency, nên cùng `--request-id` mà báo cáo đã đổi thì lệnh trả lỗi xung đột.
+
+`tech24` và `weekly` nhận `--only-new` cùng `--template ID`, và thêm `--chibi`, `--workflow-scope`, `--dedup-policy` khi cần, giống collector `github-trending`. Bài đã được giữ chỗ bị bỏ qua khi cào, ghi trong `dropped` với lý do `already_used`, và bài kế tiếp được lấy thay. Khi không có `--only-new`, lệnh không đọc lịch sử.
+
+`contentkit run` nhận `--trend-report <id|latest>` cùng `--trend-topic <topicKey>`, ví dụ `--trend-report latest --trend-topic ai/open-model`. Từ khoá và góc khai thác của chủ đề được đưa vào phần hướng dẫn biên tập của prompt, và được lưu cùng run để `resume` dùng lại. Hai cờ phải đi cùng nhau. Khi chủ đề không có trong báo cáo, `run` chạy không có hướng dẫn và trả cảnh báo `trend_topic_not_found`. Khi báo cáo đã quá hạn, `run` vẫn dùng chủ đề đã chỉ định và trả thêm `trend_report_stale`. Template `frame-ai`, `repo-frame` và bước sinh trang của Tour sinh tự động chưa nhận hướng dẫn này.

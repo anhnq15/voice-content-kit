@@ -90,4 +90,4 @@ Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm 
 
 ## V21 · Skill trend-research và phân tích xu hướng ngày 26/12/2026
 
-[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã có trên nhánh `sdd/V21` ở commit `e1d07f4`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.
+[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã có trên nhánh `sdd/V21` ở commit `e1d07f4`, chưa merge. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Sau lượt sửa theo review ở commit `ddcbfa4`, file test này đạt 38/38. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.

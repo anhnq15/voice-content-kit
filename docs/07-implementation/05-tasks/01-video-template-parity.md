@@ -1,3 +1,14 @@
+---
+title: Mở rộng mẫu video theo Voice UI gốc
+type: reference
+audience: [dev]
+sources:
+  - src/services/media/frame-library.mjs
+  - src/services/slide-options.mjs
+  - tests/v14-template-parity.test.mjs
+last_verified: 2026-12-26
+---
+
 # Mở rộng mẫu video theo Voice UI gốc
 
 Đối chiếu `create-video-from-md/my-ai-news-video` tại `87f26b2`, Voice Kit tại `8b4e468` và Studio tại `e9319f0`. Mục tiêu là dùng được các mẫu và cách viết nội dung đã có của Voice UI gốc trong Studio, kể cả khi nguồn là GitHub Trending.

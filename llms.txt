@@ -1,26 +1,36 @@
 # Voice Content Kit
 
-> CLI và Node API để sinh nội dung từ một nguồn và render Slide có giọng đọc tiếng Việt.
+> CLI và Node API để sinh nội dung từ một nguồn và dựng video Slide, HTML Tour, Frame, Ads có giọng đọc tiếng Việt.
 
 ## Setup
 
 - [Chạy thử từ mã nguồn](docs/01-setup/01-getting-started.md): Cài dependency, tạo project và kiểm template mẫu.
-- [Biến môi trường](docs/01-setup/02-environment.md): Override gateway, bearer token và cache.
+- [Biến môi trường](docs/01-setup/02-environment.md): Gateway, token, cache, thư mục trạng thái và khoá máy dựng.
 - [Cài từ archive](docs/01-setup/05-install-release.md): Xác minh checksum và cài gói release.
 - [Cấu hình gateway](docs/01-setup/03-configure-gateway.md): Chọn transport, profile, xác thực và kết nối TLS.
 - [Chuẩn bị media](docs/01-setup/04-prepare-media.md): Cài dependency media và render từ plan.
+- [Ubuntu](docs/01-setup/06-ubuntu-server.md): Cài máy render bằng bộ cài ZIP.
+- [Windows](docs/01-setup/07-windows.md): Đóng gói và sinh nội dung. Windows chưa dựng được video.
+- [Bảng tra contentkit.yaml](docs/01-setup/08-config-reference.md): Mọi khoá cấu hình, mặc định và ý nghĩa.
 
 ## Architecture
 
-- [Tổng quan](docs/02-architecture/01-overview.md): CLI, pipeline, media và artifact store.
-- [Tính năng](docs/02-architecture/02-features.md): Lệnh CLI đang có và API Node.
-- [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, từ plan tới MP4.
-- [Giới hạn](docs/02-architecture/04-limits.md): Trần dữ liệu, prompt và thời gian gọi.
+- [Tổng quan](docs/02-architecture/01-overview.md): Các thành phần từ thu thập nguồn tới dọn dữ liệu.
+- [Tính năng](docs/02-architecture/02-features.md): 24 lệnh CLI, 4 loại video và Node API.
+- [Luồng dữ liệu](docs/02-architecture/03-data-flow.md): Từ nguồn tới plan, MP4 và bước dọn.
+- [Giới hạn](docs/02-architecture/04-limits.md): Trần dữ liệu, prompt, số lần sửa plan và thời gian gọi.
+- [Bố cục và hình ảnh](docs/02-architecture/05-video-layout.md): Vùng Chibi, nhịp timeline, font và ảnh mẫu.
+
+## Operations
+
+- [Triển khai và quay lui](docs/04-operations/01-deploy-rollback.md): Cập nhật máy Studio và khôi phục bản trước.
+- [Thu thập nguồn](docs/04-operations/02-collect-sources.md): URL, RSS, GitHub Trending, tin tức và chống trùng.
+- [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md): Receipt, run bỏ dở, cache WAV và SQLite.
 
 ## Troubleshooting
 
 - [Chẩn đoán](docs/05-troubleshooting/00-README.md): Phân loại config, media, nguồn và Gateway.
-- [Tra lỗi](docs/05-troubleshooting/01-error-codes.md): Thông báo, trạng thái và cách kiểm.
+- [Tra lỗi](docs/05-troubleshooting/01-error-codes.md): Mã lỗi, mã thoát, nguyên nhân và cách xử lý.
 
 ## Specifications
 

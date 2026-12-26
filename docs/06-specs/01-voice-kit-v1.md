@@ -6,12 +6,12 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
-last_verified: 2026-12-14
+last_verified: 2026-12-26
 ---
 
 # Đặc tả Voice Content Kit V1
 
-Phạm vi mục tiêu gồm thu thập, chống trùng, dựng Slide và quản lý vòng đời artifact. Baseline đã có renderer Slide, checkpoint và adapter xuất cho scheduler cũ. [Nghiệm thu Slide](../07-implementation/07-milestones/03-m2-video.md) · [Tích hợp thử legacy](../07-implementation/07-milestones/05-m4-legacy-integration.md) · [Đặc tả tích hợp](../../../content-studio-ui/docs/06-specs/01-system-v1.md)
+Đặc tả gồm thu thập nguồn, chống trùng, dựng video và quản lý vòng đời artifact. Các phần này đã triển khai, và [trạng thái](../07-implementation/02-status.md) ghi bằng chứng từng task. [Nghiệm thu Slide](../07-implementation/07-milestones/03-m2-video.md) · [Tích hợp thử legacy](../07-implementation/07-milestones/05-m4-legacy-integration.md) · [Đặc tả tích hợp](../../../content-studio-ui/docs/06-specs/01-system-v1.md)
 
 ## VCK-01. Nguồn và Lazy Reader
 

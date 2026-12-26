@@ -20,7 +20,7 @@ CLI chạy với template tích hợp hoặc template do người dùng tạo. C
 | Wrapper và provider thật | Template khởi tạo chạy qua SSE của wrapper baseline với Codex trong workspace cô lập. CLI ghi plan đã validate sau 14,735 giây. Payload có 3.650 ký tự Unicode và 3.917 byte UTF-8. |
 | URL công khai | `https://example.com/` chạy qua reader thật và wrapper baseline, với provider fixture trả plan M0. Manifest lưu URL cuối. Payload có 3.694 ký tự Unicode và 3.903 byte UTF-8. |
 
-Lần chạy cục bộ dùng macOS arm64 và Node 25.9.0. Workflow CI cấu hình Node 22 và 24. Gate cài sạch video trên Linux x86_64, kết nối hai máy và kiểm tra runtime media thuộc M3.
+Lần chạy cục bộ dùng macOS arm64 và Node 25.9.0. Workflow CI lúc đó cấu hình Node 22 và 24, và đã được gỡ ở `f38408c`. Gate cài sạch video trên Linux x86_64, kết nối hai máy và kiểm tra runtime media thuộc M3.
 
 ## Tái hiện
 

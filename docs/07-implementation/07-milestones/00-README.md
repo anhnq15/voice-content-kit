@@ -23,3 +23,5 @@ last_verified: 2026-12-19
 - [So hình và vùng presenter trên `anhnq-sv`](07-ui-parity-anhnq-sv.md) ghi kết quả SSIM của Slide, HTML Tour, `repo-frame` và thư viện Frame trên máy render Ubuntu, cùng ba lỗi phụ thuộc máy đã sửa.
 
 [Trạng thái](../02-status.md) tóm tắt phạm vi đã có bằng chứng theo từng mốc.
+
+Lệnh trong các biên bản giữ nguyên như lúc nghiệm thu, khi `ai-cli-wrapper` nằm cạnh repo này. Khi chạy lại, thay `../ai-cli-wrapper` bằng đường dẫn wrapper trên máy. Lệnh build gói cần commit wrapper `14696b4`.

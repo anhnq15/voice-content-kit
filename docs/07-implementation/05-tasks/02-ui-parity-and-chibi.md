@@ -1,13 +1,11 @@
 ---
 title: Kế hoạch khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi
-type: plan
+type: reference
 audience: [dev]
 sources:
-  - src/services/media/repo-page.mjs
   - runtime/html-tour.jsx
   - runtime/tour-camera.mjs
   - runtime/editorial-slides.jsx
-  - runtime/slide-layouts.jsx
   - runtime/frame.jsx
   - runtime/frame-timeline.mjs
   - src/services/media/frame-library.mjs
@@ -41,7 +39,7 @@ Task [01-video-template-parity](01-video-template-parity.md) ghi "Đã hoàn t�
 - `src/services/media/repo-page.mjs` tự dựng trang `repo-tour`: panel cao 1026px, xếp cách nhau 1120px, trong khi khung video cao 1920px. Mỗi cảnh vì vậy lộ một panel kế bên. Tắt Chibi vẫn lộ 869px, bật Chibi thì lộ 628px.
 - Kit thêm hiệu ứng pan giữa các cảnh (`runtime/tour-camera.mjs:47-55`). Legacy đã cố ý bỏ pan vì panel kế bên lộ vào khung (`src/HtmlTour/focus-math.ts:319-341`). Cảnh của `repo-page` không có selector, nên không panel nào bị ẩn.
 - Trang dùng font `system-ui`/DejaVu. CSP của trang không có `font-src`. Kit không có `ds.css` và không có Tailwind. Legacy sinh trang bằng `prompts/script-to-html.md` (868 dòng) cộng với `public/ds.css`. Mỗi tile của legacy là một `section` 1080×1920, phần đáy chừa 384px (`pb-96`) cho phụ đề.
-- `templates/html-tour-generated/script-prompt.md` chỉ có một câu. Trang AI sinh ra bị giới hạn cao đúng một màn hình (`runtime/render.mjs:72`, `tour-pack.mjs:22`).
+- [`templates/html-tour-generated/script-prompt.md`](../../../templates/html-tour-generated/script-prompt.md) chỉ có một câu. Trang AI sinh ra bị giới hạn cao đúng một màn hình (`runtime/render.mjs:72`, `tour-pack.mjs:22`).
 - Khi Chibi bật, `tourPresenterArea` thu trang về 734×1325 và co cả trang còn 68%.
 - Renderer của kit thiếu nhiều thứ so với legacy:
   - Hiệu ứng hiện dần của tile, và nhấn sao có nhịp đập.
@@ -107,7 +105,7 @@ Task [01-video-template-parity](01-video-template-parity.md) ghi "Đã hoàn t�
 **Files:**
 - Tạo: `scripts/capture-legacy-golden.mjs`. Script chạy render trong checkout legacy và ghi ảnh mẫu vào `fixtures/visual-golden/`.
 - Tạo: `tests/support/visual.mjs`.
-- Tạo: `fixtures/visual-golden/README.md`. File này ghi cách chụp lại ảnh mẫu khi legacy đổi.
+- Tạo: [`fixtures/visual-golden/README.md`](../../../fixtures/visual-golden/README.md). File này ghi cách chụp lại ảnh mẫu khi legacy đổi.
 - Test: `tests/v15-visual-baseline.test.mjs`.
 
 **Interfaces:**
@@ -209,8 +207,8 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 ### Task 1.3: Port prompt sinh trang và bước kiểm tra trang của legacy
 
 **Files:**
-- Tạo: `templates/html-tour-generated/page-prompt.md`, chép `prompts/script-to-html.md` của legacy. Bỏ phần Tailwind CDN và image protocol nếu chưa làm Task 1.5. Giữ nguyên các recipe tile, luật `pb-96`, theme `repo|stat|terminal` và luật ngôn ngữ.
-- Tạo: `templates/html-tour-generated/camera-prompt.md`, chép `prompts/script-to-tour.md`.
+- Tạo: [`templates/html-tour-generated/page-prompt.md`](../../../templates/html-tour-generated/page-prompt.md), chép `prompts/script-to-html.md` của legacy. Bỏ phần Tailwind CDN và image protocol nếu chưa làm Task 1.5. Giữ nguyên các recipe tile, luật `pb-96`, theme `repo|stat|terminal` và luật ngôn ngữ.
+- Tạo: [`templates/html-tour-generated/camera-prompt.md`](../../../templates/html-tour-generated/camera-prompt.md), chép `prompts/script-to-tour.md`.
 - Sửa: `src/services/generation.mjs:151-167`. `assembleTourPagePrompt` đọc `page-prompt.md` cùng `TARGET THEME`, `TARGET LANG` và trạng thái Chibi.
 - Sửa: `src/services/media/generated-tour.mjs`. Thêm `findUnsafeAtomicStatRow`, port từ `src/voice/html-layout.mjs:10-28`, và chạy `auditPage` (Task 0.3). Khi có vi phạm thì sửa lại một lần, như legacy.
 - Sửa: `templates/html-tour-generated/template.yaml`. Thêm `tourThemes: [repo, stat, terminal]` và xoay vòng theme theo `history-store`.
@@ -244,7 +242,7 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 ### Task 1.5: Port lớp trình bày của HtmlTour
 
 **Files:**
-- Tạo: `runtime/legacy/`. Thư mục này chép nguyên `src/shared/*` (TopicChipRail, Watermark, ProgressBar, BrowserIntro, EndCardCTA, ConfettiBurst) và `src/HtmlTour/{CameraStage,CursorOverlay,AnnotationInk,RepoLabelOverlay,focus-math}.ts(x)` của legacy, kèm `runtime/legacy/NOTICE.md` ghi SHA gốc.
+- Tạo: `runtime/legacy/`. Thư mục này chép nguyên `src/shared/*` (TopicChipRail, Watermark, ProgressBar, BrowserIntro, EndCardCTA, ConfettiBurst) và `src/HtmlTour/{CameraStage,CursorOverlay,AnnotationInk,RepoLabelOverlay,focus-math}.ts(x)` của legacy, kèm [`runtime/legacy/NOTICE.md`](../../../runtime/legacy/NOTICE.md) ghi SHA gốc.
 - Sửa: `runtime/html-tour.jsx`. Dùng các component trên thay cho bản rút gọn. Bỏ `TourMarks` và caption hộp đen.
 - Sửa: `runtime/render.mjs`. Thêm `runtime/legacy/` vào danh sách file mà webpack không loại khi cài global.
 - Tạo: `runtime/legacy/NarrationCaption.tsx`, chép từ `SlideVideo/NarrationCaption.tsx`. Phụ đề dạng kính, chữ đậm 800, 44px, cửa sổ 6 từ, tô từ đang đọc.
@@ -311,8 +309,8 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 ### Task 2.3: Port prompt Slide
 
 **Files:**
-- Tạo: `templates/editorial-vertical/script-prompt.md`, nội dung từ `prompts/script-to-slides.md`.
-- Tạo: `templates/slide-algorithm/script-prompt.md`, nội dung từ `prompts/algo-to-slides.md`.
+- Tạo: [`templates/editorial-vertical/script-prompt.md`](../../../templates/editorial-vertical/script-prompt.md), nội dung từ `prompts/script-to-slides.md`.
+- Tạo: [`templates/slide-algorithm/script-prompt.md`](../../../templates/slide-algorithm/script-prompt.md), nội dung từ `prompts/algo-to-slides.md`.
 - Tạo: prompt stickman từ `prompts/stickman-to-slides.md`, cho template có cảnh stickman.
 - Sửa: `src/services/template.mjs`. Thêm validator cho các luật của prompt: từ 6 đến 12 slide, tiêu đề tối đa 9 từ, bullet tối đa 12 từ, tối đa 5 bullet, không 3 slide liên tiếp cùng loại, `punch` không quá 1/3 số slide. Khi vi phạm, AI được sửa lại một lần.
 - Test: `tests/v14-template-parity.test.mjs`.
@@ -403,7 +401,7 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 - Sửa: `src/services/media/frame-library.mjs:172-182`. A-roll nhận một asset video cục bộ khi template khai báo. Nếu không có asset, pack dùng poster tĩnh do pack khai báo, không để `div` rỗng.
 - Sửa: `src/services/media/frame-library.mjs:248`. Mỗi persona của `frame-ads-chibi` nhận đúng pose của persona đó. Profile chỉ thay persona đã chọn.
 - Sửa: swiss-grid và vignelli. Đóng gói một font thay Helvetica có giấy phép mở và ghi vào `font-licenses/`. Lựa chọn font ghi trong NOTICE.
-- Sửa: `templates/frame-library/NOTICE.md`. Ghi đúng các thay đổi so với bản gốc: đổi khung sang 1080×1920, dịch nội dung, đổi font, đổi thời lượng. Bổ sung nguồn gốc của 13 pack đang thiếu.
+- Sửa: [`templates/frame-library/NOTICE.md`](../../../templates/frame-library/NOTICE.md). Ghi đúng các thay đổi so với bản gốc: đổi khung sang 1080×1920, dịch nội dung, đổi font, đổi thời lượng. Bổ sung nguồn gốc của 13 pack đang thiếu.
 - Test: `tests/frame-library-media.mjs`.
 
 - [x] **Bước 1:** dùng các ca fail của Task 4.1 làm test đỏ.
@@ -457,8 +455,8 @@ Cần xong phần này trước vì đây là lỗi anh đã thấy trên video 
 ### Task 5.3: Cập nhật tài liệu
 
 - [x] **Bước 1:** sửa `01-video-template-parity.md`. Ghi rõ nghiệm thu của task đó chỉ kiểm hợp đồng, và dẫn sang tài liệu này.
-- [x] **Bước 2:** thêm dòng V15 (so hình) và V16 (vùng presenter) vào `docs/07-implementation/02-status.md`, kèm SHA và kết quả.
-- [x] **Bước 3:** cập nhật `docs/01-setup/04-prepare-media.md`, phần Chibi theo vùng presenter.
+- [x] **Bước 2:** thêm dòng V15 (so hình) và V16 (vùng presenter) vào [`docs/07-implementation/02-status.md`](../02-status.md), kèm SHA và kết quả.
+- [x] **Bước 3:** cập nhật [`docs/01-setup/04-prepare-media.md`](../../01-setup/04-prepare-media.md), phần Chibi theo vùng presenter.
 - [x] **Bước 4:** commit với message `docs: record visual parity and presenter zone acceptance`.
 
 ## Tiến độ và sai khác so với kế hoạch
@@ -495,7 +493,7 @@ Cập nhật ngày 2026-12-19. Phần 0 đến Phần 5 đã làm trên nhánh `
 
 - Task 5.1: bản kiểm thử được chép lên `anhnq-sv` bằng `git archive` thay cho tarball của `npm run test:pack`, vì tarball không có `tests/` và `fixtures/`. Bản cài, Studio và service trên máy không bị đụng tới. Lần chạy tìm ra ba lỗi phụ thuộc máy và đã sửa: chữ thường của trang Tour lấy font hệ thống (`083e83b`), chín pack thư viện dừng animation khi máy bật "Reduce motion" (`2e86f2c`, kèm ảnh mẫu chụp lại của chín pack), và mũi tên của end card lấy font hệ thống (`2a35f88`). Frame 525 và 1575 của ảnh mẫu Tour được ghi `knownDifference`, vì ảnh mẫu vẽ chữ thường bằng SF Pro của Mac. Sau các bản sửa, mọi test so hình đạt trên Ubuntu trừ frame 1720 của Tour (end card, 0,8903), do video outro 1440×2560 được Chromium thu nhỏ khác nhau giữa hai máy. Mục tiêu 0,98 giữa Ubuntu và macOS ở bước 2 chỉ đạt với HTML Tour; Slide và `repo-frame` ở mức 0,93 đến 0,99 dù bố cục giống nhau. Bước 3, render qua Studio, chưa làm vì phạm vi của lượt này không cho đụng tới Studio trên máy. Kết quả chi tiết nằm ở [biên bản nghiệm thu trên `anhnq-sv`](../07-milestones/07-ui-parity-anhnq-sv.md).
 - Task 5.2: ca "đích bị ẩn hoặc ngoài khung" không áp dụng được cho pack thư viện, vì pack compare và ads không có đích để trỏ. Thay vào đó, test kiểm hai việc ở mức render: trang pack có chữ dưới ảnh nhân vật thì render dừng với `layout_violation`, và `frame-ads-chibi` render với profile Chibi chỉ đổi phần sân khấu nhân vật. Với Slide, test tìm ra lỗi phần tử chưa hiện vẫn được trỏ tới, đã ghi ở Phần 2. Với Tour, đích nằm ngoài khung thật sự chỉ xảy ra khi `targetId` thuộc tile khác, vì bước sinh trang đã chặn chữ nằm ngoài tile.
-- Task 5.3: ngoài các file kế hoạch liệt kê, tài liệu cập nhật thêm `fixtures/visual-golden/README.md`, `docs/07-implementation/05-tasks/00-README.md`, `docs/07-implementation/07-milestones/` và `templates/frame-library/NOTICE.md`.
+- Task 5.3: ngoài các file kế hoạch liệt kê, tài liệu cập nhật thêm [`fixtures/visual-golden/README.md`](../../../fixtures/visual-golden/README.md), [`docs/07-implementation/05-tasks/00-README.md`](00-README.md), `docs/07-implementation/07-milestones/` và [`templates/frame-library/NOTICE.md`](../../../templates/frame-library/NOTICE.md).
 
 ## Ngoài phạm vi
 

@@ -2,7 +2,11 @@
 title: Chuyển thư viện Frame sang Voice Content Kit
 type: reference
 audience: [dev]
-last_verified: 2026-12-14
+sources:
+  - src/services/media/frame-library.mjs
+  - runtime/frame-library-clock.js
+  - templates/frame-library
+last_verified: 2026-12-26
 ---
 
 # Chuyển thư viện Frame sang Voice Content Kit
@@ -11,7 +15,7 @@ Nguồn đối chiếu là thư mục `my-ai-news-video/templates/frame/` ở co
 
 ## Cấu hình mỗi lần sinh nội dung
 
-Ví dụ hợp đồng dự kiến cho một job Frame:
+Ví dụ lựa chọn cho một job Frame:
 
 ```yaml
 template: frame-compare-a-b
@@ -27,7 +31,7 @@ Hợp đồng chung giữ nguồn, ngôn ngữ, giọng, template và tùy chọ
 
 - Giữ ID template nguồn để lịch và cấu hình có thể chọn đúng pack. Đóng gói prompt, dữ liệu mẫu, bảng tham số, layout, phụ thuộc và giấy phép cùng phiên bản pack. Phần pack đã chuyển chạy được với checkout Voice Content Kit độc lập.
 - Tách nội dung mà AI sinh theo schema của từng template khỏi mã, HTML, CSS và asset của pack. Ví dụ Compare A/B có dữ liệu của hai vế và lời diễn giải. Các mốc theo audio được tính từ lời đọc đã đo.
-- Danh mục nguồn có chín template dùng composition con và sáu template có GSAP ở trang gốc hoặc lớp presenter mà không dùng composition con. Nhiều mẫu còn dùng CSS animation, CDN hoặc font từ mạng. Renderer Frame hiện tại của Voice Kit nhận snapshot tĩnh và kiểm tài nguyên cục bộ. Cách xử lý animation cần chốt trước khi viết adapter cho các nhóm này.
+- Danh mục nguồn có chín template dùng composition con và sáu template có GSAP ở trang gốc hoặc lớp presenter mà không dùng composition con. Nhiều mẫu còn dùng CSS animation, CDN hoặc font từ mạng. Kit đóng gói tài nguyên này vào pack và tua GSAP cùng CSS animation theo từng frame, như mục [Cách render](#cách-render) mô tả.
 
 ## Bằng chứng hoàn tất
 

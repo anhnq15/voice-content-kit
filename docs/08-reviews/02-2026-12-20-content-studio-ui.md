@@ -2,6 +2,10 @@
 title: Review và kế hoạch làm lại Content Studio
 type: reference
 audience: [dev, ops]
+sources:
+  - src/app/cli.mjs
+  - src/config/index.mjs
+  - src/pipeline/video.mjs
 last_verified: 2026-12-20
 ---
 
@@ -17,7 +21,7 @@ Thay **Video & duyệt** bằng **Thư viện nội dung**. Người vận hành
 | Dọn nội dung | **Xóa video** dọn MP4 và media của lượt dựng. Studio giữ lượt dựng cùng trạng thái đã xóa nên danh sách tiếp tục dài ra. Cần thao tác riêng để đưa bài vào Thùng rác và xóa dữ liệu nội dung thuộc bài khi đủ điều kiện. [Xóa video](../../../content-studio-ui/src/services/studio-service.mjs#L1567) · [Chính sách dọn](../06-specs/02-cleanup-policy.md) |
 | Chỉnh sửa và dựng lại | Form tạo mới đã có giọng, tốc độ và chế độ phụ đề. **Render lại từ checkpoint** nhận giọng và audio tham chiếu, còn chế độ phụ đề lấy từ lượt dựng cũ. Voice Kit đã có `generate`, `render` và khóa checkpoint riêng cho giọng, phụ đề, video. Cần đưa từng hành động lên cùng một màn hình và hiện bản đầu ra của hành động đó. [Form](../../../content-studio-ui/src/ui/index.html#L71) · [Dựng lại](../../../content-studio-ui/src/services/studio-service.mjs#L440) · [Checkpoint](../../src/pipeline/video.mjs#L144) |
 | Phê duyệt | Hệ thống đã gắn duyệt với đúng artifact và tập tài khoản đăng. UI dùng nhãn **Phê duyệt tập đích** và đặt cạnh nút **Bàn giao Publisher**, khiến người dùng khó nhận ra mỗi nút có tác dụng gì. Hiển thị bản video, tài khoản, giờ đăng và trạng thái của từng đích trước khi bàn giao. [Phần duyệt hiện tại](../../../content-studio-ui/src/ui/app.js#L1308) · [Kiểm phê duyệt khi bàn giao](../../../content-studio-ui/src/services/studio-service.mjs#L897) |
-| AI | **Token quan sát** chỉ đọc catalog, lịch sử và thống kê. Địa chỉ do server cấu hình, khối **Kết nối sinh nội dung** chỉ hiển thị cấu hình. Gateway hiện nhận một cấu hình cho mỗi tên `codex`, `antigravity`, `claude`. Voice Kit có thể ưu tiên hoặc xoay vòng **profile gọi AI** bằng YAML. Cần bổ sung quản lý nhiều tài khoản cho cùng provider ở Gateway và màn lưu chính sách ở owner tương ứng. [Cài đặt Studio](../../../content-studio-ui/src/services/gateway-settings.mjs#L47) · [Config Gateway](../../../ai-cli-wrapper/src/ai_cli_wrapper/config.py#L121) · [Routing Voice Kit](../../src/config/index.mjs#L93) |
+| AI | **Token quan sát** chỉ đọc catalog, lịch sử và thống kê. Địa chỉ do server cấu hình, khối **Kết nối sinh nội dung** chỉ hiển thị cấu hình. Gateway hiện nhận một cấu hình cho mỗi tên `codex`, `antigravity`, `claude`. Voice Kit có thể ưu tiên hoặc xoay vòng **profile gọi AI** bằng YAML. Cần bổ sung quản lý nhiều tài khoản cho cùng provider ở Gateway và màn lưu chính sách ở owner tương ứng. [Cài đặt Studio](../../../content-studio-ui/src/services/gateway-settings.mjs#L47) · [Config Gateway](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L121) · [Routing Voice Kit](../../src/config/index.mjs#L93) |
 
 ## Menu sau khi làm lại
 
@@ -76,7 +80,7 @@ Một bản nháp có thể tồn tại cạnh bản video đã duyệt. Thay vi
 
 ## Cấu hình AI
 
-**Dùng hiện tại.** Ô trong ảnh dùng token quan sát do Gateway cấp. Tài khoản chạy AI khai báo trên host Gateway trong `wrapper.toml` và allowlist của caller. Codex dùng `./kit.sh login codex` hoặc API key, Antigravity dùng `./kit.sh login antigravity`, API key hoặc ADC theo cấu hình, và Claude dùng key Console qua `./kit.sh set-key claude` trong adapter hiện có. Sau khi các provider được cấp quyền, Voice Kit chọn bằng `ai.profiles`, `ai.active`, `ai.order` và `ai.strategy: fixed | round-robin`. Một mục trong `ai.order` là cấu hình gọi AI. Quay vòng các mục đó là tính năng hiện có với các provider đã cấu hình. Nhiều tài khoản của cùng provider cần quản lý profile riêng ở Gateway. [Hướng dẫn Gateway](../../../ai-cli-wrapper/docs/01-setup/04-server-kit.md#kết-nối-thêm-provider) · [Config provider](../../../ai-cli-wrapper/src/ai_cli_wrapper/config.py#L127) · [Config Voice Kit](../../src/contracts/config.v1.schema.json#L171)
+**Dùng hiện tại.** Ô trong ảnh dùng token quan sát do Gateway cấp. Tài khoản chạy AI khai báo trên host Gateway trong `wrapper.toml` và allowlist của caller. Codex dùng `./kit.sh login codex` hoặc API key, Antigravity dùng `./kit.sh login antigravity`, API key hoặc ADC theo cấu hình, và Claude dùng key Console qua `./kit.sh set-key claude` trong adapter hiện có. Sau khi các provider được cấp quyền, Voice Kit chọn bằng `ai.profiles`, `ai.active`, `ai.order` và `ai.strategy: fixed | round-robin`. Một mục trong `ai.order` là cấu hình gọi AI. Quay vòng các mục đó là tính năng hiện có với các provider đã cấu hình. Nhiều tài khoản của cùng provider cần quản lý profile riêng ở Gateway. [Hướng dẫn Gateway](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/01-setup/04-server-kit.md#kết-nối-thêm-provider) · [Config provider](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L127) · [Config Voice Kit](../../src/contracts/config.v1.schema.json#L171)
 
 **UI đề xuất.** Trong **AI → Tài khoản AI**, bấm **Thêm tài khoản**, chọn provider, đặt tên dễ nhận ra, rồi hoàn tất xác thực qua Gateway. Bảng hiện tên, provider, workspace được dùng, bật/tắt, kết quả kiểm tra xác thực gần nhất và lý do tạm ngừng nhận lượt. Có **Kiểm tra kết nối**, **Kết nối lại**, **Tắt cho lượt mới** và **Gỡ tài khoản khi hết lượt đang dùng**. Báo rõ lỗi thiếu xác thực hoặc hết hạn và bước xử lý. Với Claude, giai đoạn đầu hỗ trợ key Console theo adapter hiện tại.
 
@@ -90,7 +94,7 @@ Trong **AI → Cách chọn tài khoản**, người dùng chọn cấu hình m�
 
 Gateway chọn tài khoản trong provider và giữ kết quả chọn theo `attemptId`. Voice Kit chọn provider/profile và sở hữu quyết định failover giữa các provider. Nếu UI đặt đúng một tài khoản, Voice Kit gửi ID đó như ràng buộc. Tài khoản bị tắt ngừng nhận việc mới, lượt đã gửi tiếp tục được tra bằng ID cũ. Lưu phiên bản chính sách với mỗi lượt để xem lại vì sao tài khoản được chọn. Với `dispatch_unknown`, đối soát trước khi tạo lượt gửi khác.
 
-Gateway trực tiếp giữ profile CLI và bí mật. Studio nhận ID, tên gợi nhớ, tình trạng và thời điểm kiểm tra. Việc kết nối dùng quy trình xác thực do Gateway điều khiển hoặc bước xác thực có hướng dẫn trên host khi provider cần. Tách quyền quản trị tài khoản, quyền gọi sinh nội dung và quyền quan sát. Kiểm tra xác thực có kết quả riêng với thực tế provider xử lý prompt. [Quyền hiện tại](../../../ai-cli-wrapper/src/ai_cli_wrapper/config.py#L10) · [Hợp đồng attempt](../../../ai-cli-wrapper/docs/07-implementation/06-archive/02-G02.md)
+Gateway trực tiếp giữ profile CLI và bí mật. Studio nhận ID, tên gợi nhớ, tình trạng và thời điểm kiểm tra. Việc kết nối dùng quy trình xác thực do Gateway điều khiển hoặc bước xác thực có hướng dẫn trên host khi provider cần. Tách quyền quản trị tài khoản, quyền gọi sinh nội dung và quyền quan sát. Kiểm tra xác thực có kết quả riêng với thực tế provider xử lý prompt. [Quyền hiện tại](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L10) · [Hợp đồng attempt](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/07-implementation/06-archive/02-G02.md)
 
 ## Hợp đồng giữa các phần
 

@@ -4,17 +4,19 @@ type: reference
 audience: [dev]
 sources:
   - docs/07-implementation/02-status.md
-last_verified: 2026-12-19
+last_verified: 2026-12-26
 ---
 
 # Task còn mở
 
-- [Khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi](02-ui-parity-and-chibi.md). Kế hoạch lập ngày 2026-12-19. Phần 0 đến Phần 5 đã làm xong trên nhánh `feat/ui-parity-chibi` và chờ review trước khi merge. Bước render qua Studio của Task 5.1 chưa làm.
+Code của các task dưới đây đã merge vào `main`. Mỗi task còn ít nhất một bước kiểm trên máy hoặc tài khoản thật.
 
-Các task Voice Kit của đợt 3 đã chuyển vào [hồ sơ đã nghiệm thu](../06-archive/00-README.md).
+| Task | Việc còn lại |
+|---|---|
+| [Khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi](02-ui-parity-and-chibi.md) | Render qua Studio thật theo bước 3 của Task 5.1. Merge ở `78a0b2e`. |
+| [Mở rộng mẫu video theo Voice UI gốc](01-video-template-parity.md) | Render thử các lựa chọn Slide mới trên `anhnq-sv` và qua Studio thật. |
+| [V17. Phiên bản nội dung cho Content Studio](03-V17.md) | Đã kiểm bằng fixture và merge ở `1e298ba`. Chưa ghi kết quả trên máy đích. |
+| [V18. Ràng buộc tài khoản AI](04-V18.md) | Kiểm chuyển tài khoản với provider thật. |
+| [V19. Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) | Kiểm chuyển tài khoản AI thật, và khôi phục đồng thời file media, profile và DB. |
 
-[Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.
-
-- [V17. Phiên bản nội dung cho Content Studio](03-V17.md)
-
-- [V19 · Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) (dự thảo)
+Các task đã xong nằm trong [hồ sơ đã nghiệm thu](../06-archive/00-README.md). [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.

@@ -5,7 +5,7 @@ audience: [dev]
 sources:
   - src/services/cleanup.mjs
   - src/services/artifact-pin.mjs
-last_verified: 2026-12-14
+last_verified: 2026-12-26
 ---
 
 # Dữ liệu render và dọn file trên Ubuntu
@@ -14,9 +14,9 @@ Ghi chú này nối yêu cầu tiết kiệm SSD trên `anhnq-sv` với thiết 
 
 ## Dữ liệu hiện có
 
-Kho media ghi checkpoint theo run và video xuất hoàn chỉnh dưới export root. Sau một render có thể còn hai bản MP4, một trong `data/runs/<runId>/media/render-*/` và một ở `exports/`. WAV có thể nằm trong `data/cache/voice/` và checkpoint của run. Mã hiện tại dọn staging của thao tác media. [Media store](../../src/services/media/store.mjs)
+Kho media ghi checkpoint theo run và video xuất hoàn chỉnh dưới export root. Sau một render có thể còn hai bản MP4, một trong `data/runs/<runId>/media/render-*/` và một ở `exports/`. WAV có thể nằm trong `data/cache/voice/` và checkpoint của run. `cleanup` dọn các bản này sau khi kiểm receipt, `discard-video` xoá bản chưa bàn giao, và `cleanup-orphans` dọn run bỏ dở cùng cache WAV cũ. Kit không tự chạy các lệnh này theo lịch. [Cách dùng](../04-operations/03-cleanup-backup.md) · [Cleanup](../../src/services/cleanup.mjs)
 
-## Chính sách đích
+## Chính sách giữ và dọn
 
 | Dữ liệu | Cách giữ và dọn |
 |---|---|

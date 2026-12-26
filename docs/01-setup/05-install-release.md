@@ -7,18 +7,24 @@ sources:
   - scripts/build-release.sh
   - scripts/pack-release.mjs
   - runtime/install.sh
-last_verified: 2026-12-13
+last_verified: 2026-12-26
 ---
 
 # Cài Voice Content Kit từ gói phát hành
 
 ## Hai artifact
 
-Người phát hành chạy từ checkout Voice Content Kit. Đối số đầu là checkout wrapper 0.1.0 đã đối chiếu ở M0.
+Người phát hành chạy từ checkout Voice Content Kit. Script chỉ nhận wrapper có `uv.lock` đã nghiệm thu, tức commit `14696b4` của repo `ai-cli-wrapper`. Xuất commit này ra thư mục riêng rồi build. Thay `/path/to/ai-cli-wrapper` bằng checkout wrapper trên máy.
 
 ```sh
-bash scripts/build-release.sh ../ai-cli-wrapper ./dist
+wrapper_src="$(mktemp -d)"
+git -C /path/to/ai-cli-wrapper archive 14696b4 | tar -x -C "$wrapper_src"
+bash scripts/build-release.sh "$wrapper_src" ./dist
 ```
+
+`./dist` có 2 archive và `SHA256SUMS`. Nếu script báo `The wrapper lockfile differs from the validated 0.1.0 baseline.`, checkout wrapper đang ở commit khác. Không đổi hash trong `scripts/build-release.sh` khi chưa nghiệm thu bản wrapper mới.
+
+Commit `14696b4` chưa có chức năng tra lượt gửi theo `attemptId` và chọn tài khoản trong một provider. Máy cần 2 chức năng này phải chạy Gateway từ bản wrapper mới hơn. Bản phát hành Studio đóng gói Gateway theo cấu hình riêng, không qua script này.
 
 Chuyển hai archive và file `SHA256SUMS` đi kèm tới các máy cần cài. Xác minh checksum từ bản kê do người phát hành cung cấp. Mỗi máy chỉ cần archive của thành phần nó chạy.
 

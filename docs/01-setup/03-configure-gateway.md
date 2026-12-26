@@ -6,7 +6,7 @@ sources:
   - src/config/index.mjs
   - src/adapters/ai.mjs
   - src/app/cli.mjs
-last_verified: 2026-12-13
+last_verified: 2026-12-26
 ---
 
 # Cấu hình gateway cho Voice Content Kit
@@ -82,8 +82,7 @@ generation:
   repairAttempts: 1
 ```
 
-Đổi endpoint trong `baseUrl`. Đổi giao thức qua `ai.active`. Hai override hạ tầng là `CONTENTKIT_AI_BASE_URL` và `CONTENTKIT_AI_PROFILE`. Run giữ profile đã chọn và đọc token theo tên biến khi gửi. Có thể bật Firecrawl cho URL public bằng `source.firecrawl.tokenEnv`. Bộ đọc dùng HTML hoặc RSS khi Firecrawl gặp lỗi.
-
+Đổi endpoint trong `baseUrl`. Đổi giao thức qua `ai.active`. 2 biến thay cấu hình khi chạy là `CONTENTKIT_AI_BASE_URL` và `CONTENTKIT_AI_PROFILE`. Run giữ profile đã chọn và đọc token theo tên biến khi gửi. Để có Gateway dự phòng, khai báo thứ tự trong `ai.order`. Đặt `ai.strategy: round-robin` nếu muốn đổi profile bắt đầu ở mỗi run mới. [Bảng tra contentkit.yaml](08-config-reference.md#sinh-nội-dung-và-chọn-gateway) ghi các lỗi cho phép chuyển profile. Có thể bật Firecrawl cho URL public bằng `source.firecrawl.tokenEnv`. Bộ đọc dùng HTML hoặc RSS khi Firecrawl gặp lỗi.
 
 ## Đọc trang công khai cần JavaScript
 
@@ -104,7 +103,7 @@ Chạy `node --test tests/v07-chromium-reader.test.mjs` để kiểm fixture. Tr
 
 ## Chọn tài khoản trong một provider
 
-Với Gateway hỗ trợ G04, đặt `accountPolicy` trong profile `ai-cli-wrapper`.
+Với Gateway hỗ trợ chọn tài khoản (task G04 của `ai-cli-wrapper`, không có trong bản wrapper `14696b4` của gói phát hành 0.1.0), đặt `accountPolicy` trong profile `ai-cli-wrapper`.
 
 ```yaml
 accountPolicy:

@@ -27,7 +27,7 @@ last_verified: 2026-12-14
 
 ### F01 | P0 | M1–M2 cần contract cho request AI mất phản hồi
 
-**Vị trí:** [Wrapper API](../../../ai-cli-wrapper/src/ai_cli_wrapper/api.py#L70), [kế hoạch resume](../07-implementation/06-archive/10-portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
+**Vị trí:** [Wrapper API](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L70), [kế hoạch resume](../07-implementation/06-archive/10-portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
 
 **Nhận xét:** JSON chỉ trả ID khi thành công. SSE cấp ID qua `run.started`. Wrapper chưa lưu kết quả theo ID và chưa có endpoint tra cứu hay khóa chống gửi lặp.
 
@@ -57,7 +57,7 @@ last_verified: 2026-12-14
 
 ### F04 | P1 | Đổi gateway cần kiểm chứng contract, capacity và kết nối hai máy
 
-**Vị trí:** [CLI wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/cli.py#L26), [API wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/api.py#L22), [giới hạn stdout](../../../ai-cli-wrapper/src/ai_cli_wrapper/runner.py#L173), [stream legacy](../../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs#L99).
+**Vị trí:** [CLI wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/cli.py#L26), [API wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L22), [giới hạn stdout](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/runner.py#L173), [stream legacy](../../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs#L99).
 
 **Nhận xét:** Wrapper bind loopback. `doctor` kiểm tra binary và credential cục bộ. Request giới hạn 12.000 ký tự prompt và runner giới hạn 2.000.000 byte stdout. Khi hết slot, JSON trả `429`, SSE trả `error: busy` qua HTTP 200. Gateway cũ có cơ chế chờ output ổn định đặc thù.
 
@@ -67,7 +67,7 @@ last_verified: 2026-12-14
 
 ### F05 | P1 | Cài sạch cần ma trận dependency theo capability
 
-**Vị trí:** [Kit shell](../../../ai-cli-wrapper/kit.sh#L7), [setup wrapper](../../../ai-cli-wrapper/src/ai_cli_wrapper/kit.py#L108), [dependency video](../../../create-video-from-md/my-ai-news-video/package.json#L24), [kế hoạch đóng gói](../07-implementation/06-archive/10-portable-kit-plan.md#m3-đóng-gói-và-hướng-dẫn-cài-trên-máy-mới).
+**Vị trí:** [Kit shell](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/kit.sh#L7), [setup wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/kit.py#L108), [dependency video](../../../create-video-from-md/my-ai-news-video/package.json#L24), [kế hoạch đóng gói](../07-implementation/06-archive/10-portable-kit-plan.md#m3-đóng-gói-và-hướng-dẫn-cài-trên-máy-mới).
 
 **Nhận xét:** Tarball wrapper đã có source, web assets và `uv.lock`. Host cần `uv`, binary provider và auth riêng. Baseline Node đặt Playwright, package Whisper và font trong `devDependencies`.
 

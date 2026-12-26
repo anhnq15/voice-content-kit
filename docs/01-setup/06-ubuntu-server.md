@@ -6,7 +6,7 @@ sources:
   - scripts/prepare-ubuntu-server-usb.ps1
   - scripts/setup-contentkit-ubuntu.sh
   - scripts/build-release.sh
-last_verified: 2026-12-13
+last_verified: 2026-12-26
 ---
 
 # Cài Ubuntu Server trực tiếp cho Voice Content Kit
@@ -27,22 +27,29 @@ Cắm USB trống từ 8 GB. Mở `rufus-4.16p.exe`, chọn USB theo tên và du
 
 ## 2. Boot và cài hệ điều hành
 
-1. Cắm dây mạng, gắn màn hình và bàn phím, rồi khởi động lại. Trên ASUS H81M-K, nhấn `F8` khi thấy logo ASUS và chọn mục `UEFI` của USB. Orca Remote đang chạy trên Windows sẽ mất kết nối khi PC khởi động lại. [Sổ tay ASUS H81M-K](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1150/H81M-K/E8601_H81M-K.pdf#page=34)
-2. Chọn cài Ubuntu Server. Trong phần Storage, đối chiếu model và dung lượng của ổ đích. Với phương án thay Windows trên PC đã kiểm tra, ổ là `HS-SSD-Desire(S) 128G SATA`. Chỉ xác nhận `Use an entire disk` sau khi đã sao lưu và kiểm tra lại ổ đích. Bước này xóa Windows và dữ liệu trên ổ đã chọn.
+1. Cắm dây mạng, gắn màn hình và bàn phím, rồi khởi động lại. Mở menu boot của bo mạch bằng phím ghi trong sổ tay, rồi chọn mục `UEFI` của USB. Orca Remote đang chạy trên Windows sẽ mất kết nối khi PC khởi động lại.
+2. Chọn cài Ubuntu Server. Trong phần Storage, đối chiếu model và dung lượng của ổ đích. Chỉ xác nhận `Use an entire disk` sau khi đã sao lưu và kiểm tra lại ổ đích. Bước này xóa Windows và dữ liệu trên ổ đã chọn.
 3. Tạo tài khoản Linux thường, chẳng hạn `video`, và hostname, chẳng hạn `voicekit`. Chọn `Install OpenSSH server` để tiếp tục cấu hình từ Mac. Sau khi cài xong, rút USB và reboot theo hướng dẫn trên màn hình. [Quy trình cài Ubuntu Server](https://ubuntu.com/server/docs/tutorial/basic-installation/)
 4. Đăng nhập tại màn hình Ubuntu và chạy `hostname -I` để lấy IP LAN. Mở SSH từ Mac bằng `ssh video@IP_UBUNTU`, thay tên người dùng và IP theo kết quả thực tế. [OpenSSH trên Ubuntu](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
 
 ## 3. Cài ContentKit và gateway
 
-Giữ `contentkit-ubuntu-server.zip` trên Mac hoặc ổ khác trước khi xóa Windows. File ZIP chứa script, hai gói phát hành và bản kê checksum. Nếu tự build từ source, dùng `bash scripts/build-release.sh ../ai-cli-wrapper ./dist`, rồi để hai gói và `SHA256SUMS` cùng thư mục với `scripts/setup-contentkit-ubuntu.sh`.
+Bộ cài là file `contentkit-ubuntu-server.zip`, gồm script cài, 2 gói phát hành và `SHA256SUMS`. Repo không kèm file này. Trên Mac, [build 2 gói phát hành](05-install-release.md#hai-artifact) vào `./dist`, rồi tạo ZIP từ root checkout. Lưu ZIP ở máy khác trước khi xóa Windows.
 
-Từ checkout trên Mac, chép bộ cài sang Ubuntu sau khi SSH đã hoạt động.
+```bash
+mkdir -p ./dist/ubuntu-server
+zip -j ./dist/ubuntu-server/contentkit-ubuntu-server.zip \
+  ./scripts/setup-contentkit-ubuntu.sh ./dist/SHA256SUMS \
+  ./dist/voice-content-kit-0.1.0.tgz ./dist/ai-cli-wrapper-kit-0.1.0.tar.gz
+```
+
+Chép bộ cài sang Ubuntu sau khi SSH đã hoạt động.
 
 ```bash
 scp ./dist/ubuntu-server/contentkit-ubuntu-server.zip video@IP_UBUNTU:~/
 ```
 
-Trong Ubuntu, đăng nhập bằng tài khoản thường và chạy các lệnh sau. Script chỉ dùng `sudo` khi cài gói hệ thống. Nó kiểm tra checksum, cài Node, uv, FFmpeg, Chromium headless, Python media và cache model, rồi chuẩn bị project và workspace của wrapper.
+Trong Ubuntu, đăng nhập bằng tài khoản thường và chạy các lệnh sau. Script chỉ dùng `sudo` khi cài gói hệ thống. Nó kiểm tra checksum, cài Node, uv, FFmpeg, Bubblewrap, Chromium headless, Python media và cache model, rồi chuẩn bị project và workspace của wrapper.
 
 ```bash
 sudo apt-get update
@@ -96,9 +103,11 @@ contentkit doctor --config "$project/contentkit.yaml"
 time contentkit render --config "$project/contentkit.yaml" \
   --template my-editorial --plan "$project/templates/my-editorial/examples/plan.json"
 
-cp ~/contentkit-ubuntu-server/la-cay.md "$project/inputs/"
+cat > "$project/inputs/la-cay.md" <<'EOF'
+Lá cây có màu xanh vì chứa chất diệp lục. Diệp lục hấp thụ mạnh ánh sáng đỏ và xanh lam để quang hợp, còn ánh sáng xanh lục bị phản xạ nhiều hơn. Vào mùa thu, diệp lục ở nhiều loài cây phân hủy, nên các sắc tố vàng và cam hiện ra.
+EOF
 time contentkit run --config "$project/contentkit.yaml" \
   --template my-editorial --file "$project/inputs/la-cay.md"
 ```
 
-Nếu dùng gói tự build, đặt Markdown của bạn trong `inputs/` trước khi gọi `run`. MP4 nằm trong `projects/video-vi/exports`. Mốc so sánh trên PC Windows với plan mẫu 720×1280 ở 24 fps là 58,12 giây. Hãy đo cùng plan và nghe track tiếng trên Ubuntu trước khi chốt chạy lâu dài.
+Để dùng nội dung của bạn, đặt file Markdown trong `inputs/` rồi đổi đường dẫn ở `--file`. MP4 nằm trong `projects/video-vi/exports`. Nghe track tiếng và ghi lại thời gian dựng trước khi chốt chạy lâu dài.

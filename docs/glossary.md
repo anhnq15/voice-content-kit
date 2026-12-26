@@ -9,17 +9,21 @@ sources:
   - src/services/template.mjs
   - src/pipeline/generate.mjs
   - src/pipeline/video.mjs
-last_verified: 2026-12-13
+last_verified: 2026-12-26
 ---
 
 # Thuật ngữ Voice Content Kit
 
 | Thuật ngữ | Nghĩa |
 |---|---|
-| `contentkit` | CLI tạo dự án, chọn template, sinh nội dung và dựng Slide. |
+| `contentkit` | CLI tạo dự án, chọn template, thu thập nguồn, sinh nội dung, dựng video và dọn dữ liệu. |
 | Template pack | Thư mục có `template.yaml`, prompt, plan ví dụ và assets tùy chọn. Kit giữ bản chụp pack trong mỗi run. |
 | Run | Một lần thực hiện có ID. `run.json` giữ trạng thái và thông tin đầu ra. |
-| Plan | JSON theo `slide-plan/v1`. Plan mô tả lời đọc, bố cục từng scene và metadata. |
+| Plan | JSON mô tả lời đọc, bố cục từng cảnh và metadata. Mỗi loại video có schema riêng: `slide-plan/v1`, `tour-plan/v1`, `frame-plan/v1` hoặc `ads-plan/v1`. |
+| Snapshot | Bản chụp nguồn do `collect` lưu, hoặc bản chụp nguồn và template trong một run. Nội dung không đổi khi trang gốc thay đổi. |
 | Checkpoint | File trung gian đã kiểm hash để `resume` có thể dùng lại. |
 | `dispatch_unknown` | Kit chưa xác nhận được kết quả của lần gửi AI. Hành vi tiếp theo phụ thuộc số profile và trạng thái đã lưu. |
+| Artifact | MP4 cùng metadata đăng bài và manifest có hash. ID artifact tính từ 2 hash. |
+| Receipt | File JSON do Publisher phát hành, xác nhận trạng thái từng đích đăng. `cleanup` kiểm file này trước khi dọn. |
+| Khoá máy dựng | Khoá chung cho kit và Studio, để mỗi máy chỉ dựng 1 video tại một thời điểm. |
 | Export | MP4 được công bố trong output root. Kết quả đo và hash được ghi dưới `video` trong manifest run. |

@@ -21,8 +21,9 @@ export const DEFAULT_FAILOVER_ALLOWLIST = [
   'not_authenticated',
   'start_failed',
   'provider_failed',
+  'usage_limit_exceeded',
+  'rate_limited',
   'empty_output',
-  'invalid_plan',
 ];
 
 export const DEFAULT_RECONCILE_POLICY = {
@@ -123,6 +124,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     strategy: env.CONTENTKIT_AI_PROFILE ? 'fixed' : (raw.ai?.strategy ?? 'fixed'),
     candidates: orderIds.map((id) => aiProfiles[id]),
     failoverAllowlist: raw.ai?.failoverAllowlist ?? [...DEFAULT_FAILOVER_ALLOWLIST],
+    failoverAfterRepairExhausted: Boolean(raw.ai?.failoverAfterRepairExhausted),
     ...(raw.ai?.maxFailovers !== undefined ? { maxFailovers: raw.ai.maxFailovers } : {}),
     reconcile: {
       ...DEFAULT_RECONCILE_POLICY,

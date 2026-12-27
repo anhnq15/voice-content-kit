@@ -7,6 +7,7 @@ const WRAPPER_FAILURES = {
   403: ['research_not_allowed'],
   409: ['attempt_conflict'],
   422: ['research_unsupported'],
+  429: ['usage_limit_exceeded'],
   502: ['invalid_workspace', 'start_failed', 'output_limit', 'provider_failed', 'empty_output'],
   503: ['binary_missing', 'credential_missing', 'settings_missing', 'account_unavailable', 'disabled', 'not_authenticated'],
   504: ['timeout'],
@@ -216,11 +217,16 @@ export function createGateway(fetchFn = fetch) {
       });
       if (!response.ok) {
         let code = response.status === 429 ? 'busy' : `http_${response.status}`;
+        let detailMessage = '';
         let rejected = SAFE_REJECTIONS.has(response.status);
         const expected = wrapper ? WRAPPER_FAILURES[response.status] : undefined;
         if (expected && response.headers.get('content-type')?.includes('application/json')) {
           try {
-            const reported = JSON.parse(await readResponse(response.body, 8192)).detail?.code;
+            const parsed = JSON.parse(await readResponse(response.body, 8192));
+            const reported = parsed.detail?.code;
+            if (typeof parsed.detail?.message === 'string' && parsed.detail.message.trim()) {
+              detailMessage = parsed.detail.message.trim().slice(0, 400);
+            }
             if (expected.includes(reported)) {
               code = reported;
               rejected = true;
@@ -231,10 +237,14 @@ export function createGateway(fetchFn = fetch) {
         } else {
           await response.body?.cancel().catch(() => {});
         }
-        throw new GatewayError(code, `Gateway HTTP ${response.status}`, {
-          uncertain: !rejected,
-          httpStatus: response.status,
-        });
+        throw new GatewayError(
+          code,
+          detailMessage ? `Gateway HTTP ${response.status}: ${detailMessage}` : `Gateway HTTP ${response.status}`,
+          {
+            uncertain: !rejected,
+            httpStatus: response.status,
+          },
+        );
       }
       const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
       if (

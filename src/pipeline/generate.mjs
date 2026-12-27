@@ -175,7 +175,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
     const legacySlides = template.manifest.promptFormat === 'legacy-slides';
     const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
-      : tourPagePhase || legacySlides ? Math.max(1, run.generation.repairAttempts) : run.generation.repairAttempts;
+      : tourPagePhase || legacySlides ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
     let currentRound = 0;
     const editorial = usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
@@ -184,6 +184,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       `GitHub Trending cần xem xét lại kịch bản. ${run.generation.trendingFeedback}`, { exitCode: 3 });
     const candidates = Array.isArray(run.ai.candidates) && run.ai.candidates.length ? run.ai.candidates : [run.ai];
     const allowlist = new Set(run.ai.failoverAllowlist ?? config.aiRouting?.failoverAllowlist ?? DEFAULT_FAILOVER_ALLOWLIST);
+    const failoverAfterRepairExhausted = Boolean(
+      run.ai.failoverAfterRepairExhausted ?? config.aiRouting?.failoverAfterRepairExhausted ?? false,
+    );
     const maxFailovers = run.ai.maxFailovers ?? config.aiRouting?.maxFailovers ?? Math.max(0, candidates.length - 1);
     const policy = {
       ...DEFAULT_RECONCILE_POLICY,
@@ -248,8 +251,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       return evaluateGatewayRecord(lookup.attempt, attempt, profile, token);
     };
 
-    const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan) => {
-      if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan);
+    const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
+      if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan, canRepairMore);
       let plan;
       let count;
       let html;
@@ -271,13 +274,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             message: error.message.slice(0, 2000), ...(error.details?.violations && { violations: error.details.violations.slice(0, 40) }),
           } };
         }
+        if (canRepairMore) {
+          Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+          await artifacts.save(run);
+          return { committed: false, repair: true, failover: false, error };
+        }
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
           await artifacts.save(run);
-          return { committed: false, failover: true, error };
+          return { committed: false, repair: false, failover: true, error };
         }
         await update('failed', attempt, { code: 'invalid_plan' });
-        return { committed: false, failover: false, error };
+        return { committed: false, repair: false, failover: false, error };
       }
       if (tourPagePhase) {
         signal?.throwIfAborted();
@@ -305,7 +313,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       chibi: Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi),
     });
     const frameChibi = () => Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi);
-    const commitFrameStep = async (text, attempt, canFailoverInvalidPlan) => {
+    const commitFrameStep = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
       const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
       const pageFile = (id) => join(artifacts.runPath(run.id), 'frame-ai', `${id}.html`);
       const writePage = async (id, html) => {
@@ -351,13 +359,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           state.feedback[frameStep.frame.id] = `${state.feedback[frameStep.frame.id] ?? ''}${error.feedback}`.slice(-8000);
         }
         run.generation = { ...run.generation, frameAi: state };
+        if (canRepairMore) {
+          Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+          await artifacts.save(run);
+          return { committed: false, repair: true, failover: false, error };
+        }
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
           await artifacts.save(run);
-          return { committed: false, failover: true, error };
+          return { committed: false, repair: false, failover: true, error };
         }
         await update('failed', attempt, { code: 'invalid_plan' });
-        return { committed: false, failover: false, error };
+        return { committed: false, repair: false, failover: false, error };
       }
       run.generation = { ...run.generation, frameAi: state };
       if (frameStep.kind !== 'review') {
@@ -391,6 +404,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
 
     let startIndex = 0;
+    let initialRoundOverride = null;
     let failoversUsed = 0;
     let reuseAttempt = null;
     let resentFromAttemptId;
@@ -410,12 +424,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             }
             const decision = await lookupAndEvaluate(lastAttempt, profile, token);
             if (decision.outcome === 'completed_text') {
-              const hasNext = profileIndex + 1 < candidates.length && failoversUsed < maxFailovers && allowlist.has('invalid_plan');
-              const outcome = await commitOrFailPlan(decision.text, lastAttempt, hasNext);
+              const canRepairNow = !editorial && repairRounds > 0;
+              const hasNext = !canRepairNow && failoverAfterRepairExhausted
+                && profileIndex + 1 < candidates.length && failoversUsed < maxFailovers && allowlist.has('invalid_plan');
+              const outcome = await commitOrFailPlan(decision.text, lastAttempt, hasNext, canRepairNow);
               if (outcome.committed) return outcome.run;
-              if (outcome.failover) {
+              if (outcome.repair) {
+                startIndex = profileIndex;
+                initialRoundOverride = 1;
+              } else if (outcome.failover) {
                 failoversUsed++;
                 startIndex = profileIndex + 1;
+                initialRoundOverride = 0;
               } else if (!editorial || revisionCount() > run.generation.repairAttempts) {
                 throw outcome.error;
               }
@@ -485,16 +505,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     validateAnyToken(candidates, config.env);
 
-    const firstRound = editorial ? revisionCount() : 0;
+    const firstRound = initialRoundOverride ?? (editorial ? revisionCount() : 0);
     if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();
-    for (let round = firstRound; round <= repairRounds; round++) {
-      currentRound = round;
-      const initialIndex = round === firstRound ? startIndex : 0;
-      candidateLoop: for (let index = initialIndex; index < candidates.length; index++) {
+    candidateLoop: for (let index = startIndex; index < candidates.length; index++) {
+      const profile = candidates[index];
+      const hasFallback = index + 1 < candidates.length;
+      const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
+      const roundStart = index === startIndex ? firstRound : 0;
+      for (let round = roundStart; round <= repairRounds; round++) {
+        currentRound = round;
         signal?.throwIfAborted();
-        const profile = candidates[index];
-        const hasFallback = index + 1 < candidates.length;
-        const canFailoverCode = (code) => hasFallback && failoversUsed < maxFailovers && allowlist.has(code);
+        const canRepairMore = !editorial && round < repairRounds;
+        const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
         const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
         const frameState = run.generation.frameAi ?? {};
         const { prompt, ...size } = frameStep?.kind === 'plan'
@@ -611,14 +633,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             }
             const decision = await lookupAndEvaluate(attempt, profile, token);
             if (decision.outcome === 'completed_text') {
-              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverCode('invalid_plan'));
+              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverInvalid, canRepairMore);
               if (outcome.committed) return outcome.run;
+              if (outcome.repair) break;
               if (outcome.failover) {
                 failoversUsed++;
                 continue candidateLoop;
               }
               if (round === repairRounds) throw outcome.error;
-              break candidateLoop;
+              break;
             }
             if (decision.outcome === 'busy') {
               if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
@@ -669,14 +692,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           if (result.replay) {
             const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
             if (decision.outcome === 'completed_text') {
-              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverCode('invalid_plan'));
+              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverInvalid, canRepairMore);
               if (outcome.committed) return outcome.run;
+              if (outcome.repair) break;
               if (outcome.failover) {
                 failoversUsed++;
                 continue candidateLoop;
               }
               if (round === repairRounds) throw outcome.error;
-              break candidateLoop;
+              break;
             }
             if (decision.outcome === 'busy') {
               if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
@@ -721,14 +745,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           }
 
           recordGatewayAccount(attempt, result.accountId);
-          const outcome = await commitOrFailPlan(result.text, attempt, canFailoverCode('invalid_plan'));
+          const outcome = await commitOrFailPlan(result.text, attempt, canFailoverInvalid, canRepairMore);
           if (outcome.committed) return outcome.run;
+          if (outcome.repair) break;
           if (outcome.failover) {
             failoversUsed++;
             continue candidateLoop;
           }
           if (round === repairRounds) throw outcome.error;
-          break candidateLoop;
+          break;
         }
       }
     }
@@ -1012,9 +1037,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(candidates.length > 1 ? { candidates } : {}),
           ...(studioTargets ? {
             failoverAllowlist: [...DEFAULT_FAILOVER_ALLOWLIST, 'account_disabled', 'account_not_found'],
+            failoverAfterRepairExhausted: Boolean(config.aiRouting?.failoverAfterRepairExhausted),
             maxFailovers: candidates.length - 1,
           } : {
             ...(config.aiRouting?.failoverAllowlist ? { failoverAllowlist: config.aiRouting.failoverAllowlist } : {}),
+            ...(config.aiRouting?.failoverAfterRepairExhausted !== undefined
+              ? { failoverAfterRepairExhausted: Boolean(config.aiRouting.failoverAfterRepairExhausted) } : {}),
             ...(config.aiRouting?.maxFailovers !== undefined ? { maxFailovers: config.aiRouting.maxFailovers } : {}),
           }),
           ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),

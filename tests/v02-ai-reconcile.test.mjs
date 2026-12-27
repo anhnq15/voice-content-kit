@@ -365,7 +365,7 @@ test('V02-A02: busy retries with same attemptId, 503 binary_missing fails over w
 });
 
 test('V02-A03: confirmed allowlisted terminal errors fail over to provider 2 with new attemptId and single commit', async (t) => {
-  for (const failureMode of ['provider_failed', 'empty_output', 'invalid_plan']) {
+  for (const failureMode of ['provider_failed', 'empty_output', 'usage_limit_exceeded']) {
     const { config } = await makeDualProviderProject(t, { stream: false });
     const seen = [];
     const app = createApp(config, {
@@ -373,10 +373,8 @@ test('V02-A03: confirmed allowlisted terminal errors fail over to provider 2 wit
         const body = JSON.parse(init.body);
         seen.push({ provider: body.provider, attemptId: init.headers['X-Attempt-Id'] });
         if (body.provider === 'codex') {
-          if (failureMode === 'invalid_plan') {
-            return Response.json({ run_id: 'gw-bad-plan', provider: 'codex', text: '{"invalid": true}' }, { status: 200 });
-          }
-          return Response.json({ detail: { code: failureMode, message: 'failed' } }, { status: 502 });
+          const status = failureMode === 'usage_limit_exceeded' ? 429 : 502;
+          return Response.json({ detail: { code: failureMode, message: 'failed' } }, { status });
         }
         return Response.json({ run_id: `gw-ok-${failureMode}`, provider: 'antigravity', text: validPlanText }, { status: 200 });
       },

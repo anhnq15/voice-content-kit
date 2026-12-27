@@ -148,7 +148,8 @@ The renderer lists accept `editorial-slides`, `html-tour`, `frame`, `ads-video`,
 | `ai.active` | `wrapper` | Profile in use. |
 | `ai.strategy` | `fixed` | `fixed` always starts from the first item in `ai.order`. `round-robin` changes the starting item on each new run. |
 | `ai.order` | `[<ai.active>]` | Profile order for failover. |
-| `ai.failoverAllowlist` | 10 error codes | Error codes that allow switching to the next profile. |
+| `ai.failoverAllowlist` | 11 infrastructure/account error codes | Error codes that allow switching to the next profile immediately. |
+| `ai.failoverAfterRepairExhausted` | `false` | When `true` and `invalid_plan` is allowlisted, switch to the next profile only after exhausting content repair rounds on the active profile. |
 | `ai.maxFailovers` | Number of profiles minus 1 | Maximum number of switches in one run. |
 | `ai.reconcile.busyRetries` | 0 | Number of retries when the Gateway is out of capacity. |
 | `ai.reconcile.busyRetryDelayMs` | 100 | Wait time between two retries. |
@@ -156,7 +157,7 @@ The renderer lists accept `editorial-slides`, `html-tour`, `frame`, `ads-video`,
 | `ai.reconcile.lookupPollIntervalMs` | 50 | Wait time between two lookups. |
 | `ai.reconcile.lookupTimeoutSeconds` | 5 | Maximum time for one lookup. |
 
-The 10 default codes of `ai.failoverAllowlist` are `binary_missing`, `settings_missing`, `credential_missing`, `account_unavailable`, `disabled`, `not_authenticated`, `start_failed`, `provider_failed`, `empty_output`, and `invalid_plan`. While the result of a submission is still `dispatch_unknown`, the kit does not switch profiles.
+The 11 default codes of `ai.failoverAllowlist` are `binary_missing`, `settings_missing`, `credential_missing`, `account_unavailable`, `disabled`, `not_authenticated`, `start_failed`, `provider_failed`, `usage_limit_exceeded`, `rate_limited`, and `empty_output`. Content-gate rejections (`invalid_plan`) repair on the active profile first instead of switching profiles on round 0. While the result of a submission is still `dispatch_unknown`, the kit does not switch profiles.
 
 ## Gateway profile
 

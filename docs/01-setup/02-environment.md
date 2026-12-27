@@ -1,5 +1,5 @@
 ---
-title: Biến môi trường Voice Content Kit
+title: Voice Content Kit environment variables
 type: reference
 audience: [dev, ops]
 sources:
@@ -14,43 +14,43 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Biến môi trường Voice Content Kit
+# Voice Content Kit environment variables
 
-## Gateway, token và cache
+## Gateway, tokens, and cache
 
-| Biến | Dùng khi nào | Mặc định | Nguồn |
+| Variable | When to use it | Default | Source |
 |---|---|---|---|
-| `CONTENTKIT_AI_PROFILE` | Chọn profile đã khai báo và ghim lượt gọi vào profile đó. | `ai.active` hoặc `wrapper` | [Config](../../src/config/index.mjs) |
-| `CONTENTKIT_AI_BASE_URL` | Thay URL gateway của mọi profile trong `ai.profiles`. | `baseUrl` của profile | [Config](../../src/config/index.mjs) |
-| `CONTENT_AI_TOKEN`, `LEGACY_AI_TOKEN` | Tên ví dụ trong YAML. CLI đọc tên được chọn bằng `ai.profiles.*.tokenEnv` trước khi gửi. Cần token khi endpoint đã cấu hình yêu cầu xác thực. | Không có giá trị mặc định | [Config](../../src/config/index.mjs) |
-| Tên ở `source.firecrawl.tokenEnv` | Cấp token riêng cho Firecrawl khi bật nguồn URL tùy chọn. | Tắt khi không cấu hình | [Reader](../../src/services/source.mjs) |
-| `CONTENTKIT_YOUTUBE_API_KEY` | API key của YouTube Data API v3 cho adapter `youtube-search` của `trends collect`. Tạo key trong Google Cloud Console sau khi bật YouTube Data API v3. Mỗi từ khoá gốc tốn khoảng 101 đơn vị quota. | Không đặt, adapter báo `source_not_configured` | [Gom tín hiệu](../../src/pipeline/trends-collect.mjs) |
-| `HF_HOME` | Đường dẫn tuyệt đối tới cache model. Dùng cùng giá trị khi chuẩn bị media và khi render. | Do công cụ cache/model quyết định, cấu hình cài Ubuntu đặt riêng cho project | [Script chuẩn bị media](../../runtime/setup-media.sh) |
-| `HF_HUB_CACHE` | Không dùng với kit. Script chuẩn bị media dừng nếu biến này đang được đặt, nên chạy `unset HF_HUB_CACHE` trước. | Không đặt | [Script chuẩn bị media](../../runtime/setup-media.sh) |
-| `NODE_EXTRA_CA_CERTS` | Đường PEM CA nội bộ cho tiến trình Node khi gọi gateway TLS. | Theo môi trường Node | [Hướng dẫn TLS](03-configure-gateway.md#gateway-qua-tls) |
+| `CONTENTKIT_AI_PROFILE` | Select a declared profile and pin calls to it. | `ai.active` or `wrapper` | [Config](../../src/config/index.mjs) |
+| `CONTENTKIT_AI_BASE_URL` | Override the gateway URL of every profile in `ai.profiles`. | The profile's `baseUrl` | [Config](../../src/config/index.mjs) |
+| `CONTENT_AI_TOKEN`, `LEGACY_AI_TOKEN` | Example names in the YAML. The CLI reads the name chosen by `ai.profiles.*.tokenEnv` before sending. A token is required when the configured endpoint requires authentication. | No default | [Config](../../src/config/index.mjs) |
+| Name set in `source.firecrawl.tokenEnv` | Provide a separate Firecrawl token when the optional URL source is enabled. | Off when not configured | [Reader](../../src/services/source.mjs) |
+| `CONTENTKIT_YOUTUBE_API_KEY` | YouTube Data API v3 key for the `youtube-search` adapter of `trends collect`. Create the key in Google Cloud Console after enabling YouTube Data API v3. Each seed keyword costs about 101 quota units. | Unset; the adapter reports `source_not_configured` | [Signal collection](../../src/pipeline/trends-collect.mjs) |
+| `HF_HOME` | Absolute path to the model cache. Use the same value when preparing media and when rendering. | Decided by the cache/model tooling; the Ubuntu setup config sets a project-specific one | [Media preparation script](../../runtime/setup-media.sh) |
+| `HF_HUB_CACHE` | Not used with the kit. The media preparation script stops if this variable is set, so run `unset HF_HUB_CACHE` first. | Unset | [Media preparation script](../../runtime/setup-media.sh) |
+| `NODE_EXTRA_CA_CERTS` | Path to the internal CA PEM for the Node process when calling a TLS gateway. | Follows the Node environment | [TLS guide](03-configure-gateway.md#gateway-over-tls) |
 
-## Thư mục trạng thái
+## State directories
 
-4 biến dưới đây thay giá trị tương ứng trong nhóm `paths` của `contentkit.yaml`. Đường dẫn tương đối tính từ thư mục gọi CLI. "Thư mục dữ liệu" là thư mục cha của `paths.runsDir`, mặc định là `data`.
+The 4 variables below override the corresponding values in the `paths` group of `contentkit.yaml`. Relative paths resolve from the directory where you invoke the CLI. The "data directory" is the parent directory of `paths.runsDir`, `data` by default.
 
-| Biến | Dùng khi nào | Mặc định | Nguồn |
+| Variable | When to use it | Default | Source |
 |---|---|---|---|
-| `CONTENTKIT_HISTORY_DB` | Đặt file SQLite giữ lịch sử và chống trùng. | `state/history.db` trong thư mục dữ liệu | [Config](../../src/config/index.mjs) |
-| `CONTENTKIT_RECEIPTS_DIR` | Đặt thư mục receipt bàn giao mà `cleanup` được đọc. | `receipts` trong thư mục dữ liệu | [Config](../../src/config/index.mjs) |
-| `CONTENTKIT_PINS_DIR` | Đặt thư mục khoá giữ artifact đang được xem hoặc bàn giao. | `pins` trong thư mục dữ liệu | [Config](../../src/config/index.mjs) |
-| `CONTENTKIT_CLEANUP_DIR` | Đặt thư mục nhật ký dọn dữ liệu. | `state/cleanup` trong thư mục dữ liệu | [Config](../../src/config/index.mjs) |
+| `CONTENTKIT_HISTORY_DB` | Set the SQLite file that stores history and dedup state. | `state/history.db` in the data directory | [Config](../../src/config/index.mjs) |
+| `CONTENTKIT_RECEIPTS_DIR` | Set the handoff receipt directory that `cleanup` reads. | `receipts` in the data directory | [Config](../../src/config/index.mjs) |
+| `CONTENTKIT_PINS_DIR` | Set the directory of pins that hold artifacts being viewed or handed off. | `pins` in the data directory | [Config](../../src/config/index.mjs) |
+| `CONTENTKIT_CLEANUP_DIR` | Set the cleanup log directory. | `state/cleanup` in the data directory | [Config](../../src/config/index.mjs) |
 
-## Khoá máy dựng
+## Render lock
 
-Kit dùng một khoá chung để mỗi máy chỉ dựng 1 video tại một thời điểm. Khoá cần Python 3 và chỉ chạy trên Linux và macOS.
+The kit uses a shared lock so that each machine renders only 1 video at a time. The lock requires Python 3 and runs only on Linux and macOS.
 
-| Biến | Dùng khi nào | Mặc định | Nguồn |
+| Variable | When to use it | Default | Source |
 |---|---|---|---|
-| `PYTHON3_BIN` | Chỉ tới Python 3 khi `python3` không có trong `PATH`. | `python3` | [Khoá máy dựng](../../src/services/host-lock.mjs) |
-| `CONTENT_STUDIO_LOCK_FILE` | Đổi file khoá. Studio và kit trên cùng máy phải dùng chung giá trị. | `~/content-studio-data/locks/heavy-work.lock` | [Khoá máy dựng](../../src/services/host-lock.mjs) |
-| `CONTENT_STUDIO_LOCK_STATE_DIR` | Đổi thư mục ghi trạng thái và nhật ký khoá. | `~/content-studio-data/locks/state` | [Khoá máy dựng](../../src/services/host-lock.mjs) |
-| `CONTENT_STUDIO_LOCK_TOKEN` | Studio tự đặt để giao khoá đang giữ cho kit. Không đặt bằng tay và không ghi ra log. | Không đặt | [Khoá máy dựng](../../src/services/host-lock.mjs) |
+| `PYTHON3_BIN` | Point to Python 3 when `python3` is not in `PATH`. | `python3` | [Render lock](../../src/services/host-lock.mjs) |
+| `CONTENT_STUDIO_LOCK_FILE` | Change the lock file. Studio and the kit on the same machine must use the same value. | `~/content-studio-data/locks/heavy-work.lock` | [Render lock](../../src/services/host-lock.mjs) |
+| `CONTENT_STUDIO_LOCK_STATE_DIR` | Change the directory for lock state and logs. | `~/content-studio-data/locks/state` | [Render lock](../../src/services/host-lock.mjs) |
+| `CONTENT_STUDIO_LOCK_TOKEN` | Set by Studio to hand a held lock to the kit. Do not set it by hand or write it to logs. | Unset | [Render lock](../../src/services/host-lock.mjs) |
 
-## Khi gặp lỗi
+## Troubleshooting
 
-Khi gateway trả `401`, đối chiếu profile thực tế và tên biến trong `tokenEnv`. Khi render offline không tìm thấy model, đối chiếu `HF_HOME` giữa lần cài cache và lần chạy. [Xử lý lỗi](../05-troubleshooting/00-README.md)
+When the gateway returns `401`, check the profile actually in use and the variable name in `tokenEnv`. When an offline render cannot find a model, compare `HF_HOME` between the cache setup and the run. [Troubleshooting](../05-troubleshooting/00-README.md)

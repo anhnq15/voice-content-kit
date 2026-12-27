@@ -1,5 +1,5 @@
 ---
-title: Tra lỗi Voice Content Kit
+title: Voice Content Kit error reference
 type: reference
 audience: [dev, ops]
 sources:
@@ -14,167 +14,167 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Tra lỗi Voice Content Kit
+# Voice Content Kit error reference
 
-## Nơi đọc lỗi
+## Where to read errors
 
-Khi chạy không có `--json`, CLI in thông báo ra stderr. Khi có `--json`, lỗi nằm trong đối tượng JSON trên stdout, ở `error.code`, `error.message`, `error.retryable` và `error.details`. stderr lúc đó chỉ có tiến độ. Ví dụ khi chọn template không tồn tại:
+Without `--json`, the CLI prints the message to stderr. With `--json`, the error is in the JSON object on stdout, in `error.code`, `error.message`, `error.retryable`, and `error.details`. In that case stderr contains only progress. For example, when you choose a template that does not exist:
 
 ```json
 {"schemaVersion":1,"requestId":"req-…","ok":false,"error":{"code":"capability_unavailable","message":"Unknown template nope","retryable":false,"details":{"template":"nope","reason":"template_not_installed"}}}
 ```
 
-`retryable: true` nghĩa là có thể chạy lại cùng lệnh sau khi điều kiện tạm thời đã hết. Nếu thông báo có run ID, chạy `contentkit status --run-id RUN_ID` để biết lỗi ở bước nào.
+`retryable: true` means you can rerun the same command after the temporary condition has passed. If the message includes a run ID, run `contentkit status --run-id RUN_ID` to find out which step failed.
 
-## Mã thoát
+## Exit codes
 
-| Mã thoát với `--json` | Nghĩa |
+| Exit code with `--json` | Meaning |
 |---|---|
-| 0 | Lệnh chạy xong. Với `doctor`, vẫn phải đọc `data.ok`, vì lệnh trả 0 cả khi có mục chưa đạt. |
-| 2 | Tham số, JSON hoặc nguồn không hợp lệ. Sửa lệnh trước khi chạy lại. |
-| 3 | Thiếu điều kiện để chạy, chẳng hạn khoá đang bận, thiếu token hoặc run chưa sẵn sàng. |
-| 4 | Lỗi khi thực thi, gồm lỗi Gateway và lỗi render. |
+| 0 | The command completed. For `doctor`, you still have to read `data.ok`, because the command returns 0 even when some entries fail. |
+| 2 | Invalid argument, JSON, or source. Fix the command before rerunning. |
+| 3 | A precondition for running is missing, such as a busy lock, a missing token, or a run that is not ready. |
+| 4 | Execution error, including Gateway errors and render errors. |
 
-Khi không có `--json`, lệnh lỗi trả 1. Ngoại lệ là các lỗi có mã bắt đầu bằng `lock_` và lỗi có mã của `cleanup`, `cleanup-orphans`, `discard-video`, chúng giữ mã thoát trong các bảng dưới.
+Without `--json`, a failed command returns 1. The exceptions are errors whose code starts with `lock_` and coded errors from `cleanup`, `cleanup-orphans`, and `discard-video`, which keep the exit codes in the tables below.
 
-## Thông báo thường gặp
+## Common messages
 
-| Thông báo | Nguyên nhân | Cách xử lý |
+| Message | Cause | Resolution |
 |---|---|---|
-| `Provide exactly one of --text, --topic, --file or --url` | Thiếu nguồn hoặc truyền nhiều nguồn. | Giữ 1 cờ nguồn. |
-| `Source file is outside configured inputDirs` | File nằm ngoài thư mục đầu vào được phép. | Chuyển file vào `inputs` hoặc thêm thư mục vào `paths.inputDirs`. |
-| `Page has insufficient readable article content` | Trang không có đủ nội dung bài đọc được. | Chọn URL khác, hoặc lưu bài thành file Markdown rồi dùng `--file`. |
-| `Missing or invalid environment variable <tên>` | Biến ghi ở `tokenEnv` chưa có hoặc chứa ký tự không hợp lệ. | Đặt biến cho tiến trình gọi CLI. |
-| `Configure tools.browserBin or install Chromium on PATH` | Không tìm thấy trình duyệt. | Đặt `tools.browserBin` rồi chạy `doctor`. |
-| `captions.modelPath and tools.whisperBin are required for word captions` | Chế độ phụ đề `word` thiếu model hoặc chương trình Whisper. | Đặt cả hai khoá này, hoặc đổi `captions.mode` thành `segment`. |
-| Bắt đầu bằng `layout_violation:` khi render | Chữ của trang lấn vào chỗ của Chibi. | Rút ngắn chữ của cảnh được nêu tên. [Quy tắc bố cục](../02-architecture/05-video-layout.md) |
+| `Provide exactly one of --text, --topic, --file or --url` | No source, or more than one source passed. | Keep 1 source flag. |
+| `Source file is outside configured inputDirs` | The file is outside the allowed input directories. | Move the file into `inputs` or add the directory to `paths.inputDirs`. |
+| `Page has insufficient readable article content` | The page does not have enough readable article content. | Choose another URL, or save the article as a Markdown file and use `--file`. |
+| `Missing or invalid environment variable <tên>` (`<tên>` is the variable name) | The variable named in `tokenEnv` is not set or contains invalid characters. | Set the variable for the process that calls the CLI. |
+| `Configure tools.browserBin or install Chromium on PATH` | No browser found. | Set `tools.browserBin`, then run `doctor`. |
+| `captions.modelPath and tools.whisperBin are required for word captions` | The `word` caption mode is missing the model or the Whisper program. | Set both keys, or change `captions.mode` to `segment`. |
+| Starts with `layout_violation:` during render | The page text overlaps the Chibi area. | Shorten the text of the named scene. [Layout rules](../02-architecture/05-video-layout.md) |
 
-## Lệnh, cấu hình và template
+## Commands, configuration, and templates
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `invalid_arguments` | 2 | Tham số sai, thiếu hoặc mâu thuẫn. | Đọc `error.message` để biết tham số cần sửa. |
-| `invalid_json` | 2 | File hoặc tham số JSON sai cú pháp. | Sửa JSON. |
-| `invalid_ai_account_policy` | 2 | Giá trị `--ai-account-policy` không đúng dạng. | Đối chiếu mục chọn tài khoản trong [hướng dẫn Gateway](../01-setup/03-configure-gateway.md#chọn-tài-khoản-trong-một-provider). |
-| `invalid_plan` | 2 | Plan Ads chọn kiểu hiển thị mà pack không cho phép. Khi AI sinh plan sai, mã này nằm trong attempt của run. | Chọn kiểu có trong pack, hoặc sinh lại nội dung. |
-| `invalid_asset` | 2 | Ảnh hoặc font của pack Ads thiếu, sai loại hoặc nằm ngoài snapshot. | Sửa file được nêu trong `error.details`. |
-| `capability_unavailable` | 3 | Template hoặc renderer không có, bị tắt hoặc không hỗ trợ lựa chọn. | Xem `details.reason`, rồi kiểm `templates list` và nhóm `capabilities` trong config. |
-| `chibi_unsupported_for_pack` | 3 | Pack trong thư viện Frame không có chỗ cho Chibi. | Tắt Chibi, hoặc chọn pack Compare A/B hay `frame-ads-chibi`. |
-| `renderer_version_mismatch` | 3 | Run được tạo cho phiên bản renderer khác bản đang cài. | Tạo run mới từ cùng nguồn. |
-| `preflight_failed` | 3 | Thiếu giọng, model hoặc công cụ media. | Chạy `doctor` và sửa mục `unavailable`. |
-| `precondition_failed` | 3 | Render khi run chưa có plan. | Chạy `resume` để sinh xong nội dung. |
-| `layout_violation` | 4 | Trang do AI sinh vẫn sai bố cục sau các lần sửa. | Rút ngắn nguồn rồi tạo lượt mới. |
-| `execution_error` | 4 | Lỗi thực thi chưa có mã riêng. | Đọc `error.message` và trạng thái run. |
+| `invalid_arguments` | 2 | Wrong, missing, or conflicting arguments. | Read `error.message` to find the argument to fix. |
+| `invalid_json` | 2 | A JSON file or argument has a syntax error. | Fix the JSON. |
+| `invalid_ai_account_policy` | 2 | The `--ai-account-policy` value has the wrong format. | Compare with the account selection section in the [Gateway guide](../01-setup/03-configure-gateway.md#choose-an-account-within-a-provider). |
+| `invalid_plan` | 2 | An Ads plan chose a display style the pack does not allow. When the AI generates a bad plan, this code is in the run's attempt. | Choose a style the pack has, or regenerate the content. |
+| `invalid_asset` | 2 | An image or font of the Ads pack is missing, of the wrong type, or outside the snapshot. | Fix the file named in `error.details`. |
+| `capability_unavailable` | 3 | The template or renderer does not exist, is disabled, or does not support the selection. | See `details.reason`, then check `templates list` and the `capabilities` group in the config. |
+| `chibi_unsupported_for_pack` | 3 | The pack in the Frame library has no space for a Chibi. | Turn Chibi off, or choose a Compare A/B pack or `frame-ads-chibi`. |
+| `renderer_version_mismatch` | 3 | The run was created for a renderer version different from the installed one. | Create a new run from the same source. |
+| `preflight_failed` | 3 | A voice, model, or media tool is missing. | Run `doctor` and fix the `unavailable` entries. |
+| `precondition_failed` | 3 | Render requested while the run has no plan. | Run `resume` to finish generating content. |
+| `layout_violation` | 4 | The AI-generated page still breaks the layout after the repair attempts. | Shorten the source, then start a new run. |
+| `execution_error` | 4 | An execution error without its own code. | Read `error.message` and the run status. |
 
-## Gom tín hiệu xu hướng
+## Trend signal collection
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `trend_no_signals` | 4 | Không adapter nào của `trends collect` trả tín hiệu. | Đọc `error.details.warnings` để biết từng nguồn lỗi gì, sửa rồi chạy lại. [Mã cảnh báo](../02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng) |
-| `trend_evidence_not_found` | 3 | `trends analyze` không thấy `data/trends/<evidenceId>/evidence.json`. | Kiểm `--evidence-id` và `--config`, hoặc chạy lại `trends collect`. |
-| `trend_report_invalid` | 4 | Câu trả lời của agent không phải đúng một object JSON hợp lệ, hoặc bằng chứng không truy được. | Đọc `error.message`. Kiểm gói bằng chứng đã nằm trong `<workspace>/evidence/` và skill không cũ, rồi chạy lại. |
-| `trend_research_not_allowed` | 3 | Workspace của profile chưa bật `allow_research`. | Bật `allow_research = true` cho workspace đó trên Gateway và khởi động lại. |
-| `trend_research_workspace_not_ready` | 3 | `--research-workspace` thiếu file `evidence/<evidenceId>.json`, hoặc thiếu skill, hoặc skill khác bản của kit. Gateway chưa được gọi. | Đọc `error.details.missing`. Chạy `trends collect --research-workspace` và `trends install-skill`. |
-| `trend_research_unsupported` | 3 | Provider không tìm được web và `trends.research` là `required`, hoặc không có profile `ai-cli-wrapper`. | Dùng provider `claude` hoặc `codex`, hoặc đặt `trends.research: preferred`. |
+| `trend_no_signals` | 4 | No `trends collect` adapter returned a signal. | Read `error.details.warnings` to see how each source failed, fix it, and rerun. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals) |
+| `trend_evidence_not_found` | 3 | `trends analyze` cannot find `data/trends/<evidenceId>/evidence.json`. | Check `--evidence-id` and `--config`, or rerun `trends collect`. |
+| `trend_report_invalid` | 4 | The agent's answer is not exactly one valid JSON object, or the evidence cannot be traced. | Read `error.message`. Check that the evidence bundle is in `<workspace>/evidence/` and the skill is not outdated, then rerun. |
+| `trend_research_not_allowed` | 3 | The profile's workspace has not enabled `allow_research`. | Set `allow_research = true` for that workspace on the Gateway and restart it. |
+| `trend_research_workspace_not_ready` | 3 | `--research-workspace` is missing the `evidence/<evidenceId>.json` file, or is missing the skill, or the skill differs from the kit's version. The Gateway has not been called. | Read `error.details.missing`. Run `trends collect --research-workspace` and `trends install-skill`. |
+| `trend_research_unsupported` | 3 | The provider cannot search the web and `trends.research` is `required`, or there is no `ai-cli-wrapper` profile. | Use the `claude` or `codex` provider, or set `trends.research: preferred`. |
 
-`trends analyze` còn có thể trả `reconcile_pending` khi chưa rõ kết quả của lượt chạy trên Gateway, kể cả khi hỏi lại attempt cũng lỗi. Gọi lại cùng `--request-id`. Với `timeout` và `dispatch_unknown`, gọi lại cùng `--request-id` không mở lượt mới, nên hãy kiểm Gateway rồi dùng `--request-id` khác. `completed_payload_missing` nghĩa là Gateway không giữ câu trả lời, và lần gọi lại sẽ chạy lại. Cảnh báo `research_downgraded` trong báo cáo nghĩa là agent chạy không có công cụ tìm web. Cảnh báo `report_text_truncated` nghĩa là Voice Kit đã cắt bớt văn bản quá dài của agent.
+`trends analyze` can also return `reconcile_pending` when the outcome of the run on the Gateway is unclear, including when querying the attempt again also fails. Call again with the same `--request-id`. With `timeout` and `dispatch_unknown`, calling again with the same `--request-id` does not open a new run, so check the Gateway and then use a different `--request-id`. `completed_payload_missing` means the Gateway did not keep the answer, and the next call runs it again. The `research_downgraded` warning in a report means the agent ran without a web search tool. The `report_text_truncated` warning means Voice Kit cut down text from the agent that was too long.
 
-`collect` và `run` trả 4 cảnh báo trong `data.warnings`, và lệnh không thất bại vì chúng.
+`collect` and `run` return 4 warnings in `data.warnings`, and the command does not fail because of them.
 
-| Cảnh báo | Ý nghĩa | Cách xử lý |
+| Warning | Meaning | Resolution |
 |---|---|---|
-| trend_report_stale | Báo cáo không tìm thấy hoặc đã quá `validUntilUtc`. `collect` đã xếp theo `published_desc`. | Chạy lại `trends collect` rồi `trends analyze`, sau đó cào lại. |
-| trend_report_unreadable | `collect` gặp file báo cáo hỏng, tên file nằm ở `source`, và đã bỏ qua file đó. Lệnh `run`, `trends show`, `trends list` và `analyze` chỉ in cảnh báo ra stderr. | Xoá hoặc khôi phục file trong `data/trends/reports/`. |
-| trend_topic_not_found | `--trend-topic` không có trong báo cáo, nên `run` chạy không có hướng dẫn xu hướng. | Lấy `topicKey` đúng bằng `contentkit trends show --latest`. |
-| trend_topic_unsupported_template | Template là Frame AI hoặc Tour sinh tự động, nên hướng dẫn xu hướng không vào được mọi bước. Lượt chạy vẫn tiếp tục. | Dùng template Slide khi cần kịch bản bám từ khoá. |
+| trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
+| trend_report_unreadable | `collect` hit a corrupt report file, named in `source`, and skipped that file. The `run`, `trends show`, `trends list`, and `analyze` commands only print a warning to stderr. | Delete or restore the file in `data/trends/reports/`. |
+| trend_topic_not_found | `--trend-topic` is not in the report, so `run` ran without trend guidance. | Get the correct `topicKey` with `contentkit trends show --latest`. |
+| trend_topic_unsupported_template | The template is Frame AI or auto-generated Tour, so the trend guidance cannot reach every step. The run still continues. | Use a Slide template when the script needs to follow the keywords. |
 
-## Nguồn
+## Sources
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `unsafe_source` | 2 | URL có thông tin đăng nhập hoặc trỏ tới địa chỉ nội bộ, hoặc file nằm ngoài thư mục cho phép. | Dùng URL công khai hoặc chuyển file vào `inputs`. |
-| `source_blocked` | 4 | `preview-source` hoặc bước chọn mục gặp URL không được phép. | Chọn nguồn công khai khác. |
-| `source_unavailable` | 4 | Không đọc được nguồn đã chọn. | Thử lại sau hoặc chọn nguồn khác. |
-| `source_changed` | 4 | Nội dung đã đổi sau lần xem trước. | Chạy lại `preview-source` rồi chọn lại mục. |
-| `source_needs_review` | 3 | README không đủ dữ kiện cho video GitHub Trending. | Chọn repo khác. |
-| `trending_needs_review` | 3 | Kịch bản hoặc thời lượng video GitHub Trending chưa đạt sau các lần sửa. | Xem lại kịch bản, tốc độ giọng, hoặc tạo lượt mới. |
-| `collector_fetch_failed` | 4 | Mọi trang GitHub Trending đều tải lỗi. | Chạy lại khi mạng ổn định. |
-| `snapshot_not_found` | 3 | Không có snapshot với ID đã nhập. | Lấy lại `snapshotId` từ kết quả `collect`. |
-| `snapshot_corrupt` | 3 | Snapshot hỏng hoặc sai hash. | Chạy lại `collect`. |
-| `snapshot_needs_review` | 3 | Snapshot thiếu nội dung nên không được gửi cho AI. | Xem `details.reasonCode`, rồi chọn nguồn đủ nội dung. |
+| `unsafe_source` | 2 | The URL contains credentials or points to an internal address, or the file is outside the allowed directories. | Use a public URL or move the file into `inputs`. |
+| `source_blocked` | 4 | `preview-source` or item selection hit a URL that is not allowed. | Choose another public source. |
+| `source_unavailable` | 4 | The selected source cannot be read. | Retry later or choose another source. |
+| `source_changed` | 4 | The content changed after the preview. | Rerun `preview-source` and select the item again. |
+| `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. | Choose another repo. |
+| `trending_needs_review` | 3 | The script or duration of the GitHub Trending video still fails after the repair attempts. | Review the script and voice speed, or start a new run. |
+| `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load. | Rerun when the network is stable. |
+| `snapshot_not_found` | 3 | No snapshot with the given ID. | Get `snapshotId` again from the `collect` result. |
+| `snapshot_corrupt` | 3 | The snapshot is corrupt or its hash is wrong. | Rerun `collect`. |
+| `snapshot_needs_review` | 3 | The snapshot lacks content, so it is not sent to the AI. | See `details.reasonCode`, then choose a source with enough content. |
 
 ## AI Gateway
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `credential_missing` | 3 | Thiếu token hoặc Gateway báo chưa có thông tin xác thực. | Kiểm biến ở `tokenEnv` và đăng nhập provider trên máy Gateway. |
-| `busy` | 4 | Gateway hết chỗ chạy. | Chờ rồi chạy `resume`. |
-| `timeout` | 4 | Hết thời gian chờ Gateway. | Kiểm `status` trước khi gửi lại, vì Gateway có thể vẫn đang chạy. |
-| `response_lost` | 4 | Mất kết nối trước khi nhận đủ kết quả. | Kiểm `status` và nhật ký Gateway theo `attemptId`. |
-| `output_limit` | 4 | Phản hồi vượt 2.000.000 byte văn bản. | Rút ngắn nguồn hoặc đổi model. |
-| `legacy_error` | 4 | Gateway kiểu `chat-completions` trả lỗi trong luồng SSE. | Xem nhật ký Gateway. |
-| `dispatch_unknown` | 3 | Kit chưa biết Gateway đã xử lý lượt gửi hay chưa. | Đối chiếu `status` với nhật ký Gateway. Chỉ dùng `resume --resend-unknown` khi chấp nhận gửi thêm một lượt. |
-| `reconcile_pending` | 3 | Gateway báo lượt gửi vẫn đang chạy hoặc chưa có kết luận. | Chờ rồi chạy `resume`. |
-| `completed_payload_missing` | 3 | Gateway báo đã xong nhưng không còn giữ kết quả. | Người vận hành quyết định có gửi lại hay không. |
+| `credential_missing` | 3 | The token is missing or the Gateway reports that no credentials are present. | Check the variable in `tokenEnv` and log in to the provider on the Gateway machine. |
+| `busy` | 4 | The Gateway has no free run slots. | Wait, then run `resume`. |
+| `timeout` | 4 | Timed out waiting for the Gateway. | Check `status` before resending, because the Gateway may still be running. |
+| `response_lost` | 4 | The connection dropped before the full result was received. | Check `status` and the Gateway log by `attemptId`. |
+| `output_limit` | 4 | The response exceeds 2,000,000 bytes of text. | Shorten the source or change the model. |
+| `legacy_error` | 4 | A `chat-completions` Gateway returned an error in the SSE stream. | See the Gateway log. |
+| `dispatch_unknown` | 3 | The kit does not know whether the Gateway processed the dispatch. | Compare `status` with the Gateway log. Use `resume --resend-unknown` only when you accept sending one more request. |
+| `reconcile_pending` | 3 | The Gateway reports that the dispatch is still running or has no conclusion. | Wait, then run `resume`. |
+| `completed_payload_missing` | 3 | The Gateway reports completion but no longer keeps the result. | The operator decides whether to resend. |
 
-Gateway trả HTTP lỗi mà không kèm mã riêng thì mã có dạng `http_502`.
+When the Gateway returns an HTTP error without its own code, the code has the form `http_502`.
 
-## Run, bản nháp và profile
+## Runs, drafts, and profiles
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `not_found` | 3 | Không có run, request hoặc file được nêu. | Kiểm ID và đường dẫn. |
-| `run_active` | 3 | Tiến trình khác đang xử lý run này. | Chờ tiến trình đó xong. |
-| `conflict` | 3 | `--request-id` đã dùng cho lệnh hoặc nội dung khác. | Dùng request ID mới. |
-| `unsupported_schema_version` | 3 | DB lịch sử do bản kit mới hơn tạo. | Dùng bản kit mới hơn. Không sửa DB bằng tay. |
-| `content_unavailable` | 3 | Run chưa có plan hoặc nội dung đã bị xoá. | Chạy `resume`, hoặc tạo run mới nếu nội dung đã xoá. |
-| `content_action_unsupported` | 3 | Thao tác chỉ dành cho Slide. | Dùng template Slide. |
-| `voice_unavailable` | 3 | Không có WAV khớp `--voice-key`. | Chạy lại `prepare-voice`. |
-| `profile_unavailable` | 4 | Profile của Studio thiếu giọng hoặc tuyến AI, hoặc phiên bản không tồn tại. | Chạy `validate-profile` để xem trường bị lỗi. |
-| `revision_conflict` | 4 | Profile đã được lưu ở phiên bản mới hơn. | Tải lại profile rồi lưu lại. |
-| `request_conflict` | 4 | Request ID đã dùng để lưu profile khác. | Dùng request ID mới. |
-| `profile_capacity` | 4 | File profile vượt 4 MB. | Lưu trữ file cũ và liên hệ người phụ trách kit. |
+| `not_found` | 3 | The named run, request, or file does not exist. | Check the ID and path. |
+| `run_active` | 3 | Another process is handling this run. | Wait for that process to finish. |
+| `conflict` | 3 | `--request-id` was already used for a different command or content. | Use a new request ID. |
+| `unsupported_schema_version` | 3 | The history DB was created by a newer kit version. | Use the newer kit version. Do not edit the DB by hand. |
+| `content_unavailable` | 3 | The run has no plan yet or the content has been deleted. | Run `resume`, or create a new run if the content was deleted. |
+| `content_action_unsupported` | 3 | The operation is available only for Slide. | Use a Slide template. |
+| `voice_unavailable` | 3 | No WAV matches `--voice-key`. | Rerun `prepare-voice`. |
+| `profile_unavailable` | 4 | The Studio profile is missing a voice or AI route, or the version does not exist. | Run `validate-profile` to see the failing field. |
+| `revision_conflict` | 4 | The profile has been saved at a newer version. | Reload the profile, then save again. |
+| `request_conflict` | 4 | The request ID was already used to save a different profile. | Use a new request ID. |
+| `profile_capacity` | 4 | The profile file exceeds 4 MB. | Archive the old file and contact the kit owner. |
 
-## Khoá máy dựng
+## Render lock
 
-Mỗi máy chỉ dựng 1 video tại một thời điểm. Lệnh dựng thứ 2 báo lỗi ngay mà không xếp hàng.
+Each machine renders only 1 video at a time. A second render command fails immediately instead of queuing.
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `lock_busy` | 3 | Lượt dựng khác đang giữ khoá. | Chờ lượt đó xong rồi chạy lại. |
-| `lock_recovery_blocked` | 3 | Kit không xác minh được lượt trước đã dừng. Trên Windows, lỗi này luôn xảy ra vì khoá chỉ hỗ trợ Linux và macOS. | Xem `details.reason`, kiểm tiến trình của lượt trước. Trên Windows, chuyển bước dựng sang Linux hoặc macOS. |
-| `lock_delegation_invalid` | 3 | Token khoá mà Studio truyền không còn hợp lệ. | Chạy lại từ Studio. |
+| `lock_busy` | 3 | Another render is holding the lock. | Wait for that render to finish, then rerun. |
+| `lock_recovery_blocked` | 3 | The kit cannot verify that the previous render has stopped. On Windows, this error always occurs because the lock supports only Linux and macOS. | See `details.reason` and check the previous render's process. On Windows, move the render step to Linux or macOS. |
+| `lock_delegation_invalid` | 3 | The lock token passed by Studio is no longer valid. | Rerun from Studio. |
 
-## Dọn dữ liệu
+## Data cleanup
 
-Khi gặp lỗi trong nhóm này, kit dừng trước khi xoá file đang kiểm. Không sửa nhật ký hoặc receipt bằng tay để lệnh chạy tiếp.
+When an error in this group occurs, the kit stops before deleting the file being checked. Do not edit journals or receipts by hand to make the command continue.
 
-| Mã | Mã thoát | Nguyên nhân | Cách xử lý |
+| Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `receipt_not_found` | 3 | Không có file receipt. | Kiểm đường dẫn trong `paths.receiptsDir`. |
-| `receipt_outside_root` | 3 | Receipt nằm ngoài `paths.receiptsDir`. | Dùng receipt do Studio đặt trong thư mục này. |
-| `invalid_receipt` | 3 | Receipt sai JSON hoặc sai schema. | Xuất lại receipt. |
-| `cleanup_not_eligible` | 3 | Receipt ghi chưa được phép dọn. | Chờ Publisher xác nhận đủ các đích. |
-| `target_not_eligible` | 3 | Một đích đăng chưa ở trạng thái cho phép dọn. | Hoàn tất hoặc đối soát đích đó. |
-| `target_digest_mismatch` | 3 | Danh sách đích không khớp digest trong receipt. | Xuất lại receipt. |
-| `incomplete_target_evidence` | 3 | Đích thiếu ID, URL hoặc thời điểm xác nhận. | Đối soát đích trên Publisher. |
-| `staged_evidence_mismatch` | 3 | Bản sao Publisher nhận không khớp hash. | Bàn giao lại đúng artifact. |
-| `invalid_artifact_id` | 3 | ID artifact không có dạng `sha256:<64 ký tự hex>`. | Lấy lại ID từ `status`. |
-| `artifact_id_mismatch` | 3 | Receipt thuộc artifact khác. | Dùng receipt của đúng run. |
-| `artifact_not_found` | 3 | Run chưa có artifact. | Kiểm lại run ID. |
-| `artifact_pinned` | 3 | Artifact đang được xem trước hoặc bàn giao. | Chờ thao tác đó xong rồi chạy lại. |
-| `manifest_not_found` | 3 | Không có manifest trong thư mục xuất. | Kiểm `paths.outputDir`. |
-| `artifact_integrity_mismatch` | 3 | Artifact trên đĩa không qua được bước kiểm. | Giữ file và điều tra trước khi dọn. |
-| `artifact_hash_mismatch` | 3 | Hash trong receipt khác hash trên đĩa. | Kiểm receipt có thuộc đúng bản video. |
-| `file_hash_mismatch` | 3 | Một file của run đã bị thay đổi. | Giữ file và điều tra. |
-| `invalid_ownership_record` | 3 | `ownership.json` của run hỏng. | Khôi phục file từ bản sao lưu. |
-| `owned_file_missing` | 3 | Một file của run mất trước khi dọn. | Kiểm có tiến trình khác đã xoá file. |
-| `invalid_file_type` | 3 | Thư mục run chứa mục không phải file thường. | Kiểm và chuyển mục đó ra ngoài. |
-| `path_outside_root` | 3 | Đường dẫn cần dọn nằm ngoài vùng lưu trữ. | Kiểm lại nhóm `paths` trong config. |
-| `protected_path_violation` | 3 | Đường dẫn thuộc template, giọng mẫu, cache model hoặc profile trình duyệt. | Tách vùng này khỏi thư mục run. |
-| `symlink_not_allowed` | 3 | Có symlink trong thư mục cần dọn. | Thay symlink bằng file thật. |
-| `symlink_escape` | 3 | Symlink dẫn ra ngoài vùng lưu trữ. | Gỡ symlink đó. |
-| `cleanup_file_conflict` | 3 | File đã bị thay sau khi kit ghi nhật ký dọn. | Giữ file mới và điều tra. |
-| `cleanup_journal_conflict` | 3 | Nhật ký dọn thuộc receipt hoặc plan khác. | Dùng lại đúng receipt hoặc hash ban đầu. |
-| `cleanup_journal_corrupt` | 3 | Không đọc được nhật ký dọn. | Khôi phục nhật ký từ bản sao lưu. |
-| `content_purge_blocked` | 3 | Bản nháp đã thay đổi, đã từng dựng hoặc có file được run khác dùng. | Dùng quy trình dọn video cho run đã dựng. |
+| `receipt_not_found` | 3 | No receipt file. | Check the path in `paths.receiptsDir`. |
+| `receipt_outside_root` | 3 | The receipt is outside `paths.receiptsDir`. | Use a receipt that Studio placed in this directory. |
+| `invalid_receipt` | 3 | The receipt has invalid JSON or an invalid schema. | Export the receipt again. |
+| `cleanup_not_eligible` | 3 | The receipt says cleanup is not yet allowed. | Wait for Publisher to confirm all targets. |
+| `target_not_eligible` | 3 | A publish target is not yet in a state that allows cleanup. | Complete or reconcile that target. |
+| `target_digest_mismatch` | 3 | The target list does not match the digest in the receipt. | Export the receipt again. |
+| `incomplete_target_evidence` | 3 | A target is missing the ID, URL, or confirmation time. | Reconcile the target on Publisher. |
+| `staged_evidence_mismatch` | 3 | The copy Publisher received does not match the hash. | Hand off the correct artifact again. |
+| `invalid_artifact_id` | 3 | The artifact ID is not in the form `sha256:<64 ký tự hex>` (64 hex characters). | Get the ID again from `status`. |
+| `artifact_id_mismatch` | 3 | The receipt belongs to a different artifact. | Use the receipt of the correct run. |
+| `artifact_not_found` | 3 | The run has no artifact. | Check the run ID again. |
+| `artifact_pinned` | 3 | The artifact is being previewed or handed off. | Wait for that operation to finish, then rerun. |
+| `manifest_not_found` | 3 | No manifest in the output directory. | Check `paths.outputDir`. |
+| `artifact_integrity_mismatch` | 3 | The artifact on disk fails the check. | Keep the file and investigate before cleaning up. |
+| `artifact_hash_mismatch` | 3 | The hash in the receipt differs from the hash on disk. | Check that the receipt belongs to the correct video version. |
+| `file_hash_mismatch` | 3 | A file of the run has been modified. | Keep the file and investigate. |
+| `invalid_ownership_record` | 3 | The run's `ownership.json` is corrupt. | Restore the file from a backup. |
+| `owned_file_missing` | 3 | A file of the run disappeared before cleanup. | Check whether another process deleted the file. |
+| `invalid_file_type` | 3 | The run directory contains an entry that is not a regular file. | Inspect the entry and move it out. |
+| `path_outside_root` | 3 | A path to be cleaned is outside the storage area. | Check the `paths` group in the config. |
+| `protected_path_violation` | 3 | The path belongs to a template, voice sample, model cache, or browser profile. | Separate that area from the run directory. |
+| `symlink_not_allowed` | 3 | There is a symlink in the directory to be cleaned. | Replace the symlink with a real file. |
+| `symlink_escape` | 3 | A symlink leads outside the storage area. | Remove that symlink. |
+| `cleanup_file_conflict` | 3 | A file was replaced after the kit wrote the cleanup journal. | Keep the new file and investigate. |
+| `cleanup_journal_conflict` | 3 | The cleanup journal belongs to a different receipt or plan. | Use the original receipt or hash again. |
+| `cleanup_journal_corrupt` | 3 | The cleanup journal cannot be read. | Restore the journal from a backup. |
+| `content_purge_blocked` | 3 | The draft has changed, has been rendered before, or has files used by another run. | Use the video cleanup procedure for rendered runs. |

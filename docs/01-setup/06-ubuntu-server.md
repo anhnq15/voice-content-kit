@@ -1,5 +1,5 @@
 ---
-title: Cài Ubuntu Server trực tiếp cho Voice Content Kit
+title: Install Ubuntu Server on bare metal for Voice Content Kit
 type: how-to
 audience: [dev, ops]
 sources:
@@ -9,32 +9,32 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Cài Ubuntu Server trực tiếp cho Voice Content Kit
+# Install Ubuntu Server on bare metal for Voice Content Kit
 
-Quy trình dành cho PC chạy riêng video và AI gateway. Bản cài là Ubuntu Server 26.04.1 LTS amd64, boot từ USB. Bộ cài ứng dụng dùng hai gói phát hành và chạy native trên server. Cần Git nếu muốn clone hoặc sửa source. Có thể triển khai từ gói có sẵn mà không cần GitHub hay Docker. [Ubuntu Server](https://ubuntu.com/download/server)
+This procedure is for a PC dedicated to video and the AI gateway. The installation is Ubuntu Server 26.04.1 LTS amd64, booted from USB. The application installer bundle uses two release packages and runs natively on the server. You need Git only if you want to clone or edit the source. You can deploy from prebuilt packages without GitHub or Docker. [Ubuntu Server](https://ubuntu.com/download/server)
 
-## 1. Chuẩn bị trên Windows
+## 1. Prepare on Windows
 
-Sao lưu dữ liệu cần giữ sang ổ khác hoặc máy khác trước khi thay Windows. Để giữ project video, sao lưu ít nhất `inputs`, `templates` và `exports` từ thư mục project. Đường dẫn công cụ trong cấu hình Windows sẽ được thay bằng cấu hình Linux khi cài.
+Before you replace Windows, back up the data you want to keep to another drive or another machine. To keep the video project, back up at least `inputs`, `templates`, and `exports` from the project directory. The tool paths in the Windows configuration are replaced with a Linux configuration during setup.
 
-Chạy script trong PowerShell. Mặc định script lưu ISO và Rufus vào `%USERPROFILE%\ubuntu-server-install`, kiểm tra SHA-256 của ISO theo Canonical và chữ ký của Rufus.
+Run the script in PowerShell. By default, the script saves the ISO and Rufus to `%USERPROFILE%\ubuntu-server-install`, checks the ISO's SHA-256 against Canonical, and checks the Rufus signature.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\prepare-ubuntu-server-usb.ps1
 ```
 
-Cắm USB trống từ 8 GB. Mở `rufus-4.16p.exe`, chọn USB theo tên và dung lượng, rồi chọn file `ubuntu-26.04.1-live-server-amd64.iso`. Với PC đang boot UEFI, chọn `GPT / UEFI`. Bấm `Start` và chọn `ISO Image mode` nếu Rufus hỏi. Rufus sẽ ghi đè dữ liệu trên USB đã chọn. [Tạo USB từ Windows](https://ubuntu.com/desktop/docs/en/26.04/how-to/create-a-bootable-usb-stick/#on-windows) · [Checksum ISO](https://releases.ubuntu.com/resolute/SHA256SUMS) · [Rufus](https://rufus.ie/en/)
+Plug in an empty USB drive of 8 GB or more. Open `rufus-4.16p.exe`, select the USB drive by name and capacity, then select the `ubuntu-26.04.1-live-server-amd64.iso` file. On a PC that currently boots UEFI, choose `GPT / UEFI`. Click `Start` and choose `ISO Image mode` if Rufus asks. Rufus overwrites the data on the selected USB drive. [Create a USB drive from Windows](https://ubuntu.com/desktop/docs/en/26.04/how-to/create-a-bootable-usb-stick/#on-windows) · [ISO checksums](https://releases.ubuntu.com/resolute/SHA256SUMS) · [Rufus](https://rufus.ie/en/)
 
-## 2. Boot và cài hệ điều hành
+## 2. Boot and install the operating system
 
-1. Cắm dây mạng, gắn màn hình và bàn phím, rồi khởi động lại. Mở menu boot của bo mạch bằng phím ghi trong sổ tay, rồi chọn mục `UEFI` của USB. Orca Remote đang chạy trên Windows sẽ mất kết nối khi PC khởi động lại.
-2. Chọn cài Ubuntu Server. Trong phần Storage, đối chiếu model và dung lượng của ổ đích. Chỉ xác nhận `Use an entire disk` sau khi đã sao lưu và kiểm tra lại ổ đích. Bước này xóa Windows và dữ liệu trên ổ đã chọn.
-3. Tạo tài khoản Linux thường, chẳng hạn `video`, và hostname, chẳng hạn `voicekit`. Chọn `Install OpenSSH server` để tiếp tục cấu hình từ Mac. Sau khi cài xong, rút USB và reboot theo hướng dẫn trên màn hình. [Quy trình cài Ubuntu Server](https://ubuntu.com/server/docs/tutorial/basic-installation/)
-4. Đăng nhập tại màn hình Ubuntu và chạy `hostname -I` để lấy IP LAN. Mở SSH từ Mac bằng `ssh video@IP_UBUNTU`, thay tên người dùng và IP theo kết quả thực tế. [OpenSSH trên Ubuntu](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
+1. Connect the network cable, attach a monitor and keyboard, then restart. Open the motherboard boot menu with the key listed in its manual, then choose the `UEFI` entry for the USB drive. Orca Remote running on Windows loses its connection when the PC restarts.
+2. Choose to install Ubuntu Server. In the Storage section, check the model and capacity of the target drive. Confirm `Use an entire disk` only after you have backed up and rechecked the target drive. This step erases Windows and the data on the selected drive.
+3. Create a regular Linux account, such as `video`, and a hostname, such as `voicekit`. Select `Install OpenSSH server` so you can continue the configuration from a Mac. When the installation finishes, remove the USB drive and reboot as the screen instructs. [Ubuntu Server installation tutorial](https://ubuntu.com/server/docs/tutorial/basic-installation/)
+4. Log in at the Ubuntu console and run `hostname -I` to get the LAN IP. Open SSH from the Mac with `ssh video@IP_UBUNTU`, replacing the username and IP with the actual values. [OpenSSH on Ubuntu](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
 
-## 3. Cài ContentKit và gateway
+## 3. Install ContentKit and the gateway
 
-Bộ cài là file `contentkit-ubuntu-server.zip`, gồm script cài, 2 gói phát hành và `SHA256SUMS`. Repo không kèm file này. Trên Mac, [build 2 gói phát hành](05-install-release.md#hai-artifact) vào `./dist`, rồi tạo ZIP từ root checkout. Lưu ZIP ở máy khác trước khi xóa Windows.
+The installer bundle is the `contentkit-ubuntu-server.zip` file, which contains the setup script, 2 release packages, and `SHA256SUMS`. The repo does not include this file. On the Mac, [build the 2 release packages](05-install-release.md#two-artifacts) into `./dist`, then create the ZIP from the checkout root. Store the ZIP on another machine before you erase Windows.
 
 ```bash
 mkdir -p ./dist/ubuntu-server
@@ -43,13 +43,13 @@ zip -j ./dist/ubuntu-server/contentkit-ubuntu-server.zip \
   ./dist/voice-content-kit-0.1.0.tgz ./dist/ai-cli-wrapper-kit-0.1.0.tar.gz
 ```
 
-Chép bộ cài sang Ubuntu sau khi SSH đã hoạt động.
+Copy the installer bundle to Ubuntu once SSH works.
 
 ```bash
 scp ./dist/ubuntu-server/contentkit-ubuntu-server.zip video@IP_UBUNTU:~/
 ```
 
-Trong Ubuntu, đăng nhập bằng tài khoản thường và chạy các lệnh sau. Script chỉ dùng `sudo` khi cài gói hệ thống. Nó kiểm tra checksum, cài Node, uv, FFmpeg, Bubblewrap, Chromium headless, Python media và cache model, rồi chuẩn bị project và workspace của wrapper.
+On Ubuntu, log in with the regular account and run the following commands. The script uses `sudo` only to install system packages. It checks the checksums; installs Node, uv, FFmpeg, Bubblewrap, headless Chromium, the Python media packages, and the model cache; then prepares the project and the wrapper workspace.
 
 ```bash
 sudo apt-get update
@@ -61,24 +61,24 @@ bash ~/contentkit-ubuntu-server/setup-contentkit-ubuntu.sh ~/contentkit-ubuntu-s
 
 ```text
 ~/voice-content-kit/
-  env.sh                         PATH, HF_HOME và Python cho từng terminal
-  install/0.1.0/                 ContentKit đã cài
+  env.sh                         PATH, HF_HOME, and Python for each terminal
+  install/0.1.0/                 Installed ContentKit
   gateway/
-    ai-cli-wrapper-kit-0.1.0/    wrapper.toml, kit.sh và state của Codex
-    workspace/                   Workspace riêng cho việc sinh kịch bản
-  tools/                         Node, uv, Chromium và Python media
-  cache/huggingface/             Model VieNeu và MOSS
+    ai-cli-wrapper-kit-0.1.0/    wrapper.toml, kit.sh, and Codex state
+    workspace/                   Dedicated workspace for script generation
+  tools/                         Node, uv, Chromium, and Python media
+  cache/huggingface/             VieNeu and MOSS models
   projects/video-vi/
-    contentkit.yaml              Gateway, browser, giọng và phụ đề
-    inputs/                      Markdown đầu vào
-    templates/my-editorial/      Template 720×1280, 24 fps
-    data/runs/                   Plan, metadata, kịch bản, WAV và checkpoint
-    exports/                     MP4 hoàn chỉnh
+    contentkit.yaml              Gateway, browser, voice, and captions
+    inputs/                      Input Markdown
+    templates/my-editorial/      720×1280, 24 fps template
+    data/runs/                   Plans, metadata, scripts, WAV files, and checkpoints
+    exports/                     Finished MP4 files
 ```
 
-## 4. Bật gateway và chạy lần đầu
+## 4. Start the gateway and do the first run
 
-Trong terminal SSH thứ nhất, đăng nhập Codex bằng mã thiết bị, kiểm tra và khởi động wrapper.
+In the first SSH terminal, log in to Codex with a device code, check the setup, and start the wrapper.
 
 ```bash
 cd ~/voice-content-kit
@@ -89,9 +89,9 @@ bash ./kit.sh doctor
 bash ./kit.sh serve
 ```
 
-Gateway nghe ở `127.0.0.1:8893`. Profile `content-generation` với provider `codex` đã có trong `contentkit.yaml`. Giữ bearer key trong biến `CONTENT_AI_TOKEN` của tiến trình; thông tin đăng nhập Codex nằm trong state riêng của wrapper. Máy 8 GB bắt đầu với một yêu cầu AI và một video tại một thời điểm. [Gateway cùng máy](03-configure-gateway.md#gateway-cùng-máy) · [Đăng nhập Codex headless](https://learn.chatgpt.com/docs/auth?surface=cli)
+The gateway listens on `127.0.0.1:8893`. The `content-generation` profile with the `codex` provider is already in `contentkit.yaml`. Keep the bearer key in the process's `CONTENT_AI_TOKEN` variable; the Codex login information is in the wrapper's own state. An 8 GB machine starts with one AI request and one video at a time. [Gateway on the same machine](03-configure-gateway.md#gateway-on-the-same-machine) · [Headless Codex login](https://learn.chatgpt.com/docs/auth?surface=cli)
 
-Trong terminal SSH thứ hai, lấy key của wrapper, chạy clip mẫu và kiểm tra lời đọc, rồi chạy full flow với Markdown.
+In the second SSH terminal, get the wrapper key, run the sample clip and check the narration, then run the full flow with Markdown.
 
 ```bash
 cd ~/voice-content-kit
@@ -110,4 +110,4 @@ time contentkit run --config "$project/contentkit.yaml" \
   --template my-editorial --file "$project/inputs/la-cay.md"
 ```
 
-Để dùng nội dung của bạn, đặt file Markdown trong `inputs/` rồi đổi đường dẫn ở `--file`. MP4 nằm trong `projects/video-vi/exports`. Nghe track tiếng và ghi lại thời gian dựng trước khi chốt chạy lâu dài.
+To use your own content, put a Markdown file in `inputs/` and change the path in `--file`. The MP4 is in `projects/video-vi/exports`. Listen to the audio track and record the render time before you commit to long-term operation.

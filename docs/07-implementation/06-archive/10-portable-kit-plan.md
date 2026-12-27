@@ -1,5 +1,5 @@
 ---
-title: Kế hoạch triển khai bộ sinh nội dung có thể cài độc lập
+title: Implementation plan for a standalone installable content generator
 type: reference
 audience: [dev]
 sources:
@@ -8,91 +8,91 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# Kế hoạch triển khai bộ sinh nội dung có thể cài độc lập
+# Implementation plan for a standalone installable content generator
 
-[Thiết kế, skeleton, cấu hình và hợp đồng template](../../06-specs/03-portable-kit-design.md)
+[Design, skeleton, configuration, and template contract](../../06-specs/03-portable-kit-design.md)
 
-## Thư mục làm việc
+## Working directories
 
-| Vai trò | Đường dẫn tương đối từ root của repo mới |
+| Role | Path relative to the new repo root |
 |---|---|
-| Project cần triển khai | `.` |
-| Source Voice UI và baseline media | `../create-video-from-md/my-ai-news-video` |
-| Source gateway Python | `../ai-cli-wrapper` |
+| Project to implement | `.` |
+| Voice UI source and media baseline | `../create-video-from-md/my-ai-news-video` |
+| Python gateway source | `../ai-cli-wrapper` |
 
-Khi mở agent từ repo này, đọc `AGENTS.md` ở root để xác định nhiệm vụ và phạm vi. Các đường dẫn source trong kế hoạch thuộc project được ghi ở bảng trên. Nếu hai project nguồn nằm chỗ khác trên máy đích, xác định lại checkout tương ứng trong phiên làm việc. Cấu hình lúc chạy dùng file config của kit và URL gateway.
+When you open an agent from this repo, read `AGENTS.md` at the root to determine the task and scope. The source paths in this plan belong to the projects listed in the table above. If the two source projects are located elsewhere on the target machine, identify the corresponding checkouts again in the working session. Run-time configuration uses the kit's config file and the gateway URL.
 
-## Mục tiêu bàn giao
+## Handoff goal
 
-Trên một máy sạch, người dùng cài `voice-content-kit` và dùng `ai-cli-wrapper` cài cùng máy hoặc đã triển khai ở chỗ khác. Họ đưa URL, chủ đề, văn bản hoặc file Markdown cùng một template tự tạo. CLI tạo script và metadata, hoặc xuất MP4 với giọng và phụ đề đã chọn. Đổi endpoint cùng giao thức chỉ sửa cấu hình. Dùng gateway khác giao thức bằng cách đổi profile đã khai báo.
+On a clean machine, a user installs `voice-content-kit` and uses an `ai-cli-wrapper` installed on the same machine or already deployed elsewhere. They provide a URL, topic, text, or Markdown file together with a template they created. The CLI produces a script and metadata, or outputs an MP4 with the selected voice and captions. Changing the endpoint with the same protocol requires only a configuration edit. Using a gateway with a different protocol is done by switching to another declared profile.
 
-Triển khai trong repo Git mới `voice-content-kit`, có lockfile, CI, lịch sử thay đổi và quy trình phát hành riêng. Repo nguồn `../create-video-from-md/my-ai-news-video` cung cấp baseline và fixture để kiểm chứng từng phần. Từng PR trong repo mới chuyển một ranh giới service hoặc một đường chạy nhỏ, kiểm chứng bằng dữ liệu tham chiếu trước khi nối service tiếp theo. Luồng production hiện tại tiếp tục hoạt động trong thời gian triển khai. Tên package, lệnh CLI và cấu hình trong hai tài liệu là đề xuất.
+Implement in a new `voice-content-kit` Git repo with its own lockfile, CI, change history, and release process. The `../create-video-from-md/my-ai-news-video` source repo provides the baseline and fixtures to verify each part. Each PR in the new repo ports one service boundary or one small execution path, verified against reference data before the next service is connected. The current production flow keeps running during implementation. The package name, CLI commands, and configuration in the two documents are proposals.
 
-## Thứ tự và điều kiện bàn giao
+## Order and handoff conditions
 
-| Mốc | Phụ thuộc | Phạm vi | Điều kiện qua mốc |
+| Milestone | Depends on | Scope | Exit condition |
 |---|---|---|---|
-| M0. Đo baseline | Checkout hiện tại và wrapper | Fixture, contract gateway, đường dẫn, timing và định danh export | Có output tham chiếu, schema `slide-plan/v1` và số đo giới hạn thực tế |
-| M1. Sinh nội dung | M0 | Config, nguồn, template, AI adapter, artifact và CLI | Chạy template tự tạo qua wrapper, đổi URL bằng config và qua test mất phản hồi mà không gửi trùng |
-| M2. Sinh video | M1 | VieNeu, phụ đề, Remotion, resume | Lệnh headless tạo MP4 đúng thông số, timing và asset của từng run trong root ngoài repo |
-| M3. Cài trên máy sạch | M2 | Package, installer, tài liệu, smoke test | Cài đúng hai artifact có checksum, chạy cùng máy và qua mạng riêng, render fixture offline sau setup |
-| M4. Chuyển Voice UI và các mode cũ | M2 cho spike, M3 cho rollout | UI adapter, Frame, Tour, Ads, batch và export tương thích | UI có parity và rollback. Bật export riêng sau khi chứng minh lặp an toàn và giữ lịch cũ bằng fixture |
+| M0. Measure the baseline | Current checkout and wrapper | Fixtures, gateway contract, paths, timing, and export identifiers | Reference output, the `slide-plan/v1` schema, and measured real limits exist |
+| M1. Generate content | M0 | Config, sources, templates, AI adapter, artifacts, and CLI | A self-made template runs through the wrapper, the URL can be changed by config, and the lost-response test passes without duplicate sends |
+| M2. Render video | M1 | VieNeu, captions, Remotion, resume | A headless command produces an MP4 with the correct specs, with each run's timing and assets in a root outside the repo |
+| M3. Install on a clean machine | M2 | Package, installer, documentation, smoke test | Install the two checksummed artifacts, run on the same machine and over a private network, and render a fixture offline after setup |
+| M4. Migrate Voice UI and legacy modes | M2 for the spike, M3 for rollout | UI adapter, Frame, Tour, Ads, batch, and compatible export | The UI has parity and rollback. Enable export separately after proving safe repetition and preserving old schedules with fixtures |
 
-### M0. Đo baseline và kiểm tra tính khả thi
+### M0. Measure the baseline and check feasibility
 
-[Baseline M0 và lệnh tái hiện](../07-milestones/01-m0-baseline.md)
+[M0 baseline and reproduction commands](../07-milestones/01-m0-baseline.md)
 
-1. Chốt snapshot của checkout video và wrapper làm baseline theo commit hoặc hash, có danh sách thay đổi đang làm dở. Ghi fixture đủ cho text, một URL public, một template Slide và một template Frame. Fixture không chứa credential, dữ liệu cá nhân hay giọng chưa có quyền phân phối.
-2. Ghi danh sách artifact và trường bắt buộc của từng mode. Chụp thứ tự stage, thời lượng audio, cue phụ đề, kích thước MP4, caption/hashtag, style và cách đặt tên. Chọn một fixture Slide để kiểm tra theo nội dung và thông số media. Hash video chỉ dùng trong môi trường cùng phiên bản renderer và font.
-3. Đo prompt thực sau khi ghép template và URL, bao gồm ký tự/byte, JS output hoặc HTML trả về, thời gian tới event đầu/cuối, thông tin khi timeout và parallel. Dùng gateway demo để kiểm tra client, rồi một request thật ở wrapper workspace riêng để kiểm tra credential, model và giới hạn. Wrapper mặc định 120 giây, tối đa 1.800 giây theo config hiện tại. Pipeline cũ có thể chờ 3.600 giây cho stage dài. Nếu các fixture cần vượt giới hạn của wrapper, tách stage, giảm phần ví dụ theo budget hoặc thêm cấu hình server có trần và test cho trường hợp thật.
-4. Kiểm kê runtime trên hai máy dự kiến gồm Node, Python, FFmpeg/FFprobe, Chromium, Whisper.cpp, font, model TTS và thư mục cache. Đo một đoạn VieNeu CPU cho từng loại `model-default`, `preset` và `reference`. Nếu cần giọng Anh đầy đủ từ bản đầu, chạy spike với engine phù hợp và kiểm tra riêng cue phụ đề. Gắn kết quả với phiên bản model và engine.
-5. Kiểm kê nguồn và quyền phân phối của Remotion, model, font, asset template, nhạc/ảnh branding và model cache. Ghi rõ phần nào nhúng trong package, phần nào do operator cài trên máy. `ai-cli-wrapper` ở đường dẫn hiện tại có package và tarball nhưng checkout được cung cấp không có metadata Git. Chốt nguồn quản lý phiên bản của wrapper trước khi phát hành một bản phụ thuộc mới.
-6. Ghim schema và fixture `slide-plan/v1`, quy tắc ánh xạ scene → WAV → frame, số frame của intro/outro/khoảng nghỉ và quy ước đặt basename/legacy slug export. Ghi snapshot `/scheduler/suggestions` với store fixture và xác định fixture response `/logs` và `PIPELINE_RESULT` cho preview Studio lẫn đường trả MP4. Dùng dữ liệu cách ly trong spike.
+1. Freeze a snapshot of the video checkout and wrapper as the baseline by commit or hash, with a list of in-progress changes. Record enough fixtures for text, one public URL, one Slide template, and one Frame template. Fixtures contain no credentials, personal data, or voices without distribution rights.
+2. Record the list of artifacts and required fields for each mode. Capture the stage order, audio duration, subtitle cues, MP4 dimensions, caption/hashtag, style, and naming. Choose one Slide fixture to check by content and media specs. Use video hashes only within environments with the same renderer and font versions.
+3. Measure the actual prompt after combining template and URL, including characters/bytes, JS output or returned HTML, time to first/last event, information on timeout, and parallelism. Use the demo gateway to check the client, then one real request on a separate wrapper workspace to check credentials, model, and limits. The wrapper defaults to 120 seconds, up to 1,800 seconds under the current config. The old pipeline can wait 3,600 seconds for a long stage. If fixtures need to exceed the wrapper's limit, split the stage, reduce examples to the budget, or add a capped server configuration with a test for the real case.
+4. Inventory the runtime on the two planned machines, including Node, Python, FFmpeg/FFprobe, Chromium, Whisper.cpp, fonts, TTS models, and cache directories. Measure one VieNeu CPU segment for each of `model-default`, `preset`, and `reference`. If a full English voice is needed from the first version, run a spike with a suitable engine and check subtitle cues separately. Tie the results to model and engine versions.
+5. Inventory the sources and distribution rights of Remotion, models, fonts, template assets, branding music/images, and model cache. State which parts are embedded in the package and which the operator installs on the machine. `ai-cli-wrapper` at the current path has a package and tarball, but the provided checkout has no Git metadata. Settle the wrapper's version control source before releasing a new dependent version.
+6. Pin the `slide-plan/v1` schema and fixture, the scene → WAV → frame mapping rules, the frame counts of intro/outro/gaps, and the convention for export basename/legacy slug. Record a snapshot of `/scheduler/suggestions` with a fixture store, and define fixtures for the `/logs` and `PIPELINE_RESULT` responses for Studio preview and the MP4 return path. Use isolated data in the spike.
 
-### M1. Tách core và giao thức
+### M1. Split the core and protocol
 
-[Kết quả nghiệm thu M1](../07-milestones/02-m1-core.md)
+[M1 acceptance results](../07-milestones/02-m1-core.md)
 
-1. Trong repo Git `voice-content-kit` đã khởi tạo, thêm package ESM, khóa dependency, `bin`, package exports và một build thử có allowlist `files`. Thiết lập CI chạy unit/contract test và smoke từ tarball. Tách các contract khỏi entry point, lắp service ở `src/app/` và tạo context riêng cho mỗi run. Không dùng `process.chdir()` để đổi root giữa hai job trong cùng server.
-2. Viết schema cho config, template pack V1, request, event và artifact. Cố định precedence, validation path/symlink và giới hạn kích thước. `doctor` kiểm tra quyền ghi, file ref, template, binary, browser và khả năng truy cập gateway. Dùng ngữ cảnh config riêng cho mỗi test. `templates check` chỉ đọc, báo lỗi tới đúng trường/file.
-3. Chuyển source resolver thành bước độc lập. Hỗ trợ text/topic/file và URL http(s) public. Giữ kiểm tra URL và redirect của reader, thêm test cho DNS, giới hạn tốc độ/kích thước/thời gian và fallback Firecrawl. URL dẫn tới repo, video hoặc trang có đăng nhập sẽ vào adapter tương ứng khi được hỗ trợ. Trong app local, chỉ mở file từ root được cấp hoặc file người dùng chọn trong cơ chế nhập liệu đã cấu hình.
-4. Tách prompt assembly và kiểm tra đầu ra. Dùng schema có version, kiểm tra JSON có bao fence, báo lỗi trường cụ thể và có tối đa số vòng sửa đã cấu hình. Giữ source snapshot đầy đủ ở máy video. Nếu cần giảm prompt, báo phần đã lược và chỉ dùng nguồn đã xác thực. Xuất Markdown, plan và metadata qua atomic write.
-5. Cài hai adapter AI từ cùng interface. Ưu tiên wrapper JSON ở spike rồi thêm SSE với parse chunk, event cuối, timeout, abort và lỗi HTTP có provider/run ID. Test `429` và SSE `error: busy`, token sai, response quá lớn, hai transport và reverse-proxy prefix. Với ca ngắt trước `run.started`, sau `run.started`, và sau khi provider hoàn tất nhưng trước khi nhận kết quả, đếm số lần gọi provider. Kết quả nghiệm thu là attempt được giữ, `resume` không gửi lặp ở `dispatch_unknown`, chỉ commit plan sau tín hiệu hoàn tất đúng adapter và schema pass.
-6. Nối CLI `init`, `templates list/check`, `generate`, `status` và manifest lưu run. Đảm bảo `generate` chạy khi chưa cài TTS/Chromium. Thêm fixture template tự tạo đi từ text đến metadata, và URL tới cùng artifact. Gate kiểm tra CLI ở thư mục khác repo và cấu hình dùng path có dấu cách hoặc ký tự tiếng Việt.
+1. In the initialized `voice-content-kit` Git repo, add an ESM package, locked dependencies, `bin`, package exports, and a trial build with a `files` allowlist. Set up CI to run unit/contract tests and a smoke test from the tarball. Split the contracts from the entry point, assemble services in `src/app/`, and create a separate context for each run. Do not use `process.chdir()` to switch roots between two jobs in the same server.
+2. Write schemas for config, template pack V1, request, event, and artifact. Fix precedence, path/symlink validation, and size limits. `doctor` checks write permission, file refs, templates, binaries, the browser, and gateway reachability. Use a separate config context for each test. `templates check` is read-only and reports errors down to the exact field/file.
+3. Turn the source resolver into an independent step. Support text/topic/file and public http(s) URLs. Keep the reader's URL and redirect checks, and add tests for DNS, rate/size/time limits, and Firecrawl fallback. URLs leading to a repo, video, or login page go to the corresponding adapter when supported. In the local app, only open files from a granted root or files the user selects through the configured input mechanism.
+4. Separate prompt assembly and output validation. Use a versioned schema, check fenced JSON, report specific field errors, and have a configured maximum number of repair rounds. Keep the full source snapshot on the video host. If the prompt must be shortened, report what was cut and use only validated sources. Write Markdown, plan, and metadata with atomic writes.
+5. Implement two AI adapters behind the same interface. Prioritize wrapper JSON in the spike, then add SSE with chunk parsing, final event, timeout, abort, and HTTP errors carrying provider/run IDs. Test `429` and SSE `error: busy`, a wrong token, an oversized response, both transports, and a reverse-proxy prefix. For disconnects before `run.started`, after `run.started`, and after the provider finishes but before the result arrives, count provider calls. The acceptance result is that the attempt is kept, `resume` does not resend on `dispatch_unknown`, and a plan is committed only after the adapter's correct completion signal and a schema pass.
+6. Wire up the `init`, `templates list/check`, `generate`, `status` CLI and the run manifest. Ensure `generate` works without TTS/Chromium installed. Add a self-made template fixture that goes from text to metadata, and from URL to the same artifact. The gate checks the CLI in a directory outside the repo and a config that uses paths with spaces or Vietnamese characters.
 
-### M2. Giọng, phụ đề, render headless và phục hồi
+### M2. Voice, captions, headless render, and recovery
 
-[Kết quả nghiệm thu M2](../07-milestones/03-m2-video.md)
+[M2 acceptance results](../07-milestones/03-m2-video.md)
 
-1. Bọc VieNeu batch runner đang có. Nhận profile đã validate, sinh JSONL và đọc WAV theo từng đoạn. Tách thời gian đo, concat, loudness và cache hiện có ra khỏi file CLI. Model mặc định, preset và audio ref là ba đường riêng. Test ref không tồn tại, ref đổi nhưng tên file giữ nguyên, đổi engine/ngôn ngữ, audio im lặng và metadata timing sai. Lỗi ngôn ngữ chưa hỗ trợ xuất hiện ở preflight.
-2. Dùng `ffmpeg` và `ffprobe` đã resolve từ config/PATH. Thay cách tạo `temp` dùng chung bằng thư mục tạm theo run. Khi bật word captions, cài model aligner có phiên bản qua bước setup, ghi cache ngoài run. Với caption dịch hoặc phân bố theo đoạn, metadata đánh dấu timing xấp xỉ. Tắt captions vẫn phải giữ timing voice cho renderer.
-3. Tách composition Slide thành entry point đóng gói. Dùng props cuối và catalog asset theo run. Test thiếu timing, cue bắt buộc, asset và kích thước không hỗ trợ. Kiểm tra độ chính xác cue và timeline tại các mốc đã chốt M0 bằng fixture có intro, outro và khoảng nghỉ. Render hai run có asset trùng tên nhưng nội dung khác. Dùng bundle và cache có khóa theo phiên bản renderer/template.
-4. Cài stage runner cho `generate`, `run`, `render`, `resume`. Hai process resume cùng ID chỉ có một owner. Commit checkpoint sau validation và giữ snapshot của run khi resume. Cùng plan hợp lệ thì không gọi AI lại. Một rerun đổi ref chỉ chạy lại voice, captions và render. Đổi style chỉ chạy lại render khi narration/timing khớp. Test riêng `dispatch_unknown` và rerun được xác nhận, kể cả adapter không trả được request ID.
-5. Nghiệm thu hai process chung cache key, hai exporter tranh cùng đích, và dừng giữa lúc ghi cache hoặc MP4. Khóa qua process, thu hồi owner đã chết, staging và commit atomic phải đảm bảo không có file dở hoặc artifact của run lẫn vào nhau. Giới hạn AI/TTS/render độc lập, tôn trọng capacity của wrapper và kiểm tra shutdown/cancel.
+1. Wrap the existing VieNeu batch runner. Accept a validated profile, generate JSONL, and read a WAV per segment. Split the existing timing measurement, concat, loudness, and cache out of the CLI file. Default model, preset, and audio ref are three separate paths. Test a nonexistent ref, a ref whose content changes but whose filename stays the same, an engine/language change, silent audio, and wrong timing metadata. Unsupported language errors surface at preflight.
+2. Use `ffmpeg` and `ffprobe` resolved from config/PATH. Replace the shared `temp` creation with a per-run temporary directory. When word captions are enabled, install a versioned aligner model through a setup step and write the cache outside the run. For translated or segment-distributed captions, metadata marks the timing as approximate. Turning captions off must still keep voice timing for the renderer.
+3. Split the Slide composition into a packaged entry point. Use final props and a per-run asset catalog. Test missing timing, required cues, assets, and unsupported sizes. Check cue and timeline accuracy at the M0 marks with a fixture that has an intro, outro, and gaps. Render two runs with same-named assets of different content. Use a bundle and cache keyed by renderer/template version.
+4. Implement the stage runner for `generate`, `run`, `render`, `resume`. Two processes resuming the same ID have only one owner. Commit checkpoints after validation and keep the run's snapshot on resume. The same valid plan does not call AI again. A rerun that changes the ref reruns only voice, captions, and render. A style change reruns only render when narration/timing match. Separately test `dispatch_unknown` and confirmed reruns, including an adapter that cannot return a request ID.
+5. Verify two processes sharing a cache key, two exporters competing for the same destination, and a stop while writing the cache or MP4. Cross-process locks, reclaiming dead owners, staging, and atomic commit must ensure there are no partial files and no artifacts mixed between runs. AI/TTS/render limits are independent, respect the wrapper's capacity, and check shutdown/cancel.
 
-Xác nhận lần lượt từng đoạn đường trong repo mới. Chạy `SourceService` và `TemplateService` với fixture dữ liệu, sau đó cho `GenerationService` tạo plan qua wrapper. Chạy `VoiceService` trực tiếp từ một plan đã chốt để kiểm tra WAV. Dùng WAV đó để kiểm tra `CaptionService`, rồi dùng plan/WAV/cue đã lưu để render Remotion. Sau khi từng service qua kiểm tra, mới chạy cùng ca thử xuyên từ URL tới MP4. Baseline và lệnh tái hiện đi cùng từng PR để review phần thay đổi cụ thể.
+Confirm each leg of the path in the new repo in turn. Run `SourceService` and `TemplateService` with data fixtures, then have `GenerationService` create a plan through the wrapper. Run `VoiceService` directly from a committed plan to check the WAV. Use that WAV to check `CaptionService`, then use the saved plan/WAV/cues to render with Remotion. Only after each service passes, run the same end-to-end case from URL to MP4. The baseline and reproduction commands go with each PR so the specific change can be reviewed.
 
-### M3. Đóng gói và hướng dẫn cài trên máy mới
+### M3. Package and document setup on a new machine
 
-[Hướng dẫn cài](../../01-setup/05-install-release.md) · [Kết quả nghiệm thu M3](../07-milestones/04-m3-release.md)
+[Setup guide](../../01-setup/05-install-release.md) · [M3 acceptance results](../07-milestones/04-m3-release.md)
 
-1. Tạo tarball Node bằng `npm pack` từ package đã build. Kiểm kê Python helper, template mẫu, schema, renderer entry point, font và asset runtime. Playwright, Whisper wrapper và font dùng khi chạy phải nằm trong package hoặc installer theo capability, kể cả khi hiện ở `devDependencies`. Xác nhận với package directory chỉ đọc, prefix và cache mới, ngoài checkout và không có manifest generated từ máy cũ.
-2. Dùng bản kit Python hiện có qua `kit.sh build`. Cố định bản phân phối wrapper và lockfile đã nghiệm thu. Bổ sung recipe wheel nếu deployment cần pip hoặc registry nội bộ. Wrapper riêng có CLI provider, auth và workspace của host gateway. Máy video cài venv media riêng cho VieNeu, FFmpeg/FFprobe và Chromium. Whisper và model là tùy chọn setup theo profile.
-3. Ghim phiên bản/nguồn cài theo capability `generate`, TTS, captions và render. Cài từ đúng hai artifact có checksum trên macOS Apple Silicon và Linux x86_64 CPU nếu công bố hỗ trợ cả hai. Windows qua WSL2 nghiệm thu riêng. Chạy `generate` trước khi cài media. Sau setup, tắt mạng rồi render fixture cục bộ. Ghi lệnh, log `doctor` và thông số MP4 cho từng máy.
-4. Viết và chạy recipe hai package cùng máy và gateway máy khác qua TLS proxy hoặc tunnel. Test đổi base URL có prefix, xác thực bằng workspace/model đã cấu hình và request từ máy video không có CLI provider. Chốt hết slot JSON/SSE và timeout client/proxy/provider. Máy gateway không có quyền đọc file nguồn local của máy video. Kiểm tra token chỉ ở server hoặc CLI.
+1. Create the Node tarball with `npm pack` from the built package. Inventory the Python helpers, sample templates, schemas, renderer entry points, fonts, and runtime assets. Playwright, the Whisper wrapper, and fonts used at run time must be in the package or installer according to capability, even if they are currently in `devDependencies`. Verify with a read-only package directory, a new prefix and cache, outside a checkout, and without manifests generated on the old machine.
+2. Use the existing Python kit through `kit.sh build`. Fix the verified wrapper distribution and lockfile. Add a wheel recipe if a deployment needs pip or an internal registry. The separate wrapper has its own provider CLI, auth, and workspace on the gateway host. The video host installs its own media venv for VieNeu, FFmpeg/FFprobe, and Chromium. Whisper and models are optional setup by profile.
+3. Pin install versions/sources per capability: `generate`, TTS, captions, and render. Install from exactly two checksummed artifacts on macOS Apple Silicon and Linux x86_64 CPU if support for both is announced. Windows through WSL2 is verified separately. Run `generate` before installing media. After setup, turn off the network and render a local fixture. Record the commands, `doctor` log, and MP4 specs for each machine.
+4. Write and run recipes for both packages on the same machine, and for a gateway on another machine through a TLS proxy or tunnel. Test changing to a base URL with a prefix, authentication with the configured workspace/model, and requests from a video host without a provider CLI. Cover JSON/SSE slot exhaustion and client/proxy/provider timeouts. The gateway host has no permission to read the video host's local source files. Check that tokens stay only on the server or CLI.
 
-### M4. Chuyển Voice UI và workflow đang chạy
+### M4. Migrate Voice UI and running workflows
 
-[Adapter, fixture và trạng thái nghiệm thu M4](../07-milestones/05-m4-legacy-integration.md)
+[Adapter, fixtures, and M4 acceptance status](../07-milestones/05-m4-legacy-integration.md)
 
-1. Bật adapter `/pipeline` theo workspace thử. Ghim engine lúc nhận job, để tắt cờ chỉ đổi đường đi của job mới. Replay A–Z, manual, batch và `/stop` qua fixture. Kiểm tra `/logs`, `PIPELINE_RESULT`, reconnect, lỗi từng stage, hai job đồng thời, kết quả trả Studio và đường tải/xem MP4 Slide. Chỉ bật mặc định khi có parity và xác minh rollback khi đang có job.
-2. Frame chuyển bằng manifest adapter, giữ dependency `assetTemplate`, layout/readability, audio mix và rule outro. Đóng gói hoặc cho phép rõ JS/asset đã khai báo, chạy offline với một Frame thường và một template có rule riêng. So hình ở mốc chuyển cảnh, đo tiếng/cue, kiểm dọn staging khi hủy và chỉ xuất sau khi media hợp lệ. Tour giữ pipeline HTML/camera và bbox. Ads giữ profile giọng và composition. Mixed/stickman/algo giữ schema riêng. Manim và batch chuyên biệt giữ entry point cũ tới khi fixture parity qua.
-3. Hỗ trợ đọc thư mục nội dung cũ và các biến thể `vi`/`en` ở chế độ chỉ đọc trước. Nếu cần chuyển dữ liệu, công cụ migration có `--dry-run`, ghi tới root mới, so sánh mapping artifact/slug/metadata và mở plan cũ qua compatibility adapter. Mọi migration theo patch release có biên bản, lựa chọn rollback và backup output dùng chung.
-4. Giữ checkout, port, store và flow Orca 17:30 hiện tại trong rollout. Nghiệm thu exporter với store/publisher giả cho TikTok, Instagram, Threads và YouTube. Case bắt buộc gồm hai video trùng slug khác ngày, bản `vi`/`en`, export cùng artifact hai lần, hai exporter song song, tiến trình chết giữa ghi metadata và commit, và lịch `scheduled`/`uncertain`. Snapshot đề xuất trước/sau phải giữ các video đã xử lý ngoài đề xuất, kiểm tra đúng `title*.md`, không đổi mtime khi export lặp và payload vẫn `postNow: false`. Tắt UI rollout hoặc export rồi xác minh đọc lại lịch cũ. Chỉ bật export thật sau nghiệm thu riêng cho workspace chọn dùng.
+1. Enable the `/pipeline` adapter for a trial workspace. Pin the engine when a job is accepted, so that turning the flag off changes the path only for new jobs. Replay A–Z, manual, batch, and `/stop` through fixtures. Check `/logs`, `PIPELINE_RESULT`, reconnect, per-stage errors, two concurrent jobs, results returned to Studio, and the Slide MP4 download/view path. Enable by default only once there is parity and rollback is verified while jobs are in flight.
+2. Frame migrates through a manifest adapter, keeping the `assetTemplate` dependency, layout/readability, audio mix, and outro rules. Package or explicitly allow the declared JS/assets, and run offline with one regular Frame and one template with its own rules. Compare images at transition marks, measure audio/cues, check staging cleanup on cancel, and export only after the media is valid. Tour keeps the HTML/camera and bbox pipeline. Ads keeps the voice profile and composition. Mixed/stickman/algo keep their own schemas. Manim and specialized batch keep the old entry points until fixture parity passes.
+3. First support reading old content directories and the `vi`/`en` variants in read-only mode. If data must be moved, the migration tool has `--dry-run`, writes to a new root, compares the artifact/slug/metadata mapping, and opens old plans through a compatibility adapter. Every patch-release migration has a record, a rollback option, and a backup of shared output.
+4. Keep the current checkout, port, store, and Orca 17:30 flow during rollout. Verify the exporter with fake stores/publishers for TikTok, Instagram, Threads, and YouTube. Mandatory cases include two videos with the same slug on different days, `vi`/`en` versions, exporting the same artifact twice, two parallel exporters, a process dying between writing metadata and commit, and `scheduled`/`uncertain` schedules. Before/after suggestion snapshots must keep already processed videos out of suggestions, check the correct `title*.md`, leave mtime unchanged on repeated export, and keep the payload at `postNow: false`. Turn off the UI rollout or export, then verify the old schedule reads back. Enable real export only after separate acceptance for the workspace chosen to use it.
 
-## Luồng nghiệm thu đề xuất
+## Proposed acceptance flow
 
-Ví dụ lệnh mục tiêu cho bản đóng gói, chạy từ thư mục dữ liệu của người dùng.
+Example target commands for the packaged build, run from the user's data directory.
 
 ```bash
 shasum -a 256 -c SHA256SUMS
@@ -109,36 +109,36 @@ contentkit run --config ./my-content/contentkit.yaml --template-path ./my-conten
 contentkit resume --config ./my-content/contentkit.yaml --run-id RUN_ID
 ```
 
-URL trong ví dụ là placeholder. Acceptance dùng một URL public do nhóm chọn làm fixture, có nguồn ổn định hoặc HTTP fixture server cho CI. Nội dung thật dùng đúng workspace, token và giới hạn đã cấu hình trên wrapper. Smoke có cả template mẫu lẫn template tự viết, không cần mở UI khi chạy CLI.
+The URL in the example is a placeholder. Acceptance uses a public URL chosen by the team as a fixture, with a stable source, or an HTTP fixture server for CI. Real content uses the workspace, token, and limits configured on the wrapper. The smoke test covers both a sample template and a hand-written one, with no need to open the UI when running the CLI.
 
-| Nhóm | Bằng chứng cần giữ |
+| Group | Evidence to keep |
 |---|---|
-| Cài mới | Log install từ tarball/kit, `doctor` pass, output run ở thư mục trống ngoài repo, cùng phiên bản trên hai máy |
-| Input/template | URL có provenance, text/topic/file được xử lý đúng, một template tự viết chạy chỉ bằng config, template sai bị chặn trước AI |
-| Gateway | Hai base URL cùng giao thức, switching sang gateway cũ bằng config, remote không có shared filesystem, 401/403/422/429, timeout và SSE thiếu event kết thúc được phân loại đúng |
-| Giọng/phụ đề | WAV và MP4 tiếng Việt với preset và ref riêng, cue khớp timing đã đo, ngôn ngữ không hỗ trợ fail ở preflight, caption tắt/word/segment xuất đúng |
-| Render | MP4 có hai track đã kiểm tra, path có dấu cách, asset/font ổn định, batch không cần UI hoặc Edge và các render đồng thời không trộn dữ liệu |
-| Khôi phục | Tắt giữa stage rồi resume, lỗi TTS giữ plan hợp lệ, token không rò vào log, retry không nhân đôi artifact, export lại không tạo đề xuất đăng trùng |
-| Tích hợp | Voice UI legacy và batch qua cờ rollout, các fixture Slide/Frame/Tour/Ads pass, lịch đã xác nhận của workspace hiện tại vẫn đọc được |
+| Fresh install | Install log from tarball/kit, `doctor` pass, run output in an empty directory outside the repo, same version on both machines |
+| Input/template | URL with provenance, text/topic/file handled correctly, a hand-written template runs with config only, a wrong template is blocked before AI |
+| Gateway | Two base URLs with the same protocol, switching to the old gateway by config, remote has no shared filesystem, 401/403/422/429, timeout and SSE missing its final event are classified correctly |
+| Voice/captions | Vietnamese WAV and MP4 with a preset and a custom ref, cues match the measured timing, unsupported language fails at preflight, captions off/word/segment output correctly |
+| Render | MP4 with two verified tracks, paths with spaces, stable assets/fonts, batch needs no UI or Edge and concurrent renders do not mix data |
+| Recovery | Kill mid-stage then resume, a TTS error keeps the valid plan, no token leaks into logs, retry does not duplicate artifacts, re-export does not create duplicate publishing suggestions |
+| Integration | Legacy Voice UI and batch through the rollout flag, Slide/Frame/Tour/Ads fixtures pass, confirmed schedules of the current workspace remain readable |
 
-## Việc kiểm tra trong đợt điều tra
+## Checks done during the investigation
 
-- Đã đọc đường đi từ `POST /pipeline` qua `gen-pipeline.mjs`, các stage giọng/phụ đề và hai đường render. Đã kiểm tra cấu trúc kit tarball tại wrapper và chạy 11 bài kiểm thử hiện có của wrapper. Các bài đều qua, có một cảnh báo deprecation của Starlette TestClient.
-- Kết quả triển khai sau đợt điều tra nằm trong [M0](../07-milestones/01-m0-baseline.md), [M1](../07-milestones/02-m1-core.md), [M2](../07-milestones/03-m2-video.md) và [M3](../07-milestones/04-m3-release.md).
-- Mốc đầu giả định bản phân phối dùng nội bộ, template mẫu V1 dùng layout đã đăng ký và tiếng Việt là cấu hình đầu tiên được nghiệm thu. Nếu cần cho người dùng tự tải HTML/JS hoặc cần tiếng Anh cùng ngày phát hành, đưa hai capability này vào spike M0 để định lượng trước khi khóa phạm vi M1–M2.
+- Read the path from `POST /pipeline` through `gen-pipeline.mjs`, the voice/caption stages, and the two render paths. Checked the structure of the tarball kit in the wrapper and ran the wrapper's 11 existing tests. All passed, with one Starlette TestClient deprecation warning.
+- The implementation results after the investigation are in [M0](../07-milestones/01-m0-baseline.md), [M1](../07-milestones/02-m1-core.md), [M2](../07-milestones/03-m2-video.md), and [M3](../07-milestones/04-m3-release.md).
+- The first milestone assumes internal distribution, a V1 sample template using a registered layout, and Vietnamese as the first verified configuration. If users need to load their own HTML/JS, or English is needed on the same release day, add these two capabilities to the M0 spike to quantify them before locking the M1–M2 scope.
 
-## Theo dõi phát hiện review
+## Review finding tracking
 
-| Review | Mốc phải qua |
+| Review | Milestone gate |
 |---|---|
-| F01 · P0 | M1 chứng minh `dispatch_unknown` không tự gọi lại, M2 kiểm tra `resume` giữ nguyên chính sách |
-| F02 · P0 | M4 chứng minh bàn giao MP4 lặp an toàn và khớp metadata trước khi bật export |
-| F03 · P0 | M2 chốt timing và asset theo run, M3 chứng minh từ tarball trên máy sạch |
-| F04 · P1 | M0 đo workload, M1 kiểm tra lỗi adapter, M3 kiểm tra đường truyền hai máy |
-| F05 · P1 | M3 xác nhận dependency và smoke từ đúng hai artifact phân phối |
-| F06 · P1 | M0/M1 khóa schema, ID, snapshot template và path, M4 giữ dependency Frame |
-| F07 · P1 | M2 xác nhận ba loại voice profile và cue sau khi xử lý WAV cuối |
-| F08 · P1 | M4 kiểm tra Frame offline, parity media, hủy và staging |
-| F09 · P1 | M2 kiểm tra khóa qua process và cache, M4 kiểm tra khóa export ở scheduler |
+| F01 · P0 | M1 proves `dispatch_unknown` does not call again on its own; M2 checks that `resume` keeps the same policy |
+| F02 · P0 | M4 proves repeat-safe MP4 handoff with matching metadata before export is enabled |
+| F03 · P0 | M2 settles per-run timing and assets; M3 proves it from the tarball on a clean machine |
+| F04 · P1 | M0 measures the workload, M1 checks adapter errors, M3 checks the two-machine transport |
+| F05 · P1 | M3 confirms dependencies and smoke from exactly two distributed artifacts |
+| F06 · P1 | M0/M1 lock the schema, IDs, template snapshot, and paths; M4 keeps Frame dependencies |
+| F07 · P1 | M2 confirms the three voice profile types and cues after processing the final WAV |
+| F08 · P1 | M4 checks offline Frame, media parity, cancel, and staging |
+| F09 · P1 | M2 checks cross-process locks and cache; M4 checks the export lock in the scheduler |
 
-M0 có thể bắt đầu bằng fixture. Các mục trên là điều kiện nghiệm thu triển khai. [Review độc lập](../../08-reviews/01-2026-12-03-portable-kit-design.md)
+M0 can start with fixtures. The items above are implementation acceptance conditions. [Independent review](../../08-reviews/01-2026-12-03-portable-kit-design.md)

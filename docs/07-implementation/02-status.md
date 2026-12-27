@@ -1,5 +1,5 @@
 ---
-title: Trạng thái triển khai Voice Content Kit
+title: Voice Content Kit implementation status
 type: reference
 audience: [dev]
 sources:
@@ -25,89 +25,95 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Trạng thái triển khai Voice Content Kit
+# Voice Content Kit implementation status
 
-Bảng đầu tóm tắt năng lực. Mục "Nhật ký task" ghi commit, môi trường và bằng chứng của từng task.
+The first table summarizes capabilities. The "Task log" section records each task's commit, environment, and evidence.
 
-| Mốc hoặc năng lực | Trạng thái | Bằng chứng và phạm vi |
+| Milestone or capability | Status | Evidence and scope |
 |---|---|---|
-| M0: baseline | Đã ghi bằng chứng | [Snapshot, contract và fixture](07-milestones/01-m0-baseline.md). |
-| M1: nội dung | Đã kiểm core | [Nghiệm thu M1](07-milestones/02-m1-core.md) ghi schema, Gateway và CLI. |
-| M2: Slide | Đã kiểm render headless | [Nghiệm thu M2](07-milestones/03-m2-video.md) ghi tiếng Việt, timing và MP4. |
-| M3: gói phát hành | Đã thử bản đóng gói | [Nghiệm thu M3](07-milestones/04-m3-release.md) và [OrbStack ARM64](07-milestones/06-ubuntu-arm64-acceptance.md) ghi môi trường kiểm. |
-| M4: tích hợp legacy | Đạt ở fixture theo phạm vi đã ghi | [Nghiệm thu M4](07-milestones/05-m4-legacy-integration.md) ghi bridge, export và các mục rollout còn mở. |
-| Content Studio V1 | Đã triển khai, nghiệm thu bằng fixture | V01 đến V13 gồm thu thập nguồn, chống trùng, đối soát AI, receipt và cleanup. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB. [Đặc tả V1](../06-specs/01-voice-kit-v1.md) |
-| Chibi cho Slide và HTML Tour | Đã kiểm trong checkout | macOS, 90 bài kiểm thử và cài thử tarball. MP4 dọc có giọng VieNeu, khung nhấn đổi theo lời đọc. [Cách sinh nội dung Slide](../01-setup/04-prepare-media.md#slide-có-chibi) · [Cách sinh nội dung HTML Tour](../01-setup/04-prepare-media.md#html-tour-có-chibi) |
-| So hình với Voice UI gốc (V15) | Đã kiểm và merge qua `78a0b2e` | Slide, HTML Tour, `repo-frame` và 28 pack thư viện Frame được so với ảnh mẫu legacy `87f26b2` bằng SSIM, ngưỡng 0,90 mỗi frame. [Kế hoạch và sai khác](05-tasks/02-ui-parity-and-chibi.md) · [Kết quả trên `anhnq-sv`](07-milestones/07-ui-parity-anhnq-sv.md) · [Ảnh mẫu](../02-architecture/05-video-layout.md#ảnh-mẫu-để-so-hình-với-voice-ui-gốc) |
-| Vùng presenter của Chibi (V16) | Đã kiểm và merge qua `78a0b2e` | Chibi đứng ở dải đáy y 1536–1920 trên cả bốn renderer, trỏ vào hộp đo được của phần tử, và trang lấn vào dải này bị chặn với `layout_violation`. Pack thư viện chỉ bật Chibi khi khai báo `presenterZone`. [Cách dùng](../02-architecture/05-video-layout.md#vùng-presenter-của-chibi) |
-| Chibi cho Frame | Đã kiểm trong checkout và tarball | macOS, 108 bài kiểm thử và smoke tarball (`113 files`). Hỗ trợ mẫu 3 nhịp và A/B 3 pose đồng bộ theo cue lời đọc. [Cách sinh nội dung Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |
+| M0: baseline | Evidence recorded | [Snapshot, contract, and fixtures](07-milestones/01-m0-baseline.md). |
+| M1: content | Core verified | [M1 acceptance](07-milestones/02-m1-core.md) records the schema, Gateway, and CLI. |
+| M2: Slide | Headless render verified | [M2 acceptance](07-milestones/03-m2-video.md) records Vietnamese, timing, and MP4. |
+| M3: release package | Packaged build tested | [M3 acceptance](07-milestones/04-m3-release.md) and [OrbStack ARM64](07-milestones/06-ubuntu-arm64-acceptance.md) record the test environments. |
+| M4: legacy integration | Passed on fixtures within the recorded scope | [M4 acceptance](07-milestones/05-m4-legacy-integration.md) records the bridge, export, and the rollout items still open. |
+| Content Studio V1 | Deployed, verified with fixtures | V01 through V13 cover source collection, dedup, AI reconciliation, receipts, and cleanup. Still to verify: switching real AI accounts and restoring media files, profiles, and the DB together. [V1 specification](../06-specs/01-voice-kit-v1.md) |
+| Chibi for Slide and HTML Tour | Verified in the checkout | macOS, 90 tests and a trial tarball install. Vertical MP4 with VieNeu voice; the highlight frame follows the narration. [How to generate Slide content](../01-setup/04-prepare-media.md#slide-with-chibi) · [How to generate HTML Tour content](../01-setup/04-prepare-media.md#html-tour-with-chibi) |
+| Visual comparison with the original Voice UI (V15) | Verified and merged via `78a0b2e` | Slide, HTML Tour, `repo-frame`, and the 28 Frame library packs are compared with legacy `87f26b2` reference images using SSIM, threshold 0.90 per frame. [Plan and differences](05-tasks/02-ui-parity-and-chibi.md) · [Results on `anhnq-sv`](07-milestones/07-ui-parity-anhnq-sv.md) · [Reference images](../02-architecture/05-video-layout.md#golden-frames-for-comparison-with-the-original-voice-ui) |
+| Chibi presenter zone (V16) | Verified and merged via `78a0b2e` | Chibi stands in the bottom band y 1536–1920 on all four renderers and points at the element's measured box, and a page that intrudes into this band is blocked with `layout_violation`. A library pack enables Chibi only when it declares `presenterZone`. [Usage](../02-architecture/05-video-layout.md#chibi-presenter-zone) |
+| Chibi for Frame | Verified in the checkout and tarball | macOS, 108 tests and a tarball smoke test (`113 files`). Supports the 3-beat template and the A/B 3-pose template synchronized to the narration cues. [How to generate Frame content with Chibi](../01-setup/04-prepare-media.md#frame-with-chibi) |
 
-Khi cập nhật trạng thái, dẫn tới ca nghiệm thu, môi trường chạy và merge SHA tương ứng.
+When you update the status, link to the acceptance case, the run environment, and the corresponding merge SHA.
 
-## Nhật ký task
+## Task log
 
-| `taskId` | Trạng thái | Spec SHA | Merge SHA | Môi trường kiểm | Bằng chứng |
+| `taskId` | Status | Spec SHA | Merge SHA | Test environment | Evidence |
 |---|---|---|---|---|---|
-| [`V01`](06-archive/01-V01.md) | đã nghiệm thu | `2d53471` | `5bda30e` | macOS, Node v25.9.0 (`npm test`) | 40/40 pass (`V01-A01`–`V01-A04` + hồi quy), [tests/v01-cli-contract.test.mjs](../../tests/v01-cli-contract.test.mjs) |
-| [`V02`](06-archive/02-V02.md) | đã nghiệm thu | `2d53471` | `f45b55b` | macOS, Node v25.9.0 (`npm test`) | 52/52 pass (`V02-A01`–`V02-A05` / `VCK-A03` + hồi quy), [tests/v02-ai-reconcile.test.mjs](../../tests/v02-ai-reconcile.test.mjs) |
-| [`V03`](06-archive/03-V03.md) | đã nghiệm thu | `2d53471` | `0d48188` | macOS, Node v25.9.0 (`npm test`) | 46/46 pass (`V03-A01`–`V03-A05` / `VCK-A01` HTTP/RSS), [tests/v03-collect.test.mjs](../../tests/v03-collect.test.mjs) |
-| [`V04`](06-archive/04-V04.md) | đã nghiệm thu | `2d53471` | `f082f73` | macOS, Node v25.9.0 (`npm test`) | 60/60 pass (`V04-A01`–`V04-A05` / `VCK-A02` + hồi quy), [tests/v04-dedup-history.test.mjs](../../tests/v04-dedup-history.test.mjs) |
-| [`V05`](06-archive/05-V05.md) | đã nghiệm thu | `2d53471` | `eaf04f7` | macOS, Node v25.9.0 (`npm test`, Remotion + `ffmpeg`/`ffprobe` + `flock`) | 77/77 pass (`V05-A01`–`V05-A05` / `VCK-A04` + hồi quy), [tests/v05-render-artifact.test.mjs](../../tests/v05-render-artifact.test.mjs) |
-| [`V06`](06-archive/06-V06.md) | đã nghiệm thu | `2d53471` | `6c61ec5` | macOS, Node v25.9.0 (`npm test`) | 83/83 pass (`V06-A01`–`V06-A05` / `VCK-A05` + hồi quy), [tests/v06-cleanup.test.mjs](../../tests/v06-cleanup.test.mjs) |
-| [`V08`](06-archive/07-V08.md) | đã nghiệm thu | `2d53471` | `7fedddc` | macOS, Node v25.9.0 (`npm test`) | 65/65 pass (`V08-A01`–`V08-A04` + hồi quy), [tests/v08-github-trending.test.mjs](../../tests/v08-github-trending.test.mjs) |
-| [`V09`](06-archive/08-V09.md) | đã nghiệm thu | `2d53471` | `4c79cb1` | macOS, Node v25.9.0 (`npm test`) | 71/71 pass (`V09-A01`–`V09-A04` + hồi quy), [tests/v09-news-collectors.test.mjs](../../tests/v09-news-collectors.test.mjs) |
-| [`V10`](06-archive/09-V10.md) | đã nghiệm thu | `2d53471` | `6e66b94` | macOS, `npm test` và `npm run test:pack`, review độc lập APPROVE | 86/86 pass. `V10-A01`–`V10-A04` kiểm camera legacy `87f26b2`, media offline, asset thiếu và hủy/resume với Chromium thật. Tarball chỉ đọc bundle được cả Slide và Tour. [Ca nghiệm thu](../../tests/v10-html-tour.test.mjs) · [Hướng dẫn Tour](../01-setup/04-prepare-media.md#render-html-tour-từ-snapshot) |
-| [`V12`](06-archive/11-V12.md) | đã nghiệm thu | `2d53471` | `407f877` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 95/95 pass và smoke tarball đạt. `V12-A01`–`V12-A04` kiểm render Ads offline, profile `ads-default`, bố cục, preflight và hủy/resume. [Ca nghiệm thu](../../tests/v12-ads-renderer.test.mjs) · [Hướng dẫn Ads](../01-setup/04-prepare-media.md#render-ads-và-profile-ads-default) |
-| [`V11`](06-archive/12-V11.md) | đã nghiệm thu | `2d53471` | `31fd60f` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 102/102 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 107 files). `V11-A01`–`V11-A04` kiểm render Frame offline, phụ thuộc pack, ưu tiên asset theo `assetsDir`, trộn BGM/SFX, ghép outro khớp frame và hủy/resume. [Ca nghiệm thu](../../tests/v11-frame-renderer.test.mjs) · [Hướng dẫn Frame](../01-setup/04-prepare-media.md) |
-| [`V13`](06-archive/13-V13.md) | đã nghiệm thu | `2d53471` | `d4dc1ec` | macOS, Node v25.9.0, `npm test` và `npm run test:pack`, review độc lập APPROVE | 108/108 pass và smoke tarball đạt (`voice-content-kit-0.1.0.tgz`, 113 files). `V13-A01`–`V13-A05` kiểm sinh nội dung và render Frame có chibi 3 nhịp/A-B 3 pose, đồng bộ pose/highlight <= 1 frame, preflight, đổi riêng palette và hồi quy Slide/HTML Tour/Frame thường. [Ca nghiệm thu](../../tests/v13-frame-chibi.test.mjs) · [Hướng dẫn Frame có chibi](../01-setup/04-prepare-media.md#frame-có-chibi) |
-| [`V07`](06-archive/14-V07.md) | đã nghiệm thu trên môi trường thử | `ef7ac5c` | `c7a7a66` | macOS, Node v25.9.0 và Ubuntu 24.04 ARM64 thử nghiệm, Node v24.18.1 | 115 pass, một ca Linux skip trên macOS. Ubuntu chạy đủ 8/8 ca V07 với Chromium và Bubblewrap, gồm khóa S03, giới hạn trước DNS, fallback RSS và giữ nội dung Unicode. [Ca nghiệm thu](../../tests/v07-chromium-reader.test.mjs) · [Cấu hình Reader](../01-setup/03-configure-gateway.md#đọc-trang-công-khai-cần-javascript) |
-| `V15` so hình với legacy | đã kiểm và merge | `df8367c` | `78a0b2e` | macOS, Node v25.9.0, Chrome 159; `anhnq-sv` Ubuntu 26.04.1, Node v24.24.0, Chrome for Testing 160 | macOS: Slide 8/8 frame đạt (thấp nhất 0,9246), Tour 9/9 frame đạt ngoài 3 frame `knownDifference` (thấp nhất 0,9509), `repo-frame` 8/8 (thấp nhất 0,9003), thư viện 28/28 pack (trung bình 0,9592). `anhnq-sv`: kết quả và hai lỗi đã sửa ghi ở [biên bản nghiệm thu](07-milestones/07-ui-parity-anhnq-sv.md). [tests/v15-visual-baseline.test.mjs](../../tests/v15-visual-baseline.test.mjs) |
-| `V16` vùng presenter | đã kiểm và merge | `df8367c` | `78a0b2e` | macOS, Node v25.9.0; `anhnq-sv` cho `tests/v16-presenter-zone.test.mjs` và `tests/v13-frame-chibi.test.mjs` | `npm test` 185 đạt, 1 ca Linux bỏ qua; `npm run test:frame-library` 48 đạt; `npm run test:pack` đạt (842 file). Ca biên Task 5.2: đích bị ẩn, chưa hiện hoặc ngoài khung thì Chibi đứng `neutral` trên Slide, Tour và Frame; pack thư viện có chữ dưới ảnh nhân vật dừng render với `layout_violation`. [tests/v16-presenter-zone.test.mjs](../../tests/v16-presenter-zone.test.mjs) |
-| `V17` phiên bản Studio | đã kiểm bằng fixture và merge | `dc57772` | `1e298ba` | macOS, Node 25, gateway và VieNeu fixture | Ca V17 đọc và tạo bản nháp con, chuẩn bị và phát WAV theo hash, tái dùng WAV khi tắt phụ đề, và xóa tiếp bản nháp sau gián đoạn. [Đặc tả và phạm vi](05-tasks/03-V17.md) |
-| `V18` định tuyến tài khoản AI | đã merge và kiểm local | `1c7745a` | `1e298ba` | macOS, Node v25.9.0 | Hồi quy tại `7ab4eca` đạt 195 ca, bỏ qua ca Chromium chỉ chạy trên Linux. [Đặc tả](05-tasks/04-V18.md) |
-| `V18-A04` cấu hình AI từ Studio | đã merge, kiểm fixture local | `574c082` (baseline) | `02b39a5` | macOS, Node v25.9.0 | `npm test` đạt 195 ca, bỏ qua một ca Chromium chỉ chạy trên Linux. Kiểm riêng các thay đổi cuối bằng 12/12 ca định tuyến và hợp đồng CLI, gồm sinh lại bản nháp và replay. Chờ kiểm với provider thật trên bản phát hành đồng bộ. [Hướng dẫn Gateway](../01-setup/03-configure-gateway.md#chọn-tài-khoản-trong-một-provider) |
-| `V18-A05` định tuyến danh sách tài khoản | đã merge, kiểm fixture local | `02b39a5` (baseline) | `d1705d7` | macOS, test định tuyến và hợp đồng CLI | 13/13 đạt, gồm dự phòng qua hai tài khoản cùng provider và một provider khác. Chờ nghiệm thu tài khoản thật. [Đặc tả V18](05-tasks/04-V18.md) |
-| [Slide: kiểu nội dung hỗn hợp và bố cục mở đầu](05-tasks/01-video-template-parity.md#bổ-sung-ngày-2026-12-20-hai-lựa-chọn-slide-còn-thiếu) | đã kiểm | `78a0b2e` | commit trên `main` ngày 2026-12-20, cùng commit với dòng này; Studio commit trên `main` của `content-studio-ui` | macOS, Node v25.9.0, Chrome 159; Studio kiểm bằng Playwright Chromium | `video-settings/v1` có `mixedProfile`, prompt Hỗn hợp A nhận chỉ dẫn của bản gốc, run Slide mới luân phiên `hero` `repo-card` → `big-stat` → `terminal`. Ba MP4 360×640 cho ba frame mở đầu khác nhau. Voice Kit `npm test` 189 đạt, 1 ca Linux bỏ qua; `npm run test:pack` đạt. Studio `npm test` 91/91, trình duyệt hiện ô chỉ với Slide Hỗn hợp A và gửi `videoSettings.mixedProfile`. [tests/v14-template-parity.test.mjs](../../tests/v14-template-parity.test.mjs) |
+| [`V01`](06-archive/01-V01.md) | accepted | `2d53471` | `5bda30e` | macOS, Node v25.9.0 (`npm test`) | 40/40 pass (`V01-A01`–`V01-A04` + regression), [tests/v01-cli-contract.test.mjs](../../tests/v01-cli-contract.test.mjs) |
+| [`V02`](06-archive/02-V02.md) | accepted | `2d53471` | `f45b55b` | macOS, Node v25.9.0 (`npm test`) | 52/52 pass (`V02-A01`–`V02-A05` / `VCK-A03` + regression), [tests/v02-ai-reconcile.test.mjs](../../tests/v02-ai-reconcile.test.mjs) |
+| [`V03`](06-archive/03-V03.md) | accepted | `2d53471` | `0d48188` | macOS, Node v25.9.0 (`npm test`) | 46/46 pass (`V03-A01`–`V03-A05` / `VCK-A01` HTTP/RSS), [tests/v03-collect.test.mjs](../../tests/v03-collect.test.mjs) |
+| [`V04`](06-archive/04-V04.md) | accepted | `2d53471` | `f082f73` | macOS, Node v25.9.0 (`npm test`) | 60/60 pass (`V04-A01`–`V04-A05` / `VCK-A02` + regression), [tests/v04-dedup-history.test.mjs](../../tests/v04-dedup-history.test.mjs) |
+| [`V05`](06-archive/05-V05.md) | accepted | `2d53471` | `eaf04f7` | macOS, Node v25.9.0 (`npm test`, Remotion + `ffmpeg`/`ffprobe` + `flock`) | 77/77 pass (`V05-A01`–`V05-A05` / `VCK-A04` + regression), [tests/v05-render-artifact.test.mjs](../../tests/v05-render-artifact.test.mjs) |
+| [`V06`](06-archive/06-V06.md) | accepted | `2d53471` | `6c61ec5` | macOS, Node v25.9.0 (`npm test`) | 83/83 pass (`V06-A01`–`V06-A05` / `VCK-A05` + regression), [tests/v06-cleanup.test.mjs](../../tests/v06-cleanup.test.mjs) |
+| [`V08`](06-archive/07-V08.md) | accepted | `2d53471` | `7fedddc` | macOS, Node v25.9.0 (`npm test`) | 65/65 pass (`V08-A01`–`V08-A04` + regression), [tests/v08-github-trending.test.mjs](../../tests/v08-github-trending.test.mjs) |
+| [`V09`](06-archive/08-V09.md) | accepted | `2d53471` | `4c79cb1` | macOS, Node v25.9.0 (`npm test`) | 71/71 pass (`V09-A01`–`V09-A04` + regression), [tests/v09-news-collectors.test.mjs](../../tests/v09-news-collectors.test.mjs) |
+| [`V10`](06-archive/09-V10.md) | accepted | `2d53471` | `6e66b94` | macOS, `npm test` and `npm run test:pack`, independent review APPROVE | 86/86 pass. `V10-A01`–`V10-A04` check the legacy `87f26b2` camera, offline media, missing assets, and cancel/resume with real Chromium. A read-only tarball can bundle both Slide and Tour. [Acceptance case](../../tests/v10-html-tour.test.mjs) · [Tour guide](../01-setup/04-prepare-media.md#render-html-tour-from-a-snapshot) |
+| [`V12`](06-archive/11-V12.md) | accepted | `2d53471` | `407f877` | macOS, Node v25.9.0, `npm test` and `npm run test:pack`, independent review APPROVE | 95/95 pass and tarball smoke test passed. `V12-A01`–`V12-A04` check offline Ads render, the `ads-default` profile, layout, preflight, and cancel/resume. [Acceptance case](../../tests/v12-ads-renderer.test.mjs) · [Ads guide](../01-setup/04-prepare-media.md#render-ads-and-the-ads-default-profile) |
+| [`V11`](06-archive/12-V11.md) | accepted | `2d53471` | `31fd60f` | macOS, Node v25.9.0, `npm test` and `npm run test:pack`, independent review APPROVE | 102/102 pass and tarball smoke test passed (`voice-content-kit-0.1.0.tgz`, 107 files). `V11-A01`–`V11-A04` check offline Frame render, pack dependencies, asset precedence by `assetsDir`, BGM/SFX mixing, frame-accurate outro joining, and cancel/resume. [Acceptance case](../../tests/v11-frame-renderer.test.mjs) · [Frame guide](../01-setup/04-prepare-media.md) |
+| [`V13`](06-archive/13-V13.md) | accepted | `2d53471` | `d4dc1ec` | macOS, Node v25.9.0, `npm test` and `npm run test:pack`, independent review APPROVE | 108/108 pass and tarball smoke test passed (`voice-content-kit-0.1.0.tgz`, 113 files). `V13-A01`–`V13-A05` check content generation and render of 3-beat/A-B 3-pose Frame with Chibi, pose/highlight sync <= 1 frame, preflight, palette-only changes, and regression of Slide/HTML Tour/regular Frame. [Acceptance case](../../tests/v13-frame-chibi.test.mjs) · [Frame with Chibi guide](../01-setup/04-prepare-media.md#frame-with-chibi) |
+| [`V07`](06-archive/14-V07.md) | accepted on the test environment | `ef7ac5c` | `c7a7a66` | macOS, Node v25.9.0 and a test Ubuntu 24.04 ARM64, Node v24.18.1 | 115 pass, one Linux case skipped on macOS. Ubuntu ran all 8/8 V07 cases with Chromium and Bubblewrap, including the S03 lock, pre-DNS limits, RSS fallback, and Unicode content preservation. [Acceptance case](../../tests/v07-chromium-reader.test.mjs) · [Reader configuration](../01-setup/03-configure-gateway.md#read-public-pages-that-need-javascript) |
+| `V15` visual comparison with legacy | verified and merged | `df8367c` | `78a0b2e` | macOS, Node v25.9.0, Chrome 159; `anhnq-sv` Ubuntu 26.04.1, Node v24.24.0, Chrome for Testing 160 | macOS: Slide 8/8 frames passed (lowest 0.9246), Tour 9/9 frames passed excluding 3 `knownDifference` frames (lowest 0.9509), `repo-frame` 8/8 (lowest 0.9003), library 28/28 packs (average 0.9592). `anhnq-sv`: the results and the two fixed bugs are recorded in the [acceptance report](07-milestones/07-ui-parity-anhnq-sv.md). [tests/v15-visual-baseline.test.mjs](../../tests/v15-visual-baseline.test.mjs) |
+| `V16` presenter zone | verified and merged | `df8367c` | `78a0b2e` | macOS, Node v25.9.0; `anhnq-sv` for `tests/v16-presenter-zone.test.mjs` and `tests/v13-frame-chibi.test.mjs` | `npm test` 185 passed, 1 Linux case skipped; `npm run test:frame-library` 48 passed; `npm run test:pack` passed (842 files). Task 5.2 edge cases: when the target is hidden, not yet shown, or off-screen, Chibi stays `neutral` on Slide, Tour, and Frame; a library pack with text below the character image stops the render with `layout_violation`. [tests/v16-presenter-zone.test.mjs](../../tests/v16-presenter-zone.test.mjs) |
+| `V17` Studio version | verified with fixtures and merged | `dc57772` | `1e298ba` | macOS, Node 25, gateway and VieNeu fixtures | V17 cases read and create child drafts, prepare and play WAV by hash, reuse WAV when captions are off, and finish deleting a draft after an interruption. [Specification and scope](05-tasks/03-V17.md) |
+| `V18` AI account routing | merged and verified locally | `1c7745a` | `1e298ba` | macOS, Node v25.9.0 | Regression at `7ab4eca` passed 195 cases, skipping the Chromium case that runs only on Linux. [Specification](05-tasks/04-V18.md) |
+| `V18-A04` AI configuration from Studio | merged, verified with local fixtures | `574c082` (baseline) | `02b39a5` | macOS, Node v25.9.0 | `npm test` passed 195 cases, skipping one Chromium case that runs only on Linux. The final changes were checked separately with 12/12 routing and CLI contract cases, including draft regeneration and replay. Pending a test with a real provider on the synchronized release. [Gateway guide](../01-setup/03-configure-gateway.md#choose-an-account-within-a-provider) |
+| `V18-A05` account list routing | merged, verified with local fixtures | `02b39a5` (baseline) | `d1705d7` | macOS, routing and CLI contract tests | 13/13 passed, including failover across two accounts of the same provider and one other provider. Pending acceptance with real accounts. [V18 specification](05-tasks/04-V18.md) |
+| [Slide: mixed content profile and opening layouts](05-tasks/01-video-template-parity.md#addition-on-2026-12-20-the-two-missing-slide-options) | verified | `78a0b2e` | commit on `main` on 2026-12-20, the same commit as this line; the Studio commit is on `main` of `content-studio-ui` | macOS, Node v25.9.0, Chrome 159; Studio verified with Playwright Chromium | `video-settings/v1` has `mixedProfile`, the `Hỗn hợp A` (Mixed A) prompt receives the original version's instructions, and new Slide runs rotate `hero` `repo-card` → `big-stat` → `terminal`. Three 360×640 MP4s give three different opening frames. Voice Kit `npm test` 189 passed, 1 Linux case skipped; `npm run test:pack` passed. Studio `npm test` 91/91, the browser shows the field only for Slide `Hỗn hợp A` and sends `videoSettings.mixedProfile`. [tests/v14-template-parity.test.mjs](../../tests/v14-template-parity.test.mjs) |
 
-## V19 · Tích hợp Studio ngày 22/12/2026
+## V19 · Studio integration 2026-12-22
 
-[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-tasks/05-V19.md) đã merge ở `fd43bbf` trên nền `d1705d7`. Test kiểm chọn đúng bài RSS, thay đổi digest, chặn redirect nội bộ, revision và replay. Studio đã kiểm CLI thật với nghiên cứu, địa chỉ bị chặn và profile thiếu điều kiện.
+[Profile validation, source preview, and on-demand research](05-tasks/05-V19.md) was merged at `fd43bbf` on top of `d1705d7`. Tests check selecting the correct RSS article, digest changes, blocking internal redirects, revisions, and replay. Studio has verified the real CLI with research, a blocked address, and a profile missing prerequisites.
 
-**Đối chiếu V19 ngày 22/12/2026.** Gói studio-9ce13bd-fd43bbf-20261222T132535 trên anhnq-sv ghim fd43bbf. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng. Đã khôi phục thử DB lịch sử schema 1 ở vùng tách biệt, checksum khớp. Khi status theo requestId trả not_found, Studio giữ job chờ đối soát. Còn kiểm chuyển tài khoản AI thật và khôi phục đồng thời file media, profile và DB.
+**V19 check 2026-12-22.** The package studio-9ce13bd-fd43bbf-20261222T132535 on anhnq-sv pins fd43bbf. Studio reports that the voice configuration and permission to run AI are ready. A trial restore of the schema 1 history DB was done in an isolated area, and the checksum matched. When status by requestId returns not_found, Studio keeps the job waiting for reconciliation. Still to verify: switching real AI accounts and restoring media files, profiles, and the DB together.
 
-Bộ npm test local đạt 203/204, bỏ qua một ca Chromium Linux. Chạy riêng tests/v07-chromium-reader.test.mjs trên bản sao fd43bbf tại anhnq-sv đạt 8/8, gồm ca sandbox bị bỏ qua trên macOS. Đã đo bốn lượt Slide 720×1280 ở 24 fps với VieNeu, xem biên bản S07 của Studio.
+The local npm test suite passed 203/204, skipping one Linux Chromium case. Running tests/v07-chromium-reader.test.mjs separately on a copy of fd43bbf at anhnq-sv passed 8/8, including the sandbox case that is skipped on macOS. Four 720×1280 Slide runs at 24 fps with VieNeu were measured; see Studio's S07 report.
 
-## Tài liệu ngày 26/12/2026
+## Documentation 2026-12-26
 
-Docs đã được đối chiếu với code tại `eab50bb`. Đợt này thêm [vận hành](../04-operations/00-README.md), [bảng tra `contentkit.yaml`](../01-setup/08-config-reference.md) và [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs). Trên macOS, Node v25.9.0, `npm test` đạt 207 ca và bỏ qua 1 ca, `npm run test:pack` đạt với gói 845 file. 2 điểm về code còn mở:
+The docs were checked against the code at `eab50bb`. This round added [operations](../04-operations/00-README.md), the [`contentkit.yaml` reference](../01-setup/08-config-reference.md), and [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs). On macOS, Node v25.9.0, `npm test` passed 207 cases and skipped 1, and `npm run test:pack` passed with an 845-file package. 2 code issues remain open:
 
-- Khoá máy dựng chưa hỗ trợ Windows, nên Windows chỉ sinh được nội dung.
-- `scripts/build-release.sh` chỉ nhận wrapper `14696b4`. Chưa nghiệm thu bản wrapper mới cho gói phát hành 0.1.0.
+- The render lock does not yet support Windows, so Windows can only generate content.
+- `scripts/build-release.sh` accepts only wrapper `14696b4`. No newer wrapper version has been verified for release package 0.1.0.
 
-## Phân tích xu hướng sau merge
+## Trend analysis after merge
 
-`V20`, `V21` và `V22` đã merge local vào `main` ngày 26/12/2026 ở `ce323e1`, chưa push, chưa triển khai lên máy đích (nhánh `sdd/V22` tại `0e3e25d`). Bộ test đầy đủ trên macOS có 303 ca đạt, 0 lỗi, 1 bỏ qua (`V07 Linux Chromium`, chỉ chạy trên Linux). Các mục V20 đến V22 dưới đây ghi số liệu tại thời điểm làm từng task.
+`V20`, `V21`, and `V22` were merged locally into `main` on 2026-12-26 at `ce323e1`, not yet pushed and not yet deployed to the target machine (branch `sdd/V22` at `0e3e25d`). The full test suite on macOS has 303 cases passed, 0 failed, 1 skipped (`V07 Linux Chromium`, runs only on Linux). The V20 to V22 sections below record the figures at the time each task was done.
 
-## V20 · Gom tín hiệu xu hướng ngày 26/12/2026
+## V20 · Trend signal collection 2026-12-26
 
-[Lệnh `trends collect` và 7 adapter](05-tasks/06-V20.md) đã làm trên nhánh `sdd/V20` ở commit `9344992`. Trên macOS, Node v25.9.0, `node --test` cho `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs` và `tests/v09-news-collectors.test.mjs` đạt 37/37. Bộ `npm test` đầy đủ chưa chạy. Mọi phép thử dùng fixture, nên còn phải chạy với nguồn thật và một API key YouTube. Sau lượt sửa theo review, `tests/trends-collect.test.mjs` đạt 24/24.
+[The `trends collect` command and 7 adapters](05-tasks/06-V20.md) were built on branch `sdd/V20` at commit `9344992`. On macOS, Node v25.9.0, `node --test` on `tests/trends-collect.test.mjs`, `tests/docs-reference.test.mjs`, `tests/v01-cli-contract.test.mjs`, `tests/v03-collect.test.mjs`, and `tests/v09-news-collectors.test.mjs` passed 37/37. The full `npm test` suite has not been run. All tests used fixtures, so it still needs to run against real sources and a YouTube API key. After the review fixes, `tests/trends-collect.test.mjs` passed 24/24.
 
-## V21 · Skill trend-research và phân tích xu hướng ngày 26/12/2026
+## V21 · trend-research skill and trend analysis 2026-12-26
 
-[Lệnh `trends analyze`, `show`, `list`, `install-skill`](05-tasks/07-V21.md) đã làm trên nhánh `sdd/V21` ở commit `e1d07f4`. Trên macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` đạt 28/28 với Gateway giả. Sau lượt sửa theo review ở commit `ddcbfa4`, file test này đạt 38/38. Lượt sửa thứ hai ở commit `f383ac7` giữ nguyên quy tắc đối soát của `generate`. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với Gateway và provider thật, nên chưa biết `claude` và `codex` có chấp nhận `output_schema` hay không, và chưa biết một lượt nghiên cứu mất bao lâu.
+[The `trends analyze`, `show`, `list`, and `install-skill` commands](05-tasks/07-V21.md) were built on branch `sdd/V21` at commit `e1d07f4`. On macOS, Node v25.9.0, `tests/trends-analyze.test.mjs` passed 28/28 with a fake Gateway. After the review fixes at commit `ddcbfa4`, this test file passed 38/38. The second round of fixes at commit `f383ac7` keeps the reconciliation rules of `generate` unchanged. The full `npm test` suite has not been run. It has not been run with a real Gateway and provider, so it is not yet known whether `claude` and `codex` accept `output_schema`, or how long a research call takes.
 
-## V22 · Xếp hạng theo xu hướng ngày 26/12/2026
+## V22 · Trend-based ranking 2026-12-26
 
-[`sortOrder: trend_score`, `--only-new` cho collector tin tức và `run --trend-topic`](05-tasks/08-V22.md) đã làm trên nhánh `sdd/V22` ở commit `d56e036`. Trên macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` đạt 21/21 với feed và Gateway giả. Bộ `npm test` đầy đủ chưa chạy. Chưa chạy với feed thật, báo cáo do agent thật sinh và một lượt dựng video thật có `--trend-topic`.
+[`sortOrder: trend_score`, `--only-new` for news collectors, and `run --trend-topic`](05-tasks/08-V22.md) were built on branch `sdd/V22` at commit `d56e036`. On macOS, Node v25.9.0, `tests/trends-ranking.test.mjs` passed 21/21 with fake feeds and a fake Gateway. The full `npm test` suite has not been run. It has not been run with real feeds, with a report generated by a real agent, or with a real video render using `--trend-topic`.
 
-## Lượt sửa sau review tổng phân tích xu hướng ngày 26/12/2026
+## Fixes after the overall trend analysis review 2026-12-26
 
-Trên nhánh `sdd/V22`: `trends analyze` hỏi lại lượt `research` bị mất phản hồi theo `trends.recoveryPollSeconds`, trả `reconcile_pending` khi chưa rõ kết quả, có thêm `--research-workspace`, cắt văn bản quá dài của agent và bỏ qua file báo cáo hỏng. Skill `trend-research` đổi nội dung, nên workspace đã cài cần chạy lại `trends install-skill`. Kiểm bằng Gateway giả, chưa chạy với Gateway và provider thật.
+On branch `sdd/V22`: `trends analyze` re-queries a `research` call whose response was lost, according to `trends.recoveryPollSeconds`; returns `reconcile_pending` when the result is still unknown; adds `--research-workspace`; truncates overly long agent text; and skips corrupted report files. The content of the `trend-research` skill changed, so installed workspaces need `trends install-skill` run again. Verified with a fake Gateway; not yet run with a real Gateway and provider.
 
-## Chưa kiểm chứng với hệ thống thật
+## Not yet verified against real systems
 
-Mọi kiểm thử ngày 26/12/2026 chạy trên macOS với fixture và bản giả của repo kia.
+All tests on 2026-12-26 ran on macOS with fixtures and fakes of the other repo.
 
-- Chưa gọi nguồn thật: Google Trends, gợi ý tìm kiếm, YouTube, Hacker News.
-- Chưa chạy `trends analyze` với Gateway và provider thật.
-- `output_schema` rút gọn chưa thử với `claude` và `codex` thật.
+- Real sources have not been called: Google Trends, search suggestions, YouTube, Hacker News.
+- `trends analyze` has not been run with a real Gateway and provider.
+- The reduced `output_schema` has not been tried with real `claude` and `codex`.
+
+## Open source preparation 2026-12-27
+
+Added the set of open source policies (MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`), the GitHub governance configuration (`.github/CODEOWNERS` assigning `* @anhnq15`, PR/Issue templates, and GitHub Actions CI running `npm test`), and license/repo metadata in `package.json` and `README.md`.
+
+- **Branch protection on `main`:** cannot yet be enabled through the API while the repo is still `PRIVATE` on a GitHub Free account (GitHub returns HTTP 403 and requires switching to `PUBLIC` or upgrading to GitHub Pro). It will be applied as soon as the repo owner switches to `PUBLIC`.

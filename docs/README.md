@@ -1,5 +1,5 @@
 ---
-title: Tài liệu Voice Content Kit
+title: Voice Content Kit documentation
 type: reference
 audience: [dev, ops]
 sources:
@@ -12,52 +12,52 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Tài liệu Voice Content Kit
+# Voice Content Kit documentation
 
-## Thứ tự đọc
+## Reading order
 
-1. [Cài đặt và chạy thử](01-setup/00-README.md). Cài công cụ, kiểm chạy lần đầu và cấu hình theo môi trường.
-2. [Kiến trúc và tính năng](02-architecture/00-README.md). Đọc tổng quan trước, sau đó tra tính năng, luồng và giới hạn có trong repo.
-3. [Vận hành](04-operations/00-README.md). Triển khai, thu thập nguồn, dọn dữ liệu và sao lưu.
-4. [Đặc tả nghiệp vụ](06-specs/00-README.md). Tra quy tắc, trạng thái và hợp đồng theo từng năng lực.
-5. [Xử lý sự cố](05-troubleshooting/00-README.md). Xác định nhóm lỗi trước khi tra thông báo và cách kiểm cụ thể.
-6. [Theo dõi triển khai](07-implementation/00-README.md). Tra lộ trình đang mở, bằng chứng nghiệm thu và hồ sơ SDD đã lưu.
-7. [Review thiết kế](08-reviews/00-README.md). Tra báo cáo đã dùng để thẩm định các quyết định thiết kế.
+1. [Setup and first run](01-setup/00-README.md). Install the tools, verify the first run, and configure for your environment.
+2. [Architecture and features](02-architecture/00-README.md). Read the overview first, then look up the features, flows, and limits found in the repo.
+3. [Operations](04-operations/00-README.md). Deploy, collect sources, clean up data, and back up.
+4. [Business specifications](06-specs/00-README.md). Look up rules, states, and contracts for each capability.
+5. [Troubleshooting](05-troubleshooting/00-README.md). Identify the error group before looking up messages and specific checks.
+6. [Implementation tracking](07-implementation/00-README.md). Look up the open roadmap, acceptance evidence, and saved SDD records.
+7. [Design reviews](08-reviews/00-README.md). Look up the reports used to assess design decisions.
 
-## Dành cho người phát triển
+## For developers
 
-| Mục chuẩn | File sử dụng |
+| Standard section | File to use |
 |---|---|
-| [01-setup/01-getting-started.md](01-setup/01-getting-started.md) | Tạo project và kiểm template từ mã nguồn. |
-| [01-setup/02-environment.md](01-setup/02-environment.md) | Gateway, token, cache, thư mục trạng thái và khoá máy dựng. |
-| [01-setup/08-config-reference.md](01-setup/08-config-reference.md) | Mọi khoá của `contentkit.yaml`. |
-| [02-architecture/01-overview.md](02-architecture/01-overview.md) | Các thành phần từ thu thập nguồn tới dọn dữ liệu. |
-| [02-architecture/02-features.md](02-architecture/02-features.md) | 24 lệnh CLI, 4 loại video và Node API. |
-| [02-architecture/03-data-flow.md](02-architecture/03-data-flow.md) | Từ nguồn và plan tới MP4, rồi tới bước dọn. |
-| [02-architecture/04-limits.md](02-architecture/04-limits.md) | Kích thước file, prompt, số lần sửa plan và timeout. |
-| [02-architecture/05-video-layout.md](02-architecture/05-video-layout.md) | Vùng Chibi, nhịp timeline, font và ảnh mẫu. |
-| [05-troubleshooting/00-README.md](05-troubleshooting/00-README.md) và [error-codes.md](05-troubleshooting/01-error-codes.md) | Phân loại triệu chứng và cách tra lỗi. |
-| Thuật ngữ | [Glossary](glossary.md) giải thích run, plan, checkpoint và artifact. |
+| [01-setup/01-getting-started.md](01-setup/01-getting-started.md) | Create a project and check a template from source. |
+| [01-setup/02-environment.md](01-setup/02-environment.md) | Gateway, token, cache, state directory, and render lock. |
+| [01-setup/08-config-reference.md](01-setup/08-config-reference.md) | Every key in `contentkit.yaml`. |
+| [02-architecture/01-overview.md](02-architecture/01-overview.md) | The components from source collection to data cleanup. |
+| [02-architecture/02-features.md](02-architecture/02-features.md) | 24 CLI commands, 4 video types, and the Node API. |
+| [02-architecture/03-data-flow.md](02-architecture/03-data-flow.md) | From source and plan to MP4, then to the cleanup step. |
+| [02-architecture/04-limits.md](02-architecture/04-limits.md) | File size, prompt, number of plan repairs, and timeouts. |
+| [02-architecture/05-video-layout.md](02-architecture/05-video-layout.md) | Chibi zone, timeline timing, fonts, and golden frames. |
+| [05-troubleshooting/00-README.md](05-troubleshooting/00-README.md) and [error-codes.md](05-troubleshooting/01-error-codes.md) | Classify symptoms and look up errors. |
+| Terminology | The [glossary](glossary.md) explains run, plan, checkpoint, and artifact. |
 
-## Dành cho người cài đặt và vận hành
+## For installers and operators
 
-| Mục chuẩn | File sử dụng |
+| Standard section | File to use |
 |---|---|
-| Setup từ bản phát hành | [Cài bằng archive](01-setup/05-install-release.md) hướng dẫn kiểm checksum và cài package. |
-| Cấu hình sau khi cài | [Gateway](01-setup/03-configure-gateway.md) cho sinh nội dung. [Media](01-setup/04-prepare-media.md) cho Slide, HTML Tour, Frame và Ads, kèm hướng dẫn template Chibi. |
-| Setup theo host | [Ubuntu](01-setup/06-ubuntu-server.md) và [Windows](01-setup/07-windows.md) giữ hướng dẫn cài theo từng hệ điều hành. Windows chỉ đóng gói và sinh nội dung. |
-| Triển khai | [Triển khai và quay lui](04-operations/01-deploy-rollback.md) hướng dẫn cập nhật máy Studio. |
-| Nguồn | [Thu thập nguồn](04-operations/02-collect-sources.md) hướng dẫn RSS, GitHub Trending và tin tức. |
-| Ổ đĩa và sao lưu | [Dọn dữ liệu và sao lưu](04-operations/03-cleanup-backup.md) hướng dẫn chọn lệnh dọn và sao lưu SQLite. |
+| Setup from a release | [Install from an archive](01-setup/05-install-release.md) covers verifying the checksum and installing the package. |
+| Configuration after install | [Gateway](01-setup/03-configure-gateway.md) for content generation. [Media](01-setup/04-prepare-media.md) for Slide, HTML Tour, Frame, and Ads, with Chibi template instructions. |
+| Setup by host | [Ubuntu](01-setup/06-ubuntu-server.md) and [Windows](01-setup/07-windows.md) hold the installation instructions for each operating system. Windows only packages and generates content. |
+| Deploy | [Deploy and rollback](04-operations/01-deploy-rollback.md) covers updating the Studio machine. |
+| Sources | [Collect sources](04-operations/02-collect-sources.md) covers RSS, GitHub Trending, and news. |
+| Disk and backup | [Clean up data and back up](04-operations/03-cleanup-backup.md) covers choosing a cleanup command and backing up SQLite. |
 
-Repo có script build, cài máy và cập nhật máy Studio, đều chạy bằng tay. Repo chưa có CI và cấu hình giám sát. Kit không phân quyền người dùng nên không có hướng dẫn theo vai trò.
+The repo has scripts to build, set up a machine, and update the Studio machine (run by hand), along with GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) that runs `npm test` on the `main` branch and on Pull Requests. The repo has no monitoring configuration yet. The kit has no user permissions, so there are no role-based guides.
 
-## Tài liệu khác
+## Other documents
 
-| Khi cần | Đọc ở đâu |
+| When you need to | Where to read |
 |---|---|
-| Tra hợp đồng Content Studio, thiết kế portable kit hoặc chính sách cleanup | [Đặc tả nghiệp vụ](06-specs/00-README.md) dẫn tới tài liệu thiết kế tương ứng. |
-| Tra phần đã nghiệm thu, các mốc M0–M4 và lộ trình tiếp theo | [Theo dõi triển khai](07-implementation/00-README.md) dẫn tới trạng thái, kế hoạch và bằng chứng theo mốc. |
-| Đối chiếu đánh giá trước khi tách kit | [Review thiết kế](08-reviews/00-README.md) dẫn tới báo cáo review lịch sử. |
+| Look up the Content Studio contract, portable kit design, or cleanup policy | [Business specifications](06-specs/00-README.md) links to the corresponding design documents. |
+| Look up what has been accepted, the M0–M4 milestones, and the next roadmap | [Implementation tracking](07-implementation/00-README.md) links to status, plans, and evidence by milestone. |
+| Check the assessments made before the kit was split out | [Design reviews](08-reviews/00-README.md) links to the historical review reports. |
 
-Archive npm chỉ mang theo một số trang cài đặt. Dùng checkout để mở trọn mục lục này.
+The npm archive carries only some of the setup pages. Use a checkout to open this full table of contents.

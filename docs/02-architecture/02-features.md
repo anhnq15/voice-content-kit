@@ -1,5 +1,5 @@
 ---
-title: Tính năng Voice Content Kit
+title: Voice Content Kit features
 type: reference
 audience: [dev, ops]
 sources:
@@ -12,77 +12,77 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Tính năng Voice Content Kit
+# Voice Content Kit features
 
-Kit có 29 lệnh. Chạy `contentkit --help` để xem đủ tham số của từng lệnh. Mọi lệnh nhận `--json` để trả một đối tượng JSON trên stdout, dùng khi chương trình khác gọi kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so danh sách dưới đây với `src/app/cli.mjs`.
+The kit has 29 commands. Run `contentkit --help` to see all parameters of each command. Every command accepts `--json` to return a JSON object on stdout, for use when another program calls the kit. [`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) compares the list below with `src/app/cli.mjs`.
 
-## Chuẩn bị và kiểm tra
+## Set up and check
 
-| Lệnh | Việc thực hiện |
+| Command | What it does |
 |---|---|
-| `contentkit init` | Tạo `contentkit.yaml`, thư mục `inputs` và template `my-editorial` để sửa. |
-| `contentkit doctor` | Kiểm thư mục run, template, Gateway và công cụ media trên máy hiện tại. |
-| `contentkit templates` | `list` liệt kê template, `check` kiểm một pack, `preview` trả trang HTML xem thử của pack trong thư viện Frame. |
-| `contentkit chibi` | `list` liệt kê nhân vật Chibi dùng chung, `check` kiểm một hồ sơ nhân vật. |
-| `contentkit ai-profiles` | Liệt kê profile Gateway và cho biết kit có nhận lựa chọn tài khoản AI từ Studio hay không. |
+| `contentkit init` | Creates `contentkit.yaml`, the `inputs` directory, and the `my-editorial` template to edit. |
+| `contentkit doctor` | Checks the run directory, templates, Gateway, and media tools on the current machine. |
+| `contentkit templates` | `list` lists templates, `check` checks a pack, `preview` returns an HTML preview page of a pack in the Frame library. |
+| `contentkit chibi` | `list` lists the shared Chibi characters, `check` checks a character profile. |
+| `contentkit ai-profiles` | Lists Gateway profiles and reports whether the kit accepts an AI account selection from Studio. |
 
-## Nguồn và nội dung
+## Sources and content
 
-| Lệnh | Việc thực hiện |
+| Command | What it does |
 |---|---|
-| `contentkit collect` | Đọc file, URL, RSS hoặc chạy collector `github-trending`, `weekly`, `tech24`, `cve`, rồi lưu snapshot. `tech24` và `weekly` xếp được bài theo báo cáo xu hướng. Lệnh không gọi AI. [Cách thu thập nguồn](../04-operations/02-collect-sources.md) |
-| `contentkit generate` | Sinh plan, kịch bản và metadata từ một nguồn hoặc một snapshot. |
-| `contentkit run` | Sinh nội dung rồi dựng MP4 trong cùng một run. `--trend-topic` đưa từ khoá của một chủ đề xu hướng vào prompt. |
-| `contentkit status` | Đọc trạng thái theo `--run-id` hoặc `--lookup-request-id`. |
-| `contentkit resume` | Tiếp tục run từ checkpoint còn hợp lệ. |
-| `contentkit history` | Tra lịch sử run và chống trùng. `history import` nhập lịch sử từ manifest. |
-| `contentkit trends collect` | Gom tín hiệu xu hướng từ 7 nguồn thành một gói bằng chứng. Lệnh không gọi AI. [Cách gom tín hiệu](03-data-flow.md#gom-tín-hiệu-xu-hướng) |
-| `contentkit trends analyze` | Gửi gói bằng chứng cho agent nghiên cứu qua AI Gateway, kiểm câu trả lời và ghi báo cáo xu hướng. [Cách phân tích](03-data-flow.md#phân-tích-xu-hướng) |
-| `contentkit trends show` | Đọc một báo cáo xu hướng theo `--id` hoặc `--latest`. |
-| `contentkit trends list` | Liệt kê các báo cáo xu hướng, mới nhất trước. |
-| `contentkit trends install-skill` | Chép skill `trend-research` vào workspace nghiên cứu. |
+| `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `weekly`, `tech24`, or `cve` collector, then saves a snapshot. `tech24` and `weekly` can rank articles by a trend report. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
+| `contentkit generate` | Generates a plan, script, and metadata from a source or a snapshot. |
+| `contentkit run` | Generates content, then renders an MP4 in the same run. `--trend-topic` adds the keywords of a trend topic to the prompt. |
+| `contentkit status` | Reads status by `--run-id` or `--lookup-request-id`. |
+| `contentkit resume` | Continues a run from a still-valid checkpoint. |
+| `contentkit history` | Looks up run history and dedup. `history import` imports history from a manifest. |
+| `contentkit trends collect` | Gathers trend signals from 7 sources into an evidence bundle. The command does not call AI. [How signals are collected](03-data-flow.md#collect-trend-signals) |
+| `contentkit trends analyze` | Sends the evidence bundle to the research agent through the AI Gateway, checks the answer, and writes a trend report. [How analysis works](03-data-flow.md#analyze-trends) |
+| `contentkit trends show` | Reads a trend report by `--id` or `--latest`. |
+| `contentkit trends list` | Lists trend reports, newest first. |
+| `contentkit trends install-skill` | Copies the `trend-research` skill into the research workspace. |
 
-## Giọng đọc và video
+## Voice-over and video
 
-| Lệnh | Việc thực hiện |
+| Command | What it does |
 |---|---|
-| `contentkit render` | Dựng MP4 từ run đã sinh hoặc từ một plan có sẵn. |
-| `contentkit prepare-voice` | Tạo WAV và phụ đề cho một run Slide mà chưa xuất MP4. |
-| `contentkit preview-voice` | Kiểm hash rồi trả đường dẫn WAV đã chuẩn bị. |
+| `contentkit render` | Renders an MP4 from a generated run or from an existing plan. |
+| `contentkit prepare-voice` | Creates the WAV and captions for a Slide run without exporting an MP4. |
+| `contentkit preview-voice` | Checks the hash, then returns the path of the prepared WAV. |
 
-## Lệnh dành cho Studio
+## Commands for Studio
 
-| Lệnh | Việc thực hiện |
+| Command | What it does |
 |---|---|
-| `contentkit preview-source` | Đọc JSON từ stdin và trả tối đa 10 mục của một URL hoặc RSS để chọn. |
-| `contentkit validate-profile` | Đọc JSON từ stdin và kiểm một lựa chọn giọng cùng tuyến AI. |
-| `contentkit profile-save` | Lưu lựa chọn đã kiểm thành một phiên bản profile mới. |
-| `contentkit inspect-content` | Trả nguồn đã chụp, plan và các thao tác mà run cho phép. |
-| `contentkit revise-draft` | Tạo bản nháp Slide con từ plan đã chỉnh. Bản cha giữ nguyên. |
-| `contentkit regenerate-draft` | Sinh lại bản nháp Slide con từ nguồn và template của bản cha. |
+| `contentkit preview-source` | Reads JSON from stdin and returns up to 10 items of a URL or RSS to choose from. |
+| `contentkit validate-profile` | Reads JSON from stdin and checks a voice selection together with an AI route. |
+| `contentkit profile-save` | Saves a checked selection as a new profile version. |
+| `contentkit inspect-content` | Returns the captured source, the plan, and the actions the run allows. |
+| `contentkit revise-draft` | Creates a child Slide draft from an edited plan. The parent stays unchanged. |
+| `contentkit regenerate-draft` | Regenerates a child Slide draft from the parent's source and template. |
 
-## Dọn dữ liệu
+## Cleanup
 
-| Lệnh | Việc thực hiện |
+| Command | What it does |
 |---|---|
-| `contentkit cleanup` | Dọn MP4 và dữ liệu riêng của một run sau khi kiểm receipt bàn giao. `--orphans` chạy cùng việc với `cleanup-orphans`. |
-| `contentkit cleanup-orphans` | Dọn run hỏng hoặc bỏ dở quá 7 ngày và cache WAV không dùng quá 14 ngày. |
-| `contentkit discard-video` | Xoá một bản video chưa bàn giao, sau khi đối chiếu ID và 2 hash. |
-| `contentkit purge-content` | Xoá nội dung của một bản nháp chưa từng dựng video. |
+| `contentkit cleanup` | Cleans up the MP4 and private data of a run after checking the handoff receipt. `--orphans` does the same work as `cleanup-orphans`. |
+| `contentkit cleanup-orphans` | Cleans up runs that failed or were abandoned more than 7 days ago and WAV cache unused for more than 14 days. |
+| `contentkit discard-video` | Deletes a video version that has not been handed off, after matching the ID and 2 hashes. |
+| `contentkit purge-content` | Deletes the content of a draft that has never been rendered to video. |
 
-Các lệnh dọn, trừ `discard-video`, có `--dry-run` để xem trước. [Cách dọn và sao lưu](../04-operations/03-cleanup-backup.md)
+The cleanup commands, except `discard-video`, have `--dry-run` for previewing. [How to clean up and back up](../04-operations/03-cleanup-backup.md)
 
-## Loại video
+## Video types
 
-| Loại | `renderer.composition` | Schema của plan | Template tiêu biểu |
+| Type | `renderer.composition` | Plan schema | Representative templates |
 |---|---|---|---|
 | Slide | `editorial-slides` | `slide-plan/v1` | `editorial-vertical`, `slide-mixed-a`, `slide-algorithm`, `repo-card` |
 | HTML Tour | `html-tour` | `tour-plan/v1` | `html-tour-generated`, `html-tour-chibi`, `repo-tour` |
-| Frame | `frame` | `frame-plan/v1` | `frame-ai`, `frame-chibi`, `repo-frame` và 28 pack trong `templates/frame-library` |
+| Frame | `frame` | `frame-plan/v1` | `frame-ai`, `frame-chibi`, `repo-frame`, and 28 packs in `templates/frame-library` |
 | Ads | `ads-video` | `ads-plan/v1` | `ads-vertical` |
 
-Phụ đề có 3 chế độ: `segment` theo đoạn, `word` theo từng từ bằng Whisper, và `disabled` để tắt. Giọng lấy từ profile trong config hoặc từ audio tham chiếu của lượt chạy.
+Captions have 3 modes: `segment` by segment, `word` word by word using Whisper, and `disabled` to turn them off. The voice comes from a profile in the config or from the run's reference audio.
 
 ## Node API
 
-`createApp(config)` trong [`src/app/index.mjs`](../../src/app/index.mjs) cung cấp cùng các thao tác cho chương trình Node. Module này cũng xuất các adapter đọc cấu hình của Voice UI và scheduler cũ.
+`createApp(config)` in [`src/app/index.mjs`](../../src/app/index.mjs) provides the same operations to Node programs. This module also exports adapters that read the configuration of the legacy Voice UI and scheduler.

@@ -1,5 +1,5 @@
 ---
-title: Cấu hình gateway cho Voice Content Kit
+title: Configure the gateway for Voice Content Kit
 type: how-to
 audience: [dev, ops]
 sources:
@@ -9,9 +9,9 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Cấu hình gateway cho Voice Content Kit
+# Configure the gateway for Voice Content Kit
 
-## Gateway cùng máy
+## Gateway on the same machine
 
 ```sh
 tar -xzf ai-cli-wrapper-kit-0.1.0.tar.gz
@@ -22,9 +22,9 @@ cd ai-cli-wrapper-kit-0.1.0
 ./kit.sh serve
 ```
 
-Cài CLI Codex trên máy gateway trước bước login hoặc dùng `--install-clis` trong setup. `./kit.sh serve --demo` kiểm tra kết nối ban đầu. Để chạy `generate`, dùng provider và model có thể trả JSON đúng schema của template. Chọn model trên máy gateway qua `providers.codex.model` trong cấu hình wrapper khi cần ghim model. Đưa giá trị từ `./kit.sh caller-key` vào secret store hay biến môi trường của tiến trình gọi CLI.
+Install the Codex CLI on the gateway host before the login step, or pass `--install-clis` to setup. `./kit.sh serve --demo` checks the initial connection. To run `generate`, use a provider and model that can return JSON matching the template schema. To pin a model, select it on the gateway host through `providers.codex.model` in the wrapper configuration. Put the value from `./kit.sh caller-key` into the secret store or environment variable of the process that calls the CLI.
 
-Từ thư mục dữ liệu khác thư mục cài, chạy `contentkit init --dir ./my-content`. Trong config, đặt `workspaceId: content-generation`, `provider: codex`, `tokenEnv: CONTENT_AI_TOKEN` và dùng `baseUrl: http://127.0.0.1:8893`. Sau đó chạy:
+From a data directory other than the install directory, run `contentkit init --dir ./my-content`. In the config, set `workspaceId: content-generation`, `provider: codex`, and `tokenEnv: CONTENT_AI_TOKEN`, and use `baseUrl: http://127.0.0.1:8893`. Then run:
 
 ```sh
 contentkit doctor --config ./my-content/contentkit.yaml
@@ -32,9 +32,9 @@ contentkit generate --config ./my-content/contentkit.yaml \
   --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'
 ```
 
-## Gateway qua TLS
+## Gateway over TLS
 
-Giữ wrapper ở loopback trên máy gateway. Chạy reverse proxy bên cạnh wrapper, với DNS và chứng thư TLS mà máy video tin cậy. Cấu hình nginx bên dưới thay tiền tố `/gateway/` trước khi chuyển tới wrapper. Giữ dấu gạch cuối trong `proxy_pass` và tắt buffering để CLI nhận SSE từng event. [Tài liệu ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+Keep the wrapper on loopback on the gateway host. Run a reverse proxy next to the wrapper, with DNS and a TLS certificate that the video host trusts. The nginx configuration below replaces the `/gateway/` prefix before forwarding to the wrapper. Keep the trailing slash in `proxy_pass` and turn off buffering so that the CLI receives SSE event by event. [ngx_http_proxy_module documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
 
 ```nginx
 server {
@@ -52,11 +52,11 @@ server {
 }
 ```
 
-Trên máy video đổi `baseUrl` thành `https://gateway.example.internal/gateway` và đặt `timeoutSeconds: 150` nếu wrapper dùng `[service].timeout_seconds = 120`. Đặt timeout của provider thấp hơn proxy và giới hạn toàn request của CLI. `proxy_read_timeout` đo khoảng im lặng giữa hai lần đọc. Nếu dùng CA nội bộ, cung cấp PEM CA bằng `NODE_EXTRA_CA_CERTS` trước khi khởi động CLI. Giữ bearer key trong cấu hình secret của hai tiến trình, còn file YAML chỉ ghi tên biến. Dữ liệu file đầu vào được đọc trên máy video và gửi dưới dạng nội dung prompt tới workspace trên gateway.
+On the video host, change `baseUrl` to `https://gateway.example.internal/gateway` and set `timeoutSeconds: 150` if the wrapper uses `[service].timeout_seconds = 120`. Set the provider timeout lower than the proxy timeout and the CLI's whole-request limit. `proxy_read_timeout` measures the silence between two successive reads. If you use an internal CA, supply the CA PEM through `NODE_EXTRA_CA_CERTS` before starting the CLI. Keep the bearer key in the secret configuration of both processes; the YAML file records only the variable name. Input file data is read on the video host and sent as prompt content to the workspace on the gateway.
 
-Wrapper dùng `[service].max_parallel` để giới hạn số lần chạy đồng thời. JSON báo hết slot bằng HTTP 429 và timeout provider bằng HTTP 504. SSE báo qua event `error` với code `busy` hoặc `timeout`. CLI chỉ commit plan khi nhận xong response theo giao thức, kể cả khi SSE đã có `run.started`. Sau khi mất phản hồi, kiểm tra manifest và xử lý trạng thái `dispatch_unknown` theo quy trình `resume`.
+The wrapper uses `[service].max_parallel` to limit concurrent runs. JSON responses report no free slot as HTTP 429 and a provider timeout as HTTP 504. SSE reports them through an `error` event with code `busy` or `timeout`. The CLI commits a plan only after it receives the complete response according to the protocol, even when SSE already sent `run.started`. After a lost response, check the manifest and handle the `dispatch_unknown` state with the `resume` procedure.
 
-## Chọn gateway
+## Choose a gateway
 
 ```yaml
 schemaVersion: 1
@@ -82,11 +82,11 @@ generation:
   repairAttempts: 1
 ```
 
-Đổi endpoint trong `baseUrl`. Đổi giao thức qua `ai.active`. 2 biến thay cấu hình khi chạy là `CONTENTKIT_AI_BASE_URL` và `CONTENTKIT_AI_PROFILE`. Run giữ profile đã chọn và đọc token theo tên biến khi gửi. Để có Gateway dự phòng, khai báo thứ tự trong `ai.order`. Đặt `ai.strategy: round-robin` nếu muốn đổi profile bắt đầu ở mỗi run mới. [Bảng tra contentkit.yaml](08-config-reference.md#sinh-nội-dung-và-chọn-gateway) ghi các lỗi cho phép chuyển profile. Có thể bật Firecrawl cho URL public bằng `source.firecrawl.tokenEnv`. Bộ đọc dùng HTML hoặc RSS khi Firecrawl gặp lỗi.
+Change the endpoint in `baseUrl`. Change the protocol through `ai.active`. Two variables override the configuration at run time: `CONTENTKIT_AI_BASE_URL` and `CONTENTKIT_AI_PROFILE`. A run keeps the selected profile and reads the token from the named variable when it sends. To have a fallback Gateway, declare the order in `ai.order`. Set `ai.strategy: round-robin` if you want each new run to start with a different profile. The [contentkit.yaml reference](08-config-reference.md#generate-content-and-choose-a-gateway) lists the errors that allow switching profiles. You can enable Firecrawl for public URLs with `source.firecrawl.tokenEnv`. The reader uses HTML or RSS when Firecrawl fails.
 
-## Đọc trang công khai cần JavaScript
+## Read public pages that need JavaScript
 
-`contentkit collect --url` ưu tiên HTML đã có nội dung. Khi HTML mỏng hoặc yêu cầu JavaScript, có thể bật Reader Chromium trên Linux qua file cấu hình.
+`contentkit collect --url` prefers HTML that already has content. When the HTML is thin or requires JavaScript, you can enable the Chromium Reader on Linux in the configuration file.
 
 ```yaml
 source:
@@ -95,15 +95,15 @@ source:
     browserBin: /opt/contentkit-reader/chrome-linux/chrome
 ```
 
-Máy chạy cần Bubblewrap tại `/usr/bin/bwrap`, quyền tạo user namespace, và binary Chromium đã cài trong `/usr/lib/` hoặc `/opt/contentkit-reader/`. Đường mặc định là `/usr/lib/chromium/chromium`. Giữ `/opt/contentkit-reader/` chỉ cho bản cài Chromium.
+The host needs Bubblewrap at `/usr/bin/bwrap`, permission to create user namespaces, and a Chromium binary installed under `/usr/lib/` or `/opt/contentkit-reader/`. The default path is `/usr/lib/chromium/chromium`. Keep `/opt/contentkit-reader/` for the Chromium installation only.
 
-Reader lấy khóa host S03 trước khi mở Chromium. Mỗi lượt có profile tạm trong namespace riêng. Tiến trình Chromium không có đường mạng ra ngoài. Voice Kit chỉ chuyển tiếp yêu cầu GET đã kiểm DNS và địa chỉ đích theo chính sách V03. Trang cần đăng nhập, trang thiếu nội dung sau khi render hoặc môi trường thiếu sandbox tiếp tục qua RSS hoặc `needs_review`. Kiểm trường `reader` và `provenance.attempts` trong snapshot để biết đường đọc đã dùng. Cờ mặc định tắt.
+The Reader takes the S03 host lock before it opens Chromium. Each read uses a temporary profile in its own namespace. The Chromium process has no outbound network route. Voice Kit forwards only GET requests whose DNS and destination address have been checked against the V03 policy. Pages that require login, pages that still lack content after rendering, and environments without a sandbox continue through RSS or `needs_review`. Check the `reader` and `provenance.attempts` fields in the snapshot to see which read path was used. The flag is off by default.
 
-Chạy `node --test tests/v07-chromium-reader.test.mjs` để kiểm fixture. Trên Linux, đặt `V07_LINUX_BROWSER_BIN` thành đường dẫn Chromium đã cài để chạy thêm ca với Chromium và Bubblewrap thật.
+Run `node --test tests/v07-chromium-reader.test.mjs` to check the fixtures. On Linux, set `V07_LINUX_BROWSER_BIN` to the installed Chromium path to also run the case with real Chromium and Bubblewrap.
 
-## Chọn tài khoản trong một provider
+## Choose an account within a provider
 
-Với Gateway hỗ trợ chọn tài khoản (task G04 của `ai-cli-wrapper`, không có trong bản wrapper `14696b4` của gói phát hành 0.1.0), đặt `accountPolicy` trong profile `ai-cli-wrapper`.
+With a Gateway that supports account selection (task G04 of `ai-cli-wrapper`, not included in wrapper version `14696b4` of release 0.1.0), set `accountPolicy` in an `ai-cli-wrapper` profile.
 
 ```yaml
 accountPolicy:
@@ -111,18 +111,18 @@ accountPolicy:
   accountIds: [codex-one, codex-two]
 ```
 
-`fixed` dùng đúng một tài khoản. `priority` chọn theo thứ tự. `round-robin` đổi tài khoản bắt đầu cho các lượt mới. Gateway quản lý profile, xác thực và điều kiện nhận lượt. Voice Kit tiếp tục quyết định failover giữa các profile khi kết quả đã xác nhận.
+`fixed` uses exactly one account. `priority` selects in order. `round-robin` changes the starting account for new calls. The Gateway manages profiles, authentication, and the conditions for accepting a call. Voice Kit still decides failover between profiles once a result is confirmed.
 
-`contentkit ai-profiles --json` báo khả năng nhận cấu hình của Studio và workspace mặc định khi profile đang hoạt động dùng `ai-cli-wrapper`. Studio gửi lựa chọn theo lượt qua `generate`, `run` hoặc `regenerate-draft`, chẳng hạn `--ai-account-policy '{"provider":"antigravity","workspaceId":"content-generation","model":"gemini-3-flash-preview"}'`. Voice Kit dùng URL và token của kết nối đang hoạt động. Nếu không có `strategy` và `accountIds`, Gateway chọn tài khoản mặc định. Policy cũ có `profileId` vẫn dùng được. Lượt giữ cấu hình đã chọn khi đối soát. `status --json` trả `gatewayAccountId` nếu Gateway đã xác định tài khoản.
+`contentkit ai-profiles --json` reports Studio's ability to accept configuration and the default workspace when the active profile uses `ai-cli-wrapper`. Studio sends a per-call selection through `generate`, `run`, or `regenerate-draft`, for example `--ai-account-policy '{"provider":"antigravity","workspaceId":"content-generation","model":"gemini-3-flash-preview"}'`. Voice Kit uses the URL and token of the active connection. Without `strategy` and `accountIds`, the Gateway picks the default account. Older policies with `profileId` still work. A call keeps its selected configuration during reconciliation. `status --json` returns `gatewayAccountId` if the Gateway has identified the account.
 
-Với chính sách theo tài khoản của Studio, `--ai-account-policy` nhận `workspaceId`, `strategy` và `targets`. Mỗi target có `accountId`, `provider` và `model` tùy chọn. Studio gửi đúng một target cho `default` và lượt đã chọn bằng `round-robin`. Với `priority`, Voice Kit thử các target theo thứ tự, chuyển tiếp khi lỗi được xác nhận đủ điều kiện. Mất phản hồi và timeout sau dispatch tiếp tục đối soát attempt cũ. Từng lời gọi gửi `account_id` cho Gateway.
+With Studio's per-account policy, `--ai-account-policy` accepts `workspaceId`, `strategy`, and `targets`. Each target has an `accountId`, a `provider`, and an optional `model`. Studio sends exactly one target for `default` and for a call already selected by `round-robin`. With `priority`, Voice Kit tries the targets in order and moves on when the error is confirmed as eligible. A lost response or a timeout after dispatch continues to reconcile the old attempt. Each call sends `account_id` to the Gateway.
 
-## Workspace nghiên cứu cho phân tích xu hướng
+## Research workspace for trend analysis
 
-`contentkit trends analyze` cần một workspace riêng trên Gateway, vì agent ở đó được đọc web. Workspace này chỉ chứa skill và gói bằng chứng, không chứa mã nguồn, cấu hình hay bí mật. Gateway phải là bản có chính sách `research` (task G07 của `ai-cli-wrapper`). Các bước dưới đây áp dụng khi Voice Kit và Gateway chạy cùng máy, vì `install-skill` và `collect --research-workspace` ghi thẳng vào thư mục workspace.
+`contentkit trends analyze` needs a separate workspace on the Gateway, because the agent there is allowed to read the web. This workspace contains only the skill and the evidence bundle, with no source code, configuration, or secrets. The Gateway must be a version with the `research` policy (task G07 of `ai-cli-wrapper`). The steps below apply when Voice Kit and the Gateway run on the same machine, because `install-skill` and `collect --research-workspace` write directly into the workspace directory.
 
-1. Trên máy Gateway, tạo thư mục rỗng, ví dụ `./trend-research`.
-2. Trong cấu hình TOML của Gateway, khai báo workspace và thêm `research` vào `workspaces` của client gọi nó, rồi khởi động lại Gateway. Chỉ provider `claude` và `codex` tìm được web.
+1. On the Gateway host, create an empty directory, for example `./trend-research`.
+2. In the Gateway's TOML configuration, declare the workspace and add `research` to the `workspaces` of the client that calls it, then restart the Gateway. Only the `claude` and `codex` providers can search the web.
 
 ```toml
 [service]
@@ -133,7 +133,7 @@ path = "./trend-research"
 allow_research = true
 ```
 
-3. Cạnh `contentkit.yaml`, tạo `research.yaml`. Hai file ở cùng thư mục nên dùng chung dữ liệu trong `data/`. Đặt `timeout_seconds` của Gateway từ 900 giây trở lên, tối đa 1800, vì một lượt nghiên cứu chạy lâu. `timeoutSeconds` của profile phía Voice Kit phải bằng hoặc lớn hơn giá trị đó, nên để dư vài chục giây. Khi truyền `--ai-account-policy` theo `provider` hoặc `targets`, lệnh lấy `timeoutSeconds` của profile đang hoạt động trong file config.
+3. Next to `contentkit.yaml`, create `research.yaml`. Because the two files are in the same directory, they share the data in `data/`. Set the Gateway's `timeout_seconds` to at least 900 seconds, up to 1800, because a research call runs for a long time. The `timeoutSeconds` of the profile on the Voice Kit side must be equal to or greater than that value, so leave a margin of a few dozen seconds. When you pass `--ai-account-policy` by `provider` or `targets`, the command takes `timeoutSeconds` from the active profile in the config file.
 
 ```yaml
 schemaVersion: 1
@@ -152,19 +152,19 @@ trends:
   recoveryPollSeconds: 15
 ```
 
-Một lượt `research` có thể mất phản hồi HTTP trước khi Gateway chạy xong. Khi đó `trends analyze` hỏi lại `GET /v1/attempts/{id}` mỗi `trends.recoveryPollSeconds` giây (mặc định 15) cho tới khi lượt kết thúc hoặc quá `timeoutSeconds` tính từ lúc gửi. Token phải có quyền `attempts:read`. Hết thời hạn mà chưa rõ kết quả thì lệnh trả `reconcile_pending`, và gọi lại cùng `--request-id` không mở lượt mới. Nếu Gateway trả 404 liên tiếp đủ `ai.reconcile.lookupPollAttempts` lần, lệnh dừng hỏi sớm vì Gateway không giữ lượt nào.
+A `research` call can lose its HTTP response before the Gateway finishes. In that case `trends analyze` queries `GET /v1/attempts/{id}` every `trends.recoveryPollSeconds` seconds (default 15) until the call ends or `timeoutSeconds` has passed since it was sent. The token must have the `attempts:read` permission. If the deadline passes and the result is still unknown, the command returns `reconcile_pending`, and calling it again with the same `--request-id` does not open a new call. If the Gateway returns 404 `ai.reconcile.lookupPollAttempts` times in a row, the command stops querying early because the Gateway holds no call.
 
-4. Chép skill vào workspace, rồi kiểm lại bằng `doctor`.
+4. Copy the skill into the workspace, then check it with `doctor`.
 
 ```sh
 contentkit trends install-skill --config ./research.yaml --workspace ./trend-research
 contentkit doctor --config ./research.yaml
 ```
 
-Thêm `--research-workspace ./trend-research` vào `trends analyze` để lệnh kiểm workspace trước khi gọi Gateway. Lệnh đòi file `evidence/<evidenceId>.json` và hai bản skill khớp với Voice Kit, thiếu thì trả `trend_research_workspace_not_ready`.
+Add `--research-workspace ./trend-research` to `trends analyze` so that the command checks the workspace before it calls the Gateway. The command requires the `evidence/<evidenceId>.json` file and both skill copies to match Voice Kit; if any is missing, it returns `trend_research_workspace_not_ready`.
 
-`install-skill` chép cùng một bản vào `.claude/skills/trend-research/` cho claude và `.agents/skills/trend-research/` cho codex và antigravity, kèm file `.digest`. Sau khi nâng cấp Voice Kit, mục `trend-skill` của `doctor` báo `unavailable` nếu bản trong workspace đã cũ. Vì vậy hãy chạy lại `contentkit trends install-skill` sau mỗi lần nâng cấp Voice Kit.
+`install-skill` copies the same version into `.claude/skills/trend-research/` for claude and `.agents/skills/trend-research/` for codex and antigravity, along with a `.digest` file. After you upgrade Voice Kit, the `trend-skill` item in `doctor` reports `unavailable` if the copy in the workspace is out of date. For that reason, run `contentkit trends install-skill` again after every Voice Kit upgrade.
 
-Mọi profile `ai-cli-wrapper` trong `ai.order` của file này phải trỏ tới workspace nghiên cứu, vì lệnh có thể chuyển dự phòng sang bất kỳ profile nào trong đó. Với `--ai-account-policy`, `workspaceId` trong policy cũng phải là workspace nghiên cứu. Nếu trỏ sang workspace khác, lệnh trả `trend_research_not_allowed` hoặc agent không thấy gói bằng chứng.
+Every `ai-cli-wrapper` profile in the `ai.order` of this file must point to the research workspace, because the command can fail over to any profile in that list. With `--ai-account-policy`, the `workspaceId` in the policy must also be the research workspace. If it points to another workspace, the command returns `trend_research_not_allowed` or the agent does not see the evidence bundle.
 
-Biến `CONTENTKIT_AI_PROFILE=research` cũng chọn được profile này từ `contentkit.yaml`, nhưng khi đó lệnh không chuyển dự phòng sang profile khác.
+The `CONTENTKIT_AI_PROFILE=research` variable can also select this profile from `contentkit.yaml`, but then the command does not fail over to another profile.

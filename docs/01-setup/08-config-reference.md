@@ -1,5 +1,5 @@
 ---
-title: Bảng tra contentkit.yaml
+title: contentkit.yaml reference
 type: reference
 audience: [dev, ops]
 sources:
@@ -12,11 +12,11 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Bảng tra contentkit.yaml
+# contentkit.yaml reference
 
-`contentkit init` tạo file này. Kit từ chối khoá không có trong bảng và giá trị sai kiểu. Đường dẫn tương đối tính từ thư mục chứa `contentkit.yaml`. Sau khi sửa, chạy `contentkit doctor --config ./contentkit.yaml` để kiểm lại.
+`contentkit init` creates this file. The kit rejects keys that are not listed here and values of the wrong type. Relative paths are resolved from the directory that contains `contentkit.yaml`. After you edit the file, run `contentkit doctor --config ./contentkit.yaml` to check it again.
 
-Ví dụ thêm Gateway dự phòng, giữ dữ liệu ở ổ khác và tắt loại video Ads:
+This example adds a fallback Gateway, keeps data on another drive, and turns off the Ads video type:
 
 ```yaml
 schemaVersion: 1
@@ -44,146 +44,146 @@ ai:
       tokenEnv: CONTENT_AI_TOKEN
 ```
 
-[`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) so các khoá dưới đây với schema.
+[`tests/docs-reference.test.mjs`](../../tests/docs-reference.test.mjs) compares the keys below with the schema.
 
-## Phiên bản và đường dẫn
+## Version and paths
 
-"Thư mục dữ liệu" là thư mục cha của `paths.runsDir`.
+"Data directory" means the parent directory of `paths.runsDir`.
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `schemaVersion` | Bắt buộc, bằng 1 | Phiên bản định dạng của file. |
-| `paths.inputDirs` | `[inputs]` | Các thư mục mà `--file` được đọc. |
-| `paths.assetDirs` | `[assets]` | Các thư mục tài nguyên mà lệnh dọn không được xoá. |
-| `paths.templateDirs` | `[templates]` | Các thư mục chứa template riêng. |
-| `paths.runsDir` | `data/runs` | Nơi giữ run và checkpoint. |
-| `paths.outputDir` | `exports` | Nơi xuất MP4. |
-| `paths.cacheDir` | `data/cache` | Cache giọng và bundle render. |
-| `paths.historyDb` | `state/history.db` trong thư mục dữ liệu | SQLite giữ lịch sử và chống trùng. |
-| `paths.receiptsDir` | `receipts` trong thư mục dữ liệu | Receipt bàn giao dùng khi dọn. |
-| `paths.pinsDir` | `pins` trong thư mục dữ liệu | Khoá giữ artifact đang dùng. |
-| `paths.cleanupDir` | `state/cleanup` trong thư mục dữ liệu | Nhật ký dọn. |
-| `paths.chibiProfiles` | `chibi-profiles.json` | Danh mục nhân vật Chibi của project. |
+| `schemaVersion` | Required, must be 1 | Format version of the file. |
+| `paths.inputDirs` | `[inputs]` | Directories that `--file` may read from. |
+| `paths.assetDirs` | `[assets]` | Asset directories that cleanup commands must not delete. |
+| `paths.templateDirs` | `[templates]` | Directories that contain custom templates. |
+| `paths.runsDir` | `data/runs` | Where runs and checkpoints are kept. |
+| `paths.outputDir` | `exports` | Where MP4 files are exported. |
+| `paths.cacheDir` | `data/cache` | Voice and render bundle cache. |
+| `paths.historyDb` | `state/history.db` in the data directory | SQLite database for history and dedup. |
+| `paths.receiptsDir` | `receipts` in the data directory | Handoff receipts used during cleanup. |
+| `paths.pinsDir` | `pins` in the data directory | Locks that hold artifacts in use. |
+| `paths.cleanupDir` | `state/cleanup` in the data directory | Cleanup journal. |
+| `paths.chibiProfiles` | `chibi-profiles.json` | The project's Chibi character catalog. |
 
-## Dọn dữ liệu và chống trùng
+## Cleanup and dedup
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `cleanup.orphanDays` | 7 | Số ngày trước khi xét dọn run hỏng hoặc bỏ dở. |
-| `cleanup.wavCacheDays` | 14 | Số ngày trước khi xét dọn cache WAV không dùng. |
-| `cleanup.cleanupDir` | Không đặt | Tên cũ của `paths.cleanupDir`, chỉ dùng khi khoá kia để trống. |
-| `dedup.workflowScope` | `default` | Phạm vi chống trùng. Hai lịch dùng tên khác nhau thì không chặn nhau. |
-| `dedup.policy` | `default` | `default` chống trùng theo nguồn, template và ngôn ngữ. `source_only` chỉ xét nguồn. `source_template_language` có tác dụng như `default`. |
-| `dedup.releaseOnVerifiedPreEffectFailure` | `false` | Khi bật, nhả chỗ đã giữ nếu run lỗi trước khi gửi cho AI. |
+| `cleanup.orphanDays` | 7 | Days before a failed or abandoned run is considered for cleanup. |
+| `cleanup.wavCacheDays` | 14 | Days before unused WAV cache is considered for cleanup. |
+| `cleanup.cleanupDir` | Unset | Old name of `paths.cleanupDir`, used only when that key is empty. |
+| `dedup.workflowScope` | `default` | Dedup scope. Two schedules with different names do not block each other. |
+| `dedup.policy` | `default` | `default` dedups by source, template, and language. `source_only` considers only the source. `source_template_language` behaves like `default`. |
+| `dedup.releaseOnVerifiedPreEffectFailure` | `false` | When on, releases the reservation if the run fails before anything is sent to the AI. |
 
-## Công cụ, giọng và phụ đề
+## Tools, voice, and captions
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `tools.ffmpegBin` | `ffmpeg` | Chương trình FFmpeg. |
-| `tools.ffprobeBin` | `ffprobe` | Chương trình FFprobe. |
-| `tools.browserBin` | Tự tìm trong `PATH` | Chromium hoặc Chrome Headless Shell. |
-| `tools.whisperBin` | `whisper-cli` | Chương trình Whisper.cpp cho phụ đề `word`. |
-| `tts.defaultProfileByLanguage.vi` | Không có | ID profile giọng mặc định cho tiếng Việt. |
-| `tts.defaultProfileByMode.ads` | `ads-default` | ID profile giọng mặc định cho video Ads. |
-| `tts.profiles.*.engine` | Bắt buộc, bằng `vieneu` | Bộ tổng hợp giọng. |
-| `tts.profiles.*.language` | Bắt buộc, bằng `vi` | Ngôn ngữ của giọng. |
-| `tts.profiles.*.pythonBin` | Bắt buộc | Python trong môi trường media đã chuẩn bị. |
-| `tts.profiles.*.model` | Bắt buộc | Tên model hoặc thư mục model bắt đầu bằng dấu chấm. |
-| `tts.profiles.*.modelRevision` | Bản ghim của kit | Commit 40 ký tự của model. Bắt buộc với model khác model đi kèm. |
-| `tts.profiles.*.tempo` | 1 | Tốc độ đọc, từ 0,5 đến 2. |
-| `tts.profiles.*.backend` | `onnx` | Chỉ nhận `onnx`. |
-| `tts.profiles.*.device` | `cpu` | Chỉ nhận `cpu`. |
-| `tts.profiles.*.precision` | `int8` | Chỉ nhận `int8`. |
-| `tts.profiles.*.voice.kind` | Bắt buộc | `model-default`, `preset` hoặc `reference`. |
-| `tts.profiles.*.voice.name` | Không có | Tên giọng có sẵn, bắt buộc với `preset`. |
-| `tts.profiles.*.voice.audioPath` | Không có | File giọng mẫu, bắt buộc với `reference`. |
-| `captions.mode` | `segment` | `segment`, `word` hoặc `disabled`. |
-| `captions.language` | `vi` | Phải trùng ngôn ngữ lời đọc khi bật phụ đề. |
-| `captions.modelPath` | Không có | Model Whisper, bắt buộc với `word`. |
-| `render.background` | `#163453` | Màu nền dạng `#RRGGBB`. Pack có thể đặt màu mặc định riêng. |
-| `render.accent` | `#89ead1` | Màu nhấn dạng `#RRGGBB`. Pack có thể đặt màu mặc định riêng. |
+| `tools.ffmpegBin` | `ffmpeg` | FFmpeg program. |
+| `tools.ffprobeBin` | `ffprobe` | FFprobe program. |
+| `tools.browserBin` | Found automatically in `PATH` | Chromium or Chrome Headless Shell. |
+| `tools.whisperBin` | `whisper-cli` | Whisper.cpp program for `word` captions. |
+| `tts.defaultProfileByLanguage.vi` | None | Default voice profile ID for Vietnamese. |
+| `tts.defaultProfileByMode.ads` | `ads-default` | Default voice profile ID for Ads video. |
+| `tts.profiles.*.engine` | Required, must be `vieneu` | Speech synthesizer. |
+| `tts.profiles.*.language` | Required, must be `vi` | Language of the voice. |
+| `tts.profiles.*.pythonBin` | Required | Python in the prepared media environment. |
+| `tts.profiles.*.model` | Required | Model name, or a model directory that starts with a dot. |
+| `tts.profiles.*.modelRevision` | The kit's pin | 40-character model commit. Required for any model other than the bundled one. |
+| `tts.profiles.*.tempo` | 1 | Reading speed, from 0.5 to 2. |
+| `tts.profiles.*.backend` | `onnx` | Accepts only `onnx`. |
+| `tts.profiles.*.device` | `cpu` | Accepts only `cpu`. |
+| `tts.profiles.*.precision` | `int8` | Accepts only `int8`. |
+| `tts.profiles.*.voice.kind` | Required | `model-default`, `preset`, or `reference`. |
+| `tts.profiles.*.voice.name` | None | Name of a built-in voice, required with `preset`. |
+| `tts.profiles.*.voice.audioPath` | None | Reference voice file, required with `reference`. |
+| `captions.mode` | `segment` | `segment`, `word`, or `disabled`. |
+| `captions.language` | `vi` | Must match the narration language when captions are on. |
+| `captions.modelPath` | None | Whisper model, required with `word`. |
+| `render.background` | `#163453` | Background color as `#RRGGBB`. A pack can set its own default color. |
+| `render.accent` | `#89ead1` | Accent color as `#RRGGBB`. A pack can set its own default color. |
 
-Khi đã khai báo nhóm `captions`, phải ghi cả `mode` và `language`.
+If you declare the `captions` group, you must set both `mode` and `language`.
 
-## Đọc nguồn
+## Read sources
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `source.firecrawl.enabled` | Bật khi có `tokenEnv` | Đặt `false` để tạm tắt Firecrawl. |
-| `source.firecrawl.tokenEnv` | Không có | Tên biến môi trường giữ token Firecrawl. |
-| `source.chromium.enabled` | `false` | Đọc trang cần JavaScript bằng Chromium trên Linux. |
-| `source.chromium.timeoutMs` | 5000 | Thời gian tối đa của một lần đọc, tính bằng mili giây. |
-| `source.chromium.lockWaitMs` | 0 | Thời gian chờ khoá máy dựng. |
-| `source.chromium.settleMs` | 250 | Thời gian chờ trang ổn định. |
-| `source.chromium.maxBytes` | 2000000 | Số byte tối đa của một lần đọc. |
-| `source.chromium.maxRedirects` | 4 | Số lần chuyển hướng tối đa. |
-| `source.chromium.maxSubresources` | 60 | Số tài nguyên phụ tối đa của trang. |
-| `source.chromium.browserBin` | `/usr/lib/chromium/chromium` | Phải nằm trong `/usr/lib/` hoặc `/opt/contentkit-reader/`. |
-| `source.githubTrending.windows` | `[daily, weekly, monthly]` | Các khoảng thời gian cần đọc. Có thể ghi kèm ngôn ngữ như `daily:python`. |
-| `source.githubTrending.language` | Mọi ngôn ngữ | Lọc theo ngôn ngữ lập trình. |
-| `source.githubTrending.limit` | 5 | Số repo tối đa, từ 1 đến 50. |
-| `source.githubTrending.trendingBaseUrl` | `https://github.com/trending` | Địa chỉ trang Trending. |
-| `source.githubTrending.readmeBaseUrl` | `https://raw.githubusercontent.com` | Địa chỉ tải README. |
-| `source.githubTrending.minDescriptionChars` | 80 | Số ký tự mô tả tối thiểu. |
-| `source.githubTrending.minReadableChars` | 80 | Số ký tự README đọc được tối thiểu. |
+| `source.firecrawl.enabled` | On when `tokenEnv` is set | Set to `false` to turn Firecrawl off temporarily. |
+| `source.firecrawl.tokenEnv` | None | Name of the environment variable that holds the Firecrawl token. |
+| `source.chromium.enabled` | `false` | Read pages that need JavaScript with Chromium on Linux. |
+| `source.chromium.timeoutMs` | 5000 | Maximum time for one read, in milliseconds. |
+| `source.chromium.lockWaitMs` | 0 | Time to wait for the render lock. |
+| `source.chromium.settleMs` | 250 | Time to wait for the page to settle. |
+| `source.chromium.maxBytes` | 2000000 | Maximum bytes for one read. |
+| `source.chromium.maxRedirects` | 4 | Maximum number of redirects. |
+| `source.chromium.maxSubresources` | 60 | Maximum number of page subresources. |
+| `source.chromium.browserBin` | `/usr/lib/chromium/chromium` | Must be inside `/usr/lib/` or `/opt/contentkit-reader/`. |
+| `source.githubTrending.windows` | `[daily, weekly, monthly]` | Time windows to read. You can append a language, as in `daily:python`. |
+| `source.githubTrending.language` | All languages | Filter by programming language. |
+| `source.githubTrending.limit` | 5 | Maximum number of repos, from 1 to 50. |
+| `source.githubTrending.trendingBaseUrl` | `https://github.com/trending` | Address of the Trending page. |
+| `source.githubTrending.readmeBaseUrl` | `https://raw.githubusercontent.com` | Address for downloading READMEs. |
+| `source.githubTrending.minDescriptionChars` | 80 | Minimum description length in characters. |
+| `source.githubTrending.minReadableChars` | 80 | Minimum readable README length in characters. |
 
-## Giới hạn template và renderer
+## Template and renderer limits
 
-Danh sách renderer nhận `editorial-slides`, `html-tour`, `frame`, `ads-video` hoặc `remotion`. Run đã chuẩn bị vẫn chạy tiếp khi renderer bị tắt.
+The renderer lists accept `editorial-slides`, `html-tour`, `frame`, `ads-video`, or `remotion`. A prepared run still continues when its renderer is turned off.
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `capabilities.enabledTemplates` | Không giới hạn | Khi có, chỉ các ID này được dùng. |
-| `capabilities.disabledTemplates` | Không có | Các ID template bị tắt. |
-| `capabilities.enabledRenderers` | Không giới hạn | Khi có, chỉ các renderer này được dùng. |
-| `capabilities.disabledRenderers` | Không có | Các renderer bị tắt. |
+| `capabilities.enabledTemplates` | No restriction | When set, only these IDs can be used. |
+| `capabilities.disabledTemplates` | None | Template IDs that are turned off. |
+| `capabilities.enabledRenderers` | No restriction | When set, only these renderers can be used. |
+| `capabilities.disabledRenderers` | None | Renderers that are turned off. |
 
-## Sinh nội dung và chọn Gateway
+## Generate content and choose a Gateway
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `generation.maxPromptChars` | 12000 | Số ký tự tối đa của prompt, cũng là mức cao nhất. |
-| `generation.repairAttempts` | 0 | Số lần nhờ AI sửa plan sai, từ 0 đến 2. Một số template có [mức tối thiểu riêng](../02-architecture/04-limits.md#số-lần-sửa-plan). |
-| `ai.active` | `wrapper` | Profile đang dùng. |
-| `ai.strategy` | `fixed` | `fixed` luôn bắt đầu từ mục đầu trong `ai.order`. `round-robin` đổi mục bắt đầu ở mỗi run mới. |
-| `ai.order` | `[<ai.active>]` | Thứ tự profile khi chuyển dự phòng. |
-| `ai.failoverAllowlist` | 10 mã lỗi | Các mã lỗi cho phép chuyển sang profile sau. |
-| `ai.maxFailovers` | Số profile trừ 1 | Số lần chuyển tối đa trong một run. |
-| `ai.reconcile.busyRetries` | 0 | Số lần thử lại khi Gateway hết chỗ. |
-| `ai.reconcile.busyRetryDelayMs` | 100 | Thời gian chờ giữa hai lần thử lại. |
-| `ai.reconcile.lookupPollAttempts` | 3 | Số lần tra kết quả của lượt gửi chưa rõ. |
-| `ai.reconcile.lookupPollIntervalMs` | 50 | Thời gian chờ giữa hai lần tra. |
-| `ai.reconcile.lookupTimeoutSeconds` | 5 | Thời gian tối đa của một lần tra. |
+| `generation.maxPromptChars` | 12000 | Maximum prompt length in characters, also the highest allowed value. |
+| `generation.repairAttempts` | 0 | Number of times to ask the AI to fix an invalid plan, from 0 to 2. Some templates have [their own minimum](../02-architecture/04-limits.md#plan-repair-attempts). |
+| `ai.active` | `wrapper` | Profile in use. |
+| `ai.strategy` | `fixed` | `fixed` always starts from the first item in `ai.order`. `round-robin` changes the starting item on each new run. |
+| `ai.order` | `[<ai.active>]` | Profile order for failover. |
+| `ai.failoverAllowlist` | 10 error codes | Error codes that allow switching to the next profile. |
+| `ai.maxFailovers` | Number of profiles minus 1 | Maximum number of switches in one run. |
+| `ai.reconcile.busyRetries` | 0 | Number of retries when the Gateway is out of capacity. |
+| `ai.reconcile.busyRetryDelayMs` | 100 | Wait time between two retries. |
+| `ai.reconcile.lookupPollAttempts` | 3 | Number of lookups for the result of a submission with unknown outcome. |
+| `ai.reconcile.lookupPollIntervalMs` | 50 | Wait time between two lookups. |
+| `ai.reconcile.lookupTimeoutSeconds` | 5 | Maximum time for one lookup. |
 
-10 mã mặc định của `ai.failoverAllowlist` là `binary_missing`, `settings_missing`, `credential_missing`, `account_unavailable`, `disabled`, `not_authenticated`, `start_failed`, `provider_failed`, `empty_output` và `invalid_plan`. Khi kết quả của lượt gửi còn là `dispatch_unknown`, kit không chuyển profile.
+The 10 default codes of `ai.failoverAllowlist` are `binary_missing`, `settings_missing`, `credential_missing`, `account_unavailable`, `disabled`, `not_authenticated`, `start_failed`, `provider_failed`, `empty_output`, and `invalid_plan`. While the result of a submission is still `dispatch_unknown`, the kit does not switch profiles.
 
-## Profile Gateway
+## Gateway profile
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `ai.profiles.*.transport` | Bắt buộc | `ai-cli-wrapper` hoặc `chat-completions`. |
-| `ai.profiles.*.baseUrl` | Bắt buộc | URL gốc của Gateway, không kèm thông tin đăng nhập. |
-| `ai.profiles.*.tokenEnv` | Không có | Tên biến môi trường giữ token. |
-| `ai.profiles.*.stream` | `false` | Nhận kết quả qua SSE. |
-| `ai.profiles.*.timeoutSeconds` | 120 | Thời gian chờ tối đa, đến 3600 giây. |
-| `ai.profiles.*.workspaceId` | Bắt buộc với `ai-cli-wrapper` | Workspace trên Gateway. |
-| `ai.profiles.*.provider` | Bắt buộc với `ai-cli-wrapper` | `demo`, `codex`, `claude` hoặc `antigravity`. |
-| `ai.profiles.*.agent` | Không có | ID agent trên Gateway, chỉ dùng với `ai-cli-wrapper`. |
-| `ai.profiles.*.accountPolicy` | Tài khoản mặc định của Gateway | `strategy` và `accountIds`, chỉ dùng với `ai-cli-wrapper`. |
-| `ai.profiles.*.model` | Bắt buộc với `chat-completions` | Tên model. Profile `ai-cli-wrapper` không nhận khoá này. |
-| `ai.profiles.*.projectRef` | Không có | Tên project gửi cho Gateway, chỉ dùng với `chat-completions`. |
-| `ai.profiles.*.settleSeconds` | 45 | Thời gian im lặng trước khi kết thúc luồng SSE, chỉ dùng với `chat-completions`. |
-| `ai.profiles.*.completeSettleSeconds` | 8 | Thời gian im lặng khi nội dung đã đủ, chỉ dùng với `chat-completions`. |
+| `ai.profiles.*.transport` | Required | `ai-cli-wrapper` or `chat-completions`. |
+| `ai.profiles.*.baseUrl` | Required | Base URL of the Gateway, without credentials. |
+| `ai.profiles.*.tokenEnv` | None | Name of the environment variable that holds the token. |
+| `ai.profiles.*.stream` | `false` | Receive results over SSE. |
+| `ai.profiles.*.timeoutSeconds` | 120 | Maximum wait time, up to 3600 seconds. |
+| `ai.profiles.*.workspaceId` | Required with `ai-cli-wrapper` | Workspace on the Gateway. |
+| `ai.profiles.*.provider` | Required with `ai-cli-wrapper` | `demo`, `codex`, `claude`, or `antigravity`. |
+| `ai.profiles.*.agent` | None | Agent ID on the Gateway, used only with `ai-cli-wrapper`. |
+| `ai.profiles.*.accountPolicy` | The Gateway's default account | `strategy` and `accountIds`, used only with `ai-cli-wrapper`. |
+| `ai.profiles.*.model` | Required with `chat-completions` | Model name. `ai-cli-wrapper` profiles do not accept this key. |
+| `ai.profiles.*.projectRef` | None | Project name sent to the Gateway, used only with `chat-completions`. |
+| `ai.profiles.*.settleSeconds` | 45 | Silence time before ending the SSE stream, used only with `chat-completions`. |
+| `ai.profiles.*.completeSettleSeconds` | 8 | Silence time when the content is already complete, used only with `chat-completions`. |
 
-## Gom tín hiệu xu hướng
+## Collect trend signals
 
-Các khoá này là giá trị mặc định khi dùng Voice Kit độc lập. Khi có `--trends-config`, `geo` và `adapters` lấy từ file đó. API key của YouTube đặt bằng [biến `CONTENTKIT_YOUTUBE_API_KEY`](02-environment.md), không ghi vào file này.
+These keys are the defaults when you use Voice Kit standalone. With `--trends-config`, `geo` and `adapters` come from that file. Set the YouTube API key with the [`CONTENTKIT_YOUTUBE_API_KEY` variable](02-environment.md); do not write it in this file.
 
-| Khoá | Mặc định | Ý nghĩa |
+| Key | Default | Meaning |
 |---|---|---|
-| `trends.adapters` | Cả 7 adapter | Các adapter chạy khi `trends collect` không có `--trends-config`. |
-| `trends.geo` | `VN` | Mã quốc gia 2 chữ cái, dùng khi không có `--trends-config`. |
-| `trends.validityHours` | `24` | Số giờ một báo cáo của `trends analyze` còn hiệu lực. |
-| `trends.research` | `preferred` | `preferred` cho `trends analyze` chạy lại không tìm web khi provider không hỗ trợ. `required` làm lệnh trả lỗi. |
-| `trends.recoveryPollSeconds` | `15` | Số giây giữa hai lần `trends analyze` hỏi lại một lượt `research` bị mất phản hồi. Lệnh hỏi tới khi lượt kết thúc hoặc quá `timeoutSeconds` của profile, tính từ lúc gửi. |
+| `trends.adapters` | All 7 adapters | Adapters that run when `trends collect` has no `--trends-config`. |
+| `trends.geo` | `VN` | 2-letter country code, used when there is no `--trends-config`. |
+| `trends.validityHours` | `24` | Number of hours a `trends analyze` report stays valid. |
+| `trends.research` | `preferred` | `preferred` makes `trends analyze` rerun without web search when the provider does not support it. `required` makes the command return an error. |
+| `trends.recoveryPollSeconds` | `15` | Seconds between two times `trends analyze` asks again about a `research` attempt whose response was lost. The command keeps asking until the attempt ends or the profile's `timeoutSeconds` has passed, counted from submission. |

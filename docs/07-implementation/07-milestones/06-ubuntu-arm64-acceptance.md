@@ -1,5 +1,5 @@
 ---
-title: Nghiệm thu Ubuntu ARM64 trong OrbStack
+title: Ubuntu ARM64 acceptance in OrbStack
 type: reference
 audience: [dev]
 sources:
@@ -8,22 +8,22 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# Nghiệm thu Ubuntu ARM64 trong OrbStack
+# Ubuntu ARM64 acceptance in OrbStack
 
-Ca nghiệm thu này thuộc mốc phát hành portable kit, dùng máy Linux ARM64 trong OrbStack. Đây là bằng chứng lịch sử của mốc và ghi rõ bản đã thử.
+This acceptance case belongs to the portable kit release milestone and uses a Linux ARM64 machine in OrbStack. It is historical evidence for the milestone and states the build that was tested.
 
-## Nghiệm thu trên Ubuntu 24.04 ARM64 trong OrbStack
+## Acceptance on Ubuntu 24.04 ARM64 in OrbStack
 
-Trên Mac Apple Silicon, dùng máy ARM64 mặc định. Đóng gói vào thư mục riêng để phân biệt bản từ checkout hiện tại với các bản 0.1.0 đã build trước.
+On an Apple Silicon Mac, use the default ARM64 machine. Package into a separate directory to tell the build from the current checkout apart from the previously built 0.1.0 builds.
 
 ```sh
-# Tại root repo trên Mac
+# At the repo root on the Mac
 bash scripts/build-release.sh ../ai-cli-wrapper ./dist/acceptance-m4
 orb create ubuntu:noble contentkit-acceptance
 orb -m contentkit-acceptance
 ```
 
-Trong Ubuntu, cài Node.js 24.22.1 bản `linux-arm64`.
+In Ubuntu, install Node.js 24.22.1, the `linux-arm64` build.
 
 ```sh
 sudo apt-get update
@@ -38,7 +38,7 @@ tar -xzf "$node_dist.tar.gz" --strip-components=1
 export PATH="$PWD/bin:$HOME/.local/bin:$PATH"
 ```
 
-Sao chép hai archive và `SHA256SUMS` vào ổ của máy Linux. OrbStack cho đọc file trên Mac dưới `/mnt/mac`, ví dụ `/mnt/mac/Users/<mac-user>/.../dist/acceptance-m4`. Sau khi chuyển file, chạy các lệnh sau trong thư mục chứa archive.
+Copy the two archives and `SHA256SUMS` to the Linux machine's disk. OrbStack exposes Mac files under `/mnt/mac`, for example `/mnt/mac/Users/<mac-user>/.../dist/acceptance-m4`. After transferring the files, run the following commands in the directory containing the archives.
 
 ```sh
 uname -m
@@ -51,9 +51,9 @@ export PATH="$HOME/contentkit/install/bin:$HOME/.local/bin:$PATH"
 contentkit init --dir "$HOME/contentkit/my-content"
 ```
 
-Để nghiệm thu sinh nội dung, dùng [gateway cùng máy](../../01-setup/03-configure-gateway.md#gateway-cùng-máy) hoặc [gateway qua TLS](../../01-setup/03-configure-gateway.md#gateway-qua-tls). Nếu cài cùng máy, giải nén wrapper, tạo thư mục workspace riêng và cài uv cùng Codex CLI trước khi chạy `kit.sh setup`. Đặt `workspaceId`, `provider`, `baseUrl` và `tokenEnv` trong `my-content/contentkit.yaml` theo cấu hình gateway. Chạy `doctor` rồi `generate` như phần trên và kiểm tra `generation/script.md` cùng `generation/metadata.json` trong thư mục run.
+To accept content generation, use a [gateway on the same machine](../../01-setup/03-configure-gateway.md#gateway-on-the-same-machine) or a [gateway over TLS](../../01-setup/03-configure-gateway.md#gateway-over-tls). If installing on the same machine, extract the wrapper, create a separate workspace directory, and install uv and the Codex CLI before running `kit.sh setup`. Set `workspaceId`, `provider`, `baseUrl`, and `tokenEnv` in `my-content/contentkit.yaml` to match the gateway configuration. Run `doctor`, then `generate` as above, and check `generation/script.md` and `generation/metadata.json` in the run directory.
 
-Để nghiệm thu render Slide, cài thêm uv và chạy các lệnh dưới trong Ubuntu. Playwright cung cấp Chromium headless bản Linux ARM64 và cài các thư viện hệ thống cần thiết.
+To accept Slide rendering, also install uv and run the commands below in Ubuntu. Playwright provides the Linux ARM64 build of headless Chromium and installs the required system libraries.
 
 ```sh
 cd "$HOME/contentkit"
@@ -68,7 +68,7 @@ export HF_HOME="$PWD/my-content/cache/huggingface"
 bash ./install/runtime/setup-media.sh "$PWD/my-content/.venv-media"
 ```
 
-Giữ `HF_HOME` khi chạy CLI. Thêm [cấu hình media](../../01-setup/04-prepare-media.md#xuất-video-slide) vào YAML, với `tools.browserBin` là đường dẫn tuyệt đối tới `browser/chromium_headless_shell-1208/chrome-linux/headless_shell` dưới `$HOME/contentkit`. Đặt `tts.profiles.narration.pythonBin` là `./.venv-media/bin/python`, chọn `voice: {kind: model-default}` và `captions: {mode: segment, language: vi}`.
+Keep `HF_HOME` set when running the CLI. Add the [media configuration](../../01-setup/04-prepare-media.md#export-slide-video) to the YAML, with `tools.browserBin` as the absolute path to `browser/chromium_headless_shell-1208/chrome-linux/headless_shell` under `$HOME/contentkit`. Set `tts.profiles.narration.pythonBin` to `./.venv-media/bin/python`, and choose `voice: {kind: model-default}` and `captions: {mode: segment, language: vi}`.
 
 ```sh
 contentkit render --config ./my-content/contentkit.yaml \
@@ -78,6 +78,6 @@ contentkit render --config ./my-content/contentkit.yaml \
 ffprobe -v error -show_streams -of json ./my-content/exports/fixture.mp4
 ```
 
-Ca render dùng plan có sẵn và chạy được khi gateway tắt. Sau khi cả `generate` và `render` đạt, dùng `contentkit run --config ./my-content/contentkit.yaml --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'` để kiểm tra cả hai bước trong cùng một run.
+The render case uses an existing plan and works with the gateway off. After both `generate` and `render` pass, use `contentkit run --config ./my-content/contentkit.yaml --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'` to check both steps in one run.
 
-Kết quả trên máy OrbStack mới dùng Ubuntu 24.04.5 ARM64, Node 24.22.1, Python 3.12.11, Chromium headless của Playwright 1.58.2 và FFmpeg 6.1.1. Gateway cài từ tarball wrapper và gọi provider fixture. Cả `generate` và `run` đều qua, `resume` giữ nguyên hash MP4 và số lần gọi provider. Bước render mẫu chạy trong network namespace chỉ có loopback, với cache model và codec đã được tải theo revision ghim rồi sao chép vào máy. FFprobe đo H.264 1080×1920, 30 fps, 383 frame và AAC 48 kHz.
+Results on a fresh OrbStack machine using Ubuntu 24.04.5 ARM64, Node 24.22.1, Python 3.12.11, Playwright 1.58.2 headless Chromium, and FFmpeg 6.1.1. The gateway was installed from the wrapper tarball and called a fixture provider. Both `generate` and `run` passed, and `resume` kept the MP4 hash and provider call count unchanged. The sample render step ran in a network namespace with only loopback, with the model and codec cache downloaded at pinned revisions and then copied to the machine. FFprobe measured H.264 1080×1920, 30 fps, 383 frames, and 48 kHz AAC.

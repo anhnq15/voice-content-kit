@@ -1,5 +1,5 @@
 ---
-title: Cài đặt Voice Content Kit
+title: Set up Voice Content Kit
 type: reference
 audience: [dev, ops]
 sources:
@@ -9,23 +9,23 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Cài đặt Voice Content Kit
+# Set up Voice Content Kit
 
-- [Khởi động từ mã nguồn](01-getting-started.md) tạo một project mẫu và kiểm tra template mà không cần media hoặc AI.
-- [Biến môi trường](02-environment.md) ghi biến của gateway, token, cache, thư mục trạng thái và khoá máy dựng.
-- [Cài từ gói phát hành](05-install-release.md) dùng archive có checksum.
-- [Cấu hình gateway](03-configure-gateway.md) hướng dẫn wrapper cùng máy, TLS và chọn profile.
-- [Chuẩn bị media](04-prepare-media.md) hướng dẫn cài công cụ và tạo MP4 từ plan, kèm ví dụ sinh nội dung cho [Slide có chibi](04-prepare-media.md#slide-có-chibi), [HTML Tour có chibi](04-prepare-media.md#html-tour-có-chibi) và cách [đổi nhân vật](04-prepare-media.md#đổi-nhân-vật-chibi).
-- [Cài Ubuntu](06-ubuntu-server.md) hướng dẫn chuẩn bị máy render. [Windows](07-windows.md) chỉ đóng gói và sinh nội dung.
-- [Bảng tra contentkit.yaml](08-config-reference.md) liệt kê mọi khoá cấu hình.
+- [Start from source](01-getting-started.md) creates a sample project and checks a template without media or AI.
+- [Environment variables](02-environment.md) lists the variables for the Gateway, token, cache, state directory, and render lock.
+- [Install from a release package](05-install-release.md) uses an archive with a checksum.
+- [Gateway configuration](03-configure-gateway.md) covers a wrapper on the same machine, TLS, and profile selection.
+- [Media preparation](04-prepare-media.md) covers installing the tools and creating an MP4 from a plan, with content generation examples for [Slide with Chibi](04-prepare-media.md#slide-with-chibi), [HTML Tour with Chibi](04-prepare-media.md#html-tour-with-chibi), and how to [change the character](04-prepare-media.md#swap-the-chibi-character).
+- [Ubuntu setup](06-ubuntu-server.md) covers preparing a render host. [Windows](07-windows.md) only packages and generates content.
+- [contentkit.yaml reference](08-config-reference.md) lists every configuration key.
 
-## Thứ tự đọc
+## Reading order
 
-1. [Chạy thử Voice Content Kit từ mã nguồn](01-getting-started.md)
-2. [Biến môi trường Voice Content Kit](02-environment.md)
-3. [Cấu hình gateway cho Voice Content Kit](03-configure-gateway.md)
-4. [Chuẩn bị media và render video](04-prepare-media.md)
-5. [Cài Voice Content Kit từ gói phát hành](05-install-release.md)
-6. [Cài Ubuntu Server trực tiếp cho Voice Content Kit](06-ubuntu-server.md)
-7. [Đóng gói và sinh nội dung trên Windows](07-windows.md)
-8. [Bảng tra contentkit.yaml](08-config-reference.md)
+1. [Try Voice Content Kit from source](01-getting-started.md)
+2. [Voice Content Kit environment variables](02-environment.md)
+3. [Configure the gateway for Voice Content Kit](03-configure-gateway.md)
+4. [Prepare media and render video](04-prepare-media.md)
+5. [Install Voice Content Kit from a release package](05-install-release.md)
+6. [Install Ubuntu Server directly for Voice Content Kit](06-ubuntu-server.md)
+7. [Package and generate content on Windows](07-windows.md)
+8. [contentkit.yaml reference](08-config-reference.md)

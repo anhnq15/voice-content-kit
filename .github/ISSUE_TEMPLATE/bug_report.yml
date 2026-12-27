@@ -1,0 +1,37 @@
+name: Bug Report
+description: Report a reproducible bug in Voice Content Kit
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please redact any tokens, API keys, personal paths, or sensitive input data before submitting.
+        For security vulnerabilities, use **Security Advisories** instead of a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Command run (e.g. `contentkit generate ...`), template used, and minimal steps to reproduce.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Node.js version (`node -v`), and commit SHA or package version.
+      placeholder: "macOS 15 / Ubuntu 24.04, Node v24.x, v0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output / sanitized stderr
+      description: Include `contentkit doctor` or `status` output with secrets redacted.
+      render: shell

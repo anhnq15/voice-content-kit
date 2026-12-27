@@ -1,5 +1,5 @@
 ---
-title: Mở rộng mẫu video theo Voice UI gốc
+title: Expand video templates to match the original Voice UI
 type: reference
 audience: [dev]
 sources:
@@ -9,96 +9,96 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Mở rộng mẫu video theo Voice UI gốc
+# Expand video templates to match the original Voice UI
 
-Đối chiếu `create-video-from-md/my-ai-news-video` tại `87f26b2`, Voice Kit tại `8b4e468` và Studio tại `e9319f0`. Mục tiêu là dùng được các mẫu và cách viết nội dung đã có của Voice UI gốc trong Studio, kể cả khi nguồn là GitHub Trending.
+Compared `create-video-from-md/my-ai-news-video` at `87f26b2`, Voice Kit at `8b4e468`, and Studio at `e9319f0`. The goal is to make the original Voice UI's existing templates and writing styles usable in Studio, including when the source is GitHub Trending.
 
-## Frame và thư viện mẫu
+## Frame and template library
 
-- Giữ nguyên ID của 28 pack đã chuyển, dữ liệu riêng của từng pack và timeline animation hiện có. Danh mục Studio trả về mẫu tương thích theo nguồn. Cả Tạo video lẫn Lịch sinh nội dung giữ đúng ID đã chọn.
-- Với GitHub Trending, mỗi cảnh giữ dữ kiện biên tập và dữ liệu theo schema của pack. Kiểm tên repo, lệnh trích README, số cảnh và độ dài lời đọc như các mẫu Trending đang có. Cảnh cài đặt phải hiển thị lệnh đã kiểm tra. Kiểm thời lượng bằng WAV và MP4, tính cả outro khi pack có outro.
-- Thêm gallery có tên, nhóm Frame thường, Compare A/B và Quảng cáo Chibi, poster và xem trước chuyển động từ pack. Chọn tự động trong nhóm lưu lại ID đã chốt để retry và lịch dùng đúng mẫu.
-- Nghiệm thu toàn bộ 28 ID qua catalog và schema. Render mẫu typography, Compare A/B có và không Chibi, mẫu biểu đồ và mẫu promo có SFX. Đối chiếu video với bố cục pack, phát lại từ checkpoint và thử nhận kịch bản quá ngắn.
+- Keep the IDs of the 28 migrated packs, each pack's own data, and the existing animation timelines. The Studio catalog returns templates compatible with the source. Both `Tạo video` (create video) and `Lịch sinh nội dung` (content generation schedule) keep the exact selected ID.
+- For GitHub Trending, each scene keeps the editorial facts and data following the pack's schema. Check the repo name, the command excerpted from the README, the scene count, and narration length as for the existing Trending templates. The install scene must show the verified command. Check duration with WAV and MP4, including the outro when the pack has one.
+- Add a gallery with names; `Frame thường` (standard Frame), Compare A/B, and `Quảng cáo Chibi` (Chibi ads) groups; posters; and motion previews from the pack. Automatic selection within a group stores the chosen ID so retries and schedules use the same template.
+- Accept all 28 IDs through the catalog and schema. Render a typography template, Compare A/B with and without Chibi, a chart template, and a promo template with SFX. Compare the video with the pack layout, replay from a checkpoint, and try a script that is too short.
 
 ## Slide
 
-- Đối chiếu 15 loại cảnh trong schema gốc với schema tạo nội dung và composition. Chuyển thêm comparison, quiz, stat, timeline, chart, logos, stickman, terminal, kinetic và sketch. Giữ các cảnh repo và flow hiện có.
-- Đưa ba cách viết Slide thường, Hỗn hợp A và Algorithm vào danh mục. Mỗi cách có prompt, ràng buộc bố cục và renderer phù hợp. Nguồn GitHub Trending giữ mốc thời lượng chung.
-- Nghiệm thu đủ các loại cảnh bằng fixture, gồm dữ liệu nguồn có hoặc không có số liệu, và kiểm hiển thị code, terminal, chart cùng phụ đề.
+- Compare the 15 scene types in the original schema with the content generation schema and composition. Also migrate comparison, quiz, stat, timeline, chart, logos, stickman, terminal, kinetic, and sketch. Keep the existing repo and flow scenes.
+- Add three writing styles to the catalog: standard Slide, `Hỗn hợp A` (Mixed A), and Algorithm. Each has a suitable prompt, layout constraints, and renderer. The GitHub Trending source keeps the shared duration target.
+- Accept all scene types with fixtures, including source data with and without figures, and check the display of code, terminal, chart, and captions.
 
 ## HTML Tour
 
-- Thêm luồng sinh trang theo nội dung và theme, sau đó sinh camera plan bám vùng focus của trang. HTML do AI sinh đi qua kiểm tra cấu trúc, tài nguyên và chính sách offline trước khi Chromium mở. Lưu trang và camera trong snapshot để chạy lại.
-- Chuyển cursor, annotation, emphasis và tô sáng dòng code từ renderer gốc. Giữ luồng nhận trang HTML cục bộ.
-- Nghiệm thu bằng hai trang có bố cục khác nhau cùng focus, lời đọc, phụ đề và giá trị timing. Chạy cả hai đường tạo mới và resume, kiểm Chromium không cần HTTP ngoài máy.
+- Add a flow that generates a page from the content and theme, then generates a camera plan that follows the page's focus areas. AI-generated HTML goes through structure, resource, and offline policy checks before Chromium opens it. Save the page and camera in the snapshot for reruns.
+- Migrate the cursor, annotation, emphasis, and code line highlighting from the original renderer. Keep the flow that accepts a local HTML page.
+- Accept with two pages that have different layouts but the same focus, narration, captions, and timing values. Run both the create and resume paths, and check that Chromium needs no HTTP off the machine.
 
-## Kiểm tra xuyên suốt
+## End-to-end checks
 
-Kiểm qua CLI độc lập và Studio dùng store fixture. Chạy `npm test`, `npm run test:frame-library` cho phần Frame và `npm run test:pack` cho bản cài độc lập. Dùng `ffprobe` ghi thời lượng, tracks và phân giải của clip thử. Giữ chính sách dedup theo mẫu, dữ liệu lịch hiện có và khả năng khôi phục artifact.
+Test through the standalone CLI and Studio using a fixture store. Run `npm test`, `npm run test:frame-library` for the Frame part, and `npm run test:pack` for the standalone installation. Use `ffprobe` to record duration, tracks, and resolution of the test clips. Keep the per-template dedup policy, existing schedule data, and artifact recovery ability.
 
-## Tiến độ
+## Progress
 
-Đã hoàn tất cả ba phần ở mức hợp đồng. Nghiệm thu của task này chỉ kiểm schema, số frame, track âm thanh và việc hai frame có khác nhau hay không, trên clip thu nhỏ 360×640 ở 3 đến 6 fps. Nghiệm thu không so hình với video của Voice UI gốc, nên không bắt được các lỗi giao diện như panel kế bên lộ vào khung HTML Tour, Slide là bản rút gọn của legacy, iframe Frame bị cắt ở y≈640 và các pack thư viện mất A-roll. Các lỗi này được sửa và nghiệm thu bằng so hình SSIM với ảnh mẫu legacy ở 1080×1920 trong task [Khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi](02-ui-parity-and-chibi.md).
+All three parts are complete at the contract level. This task's acceptance only checked schema, frame count, audio track, and whether two frames differ, on reduced 360×640 clips at 3 to 6 fps. Acceptance did not compare visuals with videos from the original Voice UI, so it did not catch UI bugs such as the adjacent panel leaking into the HTML Tour frame, Slide being a cut-down version of legacy, the Frame iframe clipped at y≈640, and library packs losing A-roll. These bugs were fixed and accepted by SSIM image comparison against legacy reference images at 1080×1920 in the task [Restore the video appearance of the original Voice UI and sync Chibi](02-ui-parity-and-chibi.md).
 
-- **Frame:** danh mục 28 ID nối với GitHub Trending ở đường tạo video và lưu lịch. `contentkit templates preview` trả về trang gallery HTML từ chính pack, danh mục có tên và nhóm (Frame thường, Compare A/B, Quảng cáo Chibi). Studio có gallery với poster, preview chuyển động và chọn xoay vòng trong nhóm, lưu ID đã chốt. `test:frame-library` render cả 28 ID, Compare A/B có và không Chibi, mẫu promo có SFX, và phát lại từ snapshot. Mẫu Kinetic Type xuất MP4 150 giây 1080×1920 có tiếng.
-- **Slide:** 15 loại cảnh có trong schema, renderer và prompt. Ba cách viết `editorial-vertical` (Slide thường), `slide-mixed-a` và `slide-algorithm` giới hạn đúng loại cảnh. `tests/v14-template-parity.test.mjs` render đủ loại cảnh, kiểm khung hình code, terminal và chart, chạy nguồn GitHub Trending có và không có số liệu, và từ chối số liệu biểu đồ ngoài README.
-- **HTML Tour:** mẫu `html-tour-generated` sinh trang theo nội dung và theme, rồi sinh camera bám các vùng `data-tour-focus`. Trang đi qua kiểm tra cấu trúc và offline trước khi mở Chromium, và được lưu trong snapshot. Test chạy hai trang bố cục khác nhau cùng focus ID, cursor, annotation, tô sáng dòng code, đường tạo mới và đường resume sau khi pha camera lỗi (không hỏi lại trang).
+- **Frame:** the 28-ID catalog is wired to GitHub Trending in both the video creation and schedule saving paths. `contentkit templates preview` returns a gallery HTML page from the pack itself; the catalog has names and groups (`Frame thường`, Compare A/B, `Quảng cáo Chibi`). Studio has a gallery with posters, motion previews, and rotation within a group, and saves the chosen ID. `test:frame-library` renders all 28 IDs, Compare A/B with and without Chibi, the promo template with SFX, and replay from a snapshot. The Kinetic Type template exports a 150-second 1080×1920 MP4 with sound.
+- **Slide:** all 15 scene types are in the schema, renderer, and prompt. The three writing styles `editorial-vertical` (standard Slide), `slide-mixed-a`, and `slide-algorithm` restrict scene types correctly. `tests/v14-template-parity.test.mjs` renders all scene types, checks the code, terminal, and chart frames, runs a GitHub Trending source with and without figures, and rejects chart figures not found in the README.
+- **HTML Tour:** the `html-tour-generated` template generates a page from the content and theme, then generates a camera that follows the `data-tour-focus` areas. The page passes structure and offline checks before Chromium opens, and is saved in the snapshot. The test runs two pages with different layouts and the same focus IDs, cursor, annotation, code line highlighting, the create path, and the resume path after the camera phase fails (without asking for the page again).
 
-Studio lấy loại đầu vào từ danh mục Voice Kit để lọc theo nguồn. Các lựa chọn GitHub Trending đã ghim phiên bản được kiểm lại khi chạy. Nếu phiên bản đã chọn không còn trong danh mục, Studio báo lỗi để người vận hành chọn lại. Poster và chuyển động Compare A/B đã được kiểm qua Chromium với Studio và CLI cục bộ.
+Studio takes the input type from the Voice Kit catalog to filter by source. Version-pinned GitHub Trending selections are checked again at run time. If the selected version is no longer in the catalog, Studio reports an error so the operator can select again. Compare A/B posters and motion were checked in Chromium with a local Studio and CLI.
 
-### Kết quả media
+### Media results
 
-| Fixture | Thời lượng | Kích thước | Track |
+| Fixture | Duration | Size | Tracks |
 |---|---:|---|---|
-| GitHub Trending · Frame Kinetic Type | 150,000 giây | 1080 × 1920 | H.264, AAC |
-| Frame typography, Compare A/B bật và tắt Chibi, NYT Chart và promo có SFX | 1,400 giây mỗi clip | 1080 × 1920 | H.264, AAC |
-| Slide Hỗn hợp A · 15 loại cảnh | 12,333 giây | 360 × 640 | H.264, AAC |
-| GitHub Trending · Algorithm và Hỗn hợp A | 170,167 giây mỗi clip | 360 × 640 | H.264, AAC |
-| HTML Tour sinh trang · 3 cảnh | 3,167 giây | 360 × 640 | H.264, AAC và 3 cue khớp timing WAV |
+| GitHub Trending · Frame Kinetic Type | 150.000 seconds | 1080 × 1920 | H.264, AAC |
+| Frame typography, Compare A/B with Chibi on and off, NYT Chart, and promo with SFX | 1.400 seconds per clip | 1080 × 1920 | H.264, AAC |
+| Slide `Hỗn hợp A` · 15 scene types | 12.333 seconds | 360 × 640 | H.264, AAC |
+| GitHub Trending · Algorithm and `Hỗn hợp A` | 170.167 seconds per clip | 360 × 640 | H.264, AAC |
+| Generated-page HTML Tour · 3 scenes | 3.167 seconds | 360 × 640 | H.264, AAC, and 3 cues matching WAV timing |
 
-Các clip dùng fixture. Clip Trending Kinetic Type chạy ở 3 fps và các clip Slide, HTML Tour mới dùng 6 fps. Hai fixture HTML Tour có cùng ID vùng focus với bố cục khác nhau, được chạy qua Chromium. Ca resume hỏi lại camera một lần và dùng trang đã lưu.
+The clips use fixtures. The Trending Kinetic Type clip ran at 3 fps and the new Slide and HTML Tour clips used 6 fps. The two HTML Tour fixtures have the same focus area IDs with different layouts and were run through Chromium. The resume case asked for the camera again once and used the saved page.
 
-[Nghiệm thu Frame](../../../tests/frame-library-media.mjs) · [Nghiệm thu Slide và HTML Tour](../../../tests/v14-template-parity.test.mjs) · [Lệnh chạy và chọn mẫu](../../01-setup/04-prepare-media.md#mẫu-slide-frame-và-html-tour-của-studio)
+[Frame acceptance](../../../tests/frame-library-media.mjs) · [Slide and HTML Tour acceptance](../../../tests/v14-template-parity.test.mjs) · [Run commands and template selection](../../01-setup/04-prepare-media.md#slide-frame-and-html-tour-templates-in-studio)
 
-### Bộ kiểm tra cục bộ
+### Local test suite
 
-| Lệnh | Kết quả trên macOS, Node 25.9.0 |
+| Command | Result on macOS, Node 25.9.0 |
 |---|---|
-| Voice Kit `npm test` | 132 đạt, 1 ca dành cho Linux được bỏ qua |
-| Voice Kit `npm run test:frame-library` | 35 đạt, bao gồm 28 ID thư viện |
-| Voice Kit `npm run test:pack` | Cài và chạy gói 731 file |
-| Studio `npm test` | 88 đạt, gồm store fixture cho tạo video và chạy lịch |
+| Voice Kit `npm test` | 132 passed, 1 Linux-only case skipped |
+| Voice Kit `npm run test:frame-library` | 35 passed, including the 28 library IDs |
+| Voice Kit `npm run test:pack` | Installed and ran the 731-file package |
+| Studio `npm test` | 88 passed, including the fixture store for video creation and scheduled runs |
 
-## Bổ sung ngày 2026-12-20: hai lựa chọn Slide còn thiếu
+## Addition on 2026-12-20: the two missing Slide options
 
-Lần đối chiếu Studio với Voice UI gốc `87f26b2` ngày 2026-12-20 cho thấy Frame và HTML Tour đã đủ mẫu, còn Slide thiếu hai lựa chọn. Anh AnhNQ duyệt bổ sung cả hai trên `main` của Voice Kit và Studio.
+The comparison of Studio with the original Voice UI `87f26b2` on 2026-12-20 showed that Frame and HTML Tour had all templates, while Slide was missing two options. AnhNQ approved adding both on `main` of Voice Kit and Studio.
 
-| Lựa chọn | Bản gốc | Trước bản sửa | Sau bản sửa |
+| Option | Original | Before the fix | After the fix |
 |---|---|---|---|
-| Kiểu nội dung hỗn hợp của Hỗn hợp A | Ô chọn `mixed-profile` trong `voice-ui.html` (dòng 1324–1327) với `auto`, `algorithm`, `cli`, `news`. `gen-config.mjs` thêm `mixedProfileDirective` vào prompt và lưu `mixedProfile` trong config. | Voice Kit chỉ đọc `mixedProfile` khi nhập config cũ (`src/services/legacy-slides.mjs`). Template và Studio không có chỗ chọn. | `video-settings/v1` có `mixedProfile`. Với `slide-mixed-a`, prompt nhận đúng đoạn chỉ dẫn của bản gốc và run ghi `generation.mixedProfile`. Template khác bị từ chối bằng `invalid_arguments`. Studio có ô **Kiểu nội dung hỗn hợp**, chỉ hiện khi chọn Slide Hỗn hợp A. |
-| Bố cục mở đầu luân phiên | `gen-config.mjs` (dòng 480–495) xoay `repo-card`, `big-stat`, `terminal` theo con trỏ `SLIDE_TEMPLATE_CURSOR`. Video repo luôn dùng `repo-card`. | Renderer có đủ ba bố cục, nhưng run mới không đặt `hero`, nên video Slide mới luôn ra `repo-card`. | Run Slide mới đặt `generation.slideHero` theo số run của cùng template trong lịch sử, rồi ghi vào `hero` của plan. Nguồn GitHub Trending giữ `repo-card`. |
+| Mixed content type of `Hỗn hợp A` | The `mixed-profile` select in `voice-ui.html` (lines 1324–1327) with `auto`, `algorithm`, `cli`, `news`. `gen-config.mjs` adds `mixedProfileDirective` to the prompt and saves `mixedProfile` in the config. | Voice Kit only read `mixedProfile` when importing old config (`src/services/legacy-slides.mjs`). Templates and Studio had no place to choose it. | `video-settings/v1` has `mixedProfile`. With `slide-mixed-a`, the prompt receives the original directive text exactly and the run records `generation.mixedProfile`. Other templates are rejected with `invalid_arguments`. Studio has a **Kiểu nội dung hỗn hợp** (mixed content type) field, shown only when Slide `Hỗn hợp A` is selected. |
+| Rotating opening layout | `gen-config.mjs` (lines 480–495) rotates `repo-card`, `big-stat`, `terminal` by the `SLIDE_TEMPLATE_CURSOR` cursor. Repo videos always use `repo-card`. | The renderer had all three layouts, but new runs did not set `hero`, so new Slide videos always came out as `repo-card`. | A new Slide run sets `generation.slideHero` from the number of runs of the same template in history, then writes it into the plan's `hero`. The GitHub Trending source keeps `repo-card`. |
 
-Bản gốc dùng một con trỏ chung cho mọi video Slide. Voice Kit đếm theo từng ID template, giống cách HTML Tour xoay theme, vì lịch sử run đã có sẵn trong SQLite và không cần thêm file trạng thái.
+The original uses one shared cursor for all Slide videos. Voice Kit counts per template ID, the same way HTML Tour rotates themes, because run history is already in SQLite and no extra state file is needed.
 
-### Ca nghiệm thu
+### Acceptance cases
 
-1. `slideHeroFor` trả `repo-card`, `big-stat`, `terminal` rồi lặp lại, và schema plan nhận cả ba giá trị `hero`.
-2. Ba run `editorial-vertical` liên tiếp với ba nguồn khác nhau cho plan có `hero` lần lượt `repo-card`, `big-stat`, `terminal`. Frame đầu của ba MP4 khác nhau.
-3. Prompt `slide-mixed-a` có đoạn `# Mixed content profile: <profile>` giống từng ký tự với chỉ dẫn của bản gốc, đặt sau prompt phong cách. `auto` và template khác không có đoạn này.
-4. `contentkit run --video-settings '{"mixedProfile":"cli"}'` trên `slide-mixed-a` gửi đoạn chỉ dẫn cho Gateway, ghi `generation.mixedProfile` và xuất MP4 có tiếng. Cùng giá trị trên `editorial-vertical` dừng với `invalid_arguments` và không gọi AI.
-5. Studio nhận `videoSettings.mixedProfile` cho `slide-mixed-a`, truyền nguyên cho Voice Kit khi chạy job, và từ chối giá trị khác `auto` trên mẫu khác bằng `invalid_video_settings`.
-6. Trên trình duyệt, ô **Kiểu nội dung hỗn hợp** chỉ hiện với Slide Hỗn hợp A, có bốn lựa chọn của bản gốc. Job tạo từ Hỗn hợp A gửi `mixedProfile`, job từ Slide thường không gửi.
+1. `slideHeroFor` returns `repo-card`, `big-stat`, `terminal` and then repeats, and the plan schema accepts all three `hero` values.
+2. Three consecutive `editorial-vertical` runs with three different sources produce plans whose `hero` is `repo-card`, `big-stat`, `terminal` in turn. The first frames of the three MP4s differ.
+3. The `slide-mixed-a` prompt has a `# Mixed content profile: <profile>` section that matches the original directive character for character, placed after the style prompt. `auto` and other templates do not have this section.
+4. `contentkit run --video-settings '{"mixedProfile":"cli"}'` on `slide-mixed-a` sends the directive to the Gateway, records `generation.mixedProfile`, and exports an MP4 with sound. The same value on `editorial-vertical` stops with `invalid_arguments` and does not call the AI.
+5. Studio accepts `videoSettings.mixedProfile` for `slide-mixed-a`, passes it unchanged to Voice Kit when running the job, and rejects values other than `auto` on other templates with `invalid_video_settings`.
+6. In the browser, the **Kiểu nội dung hỗn hợp** field appears only with Slide `Hỗn hợp A` and has the original's four options. A job created from `Hỗn hợp A` sends `mixedProfile`; a job from standard Slide does not.
 
-Ca 1 đến 4 nằm cuối [tests/v14-template-parity.test.mjs](../../../tests/v14-template-parity.test.mjs). Ca 5 và phần tĩnh của ca 6 nằm trong `tests/content-workspace.test.mjs` của Studio.
+Cases 1 to 4 are at the end of [tests/v14-template-parity.test.mjs](../../../tests/v14-template-parity.test.mjs). Case 5 and the static part of case 6 are in Studio's `tests/content-workspace.test.mjs`.
 
-### Kết quả
+### Results
 
-| Lệnh hoặc bước kiểm | Kết quả trên macOS, Node 25.9.0 |
+| Command or check | Result on macOS, Node 25.9.0 |
 |---|---|
-| Voice Kit `npm test` | 189 đạt, 1 ca dành cho Linux được bỏ qua. Ca `wrapper SSE` của `tests/m1.test.mjs` nay kỳ vọng plan có `hero: 'repo-card'`, vì đó là run Slide đầu tiên của template. |
-| Voice Kit `npm run test:pack` | Cài và chạy gói đạt |
-| Studio `npm test` | 91 đạt |
-| Render thử ba bố cục | Ba MP4 `editorial-vertical` 360×640 cho slide mở đầu khác nhau: `repo-card` là thẻ kính, `big-stat` là tiêu đề lớn không khung, `terminal` là cửa sổ terminal có dòng `$ npx run`. |
-| Studio trên Chromium | Ô **Kiểu nội dung hỗn hợp** ẩn với Slide thường và Slide Algorithm, hiện với Slide Hỗn hợp A. Job Hỗn hợp A gửi `{"mixedProfile":"cli"}`, job Slide thường không gửi trường này. |
+| Voice Kit `npm test` | 189 passed, 1 Linux-only case skipped. The `wrapper SSE` case in `tests/m1.test.mjs` now expects the plan to have `hero: 'repo-card'`, because it is the template's first Slide run. |
+| Voice Kit `npm run test:pack` | Package install and run passed |
+| Studio `npm test` | 91 passed |
+| Trial render of the three layouts | Three 360×640 `editorial-vertical` MP4s produced different opening slides: `repo-card` is a glass card, `big-stat` is a large title without a frame, `terminal` is a terminal window with a `$ npx run` line. |
+| Studio on Chromium | The **Kiểu nội dung hỗn hợp** field is hidden for standard Slide and Slide Algorithm and shown for Slide `Hỗn hợp A`. A `Hỗn hợp A` job sends `{"mixedProfile":"cli"}`; a standard Slide job does not send this field. |
 
-Phần render thử chạy bằng Gateway và VieNeu fixture, chưa chạy trên `anhnq-sv` hay qua Studio thật.
+The trial renders ran with a fixture Gateway and VieNeu; they have not been run on `anhnq-sv` or through the real Studio.

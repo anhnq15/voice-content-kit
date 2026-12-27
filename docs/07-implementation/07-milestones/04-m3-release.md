@@ -1,5 +1,5 @@
 ---
-title: M3 · Cài từ hai artifact phát hành
+title: M3 · Install from two release artifacts
 type: reference
 audience: [dev]
 sources:
@@ -8,29 +8,29 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# M3 · Cài từ hai artifact phát hành
+# M3 · Install from two release artifacts
 
-Bản 0.1.0 được lắp từ `voice-content-kit-0.1.0.tgz` và `ai-cli-wrapper-kit-0.1.0.tar.gz`. Script phát hành dùng `npm pack` và `kit.sh build`, kiểm tra wrapper vẫn dùng đúng `uv.lock` của baseline rồi ghi `SHA256SUMS`. Archive Node mang lockfile cài đặt, toàn bộ schema, template và asset mẫu, helper Python, recipe cài media và entry point Remotion. Font và compositor theo nền tảng được cài từ các dependency trong lockfile.
+Release 0.1.0 is assembled from `voice-content-kit-0.1.0.tgz` and `ai-cli-wrapper-kit-0.1.0.tar.gz`. The release script uses `npm pack` and `kit.sh build`, checks that the wrapper still uses the baseline's exact `uv.lock`, then writes `SHA256SUMS`. The Node archive carries the install lockfile, all schemas, sample templates and assets, the Python helper, the media setup recipe, and the Remotion entry point. Fonts and the platform-specific compositor are installed from the dependencies in the lockfile.
 
-| Bài kiểm tra | Bằng chứng |
+| Test | Evidence |
 |---|---|
-| Smoke bản cài Node | `npm test` qua 30 bài. `npm run test:pack` cài với npm cache riêng, xác nhận Remotion nạp `ws` 8.23.1, bundle renderer, dùng CLI trên package chỉ đọc và kiểm tra template starter vẫn sửa được. `resume` giữ một lần gọi provider fixture. |
-| Cùng máy | Cài cả hai archive ở thư mục tạm ngoài checkout với cache npm và uv mới trên macOS arm64. Node 22.23.4, Python wrapper 3.13.5, uv 0.8.0. `doctor` đạt cả ba check bắt buộc. `generate` từ URL `https://example.com/` lưu đúng URL cuối. Workspace fixture chạy cả JSON và SSE. |
-| Tách máy | Dùng container Linux arm64 riêng cho Node 24.22.1, wrapper Python 3.12 và nginx 1.31.4. Mạng riêng chỉ mở cho các container thử. Client với filesystem chỉ đọc và thư mục dữ liệu riêng, không có binary provider hay media, gọi thành công qua TLS CA thử và prefix `/gateway`. Stub Codex trên gateway xác nhận workspace và model `fixture-slide`. |
-| Contract qua mạng | `doctor` xác nhận quyền với workspace `m3`. Các ca xác thực, quyền workspace và schema lần lượt trả HTTP 401, 403 và 422. Hết slot trả 429 ở JSON và SSE `busy`. Timeout trả 504 ở JSON và SSE `timeout`. Thử nghiệm đặt giới hạn provider 3 giây, proxy chờ 8 giây và client chờ tối đa 10 giây. |
-| Media | Chuẩn bị venv Python 3.12.11 mới, cài VieNeu 3.2.3 và ONNX Runtime 1.24.4, tải lại model/codec vào cache riêng và tải mới Chrome Headless Shell 154.0.8037.57. FFmpeg/FFprobe 8.1.1 từ host. Khi render chỉ giữ mạng loopback cho browser. |
-| Kết quả render từ tarball | MP4 có H.264 1080×1920 ở 30 fps, 371 frame và AAC 48 kHz. FFprobe đo hình 12,366667 giây và tiếng 12,366 giây. Hai ảnh cùng basename cho pixel RGB `[22,51,83]` và `[254,0,0]` tại giây thứ 4. `resume` giữ nguyên SHA-256 của MP4. |
+| Node install smoke test | `npm test` passes 30 tests. `npm run test:pack` installs with a separate npm cache, confirms Remotion loads `ws` 8.23.1, bundles the renderer, uses the CLI on a read-only package, and checks that the starter template is still editable. `resume` keeps a single call to the fixture provider. |
+| Same machine | Installed both archives into a temporary directory outside the checkout with fresh npm and uv caches on macOS arm64. Node 22.23.4, wrapper Python 3.13.5, uv 0.8.0. `doctor` passes all three required checks. `generate` from the URL `https://example.com/` stores the correct final URL. The fixture workspace runs both JSON and SSE. |
+| Separate machines | Used separate Linux arm64 containers for Node 24.22.1, wrapper Python 3.12, and nginx 1.31.4. A private network is open only to the test containers. A client with a read-only filesystem and its own data directory, without provider or media binaries, calls successfully through a test CA TLS and the `/gateway` prefix. The Codex stub on the gateway confirms the workspace and the `fixture-slide` model. |
+| Contract over the network | `doctor` confirms permission for workspace `m3`. The authentication, workspace permission, and schema cases return HTTP 401, 403, and 422 respectively. Running out of slots returns 429 for JSON and SSE `busy`. Timeout returns 504 for JSON and SSE `timeout`. The test sets a provider limit of 3 seconds, a proxy wait of 8 seconds, and a client maximum wait of 10 seconds. |
+| Media | Prepared a new Python 3.12.11 venv, installed VieNeu 3.2.3 and ONNX Runtime 1.24.4, re-downloaded the model/codec into a separate cache, and downloaded a fresh Chrome Headless Shell 154.0.8037.57. FFmpeg/FFprobe 8.1.1 from the host. During render, only the loopback network is kept for the browser. |
+| Render result from the tarball | The MP4 has H.264 1080×1920 at 30 fps, 371 frames, and AAC 48 kHz. FFprobe measures 12.366667 seconds of video and 12.366 seconds of audio. Two images with the same basename give RGB pixels `[22,51,83]` and `[254,0,0]` at second 4. `resume` keeps the SHA-256 of the MP4 unchanged. |
 
-Cache Python riêng được bổ sung wheel PyPI đã tải trước vì lượt tải trực tiếp chậm. Installer từ tarball chạy với cache đó và snapshot model đã tải vào cache riêng.
+The separate Python cache was supplemented with a PyPI wheel downloaded in advance because the direct download was slow. The installer from the tarball runs with that cache and the model snapshot already downloaded into the separate cache.
 
-Nghiệm thu hai topology dùng provider fixture với bearer key sinh riêng. Linux arm64 được kiểm tra ở vai trò client sinh nội dung và gateway trong container. Media được kiểm tra trên macOS arm64. Linux x86_64, WSL2 và provider thật qua tuyến TLS thuộc các môi trường chưa nghiệm thu trong M3.
+Acceptance of both topologies uses a fixture provider with a separately generated bearer key. Linux arm64 was tested in the role of content generation client and gateway in containers. Media was tested on macOS arm64. Linux x86_64, WSL2, and a real provider over a TLS route belong to environments not yet verified in M3.
 
-## Tái hiện
+## Reproduce
 
-1. Chạy `bash scripts/build-release.sh ../ai-cli-wrapper ./dist`. Kiểm checksum và theo [hướng dẫn cài](../../01-setup/05-install-release.md) để tách prefix cài đặt khỏi thư mục dữ liệu.
-2. Dùng Python từ wrapper đã cài để chạy `scripts/check-m1-wrapper.py --cli /path/to/contentkit-install/bin/contentkit --url https://example.com/`. Lệnh dùng wrapper thật với provider fixture và cổng loopback tạm.
-3. Để kiểm thử proxy, đặt `CONTENT_AI_TOKEN` bằng một key thử ở mỗi tiến trình fixture và chạy các lệnh dưới. Dùng Python của wrapper trên máy gateway. Cấu hình proxy và CA nội bộ theo hướng dẫn cài, sau đó chạy lệnh Node trên máy video. Tạo thư mục dữ liệu mới cho mỗi lần thử vì `init` tránh ghi đè.
-4. Chuẩn bị media trên máy video, ngắt mạng ngoài và giữ loopback. Từ CLI đã cài, render `examples/plan.json` của template đi kèm rồi lưu kết quả `ffprobe`. Có thể dùng một bản sao template chứa `domain-card.png` với nội dung màu khác để kiểm tra ảnh của hai run tại frame scene ảnh.
+1. Run `bash scripts/build-release.sh ../ai-cli-wrapper ./dist`. Check the checksums and follow the [setup guide](../../01-setup/05-install-release.md) to separate the install prefix from the data directory.
+2. Use the Python from the installed wrapper to run `scripts/check-m1-wrapper.py --cli /path/to/contentkit-install/bin/contentkit --url https://example.com/`. The command uses the real wrapper with a fixture provider and a temporary loopback port.
+3. To test the proxy, set `CONTENT_AI_TOKEN` to a test key in each fixture process and run the commands below. Use the wrapper's Python on the gateway machine. Configure the proxy and internal CA according to the setup guide, then run the Node command on the video machine. Create a new data directory for each attempt because `init` avoids overwriting.
+4. Prepare media on the video machine, cut external network access, and keep loopback. From the installed CLI, render the bundled template's `examples/plan.json`, then save the `ffprobe` result. You can use a copy of the template that holds a `domain-card.png` with a different color to check the images of two runs at the image scene frame.
 
 ```sh
 /path/to/wrapper/.venv/bin/python scripts/serve-m3-gateway-fixture.py fixtures/m0/slide/plan.json

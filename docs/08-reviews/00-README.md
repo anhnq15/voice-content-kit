@@ -1,5 +1,5 @@
 ---
-title: Review Voice Content Kit
+title: Voice Content Kit reviews
 type: reference
 audience: [dev]
 sources:
@@ -7,8 +7,8 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# Review Voice Content Kit
+# Voice Content Kit reviews
 
-[Review thiết kế portable kit ngày 2026-12-03](01-2026-12-03-portable-kit-design.md) là bản đánh giá trước các mốc triển khai. Số dòng trích dẫn chỉ bản tài liệu và mã lúc review. [Trạng thái hiện tại](../07-implementation/02-status.md) ghi kết quả từng mốc.
+The [portable kit design review of 2026-12-03](01-2026-12-03-portable-kit-design.md) is an assessment made before the implementation milestones. Cited line numbers refer to the documents and code at the time of the review. The [current status](../07-implementation/02-status.md) records the result of each milestone.
 
-[Review và kế hoạch làm lại Content Studio ngày 2026-12-20](02-2026-12-20-content-studio-ui.md) mô tả Thư viện, luồng dựng lại, quản lý tài khoản AI và interface giữa các kit.
+The [Content Studio review and rework plan of 2026-12-20](02-2026-12-20-content-studio-ui.md) describes the Library, the re-render flow, AI account management, and the interfaces between the kits.

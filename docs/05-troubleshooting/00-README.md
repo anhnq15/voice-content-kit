@@ -1,5 +1,5 @@
 ---
-title: Chẩn đoán Voice Content Kit
+title: Diagnose Voice Content Kit
 type: explanation
 audience: [dev, ops]
 sources:
@@ -10,21 +10,21 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Chẩn đoán Voice Content Kit
+# Diagnose Voice Content Kit
 
 ```mermaid
 flowchart TD
-  Symptom["CLI lỗi hoặc chưa có MP4"] --> Local["Config, template hoặc media"]
-  Symptom --> Source["Nguồn URL hoặc file"]
-  Symptom --> Run["Gateway hoặc trạng thái run"]
-  Symptom --> Lock["Khoá máy dựng"]
-  Symptom --> Clean["Dọn dữ liệu"]
+  Symptom["CLI error or no MP4 yet"] --> Local["Config, template, or media"]
+  Symptom --> Source["URL or file source"]
+  Symptom --> Run["Gateway or run state"]
+  Symptom --> Lock["Render lock"]
+  Symptom --> Clean["Data cleanup"]
 ```
 
-| Nhóm | Phép kiểm đầu tiên |
+| Group | First check |
 |---|---|
-| Config/template/media | Chạy `contentkit doctor --config ./contentkit.yaml`. Kết quả chia check bắt buộc và check tùy capability. Với source checkout thay `contentkit` bằng `node src/app/cli.mjs`. |
-| Nguồn | Kiểm số cờ nguồn, đuôi file, input root hoặc URL công khai. [Tra thông báo](01-error-codes.md) |
-| Gateway/run | Dùng `contentkit status --config ./contentkit.yaml --run-id RUN_ID`. Xem state, attempt và mã lỗi đã lưu trước khi quyết định gửi lại. |
-| Khoá máy dựng | Với `lock_busy`, chờ lượt dựng khác xong. Với `lock_recovery_blocked`, xem `error.details.reason`. Trên Windows, lỗi này luôn xảy ra khi dựng video. [Tra mã khoá](01-error-codes.md#khoá-máy-dựng) |
-| Dọn dữ liệu | Chạy lại với `--dry-run --json` và đọc `error.code`. [Tra mã dọn dữ liệu](01-error-codes.md#dọn-dữ-liệu) |
+| Config/template/media | Run `contentkit doctor --config ./contentkit.yaml`. The result splits checks into required ones and capability-dependent ones. In a source checkout, replace `contentkit` with `node src/app/cli.mjs`. |
+| Source | Check the number of source flags, the file extension, the input root, or the public URL. [Look up the message](01-error-codes.md) |
+| Gateway/run | Use `contentkit status --config ./contentkit.yaml --run-id RUN_ID`. Review the state, attempt, and stored error code before deciding to resubmit. |
+| Render lock | For `lock_busy`, wait for the other render to finish. For `lock_recovery_blocked`, check `error.details.reason`. On Windows, this error always occurs when rendering video. [Look up lock codes](01-error-codes.md#render-lock) |
+| Data cleanup | Rerun with `--dry-run --json` and read `error.code`. [Look up cleanup codes](01-error-codes.md#data-cleanup) |

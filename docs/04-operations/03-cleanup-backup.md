@@ -1,5 +1,5 @@
 ---
-title: Dọn dữ liệu và sao lưu
+title: Clean up data and back up
 type: how-to
 audience: [ops]
 sources:
@@ -11,46 +11,46 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Dọn dữ liệu và sao lưu
+# Clean up data and back up
 
-Kit không tự dọn theo lịch. Người vận hành hoặc Studio gọi các lệnh dưới đây. [Chính sách cleanup](../06-specs/02-cleanup-policy.md) ghi loại dữ liệu nào được giữ.
+The kit does not clean up on a schedule by itself. The operator or Studio runs the commands below. The [cleanup policy](../06-specs/02-cleanup-policy.md) records which kinds of data are kept.
 
-## Chọn lệnh dọn
+## Choose a cleanup command
 
-| Tình huống | Lệnh |
+| Situation | Command |
 |---|---|
-| Video đã bàn giao và có receipt | `cleanup` |
-| Run hỏng, bỏ dở và cache WAV cũ | `cleanup-orphans` |
-| Video chưa bàn giao mà không cần giữ | `discard-video` |
-| Bản nháp chưa từng dựng video | `purge-content` |
+| The video has been handed off and has a receipt | `cleanup` |
+| Failed or abandoned runs and old WAV cache | `cleanup-orphans` |
+| A video that has not been handed off and does not need to be kept | `discard-video` |
+| A draft that was never rendered | `purge-content` |
 
-## Dọn video đã bàn giao
+## Clean up handed-off video
 
-Receipt là file JSON do Publisher phát hành để xác nhận từng đích đăng. File phải nằm trong `paths.receiptsDir`, mặc định là `data/receipts`.
+A receipt is a JSON file that Publisher issues to confirm each publishing target. The file must be in `paths.receiptsDir`, which defaults to `data/receipts`.
 
-1. Xem trước. Lệnh này không xoá file.
+1. Preview. This command does not delete files.
 
    ```sh
    contentkit cleanup --config ./contentkit.yaml --run-id RUN_ID \
      --receipt ./data/receipts/RECEIPT.json --dry-run --json
    ```
 
-2. Đối chiếu danh sách file, rồi chạy lại lệnh và bỏ `--dry-run`.
+2. Check the file list, then run the command again without `--dry-run`.
 
-Nếu lệnh bị ngắt giữa chừng, chạy lại với cùng receipt. Kit đọc nhật ký dọn và làm tiếp. Lịch sử chống trùng vẫn được giữ sau khi dọn.
+If the command is interrupted midway, run it again with the same receipt. The kit reads the cleanup journal and continues. The dedup history is kept after cleanup.
 
-## Dọn run bỏ dở và cache
+## Clean up abandoned runs and cache
 
 ```sh
 contentkit cleanup-orphans --config ./contentkit.yaml --dry-run --json
 contentkit cleanup-orphans --config ./contentkit.yaml --json
 ```
 
-Trong kết quả, `toDelete` là phần sẽ xoá, `kept` là phần được giữ kèm lý do. `triage` là phần cần người xem, chẳng hạn run còn `dispatch_unknown` hoặc video chưa có receipt. Thời hạn mặc định là 7 ngày với run và 14 ngày với cache WAV. Đổi thời hạn bằng `cleanup.orphanDays` và `cleanup.wavCacheDays`.
+In the result, `toDelete` is what will be deleted, and `kept` is what is retained, with reasons. `triage` is what needs a human to look at it, such as a run still in `dispatch_unknown` or a video without a receipt. The default retention is 7 days for runs and 14 days for WAV cache. Change the retention with `cleanup.orphanDays` and `cleanup.wavCacheDays`.
 
-## Xoá bản chưa bàn giao
+## Delete a version that was not handed off
 
-`discard-video` không có bước xem trước. Lấy ID và 2 hash từ manifest của artifact.
+`discard-video` has no preview step. Take the ID and the 2 hashes from the artifact manifest.
 
 ```sh
 contentkit discard-video --config ./contentkit.yaml --run-id RUN_ID \
@@ -59,32 +59,32 @@ contentkit purge-content --config ./contentkit.yaml --run-id RUN_ID \
   --plan-sha256 HASH_PLAN --dry-run --json
 ```
 
-`planSha256` có trong kết quả của `contentkit inspect-content`.
+`planSha256` is in the output of `contentkit inspect-content`.
 
-## Sao lưu
+## Back up
 
-Kit chưa có lệnh sao lưu. Dừng các lượt chạy trước khi chép để dữ liệu khớp nhau.
+The kit has no backup command yet. Stop all runs before copying so the data stays consistent.
 
-| Dữ liệu | Vị trí mặc định | Mất thì ảnh hưởng gì |
+| Data | Default location | Impact if lost |
 |---|---|---|
-| Lịch sử và chống trùng | `data/state/history.db` | Nguồn cũ có thể bị dựng lại. |
-| Nhật ký dọn | `data/state/cleanup` | Không làm tiếp được lượt dọn dở. |
-| Run và checkpoint | `data/runs` | Không `resume` hoặc dựng lại được. |
-| Snapshot nguồn | `data/snapshots` | Không dùng lại được `--snapshot-id`. |
-| Receipt | `data/receipts` | Không dọn được video đã bàn giao. |
-| Profile của Studio | `data/studio-profiles.v1.json` | Job đã ghim phiên bản profile không chạy được. |
-| Video | `exports` | Mất MP4 chưa bàn giao. |
-| Cấu hình, template, giọng mẫu | `contentkit.yaml`, `templates`, nơi đặt giọng mẫu | Phải cấu hình lại. |
+| History and dedup | `data/state/history.db` | Old sources may be rendered again. |
+| Cleanup journal | `data/state/cleanup` | An unfinished cleanup cannot be continued. |
+| Runs and checkpoints | `data/runs` | Cannot `resume` or render again. |
+| Source snapshots | `data/snapshots` | `--snapshot-id` cannot be reused. |
+| Receipts | `data/receipts` | Handed-off videos cannot be cleaned up. |
+| Studio profiles | `data/studio-profiles.v1.json` | Jobs pinned to a profile version cannot run. |
+| Videos | `exports` | MP4 files not yet handed off are lost. |
+| Config, templates, reference voices | `contentkit.yaml`, `templates`, wherever reference voices are stored | Must be configured again. |
 
-`history.db` dùng chế độ WAL, nên thay đổi mới có thể còn nằm trong file `history.db-wal`. Dùng lệnh sao lưu của SQLite thay vì chỉ chép file `.db`:
+`history.db` uses WAL mode, so recent changes may still be in the `history.db-wal` file. Use SQLite's backup command instead of only copying the `.db` file:
 
 ```sh
 sqlite3 ./data/state/history.db ".backup './history-backup.db'"
 sqlite3 ./history-backup.db "PRAGMA integrity_check;"
 ```
 
-Lệnh kiểm phải in `ok`. Không cần sao lưu `data/cache` vì kit tạo lại được. Bản sao có thể chứa nội dung nguồn, nên giữ ở nơi giới hạn quyền đọc.
+The check command must print `ok`. You do not need to back up `data/cache` because the kit can recreate it. The backup may contain source content, so keep it somewhere with restricted read access.
 
-## Khi gặp lỗi
+## When something fails
 
-Mỗi lỗi dọn có mã riêng, ví dụ `artifact_pinned` nghĩa là video đang được xem hoặc bàn giao. [Bảng lỗi dọn dữ liệu](../05-troubleshooting/01-error-codes.md#dọn-dữ-liệu) ghi cách xử lý từng mã.
+Each cleanup error has its own code; for example, `artifact_pinned` means the video is being viewed or handed off. The [data cleanup error table](../05-troubleshooting/01-error-codes.md#data-cleanup) records how to handle each code.

@@ -1,5 +1,5 @@
 ---
-title: Task còn mở
+title: Open tasks
 type: reference
 audience: [dev]
 sources:
@@ -7,19 +7,19 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Task còn mở
+# Open tasks
 
-Code của các task dưới đây đã merge vào `main`. Mỗi task còn ít nhất một bước kiểm trên máy hoặc tài khoản thật.
+The code for the tasks below is merged into `main`. Each task still has at least one check to run on a real machine or account.
 
-| Task | Việc còn lại |
+| Task | Remaining work |
 |---|---|
-| [Khôi phục giao diện video theo Voice UI gốc và đồng bộ Chibi](02-ui-parity-and-chibi.md) | Render qua Studio thật theo bước 3 của Task 5.1. Merge ở `78a0b2e`. |
-| [Mở rộng mẫu video theo Voice UI gốc](01-video-template-parity.md) | Render thử các lựa chọn Slide mới trên `anhnq-sv` và qua Studio thật. |
-| [V17. Phiên bản nội dung cho Content Studio](03-V17.md) | Đã kiểm bằng fixture và merge ở `1e298ba`. Chưa ghi kết quả trên máy đích. |
-| [V18. Ràng buộc tài khoản AI](04-V18.md) | Kiểm chuyển tài khoản với provider thật. |
-| [V19. Kiểm profile, xem trước nguồn và nghiên cứu tức thời](05-V19.md) | Kiểm chuyển tài khoản AI thật, và khôi phục đồng thời file media, profile và DB. |
-| [V20. Gom tín hiệu xu hướng](06-V20.md) | Đã merge local ở `ce323e1`, kiểm bằng fixture. Chưa gọi nguồn thật. |
-| [V21. Skill trend-research và phân tích xu hướng](07-V21.md) | Đã merge local ở `ce323e1`, kiểm bằng Gateway giả. Chưa chạy với Gateway và provider thật. |
-| [V22. Xếp hạng bài theo điểm xu hướng](08-V22.md) | Đã merge local ở `ce323e1`, kiểm bằng fixture. Chưa chạy với feed và provider thật. |
+| [Restore the video look of the original Voice UI and sync Chibi](02-ui-parity-and-chibi.md) | Render through the real Studio per step 3 of Task 5.1. Merged at `78a0b2e`. |
+| [Extend video templates to match the original Voice UI](01-video-template-parity.md) | Trial-render the new Slide options on `anhnq-sv` and through the real Studio. |
+| [V17. Content versions for Content Studio](03-V17.md) | Verified with fixtures and merged at `1e298ba`. No results recorded on the target machine yet. |
+| [V18. AI account binding](04-V18.md) | Verify account switching with a real provider. |
+| [V19. Profile check, source preview, and on-demand research](05-V19.md) | Verify real AI account switching, and simultaneous restore of media files, profile, and DB. |
+| [V20. Collect trend signals](06-V20.md) | Merged locally at `ce323e1`, verified with fixtures. Real sources not yet called. |
+| [V21. The trend-research skill and trend analysis](07-V21.md) | Merged locally at `ce323e1`, verified with a fake Gateway. Not yet run with a real Gateway and provider. |
+| [V22. Rank posts by trend score](08-V22.md) | Merged locally at `ce323e1`, verified with fixtures. Not yet run with a real feed and provider. |
 
-Các task đã xong nằm trong [hồ sơ đã nghiệm thu](../06-archive/00-README.md). [Trạng thái và merge SHA](../02-status.md) ghi kết quả, môi trường và bằng chứng kiểm thử.
+Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

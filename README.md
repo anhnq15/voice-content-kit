@@ -1,30 +1,30 @@
 # Voice Content Kit
 
-## 1. Giới thiệu
+## 1. Introduction
 
-Voice Content Kit là CLI Node.js tạo kịch bản, metadata và video dọc có giọng đọc tiếng Việt. Kit nhận chủ đề, văn bản, file Markdown hoặc URL công khai, gọi AI qua Gateway để viết nội dung, rồi dựng MP4 trên máy cài kit. Kit dùng độc lập hoặc nhận việc từ Content Studio.
+Voice Content Kit is a Node.js CLI that creates scripts, metadata, and vertical videos with Vietnamese voice-over. The kit takes a topic, text, a Markdown file, or a public URL, calls an AI through a Gateway to write the content, then renders the MP4 on the machine where the kit is installed. You can use the kit on its own or have it take jobs from Content Studio.
 
-| Loại video | Hình thức | Template để thử |
+| Video type | Format | Template to try |
 |---|---|---|
-| Slide | Các slide có chữ, sơ đồ và code | `editorial-vertical` |
-| HTML Tour | Camera di chuyển trên một trang HTML | `html-tour-generated` |
-| Frame | Mỗi cảnh là một trang HTML riêng | `frame-ai` |
-| Ads | Quảng cáo sản phẩm từ ảnh có sẵn | `ads-vertical` |
+| Slide | Slides with text, diagrams, and code | `editorial-vertical` |
+| HTML Tour | A camera moving across one HTML page | `html-tour-generated` |
+| Frame | Each scene is its own HTML page | `frame-ai` |
+| Ads | Product ads built from existing images | `ads-vertical` |
 
-Lệnh sinh nội dung chạy trên macOS, Linux và Windows. Lệnh dựng video chỉ chạy trên macOS và Linux.
+Content generation commands run on macOS, Linux, and Windows. Video render commands run only on macOS and Linux.
 
 ```text
-src/        # CLI, pipeline, contract và tích hợp
-templates/  # Template pack mẫu
-runtime/    # Python media, Remotion và installer
-docs/       # Cài đặt, tài liệu kỹ thuật và đặc tả
-tests/      # Bài kiểm thử, dùng dữ liệu trong fixtures/
-scripts/    # Đóng gói, cài máy chủ và nghiệm thu
+src/        # CLI, pipeline, contracts, and integrations
+templates/  # Sample template packs
+runtime/    # Python media, Remotion, and installer
+docs/       # Setup, technical docs, and specifications
+tests/      # Tests, using data in fixtures/
+scripts/    # Packaging, server setup, and acceptance
 ```
 
-## 2. Cài đặt và chạy lần đầu
+## 2. Installation and first run
 
-Cần Node.js từ 22.19 trong nhánh 22, hoặc từ 24 trở lên. Các lệnh sau chạy từ checkout, chưa cần Gateway hoặc công cụ media.
+You need Node.js 22.19 or later on the 22 line, or 24 or later. Run the following commands from a checkout. They do not need a Gateway or media tools.
 
 ```sh
 npm ci
@@ -32,17 +32,17 @@ node src/app/cli.mjs init --dir './Dự án nội dung'
 node src/app/cli.mjs templates check --path './Dự án nội dung/templates/my-editorial'
 ```
 
-Lệnh cuối in JSON có `"id": "my-editorial"` là đạt. [Chạy thử từ mã nguồn](docs/01-setup/01-getting-started.md) giải thích từng bước.
+The last command succeeds if it prints JSON containing `"id": "my-editorial"`. [Try it from source](docs/01-setup/01-getting-started.md) explains each step.
 
-Nếu đã có archive, kiểm checksum và gọi installer đi kèm. [Cài từ archive](docs/01-setup/05-install-release.md) · [Ubuntu](docs/01-setup/06-ubuntu-server.md) · [Windows](docs/01-setup/07-windows.md)
+If you already have an archive, verify the checksum and run the bundled installer. [Install from an archive](docs/01-setup/05-install-release.md) · [Ubuntu](docs/01-setup/06-ubuntu-server.md) · [Windows](docs/01-setup/07-windows.md)
 
-## 3. Cách dùng
+## 3. Usage
 
-### Sinh nội dung
+### Generate content
 
-Các ví dụ dưới đây dùng lệnh `contentkit` của bản cài từ archive. Khi chạy từ checkout, thay `contentkit` bằng `node src/app/cli.mjs`.
+The examples below use the `contentkit` command from an archive installation. When running from a checkout, replace `contentkit` with `node src/app/cli.mjs`.
 
-Trong `contentkit.yaml`, đổi `workspaceId` và `provider` sang workspace và provider có quyền trên wrapper, rồi đặt `tokenEnv: CONTENT_AI_TOKEN` và cung cấp token qua biến môi trường. Profile demo dùng để kiểm tra kết nối wrapper. Chọn provider trả JSON theo schema của template để chạy `generate`.
+In `contentkit.yaml`, change `workspaceId` and `provider` to a workspace and provider you have access to on the wrapper, then set `tokenEnv: CONTENT_AI_TOKEN` and supply the token through the environment variable. The demo profile is for checking the wrapper connection. To run `generate`, choose a provider that returns JSON matching the template's schema.
 
 ```sh
 contentkit doctor --config './Dự án nội dung/contentkit.yaml'
@@ -52,41 +52,47 @@ contentkit status --config './Dự án nội dung/contentkit.yaml' --run-id RUN_
 contentkit resume --config './Dự án nội dung/contentkit.yaml' --run-id RUN_ID
 ```
 
-Dùng đúng một nguồn trong `--topic`, `--text`, `--file`, `--url`. Đường dẫn trong config lấy thư mục chứa config làm gốc. `--file` và `--template-path` lấy thư mục gọi CLI làm gốc. File nguồn phải thuộc một trong các `paths.inputDirs`. Khi template có nhiều phiên bản, chọn `--template ID@VERSION`.
+Use exactly one source among `--topic`, `--text`, `--file`, and `--url`. Paths in the config are relative to the directory that contains the config. `--file` and `--template-path` are relative to the directory you call the CLI from. The source file must be inside one of the `paths.inputDirs`. When a template has several versions, select one with `--template ID@VERSION`.
 
-Để sinh nội dung có nhân vật Chibi, chọn [Slide 3 bước](docs/01-setup/04-prepare-media.md#slide-có-chibi), [HTML Tour từ snapshot](docs/01-setup/04-prepare-media.md#html-tour-có-chibi) hoặc [Frame 3 nhịp](docs/01-setup/04-prepare-media.md#frame-có-chibi).
+To generate content with a Chibi character, choose [3-step Slide](docs/01-setup/04-prepare-media.md#slide-with-chibi), [HTML Tour from a snapshot](docs/01-setup/04-prepare-media.md#html-tour-with-chibi), or [3-beat Frame](docs/01-setup/04-prepare-media.md#frame-with-chibi).
 
-`paths.runsDir` mặc định là `data/runs` bên cạnh config. Mỗi run có `run.json`, `source.json`, snapshot template và thư mục `generation` chứa `plan.json`, `script.md`, `metadata.json` khi hoàn tất. Manifest ghi số ký tự/byte đã gửi và số ký tự nguồn được lược để giữ ngân sách prompt. Khi trạng thái là `dispatch_unknown`, chỉ dùng `resume --resend-unknown` sau khi quyết định gửi một lần mới.
+`paths.runsDir` defaults to `data/runs` next to the config. Each run has `run.json`, `source.json`, a template snapshot, and a `generation` directory that contains `plan.json`, `script.md`, and `metadata.json` once complete. The manifest records the number of characters/bytes sent and the number of source characters trimmed to stay within the prompt budget. When the status is `dispatch_unknown`, use `resume --resend-unknown` only after you decide to send a new request.
 
-### Dựng video
+### Render video
 
-`contentkit run` sinh nội dung rồi render. `contentkit render --run-id RUN_ID` dùng plan của run cũ. Các cấu hình YAML và ví dụ theo từng loại giọng nằm trong [hướng dẫn chuẩn bị media](docs/01-setup/04-prepare-media.md#xuất-video-slide). [Cấu hình gateway](docs/01-setup/03-configure-gateway.md#chọn-gateway) mô tả profile wrapper và transport tương thích.
+`contentkit run` generates content and then renders it. `contentkit render --run-id RUN_ID` uses the plan from an existing run. YAML configurations and examples for each voice type are in the [media preparation guide](docs/01-setup/04-prepare-media.md#export-slide-video). [Gateway configuration](docs/01-setup/03-configure-gateway.md#choose-a-gateway) describes the wrapper profile and the compatible transport.
 
-### Lệnh khác
+### Other commands
 
-| Việc | Lệnh |
+| Task | Command |
 |---|---|
-| Lưu nguồn từ RSS, GitHub Trending hoặc tin tức | `contentkit collect`, xem [Thu thập nguồn](docs/04-operations/02-collect-sources.md) |
-| Gom tín hiệu xu hướng cho từng mảng nội dung | `contentkit trends collect`, xem [Gom tín hiệu xu hướng](docs/02-architecture/03-data-flow.md#gom-tín-hiệu-xu-hướng) |
-| Lập báo cáo xu hướng từ gói tín hiệu bằng agent nghiên cứu | `contentkit trends analyze`, `show`, `list`, `install-skill`, xem [Làm mới báo cáo xu hướng](docs/04-operations/04-trend-reports.md) |
-| Xếp bài theo xu hướng, đưa từ khoá vào kịch bản | `contentkit collect --sort-order trend_score`, `contentkit run --trend-topic`, xem [Xếp theo xu hướng](docs/04-operations/02-collect-sources.md#xếp-theo-xu-hướng) |
-| Tra run cũ và chống trùng | `contentkit history` |
-| Giải phóng ổ đĩa | `contentkit cleanup`, `contentkit cleanup-orphans`, xem [Dọn dữ liệu và sao lưu](docs/04-operations/03-cleanup-backup.md) |
+| Save sources from RSS, GitHub Trending, or news | `contentkit collect`, see [Collect sources](docs/04-operations/02-collect-sources.md) |
+| Collect trend signals for each content area | `contentkit trends collect`, see [Collect trend signals](docs/02-architecture/03-data-flow.md#collect-trend-signals) |
+| Build a trend report from a signal bundle with a research agent | `contentkit trends analyze`, `show`, `list`, `install-skill`, see [Refresh the trend report](docs/04-operations/04-trend-reports.md) |
+| Rank items by trend, feed keywords into the script | `contentkit collect --sort-order trend_score`, `contentkit run --trend-topic`, see [Rank by trends](docs/04-operations/02-collect-sources.md#rank-by-trends) |
+| Look up old runs and dedup | `contentkit history` |
+| Free disk space | `contentkit cleanup`, `contentkit cleanup-orphans`, see [Clean up data and back up](docs/04-operations/03-cleanup-backup.md) |
 
-[Danh sách 29 lệnh](docs/02-architecture/02-features.md) ghi việc của từng lệnh.
+The [list of 29 commands](docs/02-architecture/02-features.md) describes what each command does.
 
-### Kiểm thử
+### Testing
 
-`npm test` kiểm tra contract, timing, phục hồi, tranh chấp giữa các tiến trình, và so các trang tra cứu với code. `npm run test:pack` dùng installer của tarball với npm cache mới. Bài kiểm thử chạy CLI ngoài repo, dùng package chỉ đọc và xác nhận chỉ gọi provider fixture một lần.
+`npm test` checks contracts, timing, recovery, and contention between processes, and compares the reference pages against the code. `npm run test:pack` uses the tarball installer with a fresh npm cache. The test runs the CLI outside the repo, uses a read-only package, and confirms that the fixture provider is called only once.
 
-## 4. Cập nhật
+## 4. Updating
 
-Với bản cài từ archive, dùng thư mục cài mới cho phiên bản mới rồi xác nhận `doctor` và fixture với cấu hình project đang dùng. Giữ config và dữ liệu ngoài thư mục package. [Cài hai artifact](docs/01-setup/05-install-release.md#hai-artifact)
+For an archive installation, use a new install directory for the new version, then verify with `doctor` and a fixture using the project's current configuration. Keep config and data outside the package directory. [Install the two artifacts](docs/01-setup/05-install-release.md#two-artifacts)
 
-## 5. Tài liệu chi tiết
+## 5. Detailed documentation
 
-Đọc [mục lục tài liệu](docs/README.md) để tra CLI, cấu hình, kiến trúc, vận hành, lịch sử nghiệm thu và đặc tả. Mục lục đầy đủ nằm trong checkout; gói npm chỉ kèm các trang cài đặt được liệt kê trong `package.json`.
+Read the [documentation index](docs/README.md) to look up the CLI, configuration, architecture, operations, acceptance history, and specifications. The full index is in the checkout; the npm package includes only the setup pages listed in `package.json`.
 
-## 6. Khi gặp lỗi và hỗ trợ
+## 6. Troubleshooting and support
 
-Kiểm `doctor` và `status` theo run ID, rồi đối chiếu [mã và thông báo lỗi](docs/05-troubleshooting/01-error-codes.md). Khi chuyển lỗi cho người khác, gửi phiên bản Node, commit hoặc phiên bản gói, câu lệnh, run ID và stderr đã lọc token, đường dẫn riêng và nội dung nguồn nhạy cảm.
+Check `doctor` and `status` by run ID, then compare against the [error codes and messages](docs/05-troubleshooting/01-error-codes.md). When you hand an error to someone else, send the Node version, the commit or package version, the command, the run ID, and stderr with tokens, private paths, and sensitive source content removed.
+
+## 7. Open source, contributing, and security
+
+- **License:** The project is released under the [MIT License](LICENSE). Third-party templates and fonts keep their own licenses and attribution in [`templates/frame-library/NOTICE.md`](templates/frame-library/NOTICE.md) and [`runtime/legacy/NOTICE.md`](runtime/legacy/NOTICE.md).
+- **Contributing:** See the guide in [CONTRIBUTING.md](CONTRIBUTING.md) and the code of conduct in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Every change to the `main` branch goes through a Pull Request and needs approval from a maintainer (`@anhnq15`, see [`.github/CODEOWNERS`](.github/CODEOWNERS)).
+- **Security:** Do not open a public issue for a security vulnerability. See the private reporting process in [SECURITY.md](SECURITY.md).

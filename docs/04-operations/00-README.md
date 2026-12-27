@@ -1,5 +1,5 @@
 ---
-title: Vận hành Voice Content Kit
+title: Operating Voice Content Kit
 type: reference
 audience: [ops, dev]
 sources:
@@ -8,11 +8,11 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Vận hành Voice Content Kit
+# Operating Voice Content Kit
 
-1. [Triển khai và quay lui trên máy Studio](01-deploy-rollback.md). Đưa commit mới của kit và Studio lên máy render, rồi khôi phục bản trước khi cần.
-2. [Thu thập nguồn](02-collect-sources.md). Đọc URL, RSS, GitHub Trending và các collector tin tức thành snapshot.
-3. [Dọn dữ liệu và sao lưu](03-cleanup-backup.md). Giải phóng ổ đĩa theo receipt và sao lưu dữ liệu không tạo lại được.
-4. [Làm mới báo cáo xu hướng](04-trend-reports.md). Gom tín hiệu, phân tích bằng agent nghiên cứu và đọc báo cáo.
+1. [Deploy and roll back on the Studio machine](01-deploy-rollback.md). Ship new kit and Studio commits to the render host, then restore the previous build when needed.
+2. [Collect sources](02-collect-sources.md). Read URLs, RSS, GitHub Trending, and news collectors into snapshots.
+3. [Clean up data and back up](03-cleanup-backup.md). Free disk space based on receipts and back up data that cannot be recreated.
+4. [Refresh the trend report](04-trend-reports.md). Collect signals, analyze them with a research agent, and read the report.
 
-> TODO(docs): Repo chưa có cấu hình giám sát, ngưỡng cảnh báo và người trực. Cần người vận hành cung cấp.
+> TODO(docs): The repo has no monitoring configuration, alert thresholds, or on-call owner yet. The operator needs to provide them.

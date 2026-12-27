@@ -1,5 +1,5 @@
 ---
-title: Dữ liệu render và dọn file trên Ubuntu
+title: Render data and file cleanup on Ubuntu
 type: reference
 audience: [dev]
 sources:
@@ -8,31 +8,31 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Dữ liệu render và dọn file trên Ubuntu
+# Render data and file cleanup on Ubuntu
 
-Ghi chú này nối yêu cầu tiết kiệm SSD trên `anhnq-sv` với thiết kế chống trùng và cleanup của Content Studio. Nghiệm thu một clip có hình, giọng và phụ đề trên máy đích trước khi bật lịch render. [Cài Voice Kit trên Ubuntu](../01-setup/06-ubuntu-server.md)
+This note connects the requirement to save SSD space on `anhnq-sv` with the dedup and cleanup design of Content Studio. Verify one clip with picture, voice, and captions on the target machine before you turn on the render schedule. [Set up Voice Kit on Ubuntu](../01-setup/06-ubuntu-server.md)
 
-## Dữ liệu hiện có
+## Existing data
 
-Kho media ghi checkpoint theo run và video xuất hoàn chỉnh dưới export root. Sau một render có thể còn hai bản MP4, một trong `data/runs/<runId>/media/render-*/` và một ở `exports/`. WAV có thể nằm trong `data/cache/voice/` và checkpoint của run. `cleanup` dọn các bản này sau khi kiểm receipt, `discard-video` xoá bản chưa bàn giao, và `cleanup-orphans` dọn run bỏ dở cùng cache WAV cũ. Kit không tự chạy các lệnh này theo lịch. [Cách dùng](../04-operations/03-cleanup-backup.md) · [Cleanup](../../src/services/cleanup.mjs)
+The media store writes checkpoints per run and complete exported videos under the export root. After one render there may be two copies of the MP4, one in `data/runs/<runId>/media/render-*/` and one in `exports/`. WAV files may be in `data/cache/voice/` and in the run's checkpoint. `cleanup` removes these copies after checking the receipt, `discard-video` deletes a version that was not handed off, and `cleanup-orphans` cleans up abandoned runs and old WAV cache. The kit does not run these commands on a schedule by itself. [Usage](../04-operations/03-cleanup-backup.md) · [Cleanup](../../src/services/cleanup.mjs)
 
-## Chính sách giữ và dọn
+## Retention and cleanup policy
 
-| Dữ liệu | Cách giữ và dọn |
+| Data | How it is kept and cleaned up |
 |---|---|
-| MP4, sidecar và checkpoint | Giữ khi chờ duyệt, chờ upload hoặc có một đích `uncertain`. Chỉ xét xóa sau khi Publisher đã xác nhận tất cả đích hoặc nhận bản sao bền vững. |
-| Input | Input do pipeline tạo thuộc run được xét dọn khi hết tham chiếu. Giữ file nguồn người dùng và input dùng chung. |
-| Cache WAV và run mồ côi | Xét cache WAV sau 14 ngày và run mồ côi sau 7 ngày khi không còn lock, pin, claim hoặc job tham chiếu. |
-| Phụ thuộc và credential | Giữ `install/`, `tools/`, `cache/huggingface/`, `gateway/`, template, config và giọng tham chiếu ngoài vùng cleanup. |
+| MP4, sidecar, and checkpoint | Keep while awaiting approval, awaiting upload, or with any `uncertain` target. Consider deletion only after Publisher has confirmed all targets or received a durable copy. |
+| Input | Input that the pipeline created for a run is considered for cleanup once nothing references it. Keep user source files and shared input. |
+| WAV cache and orphan runs | Consider WAV cache after 14 days and orphan runs after 7 days, when no lock, pin, claim, or job references them. |
+| Dependencies and credentials | Keep `install/`, `tools/`, `cache/huggingface/`, `gateway/`, templates, config, and reference voices outside the cleanup area. |
 
-Studio ghi `cleanup_pending` từ receipt trước khi gọi dọn. Lệnh dọn theo nhật ký, chạy lại được khi bị ngắt và giữ bản ghi `cleaned`. Kiểm thao tác bằng dry-run và fixture sau restart trước khi bật timer hoặc tự xóa. Mốc cảnh báo đĩa đề xuất là dưới 20 GB trống. Giữ thêm khoảng trống theo số đo file tạm trên máy đích.
+Studio records `cleanup_pending` from the receipt before it calls cleanup. The cleanup command follows a journal, can be rerun after an interruption, and keeps a `cleaned` record. Test the operation with dry-run and fixtures after a restart before you turn on a timer or automatic deletion. The proposed disk warning threshold is under 20 GB free. Keep additional headroom according to the measured size of temporary files on the target machine.
 
-Trong **Video & duyệt**, người vận hành có thể xác nhận xóa bản video chưa bàn giao. Voice Kit đối chiếu ID và hai hash của artifact, giữ khóa preview rồi dọn bản xuất và checkpoint media theo nhật ký. Lịch sinh nội dung và lịch đăng dẫn về đề xuất dọn của từng lượt dựng. Khi video đã bàn giao, Studio chỉ dọn sau khi kiểm receipt cho tất cả handoff đã biết của artifact. Lịch sử lượt dựng và chống trùng vẫn được lưu.
+In **Video & duyệt** (Video & approval), the operator can confirm deletion of a video that has not been handed off. Voice Kit compares the artifact's ID and two hashes, holds the preview lock, then cleans up the export and media checkpoint following the journal. The content generation schedule and the publishing schedule lead to the cleanup suggestion of each render attempt. When a video has been handed off, Studio cleans up only after checking receipts for all known handoffs of the artifact. Render attempt history and dedup history are still kept.
 
-## Xóa bản nháp trong Thùng rác
+## Delete a draft in the Trash
 
-Studio kiểm bài ở trong Thùng rác và hết lượt đang dùng trước khi gọi Voice Kit. `purge-content --run-id ID --plan-sha256 HASH --dry-run --json` kiểm hash plan mà người dùng đã xem. Lệnh xác nhận dùng cùng ID và hash, lưu nhật ký rồi dọn snapshot, plan và media riêng của run. Chạy lại sau gián đoạn với cùng ID và hash. Lệnh giữ file nguồn người dùng, tài nguyên dùng chung và bản ghi chống trùng. Run từng có trạng thái dựng hoặc artifact tiếp tục dùng quy trình dọn video theo bằng chứng của owner. [Phạm vi và ca nghiệm thu V17](../07-implementation/05-tasks/03-V17.md)
+Studio checks that the post is in the Trash and no attempt is still using it before calling Voice Kit. `purge-content --run-id ID --plan-sha256 HASH --dry-run --json` checks the hash of the plan the user has seen. The confirming command uses the same ID and hash, saves a journal, then cleans up the run's own snapshot, plan, and media. Rerun after an interruption with the same ID and hash. The command keeps user source files, shared assets, and dedup records. A run that has ever had a render state or an artifact continues to use the video cleanup process based on the owner's evidence. [V17 scope and acceptance cases](../07-implementation/05-tasks/03-V17.md)
 
-## Chống trùng
+## Dedup
 
-SQLite giữ `sourceKey`, mode, ngôn ngữ, run, artifact và trạng thái. Voice Kit giữ chỗ trước khi gọi AI. Retry tiếp tục run cũ khi còn checkpoint; trùng giữa các mode phụ thuộc cấu hình lịch. Lịch sử dedup vẫn được dùng sau khi dọn media. [Đặc tả Voice Kit](01-voice-kit-v1.md) · [Bàn giao legacy bằng fixture](../07-implementation/07-milestones/05-m4-legacy-integration.md)
+SQLite keeps `sourceKey`, mode, language, run, artifact, and status. Voice Kit makes a reservation before it calls the AI. A retry continues the old run while a checkpoint remains; duplicates across modes depend on the schedule configuration. The dedup history is still used after media is cleaned up. [Voice Kit specification](01-voice-kit-v1.md) · [Legacy handoff with fixtures](../07-implementation/07-milestones/05-m4-legacy-integration.md)

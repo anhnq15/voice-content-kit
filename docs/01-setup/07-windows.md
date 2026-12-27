@@ -1,5 +1,5 @@
 ---
-title: Đóng gói và sinh nội dung trên Windows
+title: Package and generate content on Windows
 type: how-to
 audience: [dev, ops]
 sources:
@@ -10,29 +10,29 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Đóng gói và sinh nội dung trên Windows
+# Package and generate content on Windows
 
-Trên Windows, kit chỉ dùng để đóng gói và sinh nội dung bằng `generate`. Các lệnh `run`, `render` và `prepare-voice` không dựng được video, vì khoá máy dựng chỉ hỗ trợ Linux và macOS. Chúng dừng với lỗi `lock_recovery_blocked` và thông báo `Unable to determine host bootId on platform win32`. Khi máy đã cấu hình giọng và công cụ media, `run` chỉ dừng sau khi đã gọi AI, nên không dùng lệnh này trên Windows.
+On Windows, use the kit only to package it and to generate content with `generate`. The `run`, `render`, and `prepare-voice` commands cannot render video, because the render lock supports only Linux and macOS. They stop with the error `lock_recovery_blocked` and the message `Unable to determine host bootId on platform win32`. When voice and media tools are configured on the machine, `run` stops only after it has called the AI, so do not use this command on Windows.
 
-Máy cần Node.js 24, npm và URL của một AI gateway mà máy truy cập được. Để có MP4, chuyển plan sang [máy Ubuntu](06-ubuntu-server.md) hoặc máy Mac ở bước cuối.
+The machine needs Node.js 24, npm, and the URL of an AI gateway it can reach. To get an MP4, move the plan to an [Ubuntu machine](06-ubuntu-server.md) or a Mac in the last step.
 
-## Thư mục
+## Directories
 
 ```text
 ~/voice-content-kit/
-  source/                        Checkout dùng để build
+  source/                        Checkout used for the build
   dist/                          voice-content-kit-0.1.0.tgz
-  install/0.1.0/                 Bản đã giải nén, node_modules và bin/contentkit.cmd
+  install/0.1.0/                 Extracted release, node_modules, and bin/contentkit.cmd
   projects/video-vi/
-    contentkit.yaml              Cấu hình gateway
-    inputs/                      Markdown và các file nguồn
-    templates/my-editorial/      Prompt, plan mẫu và asset
-    data/runs/<run-id>/          Manifest, plan, kịch bản và metadata
+    contentkit.yaml              Gateway configuration
+    inputs/                      Markdown and source files
+    templates/my-editorial/      Prompts, sample plan, and assets
+    data/runs/<run-id>/          Manifest, plan, script, and metadata
 ```
 
-## Build và cài
+## Build and install
 
-Đặt checkout vào `source`. Nếu dùng Node bản portable, thêm thư mục chứa `node.exe` và `npm.cmd` vào `PATH` của PowerShell.
+Put the checkout in `source`. If you use portable Node, add the directory that contains `node.exe` and `npm.cmd` to the PowerShell `PATH`.
 
 ```powershell
 $root = Join-Path $HOME 'voice-content-kit'
@@ -48,11 +48,11 @@ $cli = "$kit\bin\contentkit.cmd"
 & $cli init --dir $project
 ```
 
-Nếu PowerShell chặn script cục bộ, gọi script bằng `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File`. Khi nâng phiên bản, giải nén vào thư mục `install` mới và giữ thư mục `projects` hiện tại.
+If PowerShell blocks local scripts, call the script with `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File`. When you upgrade, extract into a new `install` directory and keep the existing `projects` directory.
 
-## Cấu hình gateway
+## Configure the gateway
 
-Trong `contentkit.yaml`, thay phần `ai` do `init` tạo. Mẫu dưới đây dùng gateway tương thích Chat Completions. Nếu dùng `ai-cli-wrapper`, thay bằng [mẫu YAML của wrapper](03-configure-gateway.md#chọn-gateway).
+In `contentkit.yaml`, replace the `ai` section that `init` created. The sample below uses a Chat Completions-compatible gateway. If you use `ai-cli-wrapper`, use the [wrapper YAML sample](03-configure-gateway.md#choose-a-gateway) instead.
 
 ```yaml
 schemaVersion: 1
@@ -68,9 +68,9 @@ ai:
       timeoutSeconds: 180
 ```
 
-Đặt URL gốc, không kèm `/v1/chat/completions`. Cấp `CONTENT_AI_TOKEN` qua môi trường của tiến trình. Nếu gateway trên máy khác chỉ nghe `127.0.0.1`, cấu hình HTTPS theo [hướng dẫn kết nối hai máy](03-configure-gateway.md#gateway-qua-tls).
+Set the root URL, without `/v1/chat/completions`. Provide `CONTENT_AI_TOKEN` through the process environment. If a gateway on another machine listens only on `127.0.0.1`, configure HTTPS as described in [connecting two machines](03-configure-gateway.md#gateway-over-tls).
 
-## Sinh nội dung
+## Generate content
 
 ```powershell
 $root = Join-Path $HOME 'voice-content-kit'
@@ -82,11 +82,11 @@ $cli = Join-Path $root 'install\0.1.0\bin\contentkit.cmd'
   --topic 'Vì sao nên dùng mật khẩu riêng cho mỗi tài khoản?'
 ```
 
-`doctor` phải báo `ok` cho 3 mục `runs`, `templates` và `gateway`. Các mục media có thể là `unavailable`. Có thể thay `--topic` bằng `--url` hoặc `--file`. Với `--file`, đặt Markdown trong `inputs`.
+`doctor` must report `ok` for the 3 entries `runs`, `templates`, and `gateway`. Media entries can be `unavailable`. You can replace `--topic` with `--url` or `--file`. With `--file`, put the Markdown in `inputs`.
 
-## Dựng video trên máy khác
+## Render video on another machine
 
-Plan nằm ở `data\runs\<run-id>\generation\plan.json`. Chép file này và thư mục `templates\my-editorial` sang máy Linux hoặc macOS đã [chuẩn bị media](04-prepare-media.md), rồi chạy:
+The plan is at `data\runs\<run-id>\generation\plan.json`. Copy this file and the `templates\my-editorial` directory to a Linux or macOS machine with [media prepared](04-prepare-media.md), then run:
 
 ```sh
 contentkit render --config ./contentkit.yaml \

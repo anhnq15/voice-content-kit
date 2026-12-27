@@ -1,5 +1,5 @@
 ---
-title: Giới hạn Voice Content Kit
+title: Voice Content Kit limits
 type: reference
 audience: [dev, ops]
 sources:
@@ -12,27 +12,27 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Giới hạn Voice Content Kit
+# Voice Content Kit limits
 
-| Giới hạn | Giá trị hiện có | Phạm vi | Nguồn |
+| Limit | Current value | Scope | Source |
 |---|---|---|---|
-| File đầu vào | 240.000 byte | Đọc file nguồn. | [SourceService](../../src/services/source.mjs) |
-| HTTP response và nguồn chuẩn hóa | 2.000.000 byte | Đọc HTML/RSS và kiểm size. | [SourceService](../../src/services/source.mjs) |
-| URL HTTP | 4 redirect, tối đa 4 request đang chạy và 20 lượt đọc trong 10 giây | Cửa sổ tính trong một SourceService. DNS và redirect đều được kiểm. | [SourceService](../../src/services/source.mjs) |
-| Prompt | Tối đa 12.000 ký tự mặc định | `generation.maxPromptChars` theo schema. | [Schema config](../../src/contracts/config.v1.schema.json) |
-| Sửa plan | Từ 0 đến 2 lần, tuỳ template | `generation.repairAttempts` và mức tối thiểu ở mục dưới. | [Pipeline generate](../../src/pipeline/generate.mjs) |
-| Dựng video | 1 lượt trên mỗi máy | Lượt thứ 2 báo `lock_busy` ngay. | [Khoá máy dựng](../../src/services/host-lock.mjs) |
-| Timeout AI | 120 giây mặc định; giá trị cấu hình đến 3.600 giây | `timeoutSeconds` theo profile. | [Config](../../src/config/index.mjs) · [Schema](../../src/contracts/config.v1.schema.json) |
-| Phản hồi AI | 12.000.000 byte trên wire và 2.000.000 byte text | Áp cho transport phía client. | [AI adapter](../../src/adapters/ai.mjs) |
+| Input file | 240,000 bytes | Reading a source file. | [SourceService](../../src/services/source.mjs) |
+| HTTP response and normalized source | 2,000,000 bytes | Reading HTML/RSS and checking size. | [SourceService](../../src/services/source.mjs) |
+| HTTP URL | 4 redirects, at most 4 requests in flight and 20 reads per 10 seconds | The window is tracked within one SourceService. Both DNS and redirects are checked. | [SourceService](../../src/services/source.mjs) |
+| Prompt | At most 12,000 characters by default | `generation.maxPromptChars` per the schema. | [Config schema](../../src/contracts/config.v1.schema.json) |
+| Plan repair | 0 to 2 attempts, depending on the template | `generation.repairAttempts` and the minimum in the section below. | [Generate pipeline](../../src/pipeline/generate.mjs) |
+| Video render | 1 job per machine | A second job reports `lock_busy` immediately. | [Render lock](../../src/services/host-lock.mjs) |
+| AI timeout | 120 seconds by default; configurable up to 3,600 seconds | `timeoutSeconds` per profile. | [Config](../../src/config/index.mjs) · [Schema](../../src/contracts/config.v1.schema.json) |
+| AI response | 12,000,000 bytes on the wire and 2,000,000 bytes of text | Applies to the client-side transport. | [AI adapter](../../src/adapters/ai.mjs) |
 
-## Số lần sửa plan
+## Plan repair attempts
 
-Khi AI trả plan sai schema hoặc trang sai bố cục, kit gửi lại lỗi để AI sửa. `generation.repairAttempts` mặc định là 0, nhưng một số loại nội dung có mức tối thiểu. Kit dùng số lớn hơn giữa config và mức này, nên đặt 0 không tắt được các lượt gọi thêm.
+When the AI returns a plan that does not match the schema, or a page with the wrong layout, the kit sends the error back for the AI to fix. `generation.repairAttempts` defaults to 0, but some content types have a minimum. The kit uses the larger of the config value and this minimum, so setting 0 does not turn off the extra calls.
 
-| Loại nội dung | Số lần sửa tối thiểu |
+| Content type | Minimum repair attempts |
 |---|---|
-| Template có `promptFormat: legacy-slides`, gồm `my-editorial` do `init` tạo | 1 |
-| Bước sinh trang của HTML Tour do AI viết | 1 |
-| Frame AI, tính riêng cho bước lập plan, duyệt câu chuyện và sinh HTML | 2 |
-| Nguồn GitHub Trending | 2 |
-| Loại khác | 0 |
+| Templates with `promptFormat: legacy-slides`, including `my-editorial` created by `init` | 1 |
+| The page generation step of an AI-written HTML Tour | 1 |
+| AI Frame, counted separately for planning, story review, and HTML generation | 2 |
+| GitHub Trending source | 2 |
+| Other types | 0 |

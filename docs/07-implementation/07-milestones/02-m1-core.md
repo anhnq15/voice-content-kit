@@ -1,5 +1,5 @@
 ---
-title: M1 · Core sinh nội dung
+title: M1 · Content generation core
 type: reference
 audience: [dev]
 sources:
@@ -8,21 +8,21 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# M1 · Core sinh nội dung
+# M1 · Content generation core
 
-CLI chạy với template tích hợp hoặc template do người dùng tạo. Cả hai transport dùng chung pipeline. Hai schema nội dung hỗ trợ trong M1 là `slide-plan/v1` và `content/v1`. [Cách cài và chạy CLI](../../../README.md)
+The CLI runs with a built-in template or a user-created template. Both transports share one pipeline. The two content schemas supported in M1 are `slide-plan/v1` and `content/v1`. [How to install and run the CLI](../../../README.md)
 
-| Gate | Kết quả |
+| Gate | Result |
 |---|---|
-| Contract và source | 22 bài kiểm thử qua. Các ca bao gồm file và template có tên Unicode, DNS hỗn hợp IP public/private, kiểm tra lại redirect, giới hạn request, fallback Firecrawl, kiểm tra symlink, wrapper JSON/SSE và chat-completions JSON/SSE. |
-| Phục hồi | Ba ca mất kết nối trước `run.started`, sau `run.started` và sau khi nhận toàn bộ text nhưng thiếu `run.completed` đều lưu `dispatch_unknown`. Số lần gọi gateway vẫn là 1 sau `resume` thông thường và tăng lên 2 sau khi xác nhận gửi lại. |
-| Cài thử | Tarball 27 file cài vào prefix tạm. Smoke gọi CLI từ thư mục ngoài repo qua `init`, `templates list/check`, `doctor`, `generate`, `status` và `resume`. |
-| Wrapper và provider thật | Template khởi tạo chạy qua SSE của wrapper baseline với Codex trong workspace cô lập. CLI ghi plan đã validate sau 14,735 giây. Payload có 3.650 ký tự Unicode và 3.917 byte UTF-8. |
-| URL công khai | `https://example.com/` chạy qua reader thật và wrapper baseline, với provider fixture trả plan M0. Manifest lưu URL cuối. Payload có 3.694 ký tự Unicode và 3.903 byte UTF-8. |
+| Contract and source | 22 tests pass. Cases include files and templates with Unicode names, mixed public/private IP DNS, redirect rechecking, request limits, Firecrawl fallback, symlink checks, and JSON/SSE and chat-completions JSON/SSE wrappers. |
+| Recovery | The three cases of losing the connection before `run.started`, after `run.started`, and after receiving all the text but missing `run.completed` all save `dispatch_unknown`. The number of gateway calls stays at 1 after a normal `resume` and rises to 2 after confirming a resend. |
+| Trial install | A 27-file tarball installs into a temporary prefix. The smoke test calls the CLI from a directory outside the repo through `init`, `templates list/check`, `doctor`, `generate`, `status`, and `resume`. |
+| Real wrapper and provider | The initialized template runs through the baseline wrapper's SSE with Codex in an isolated workspace. The CLI writes a validated plan after 14.735 seconds. The payload has 3,650 Unicode characters and 3,917 UTF-8 bytes. |
+| Public URL | `https://example.com/` runs through the real reader and the baseline wrapper, with a fixture provider returning the M0 plan. The manifest stores the final URL. The payload has 3,694 Unicode characters and 3,903 UTF-8 bytes. |
 
-Lần chạy cục bộ dùng macOS arm64 và Node 25.9.0. Workflow CI lúc đó cấu hình Node 22 và 24, và đã được gỡ ở `f38408c`. Gate cài sạch video trên Linux x86_64, kết nối hai máy và kiểm tra runtime media thuộc M3.
+The local run used macOS arm64 and Node 25.9.0. The CI workflow at that time configured Node 22 and 24, and was removed in `f38408c`. The clean video install gate on Linux x86_64, the two-machine connection, and the media runtime check belong to M3.
 
-## Tái hiện
+## Reproduce
 
 ```sh
 npm ci
@@ -32,4 +32,4 @@ env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../ai-cli-wrapper/src \
   ../ai-cli-wrapper/.venv/bin/python scripts/check-m1-wrapper.py --url https://example.com/
 ```
 
-Thay `--url` bằng `--live-binary /path/to/native/codex --auth /path/to/auth.json` để kiểm tra Codex thật với văn bản fixture công khai M0. Script khởi động wrapper trên cổng loopback động, tạo workspace và token tạm, dùng credential trong home tạm của provider rồi dọn sau khi kiểm tra.
+Replace `--url` with `--live-binary /path/to/native/codex --auth /path/to/auth.json` to check a real Codex with the public M0 fixture text. The script starts the wrapper on a dynamic loopback port, creates a temporary workspace and token, uses the credential in the provider's temporary home, and cleans up after the check.

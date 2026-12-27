@@ -1,5 +1,5 @@
 ---
-title: Bố cục và hình ảnh khi dựng video
+title: Layout and visuals in video rendering
 type: reference
 audience: [dev]
 sources:
@@ -14,103 +14,103 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Bố cục và hình ảnh khi dựng video
+# Layout and visuals in video rendering
 
-Trang này ghi các quy tắc mà renderer áp dụng cho chỗ đứng của Chibi, nhịp animation, font và ảnh mẫu dùng khi kiểm thử. [Chuẩn bị media và render video](../01-setup/04-prepare-media.md) hướng dẫn các lệnh dựng.
+This page records the rules the renderer applies to Chibi placement, animation timing, fonts, and the golden frames used in tests. [Prepare media and render video](../01-setup/04-prepare-media.md) covers the render commands.
 
-## Vùng presenter của Chibi
+## Chibi presenter zone
 
-Mọi renderer (Slide, HTML Tour, Frame và thư viện Frame) dùng chung một quy ước về chỗ đứng của Chibi, gọi là vùng presenter. Quy ước này nằm trong `src/services/media/presenter-zone.mjs` (`PRESENTER_ZONE`) và tính theo khung chuẩn 1080×1920:
+All renderers (Slide, HTML Tour, Frame, and the Frame library) share one convention for where Chibi stands, called the presenter zone. It lives in `src/services/media/presenter-zone.mjs` (`PRESENTER_ZONE`) and is expressed in the 1080×1920 reference frame:
 
-| Phần | Toạ độ | Ý nghĩa |
+| Part | Coordinates | Meaning |
 |---|---|---|
-| `band` | y từ 1536 đến 1920, cao 384 px | Dải đáy dành cho Chibi và phụ đề. Khi Chibi bật, nội dung trang hoặc slide phải nằm phía trên dải này. Mốc 1536 trùng với lề đáy `pb-96` của tile HTML legacy, `CONTENT_BOTTOM_SAFE` 420 của Slide legacy và vùng an toàn 360 px của prompt `frame-html.md`. |
-| `chibi` | x 24–264, y 1550–1910, cỡ 240×360 | Chỗ đứng của Chibi ở góc trái dưới. |
-| `caption` | x 290–1040, rộng 750, tối đa 2 dòng | Phụ đề dời sang bên phải Chibi khi Chibi bật. |
+| `band` | y from 1536 to 1920, 384 px high | Bottom band reserved for Chibi and captions. When Chibi is on, page or slide content must stay above this band. The 1536 mark matches the `pb-96` bottom margin of the legacy HTML tile, `CONTENT_BOTTOM_SAFE` 420 of the legacy Slide, and the 360 px safe area of the `frame-html.md` prompt. |
+| `chibi` | x 24–264, y 1550–1910, size 240×360 | Where Chibi stands, in the bottom left corner. |
+| `caption` | x 290–1040, width 750, at most 2 lines | Captions move to the right of Chibi when Chibi is on. |
 
-Trang và slide không bị co lại để nhường chỗ cho Chibi. Bước sinh nội dung biết Chibi đang bật, nên prompt yêu cầu AI để trống dải đáy và gắn `id` cho phần tử có thể được trỏ tới. Mũi tên của Chibi đi từ bàn tay tới một điểm nằm trong hộp đo được của phần tử đó. Khi phần tử không nhìn thấy được, tức là bị ẩn, mờ hẳn, nhỏ hơn vài pixel hoặc nằm ngoài khung, Chibi đứng tư thế `neutral` và không vẽ mũi tên.
+Pages and slides are not shrunk to make room for Chibi. The content generation step knows that Chibi is on, so the prompt asks the AI to leave the bottom band empty and to give an `id` to elements that can be pointed at. Chibi's arrow runs from the hand to a point inside the measured box of that element. When the element is not visible, meaning it is hidden, fully transparent, smaller than a few pixels, or outside the frame, Chibi takes the `neutral` pose and no arrow is drawn.
 
-### Kiểm bố cục trong Chromium
+### Layout check in Chromium
 
-Trước khi render, kit mở trang trong Chromium, chờ font tải xong rồi đo mọi phần tử có `id` và mọi phần tử chứa chữ (`runtime/layout-audit.mjs`). Mỗi vi phạm có một trong bốn lý do sau:
+Before rendering, the kit opens the page in Chromium, waits for fonts to finish loading, then measures every element with an `id` and every element that contains text (`runtime/layout-audit.mjs`). Each violation has one of these four reasons:
 
-| Lý do | Nghĩa | Cách sửa |
+| Reason | Meaning | Fix |
 |---|---|---|
-| `overlaps-presenter-band` | Phần tử chạm vào dải y ≥ 1536 trong khi Chibi bật. | Rút gọn chữ hoặc dời phần tử lên trên. Câu tiếng Việt có dấu làm dòng cao hơn, nên tile có nhiều bullet dài hay gặp lỗi này. |
-| `outside-viewport` | Phần tử vượt ra ngoài mép tile hoặc khung. | Thu nhỏ hoặc xuống dòng để phần tử nằm gọn trong 1080×1920. |
-| `hidden` | Phần tử có `display: none`, `visibility: hidden`, độ mờ 0 hoặc kích thước 0. | Chỉ cần sửa khi phần tử là đích của Chibi hoặc của camera. |
-| `too-small` | Phần tử nhỏ hơn 12 px ở một chiều. | Tăng cỡ chữ hoặc bỏ phần tử. |
+| `overlaps-presenter-band` | The element touches the y ≥ 1536 band while Chibi is on. | Shorten the text or move the element up. Vietnamese sentences with diacritics make lines taller, so tiles with many long bullets often hit this error. |
+| `outside-viewport` | The element extends past the edge of the tile or frame. | Shrink or wrap the element so it fits within 1080×1920. |
+| `hidden` | The element has `display: none`, `visibility: hidden`, zero opacity, or zero size. | Fix it only when the element is a target of Chibi or the camera. |
+| `too-small` | The element is smaller than 12 px in one dimension. | Increase the font size or remove the element. |
 
-Ở bước sinh trang của HTML Tour và Frame AI, vi phạm `overlaps-presenter-band` và `outside-viewport` chặn trang. Kit gửi danh sách vi phạm lại cho AI để sửa. Nếu trang vẫn vi phạm, lượt sinh dừng với mã lỗi `layout_violation` (mã thoát 4), và `details.violations` liệt kê từng phần tử theo dạng `id: lý do ("chữ")`. Khi gặp lỗi này, tạo lại lượt sinh, hoặc sửa nguồn cho ngắn hơn rồi chạy lại.
+In the page generation step of HTML Tour and Frame AI, `overlaps-presenter-band` and `outside-viewport` violations block the page. The kit sends the violation list back to the AI to fix. If the page still has violations, the generation run stops with error code `layout_violation` (exit code 4), and `details.violations` lists each element in the form `id: lý do ("chữ")` (`id: reason ("text")`). When you hit this error, start a new generation run, or shorten the source and run again.
 
-Ở bước render, kit đo lại trang một lần nữa. Nếu trang vẫn lấn vào dải presenter, lệnh render dừng và thông báo lỗi bắt đầu bằng `layout_violation:`, kèm tên trang và `id` của phần tử, ví dụ `layout_violation: Frame content reaches into the presenter band: repo-intro/band-note`. Video không được xuất ra với Chibi che nội dung.
+In the render step, the kit measures the page again. If the page still reaches into the presenter band, the render command stops with an error message that starts with `layout_violation:`, followed by the page name and the element `id`, for example `layout_violation: Frame content reaches into the presenter band: repo-intro/band-note`. No video is exported with Chibi covering content.
 
-### Frame AI và `repo-frame`
+### Frame AI and `repo-frame`
 
-Template `frame-ai` và `repo-frame` sinh HTML riêng cho từng frame. Khi Chibi bật, trang đánh dấu phần tử mà lời đọc đang nói tới bằng thuộc tính `data-presenter-target`, và phần tử đó phải có `id`. Kit đọc thuộc tính này để lập `scenes[].chibi` của plan: có đích thì `{ "pose": "point-right", "highlight": { "targetId": "<id>" } }`, không có thì `{ "pose": "neutral" }`. Đồng hồ của trang đo lại hộp của đích sau mỗi lần tua timeline, nên mũi tên đi theo phần tử khi nó chuyển động. Ở những frame mà đích chưa vào khung hoặc đang ẩn, Chibi đứng `neutral`.
+The `frame-ai` and `repo-frame` templates generate separate HTML for each frame. When Chibi is on, the page marks the element that the narration is talking about with the `data-presenter-target` attribute, and that element must have an `id`. The kit reads this attribute to build the plan's `scenes[].chibi`: with a target it is `{ "pose": "point-right", "highlight": { "targetId": "<id>" } }`, without one it is `{ "pose": "neutral" }`. The page clock measures the target box again after every timeline seek, so the arrow follows the element as it moves. In frames where the target has not entered the frame yet or is hidden, Chibi stands `neutral`.
 
-### Thư viện Frame và `presenterZone`
+### Frame library and `presenterZone`
 
-Pack trong `templates/frame-library/` vẽ nhân vật trong chính trang của pack, nên kit không đặt Chibi theo `PRESENTER_ZONE`. Thay vào đó, mỗi `library/pack.json` khai báo trường `presenterZone`:
+Packs in `templates/frame-library/` draw the character inside the pack's own page, so the kit does not place Chibi according to `PRESENTER_ZONE`. Instead, each `library/pack.json` declares a `presenterZone` field:
 
-- `{ "selector": ".presenter-stage" }`: pack có sân khấu riêng cho nhân vật. Năm pack Compare A/B (`frame-compare-a-b` và bốn biến thể màu) và `frame-ads-chibi` khai báo như vậy, nên chỉ các pack này cho bật Chibi.
-- `"none"`: pack không có chỗ cho nhân vật. Pack không khai báo trường này cũng được xem là `"none"`.
+- `{ "selector": ".presenter-stage" }`: the pack has its own stage for the character. The five Compare A/B packs (`frame-compare-a-b` and four color variants) and `frame-ads-chibi` declare this, so only these packs allow Chibi.
+- `"none"`: the pack has no room for a character. A pack that does not declare the field is also treated as `"none"`.
 
-Bật Chibi (`presentation.chibi: true`) hoặc chọn `--chibi-profile` cho một pack `"none"` làm lệnh dừng với mã lỗi `chibi_unsupported_for_pack` (mã thoát 3). Lỗi này có nghĩa là kit từ chối vẽ Chibi đè lên pack. Để xử lý, tắt Chibi cho lượt đó hoặc chọn một pack Compare A/B hay `frame-ads-chibi`. Lỗi được báo trước khi gọi AI, nên không tốn lượt gọi Gateway.
+Turning Chibi on (`presentation.chibi: true`) or choosing `--chibi-profile` for a `"none"` pack stops the command with error code `chibi_unsupported_for_pack` (exit code 3). This error means the kit refuses to draw Chibi over the pack. To resolve it, turn Chibi off for that run or choose a Compare A/B pack or `frame-ads-chibi`. The error is reported before any AI call, so it costs no Gateway call.
 
-Với pack có `presenterZone`, lệnh render đo phần ảnh nhân vật không trong suốt trong `.presenter-stage` ở các mốc 25%, 50% và 90% thời lượng pack. Chữ nằm ngoài sân khấu mà bị ảnh nhân vật che sẽ có lý do `overlaps-presenter-zone`, và ảnh nhân vật ra khỏi khung cũng bị báo. Khi có vi phạm, render dừng với thông báo `layout_violation: Frame library content meets the presenter: <cảnh>/<id> (<lý do>)`. Cách sửa là rút ngắn chữ của cảnh đó trong plan hoặc sửa CSS của pack.
+For packs with `presenterZone`, the render command measures the opaque part of the character image inside `.presenter-stage` at 25%, 50%, and 90% of the pack duration. Text outside the stage that is covered by the character image gets the reason `overlaps-presenter-zone`, and a character image that leaves the frame is also reported. On a violation, the render stops with the message `layout_violation: Frame library content meets the presenter: <cảnh>/<id> (<lý do>)` (`<scene>/<id> (<reason>)`). To fix it, shorten the text of that scene in the plan or edit the pack's CSS.
 
-Với `frame-ads-chibi`, mỗi persona (`fashion`, `beauty`, `tech`) có ảnh riêng. Khi lượt render chọn một profile Chibi, ảnh `neutral` của profile chỉ thay cho persona mà cảnh chọn trong `data.persona`. Hai persona còn lại giữ ảnh của pack. Không chọn profile thì cả ba persona giữ ảnh của pack.
+In `frame-ads-chibi`, each persona (`fashion`, `beauty`, `tech`) has its own image. When a render run selects a Chibi profile, the profile's `neutral` image replaces only the persona that the scene selects in `data.persona`. The other two personas keep the pack's images. Without a selected profile, all three personas keep the pack's images.
 
-### Nhịp timeline của pack thư viện
+### Timeline timing of library packs
 
-Mỗi pack có thời lượng thiết kế, ghi trong trường `seconds` của `pack.json`, ví dụ 13,5 giây với `frame-compare-a-b`. Cảnh trong video dài theo lời đọc, nên kit phát timeline của pack nhanh hoặc chậm hơn để khớp cảnh, nhưng tốc độ chỉ nằm trong khoảng 0,5 đến 2 lần (`libraryClock` trong `runtime/frame-timeline.mjs`):
+Each pack has a design duration, recorded in the `seconds` field of `pack.json`, for example 13.5 seconds for `frame-compare-a-b`. A scene in the video lasts as long as its narration, so the kit plays the pack timeline faster or slower to fit the scene, but the speed stays between 0.5 and 2 times (`libraryClock` in `runtime/frame-timeline.mjs`):
 
-- Cảnh dài từ một nửa đến gấp đôi thời lượng pack: timeline được kéo giãn hoặc nén vừa đúng cảnh.
-- Cảnh ngắn hơn một nửa thời lượng pack: timeline chạy gấp 2 lần và chỉ phát đoạn đầu. Ví dụ cảnh 1,4 giây trên pack 15 giây chỉ đi tới giây thứ 2,8 của pack.
-- Cảnh dài hơn gấp đôi thời lượng pack: timeline chạy bằng nửa tốc độ, phát hết rồi giữ frame cuối tới hết cảnh. Ví dụ cảnh 150 giây trên pack 15 giây phát hết pack trong 30 giây đầu.
+- Scene from half to double the pack duration: the timeline is stretched or compressed to fit the scene exactly.
+- Scene shorter than half the pack duration: the timeline runs at 2x and plays only the beginning. For example, a 1.4-second scene on a 15-second pack only reaches second 2.8 of the pack.
+- Scene longer than double the pack duration: the timeline runs at half speed, plays to the end, then holds the last frame until the scene ends. For example, a 150-second scene on a 15-second pack plays the whole pack in the first 30 seconds.
 
-Hiệu ứng âm thanh của pack theo cùng nhịp này. Hiệu ứng nằm sau đoạn timeline mà cảnh đi tới thì không được phát.
+The pack's sound effects follow the same timing. An effect located after the part of the timeline that the scene reaches is not played.
 
-Một số pack có khối CSS `@media (prefers-reduced-motion: reduce)` để dừng animation ở trạng thái cuối khi người xem bật chế độ giảm chuyển động. Chromium lấy tuỳ chọn này từ máy render, nên máy bật "Reduce motion" (trên macOS là System Settings > Accessibility > Display > Reduce motion) sẽ render ra trang đứng yên. Kit đổi khối này thành `@media not all` khi dựng trang pack, nên video luôn có animation, bất kể máy render bật tuỳ chọn nào.
+Some packs have a CSS block `@media (prefers-reduced-motion: reduce)` that stops animations at their final state when the viewer turns on reduced motion. Chromium takes this preference from the render host, so a host with "Reduce motion" on (on macOS, System Settings > Accessibility > Display > Reduce motion) would render a static page. The kit rewrites this block to `@media not all` when building the pack page, so the video always has animation, regardless of what the render host has turned on.
 
-## Phiên bản renderer của lượt dựng
+## Renderer version of a run
 
-Mỗi lượt dựng ghi phiên bản hợp đồng renderer mà plan và trang được viết cho, trong `video.settings.rendererContract`. Phiên bản hiện tại là `editorial-slides` 2, `html-tour` 2, `frame` 2 và `ads-video` 1. Slide 2 vẽ bằng SlideVideo của legacy, Tour 2 dùng trang tile 9:16 cùng lớp trình bày HtmlTour, Frame 2 dùng trang HTML AI riêng cho từng frame và Chibi trong vùng presenter. Lượt dựng tạo trước khi ghi phiên bản được tính là phiên bản 1.
+Each run records the renderer contract version that the plan and pages were written for, in `video.settings.rendererContract`. The current versions are `editorial-slides` 2, `html-tour` 2, `frame` 2, and `ads-video` 1. Slide 2 draws with the legacy SlideVideo, Tour 2 uses 9:16 tile pages with the HtmlTour presentation layer, and Frame 2 uses a separate AI HTML page for each frame and Chibi in the presenter zone. Runs created before the version was recorded count as version 1.
 
-Khi `render --run-id` hoặc `resume` gặp lượt dựng có phiên bản khác bản cài, lệnh dừng với mã lỗi `renderer_version_mismatch` (mã thoát 3) thay vì vẽ plan cũ bằng renderer mới. `details` ghi `composition`, `pinned` (phiên bản của lượt dựng) và `current` (phiên bản của bản cài). Cách xử lý là tạo lượt dựng mới từ cùng nguồn để sinh lại kịch bản và trang.
+When `render --run-id` or `resume` finds a run whose version differs from the installed one, the command stops with error code `renderer_version_mismatch` (exit code 3) instead of drawing the old plan with the new renderer. `details` records `composition`, `pinned` (the run's version), and `current` (the installed version). To resolve it, create a new run from the same source to regenerate the script and pages.
 
-## Font đóng gói
+## Bundled fonts
 
-Render không phụ thuộc font của máy, nên ảnh trên macOS và Ubuntu giống nhau:
+Rendering does not depend on the machine's fonts, so images are the same on macOS and Ubuntu:
 
-- Slide và HTML Tour dùng Be Vietnam Pro 400 đến 900 từ gói `@fontsource/be-vietnam-pro`, có đủ dấu tiếng Việt. Trong trang Tour, chữ không có lớp `ds-*` cũng dùng Be Vietnam Pro, không dùng `system-ui` của máy. Nếu dùng font hệ thống, Ubuntu sẽ vẽ bằng DejaVu Sans và xuống dòng khác macOS.
-- Be Vietnam Pro không có glyph mũi tên. Mũi tên `↑` và `↓` của lớp trình bày legacy, như mũi tên trong lời mời theo dõi ở end card, lấy từ JetBrains Mono đóng gói qua tên font `Kit Symbols`. Các ký hiệu khác ngoài bảng chữ của Be Vietnam Pro, như `★`, `⑂` và `●` trong thẻ repo của Slide, vẫn lấy từ font của máy, nên hình dạng có thể khác giữa macOS và Ubuntu.
-- Chữ monospace giữ thứ tự `ui-monospace, SFMono-Regular, Menlo`. Tên `Menlo` được khai báo là JetBrains Mono đóng gói sẵn (`@fontsource/jetbrains-mono`), nên máy không có Menlo, như Ubuntu, vẫn vẽ code bằng một font biết trước.
-- Pack `frame-swiss-grid` và `frame-vignelli` yêu cầu Helvetica, Helvetica Neue và Arial. Kit khai báo cả ba tên là Arimo 400/700, font giấy phép SIL OFL 1.1 có cùng độ rộng ký tự với Arial và Helvetica.
-- Font của các pack thư viện được nhúng vào trang, và giấy phép nằm trong `templates/frame-library/font-licenses/`.
+- Slide and HTML Tour use Be Vietnam Pro 400 to 900 from the `@fontsource/be-vietnam-pro` package, which has full Vietnamese diacritics. In Tour pages, text without a `ds-*` class also uses Be Vietnam Pro, not the machine's `system-ui`. With a system font, Ubuntu would draw with DejaVu Sans and wrap lines differently from macOS.
+- Be Vietnam Pro has no arrow glyphs. The `↑` and `↓` arrows of the legacy presentation layer, such as the arrow in the follow prompt on the end card, come from the bundled JetBrains Mono under the font name `Kit Symbols`. Other symbols outside the Be Vietnam Pro character set, such as `★`, `⑂`, and `●` in the Slide repo card, still come from the machine's fonts, so their shapes can differ between macOS and Ubuntu.
+- Monospace text keeps the order `ui-monospace, SFMono-Regular, Menlo`. The name `Menlo` is declared as the bundled JetBrains Mono (`@fontsource/jetbrains-mono`), so machines without Menlo, such as Ubuntu, still draw code with a known font.
+- The `frame-swiss-grid` and `frame-vignelli` packs ask for Helvetica, Helvetica Neue, and Arial. The kit declares all three names as Arimo 400/700, an SIL OFL 1.1 font with the same character widths as Arial and Helvetica.
+- Fonts of the library packs are embedded in the pages, and the licenses are in `templates/frame-library/font-licenses/`.
 
-## Ảnh mẫu để so hình với Voice UI gốc
+## Golden frames for comparison with the original Voice UI
 
-Repo có ảnh mẫu (golden frame) chụp từ video do Voice UI gốc (`create-video-from-md/my-ai-news-video` tại `87f26b2`) render, đặt trong `fixtures/visual-golden/<renderer>/<case>/`. Test render cùng nội dung bằng kit ở 1080×1920, 30 fps, rồi so từng frame với ảnh mẫu bằng chỉ số SSIM của `ffmpeg`. SSIM đo độ giống nhau về cấu trúc giữa hai ảnh, từ 0 đến 1. Mỗi frame phải đạt ít nhất 0,90. Frame dưới ngưỡng làm test thất bại và test in đường dẫn ảnh khác biệt.
+The repo holds golden frames captured from videos rendered by the original Voice UI (`create-video-from-md/my-ai-news-video` at `87f26b2`), stored in `fixtures/visual-golden/<renderer>/<case>/`. The tests render the same content with the kit at 1080×1920, 30 fps, then compare each frame with its golden frame using the SSIM metric from `ffmpeg`. SSIM measures the structural similarity of two images, from 0 to 1. Each frame must score at least 0.90. A frame below the threshold fails the test, and the test prints the path to the diff image.
 
-| Bộ ảnh mẫu | Lệnh test | Số frame |
+| Golden set | Test command | Frames |
 |---|---|---|
 | Slide `repo-card`, fixture `mattpocock-skills` | `node --test tests/v14-template-parity.test.mjs` | 8 |
 | HTML Tour `repo-tour`, fixture `mattpocock-skills` | `node --test tests/v10-html-tour.test.mjs` | 12 |
 | Frame `repo-frame`, fixture `mattpocock-skills` | `node --test tests/v11-frame-renderer.test.mjs` | 8 |
-| 28 pack thư viện Frame, dữ liệu `sample` của từng pack | `npm run test:frame-library` | 3 mỗi pack, ở 25%, 50% và 90% thời lượng |
+| 28 Frame library packs, each pack's `sample` data | `npm run test:frame-library` | 3 per pack, at 25%, 50%, and 90% of the duration |
 
-Đặt biến môi trường `CONTENTKIT_VISUAL_OUT=<thư mục>` khi chạy test Slide, Tour hoặc Frame để giữ lại các frame đã cắt và ảnh khác biệt sau khi test xong.
+Set the environment variable `CONTENTKIT_VISUAL_OUT=<thư mục>` (a directory) when running the Slide, Tour, or Frame tests to keep the extracted frames and diff images after the test finishes.
 
-Một số frame mang trường `knownDifference` trong `golden.json`. Đó là chỗ ảnh mẫu chứa lỗi của legacy mà kit cố ý không chép, hoặc chỗ kit cố ý làm khác. Test vẫn đo và in SSIM của các frame này nhưng không đánh trượt:
+Some frames carry a `knownDifference` field in `golden.json`. It marks places where the golden frame contains a legacy bug that the kit intentionally does not copy, or where the kit intentionally behaves differently. The test still measures and prints SSIM for these frames but does not fail them:
 
-| Bộ ảnh mẫu | Frame | Lý do |
+| Golden set | Frame | Reason |
 |---|---|---|
-| Tour | 36 | Legacy nạp trang vào browser intro mà thiếu Tailwind và `ds.css`, nên ảnh mẫu là trang chưa có style. Kit hiện trang có đủ style. |
-| Tour | 525 và 1575 | Bullet và dòng phụ đề của tile là chữ thường không có lớp `ds-*`. Legacy vẽ phần chữ này bằng font hệ thống của máy chụp ảnh mẫu (SF Pro trên macOS). Kit vẽ bằng Be Vietnam Pro đóng gói, rộng hơn, nên một bullet ở frame 525 và dòng phụ đề ở frame 1575 xuống thành hai dòng. |
-| `frame-ads-chibi` | 216 | Trang demo của legacy tự đổi qua ba chiến dịch mẫu, mỗi chiến dịch 4 giây. Kit chỉ hiện chiến dịch mà dữ liệu của cảnh chọn. |
-| `frame-play-mode` | cả ba frame | Trên trang legacy, lớp nền và lớp A-roll ghi timeline trước khi `window.__timelines` được tạo, nên báo lỗi và đứng yên. Kit tạo biến này trước, nên hai lớp chạy đúng thiết kế. |
-| `vfx-text-cursor` | 38 | Kit gõ dần chữ theo tốc độ `speed_cps` của template, còn trang legacy hiện cả câu ngay từ đầu. |
+| Tour | 36 | Legacy loads the page into the browser intro without Tailwind and `ds.css`, so the golden frame shows an unstyled page. The kit shows the fully styled page. |
+| Tour | 525 and 1575 | The bullets and the caption line of the tile are plain text without a `ds-*` class. Legacy draws this text with the system font of the capture machine (SF Pro on macOS). The kit draws it with the bundled Be Vietnam Pro, which is wider, so one bullet in frame 525 and the caption line in frame 1575 wrap to two lines. |
+| `frame-ads-chibi` | 216 | The legacy demo page rotates through three sample campaigns, 4 seconds each. The kit shows only the campaign that the scene data selects. |
+| `frame-play-mode` | all three frames | On the legacy page, the background and A-roll layers write their timelines before `window.__timelines` is created, so they throw an error and stay frozen. The kit creates this variable first, so both layers run as designed. |
+| `vfx-text-cursor` | 38 | The kit types the text gradually at the template's `speed_cps`, while the legacy page shows the whole sentence from the start. |
 
-Cách chụp lại ảnh mẫu khi legacy đổi giao diện, cùng định dạng `golden.json`, nằm trong [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).
+How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

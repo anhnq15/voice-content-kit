@@ -1,5 +1,5 @@
 ---
-title: Chạy thử Voice Content Kit từ mã nguồn
+title: Try Voice Content Kit from source
 type: tutorial
 audience: [dev]
 sources:
@@ -10,17 +10,17 @@ sources:
 last_verified: 2026-12-13
 ---
 
-# Chạy thử Voice Content Kit từ mã nguồn
+# Try Voice Content Kit from source
 
-Cần Git, npm và Node.js 22 từ 22.19.0 trở lên hoặc Node.js 24 trở lên theo `engines` trong [manifest](../../package.json). Ca này tạo một project mẫu dưới thư mục tạm và kiểm tra template. Chỉ bước cài dependency cần npm registry khi cache chưa có gói.
+You need Git, npm, and Node.js 22 (22.19.0 or later) or Node.js 24 or later, as set by `engines` in the [manifest](../../package.json). This walkthrough creates a sample project in a temporary directory and checks a template. Only the dependency installation step needs the npm registry, and only when the cache does not have the packages yet.
 
-1. Vào root checkout `voice-content-kit` và cài theo lockfile.
+1. Go to the root of the `voice-content-kit` checkout and install from the lockfile.
 
    ```sh
    npm ci
    ```
 
-2. Khởi tạo project và kiểm tra template vừa tạo.
+2. Initialize a project and check the template you just created.
 
    ```sh
    voice_demo_dir="$(mktemp -d)"
@@ -28,6 +28,6 @@ Cần Git, npm và Node.js 22 từ 22.19.0 trở lên hoặc Node.js 24 trở l�
    node src/app/cli.mjs templates check --path "$voice_demo_dir/project/templates/my-editorial"
    ```
 
-3. `init` in đường dẫn `contentkit.yaml` và starter pack. `templates check` in JSON có `"id": "my-editorial"` và danh sách asset. Kiểm tra [cây xử lý lỗi](../05-troubleshooting/00-README.md) nếu lệnh trả lỗi.
+3. `init` prints the paths to `contentkit.yaml` and the starter pack. `templates check` prints JSON with `"id": "my-editorial"` and the asset list. If a command returns an error, check the [troubleshooting tree](../05-troubleshooting/00-README.md).
 
-Bước này kiểm CLI và template. Để tạo clip có giọng đọc, chuẩn bị gateway cho `generate` hoặc cài media và dùng plan có sẵn cho `render`. [Cài từ gói và chuẩn bị media](05-install-release.md)
+This step checks the CLI and the template. To create a clip with voice-over, set up a gateway for `generate`, or install the media tools and use an existing plan for `render`. [Install from a package and prepare media](05-install-release.md)

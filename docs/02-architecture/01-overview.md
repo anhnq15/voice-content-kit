@@ -1,5 +1,5 @@
 ---
-title: Tổng quan Voice Content Kit
+title: Voice Content Kit overview
 type: explanation
 audience: [dev, ops]
 sources:
@@ -16,39 +16,39 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Tổng quan Voice Content Kit
+# Voice Content Kit overview
 
-Voice Content Kit chạy qua CLI hoặc Node API. Kit chụp nguồn, giữ chỗ chống trùng, gọi AI qua Gateway để sinh plan, rồi dựng plan thành MP4. Content Studio gọi cùng CLI và nhận kết quả JSON. Lượt dựng từ plan có sẵn bỏ qua bước gọi AI.
+Voice Content Kit runs through a CLI or a Node API. The kit snapshots the source, reserves it for dedup, calls AI through the Gateway to generate a plan, and renders the plan into an MP4. Content Studio calls the same CLI and receives JSON results. A render from an existing plan skips the AI call.
 
 ```mermaid
 flowchart LR
-  Caller["CLI, Node API hoặc Studio"] --> Source["Thu thập nguồn"]
+  Caller["CLI, Node API, or Studio"] --> Source["Collect sources"]
   Caller --> Generation["Pipeline generate"]
   Caller --> Video["Pipeline video"]
-  Caller --> Cleanup["Dọn dữ liệu"]
+  Caller --> Cleanup["Clean up data"]
   Source --> Generation
-  Generation --> History["Lịch sử SQLite"]
+  Generation --> History["SQLite history"]
   Generation --> Gateway["AI gateway"]
   Generation --> Video
-  Video --> Lock["Khoá máy dựng"]
+  Video --> Lock["Render lock"]
   Video --> Media["VieNeu, Whisper, Remotion, FFmpeg"]
-  Video --> Artifact["Run, checkpoint và artifact"]
+  Video --> Artifact["Run, checkpoint, and artifact"]
   Generation --> Artifact
   Cleanup --> Artifact
   Cleanup --> History
 ```
 
-| Thành phần | Vai trò | Căn cứ |
+| Component | Role | Reference |
 |---|---|---|
-| CLI và Node API | Nhận tham số, chọn config và đưa yêu cầu vào pipeline. | [CLI](../../src/app/cli.mjs) · [Node API](../../src/app/index.mjs) |
-| Thu thập nguồn | Đọc file, URL, RSS và các collector, chặn địa chỉ nội bộ, rồi lưu snapshot. Bước này không gọi AI. | [SourceService](../../src/services/source.mjs) |
-| Lịch sử SQLite | Giữ chỗ nguồn trước khi gọi AI để 2 lượt không làm cùng một nội dung. | [History store](../../src/services/history-store.mjs) |
-| Pipeline generate | Nạp template, gọi Gateway, đối soát lượt gửi và lưu plan đã qua schema. | [Pipeline generate](../../src/pipeline/generate.mjs) |
-| Khoá máy dựng | Bảo đảm mỗi máy chỉ dựng 1 video tại một thời điểm. Khoá chỉ hỗ trợ Linux và macOS. | [Host lock](../../src/services/host-lock.mjs) |
-| Pipeline video | Tạo giọng, đo timing, tạo phụ đề, render bằng 1 trong 4 renderer và kiểm MP4. | [Pipeline video](../../src/pipeline/video.mjs) · [Renderer](../../runtime/render.mjs) |
-| Run và artifact | Giữ bản chụp nguồn và template, trạng thái, checkpoint và manifest có hash. | [Artifact store](../../src/services/artifacts.mjs) |
-| Dọn dữ liệu | Kiểm receipt, quyền sở hữu file và khoá đang giữ trước khi xoá. Lịch sử chống trùng được giữ lại. | [Cleanup](../../src/services/cleanup.mjs) |
+| CLI and Node API | Accept parameters, choose the config, and feed the request into the pipeline. | [CLI](../../src/app/cli.mjs) · [Node API](../../src/app/index.mjs) |
+| Source collection | Reads files, URLs, RSS, and collectors, blocks internal addresses, then stores a snapshot. This step does not call AI. | [SourceService](../../src/services/source.mjs) |
+| SQLite history | Reserves the source before calling AI so that 2 runs do not work on the same content. | [History store](../../src/services/history-store.mjs) |
+| Pipeline generate | Loads the template, calls the Gateway, reconciles the submission, and saves the schema-validated plan. | [Pipeline generate](../../src/pipeline/generate.mjs) |
+| Render lock | Ensures each machine renders only 1 video at a time. The lock supports only Linux and macOS. | [Host lock](../../src/services/host-lock.mjs) |
+| Pipeline video | Generates the voice-over, measures timing, creates captions, renders with 1 of 4 renderers, and checks the MP4. | [Pipeline video](../../src/pipeline/video.mjs) · [Renderer](../../runtime/render.mjs) |
+| Run and artifact | Keeps the source and template snapshots, state, checkpoints, and a hashed manifest. | [Artifact store](../../src/services/artifacts.mjs) |
+| Data cleanup | Checks receipts, file ownership, and held pins before deleting. Dedup history is retained. | [Cleanup](../../src/services/cleanup.mjs) |
 
-Gateway giữ tài khoản và thông tin đăng nhập của các nhà cung cấp AI. Studio giữ bài viết, lịch dựng và bước duyệt. Publisher đăng bài và phát hành receipt.
+The Gateway holds the AI provider accounts and credentials. Studio holds posts, the render schedule, and the approval step. Publisher posts and issues receipts.
 
-Đường đi của từng lần chạy nằm trong [luồng dữ liệu](03-data-flow.md).
+The path of each run is described in [data flow](03-data-flow.md).

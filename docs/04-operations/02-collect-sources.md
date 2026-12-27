@@ -1,5 +1,5 @@
 ---
-title: Thu thập nguồn
+title: Collect sources
 type: how-to
 audience: [ops, dev]
 sources:
@@ -10,13 +10,13 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Thu thập nguồn
+# Collect sources
 
-`contentkit collect` đọc nguồn và lưu thành snapshot trong `data/snapshots`. Snapshot giữ văn bản, hash và nơi lấy, nên nội dung sinh ra sau đó không đổi theo trang gốc. Lệnh này không gọi AI.
+`contentkit collect` reads a source and saves it as a snapshot in `data/snapshots`. The snapshot keeps the text, the hash, and where it came from, so content generated later does not change when the original page does. This command does not call AI.
 
-## Đọc một nguồn
+## Read a source
 
-Chọn đúng 1 cờ nguồn cho mỗi lần chạy.
+Choose exactly 1 source flag per run.
 
 ```sh
 contentkit collect --config ./contentkit.yaml --file ./inputs/bai.md --json
@@ -25,14 +25,14 @@ contentkit collect --config ./contentkit.yaml --rss-url https://example.com/rss.
 contentkit collect --config ./contentkit.yaml --rss-file ./inputs/feed.xml --json
 ```
 
-Mỗi mục trong `data.items` có `snapshotId`, `sourceKey` và `state`. Khi `state` là `ready`, dùng snapshot để tạo video:
+Each item in `data.items` has a `snapshotId`, a `sourceKey`, and a `state`. When `state` is `ready`, use the snapshot to create a video:
 
 ```sh
 contentkit run --config ./contentkit.yaml --template my-editorial \
   --snapshot-id SNAPSHOT_ID --json
 ```
 
-Khi `state` là `needs_review`, nguồn thiếu nội dung và kit không gửi cho AI. Lý do nằm ở `provenance.reasonCode`, ví dụ `insufficient_rss_snippet` là đoạn tóm tắt RSS quá ngắn. Chọn nguồn khác hoặc lưu bài thành file Markdown rồi dùng `--file`.
+When `state` is `needs_review`, the source lacks content and the kit does not send it to AI. The reason is in `provenance.reasonCode`; for example, `insufficient_rss_snippet` means the RSS summary is too short. Choose another source, or save the article as a Markdown file and use `--file`.
 
 ## GitHub Trending
 
@@ -41,17 +41,17 @@ contentkit collect --config ./contentkit.yaml --collector github-trending \
   --windows daily,weekly --limit 5 --json
 ```
 
-Collector đọc trang Trending và README của từng repo. Mặc định, lệnh đọc 3 khoảng `daily`, `weekly`, `monthly` và trả tối đa 5 repo. Thêm `--only-new` cùng `--template ID` để bỏ qua repo đã được giữ chỗ cho template đó. Lỗi `collector_fetch_failed` nghĩa là mọi trang đều tải lỗi.
+The collector reads the Trending page and each repo's README. By default, the command reads the 3 windows `daily`, `weekly`, and `monthly` and returns at most 5 repos. Add `--only-new` with `--template ID` to skip repos already reserved for that template. The `collector_fetch_failed` error means that every page failed to load.
 
-## Tin tức và lỗ hổng bảo mật
+## News and security vulnerabilities
 
-| Collector | Dùng để | Khoảng thời gian mặc định | Số mục mặc định |
+| Collector | Use for | Default time window | Default item count |
 |---|---|---|---|
-| `weekly` | Gom tin theo tuần và nhóm chủ đề. | 7 ngày | 12 |
-| `tech24` | Lấy tin công nghệ mới. | 24 giờ | 20 |
-| `cve` | Lấy thông tin lỗ hổng CVE, bỏ phần hướng dẫn khai thác. | 24 giờ | 20 |
+| `weekly` | Group news by week and topic group. | 7 days | 12 |
+| `tech24` | Get new technology news. | 24 hours | 20 |
+| `cve` | Get CVE vulnerability information, without exploitation instructions. | 24 hours | 20 |
 
-Các collector này chỉ đọc feed được khai báo. Ghi feed trong một file YAML hoặc JSON. Mỗi feed có đúng một trong hai khoá `url` hoặc `file`, và file phải nằm trong `paths.inputDirs`.
+These collectors read only the declared feeds. List the feeds in a YAML or JSON file. Each feed has exactly one of the two keys `url` or `file`, and a file must be inside `paths.inputDirs`.
 
 ```yaml
 collector: tech24
@@ -66,11 +66,11 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
   --collector-config ./tech24.yaml --json
 ```
 
-Với `weekly`, thêm `--period 2026-W50` và `--topic-group ai`. Dùng `--window-hours`, hoặc `--window-start` cùng `--window-end`, để đổi khoảng thời gian. `--now` đặt mốc hiện tại khi cần chạy lại cho một thời điểm cũ.
+With `weekly`, add `--period 2026-W50` and `--topic-group ai`. Use `--window-hours`, or `--window-start` with `--window-end`, to change the time window. `--now` sets the current time when you need to rerun for a past moment.
 
-## Xếp theo xu hướng
+## Rank by trends
 
-`tech24` và `weekly` đưa được bài khớp chủ đề đang được quan tâm lên đầu. Cần có sẵn [báo cáo xu hướng](04-trend-reports.md).
+`tech24` and `weekly` can move articles that match topics of current interest to the top. You need a [trend report](04-trend-reports.md) already.
 
 ```sh
 contentkit collect --config ./contentkit.yaml --collector tech24 \
@@ -78,14 +78,14 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
   --trend-report latest --only-new --template my-editorial --json
 ```
 
-`--only-new` bỏ qua bài đã được giữ chỗ cho template đó và lấy bài kế tiếp. Với `tech24` và `weekly`, cờ này bắt buộc kèm `--template`. Collector `cve` không áp dụng cờ này. Bản tin `weekly` được giữ chỗ theo `weekly:<period>:<group>`, nên `--only-new` ở đó chỉ bỏ qua bài đã dùng bởi lượt `url` hoặc `tech24`. Dựng video theo một chủ đề thì thêm `--trend-report latest --trend-topic ai/open-model` vào lệnh `run`. Khi `data.warnings` có `trend_report_stale`, lượt cào đã xếp theo ngày đăng, nên hãy làm mới báo cáo.
+`--only-new` skips articles already reserved for that template and takes the next one. With `tech24` and `weekly`, this flag requires `--template`. The `cve` collector does not apply this flag. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
 
-## Chống trùng
+## Dedup
 
-Trước khi gọi AI, `generate` và `run` giữ chỗ nguồn trong `data/state/history.db`. Mặc định, kit coi là trùng khi cùng nguồn, template, ngôn ngữ và lựa chọn bật tắt Chibi. Lượt trùng trả trạng thái `skipped` kèm run đang giữ chỗ. Ba cờ sau đổi cách xét:
+Before calling AI, `generate` and `run` reserve the source in `data/state/history.db`. By default, the kit treats a run as a duplicate when the source, template, language, and Chibi on/off choice are the same. A duplicate run returns the status `skipped` along with the run that holds the reservation. The following three flags change how this is evaluated:
 
-- `--dedup-policy source_only` chỉ xét nguồn, nên đổi template vẫn bị coi là trùng.
-- `--workflow-scope TÊN` tách phạm vi chống trùng cho từng lịch.
-- `--rerender --rerender-reason 'Lý do'` cho phép tạo lại có chủ đích và giữ liên kết tới bản trước.
+- `--dedup-policy source_only` considers only the source, so changing the template still counts as a duplicate.
+- `--workflow-scope TÊN` (`TÊN` means a name) separates the dedup scope for each schedule.
+- `--rerender --rerender-reason 'Lý do'` (`Lý do` means a reason) allows a deliberate re-creation and keeps a link to the previous version.
 
-Tra lịch sử bằng `contentkit history --config ./contentkit.yaml --limit 20 --json`.
+Look up the history with `contentkit history --config ./contentkit.yaml --limit 20 --json`.

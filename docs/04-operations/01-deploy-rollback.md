@@ -1,5 +1,5 @@
 ---
-title: Triển khai và quay lui trên máy Studio
+title: Deploy and roll back on the Studio machine
 type: how-to
 audience: [ops]
 sources:
@@ -7,38 +7,38 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Triển khai và quay lui trên máy Studio
+# Deploy and roll back on the Studio machine
 
-`scripts/deploy-studio-server.sh` cập nhật một máy đang chạy Content Studio lên commit mới nhất trên `main` của Studio và Voice Kit. Script không dùng để cài máy mới. Máy mới cần [cài Ubuntu và kit](../01-setup/06-ubuntu-server.md) trước, sau đó dựng bản phát hành Studio đầu tiên theo tài liệu của repo `content-studio-ui`.
+`scripts/deploy-studio-server.sh` updates a machine that already runs Content Studio to the latest commit on `main` of Studio and Voice Kit. The script is not for setting up a new machine. A new machine first needs [Ubuntu and the kit installed](../01-setup/06-ubuntu-server.md), then the first Studio release built according to the docs of the `content-studio-ui` repo.
 
-## Điều kiện
+## Prerequisites
 
-- Đăng nhập bằng tài khoản đang chạy service `content-studio-ui.service` ở chế độ `systemctl --user`, và service đang hoạt động.
-- `~/repos/voice-content-kit` và `~/repos/content-studio-ui` ở nhánh `main`, không có thay đổi chưa commit.
-- Bản đang chạy nằm trong `~/content-studio/releases/` và có cấu hình cùng tên trong `~/content-studio/config/`.
-- Node 24.24.0 và uv nằm trong `~/voice-content-kit/tools/`.
-- Studio không có job đang chạy.
+- Log in with the account that runs the `content-studio-ui.service` service in `systemctl --user` mode, with the service active.
+- `~/repos/voice-content-kit` and `~/repos/content-studio-ui` are on the `main` branch, with no uncommitted changes.
+- The running build is in `~/content-studio/releases/` and has a configuration of the same name in `~/content-studio/config/`.
+- Node 24.24.0 and uv are in `~/voice-content-kit/tools/`.
+- Studio has no running job.
 
-Script lấy commit mới của Studio và Voice Kit. Commit của Gateway và Publisher giữ theo `package.json` trong cấu hình của bản trước.
+The script takes the new commits of Studio and Voice Kit. The Gateway and Publisher commits stay as listed in `package.json` in the previous build's configuration.
 
-## Triển khai
+## Deploy
 
-1. Đưa commit cần triển khai lên `main` của cả hai repo.
-2. Chạy script trên máy Studio.
+1. Push the commits you want to deploy to `main` in both repos.
+2. Run the script on the Studio machine.
 
    ```bash
    bash ~/repos/voice-content-kit/scripts/deploy-studio-server.sh
    ```
 
-3. Kiểm dòng cuối. `Deployed studio-<SHA Studio>-<SHA kit>-<thời điểm UTC>` nghĩa là bản mới đang chạy. `Studio already serves …` nghĩa là không có commit mới.
+3. Check the last line. `Deployed studio-<SHA Studio>-<SHA kit>-<UTC timestamp>` means the new build is running. `Studio already serves …` means there are no new commits.
 
-Script đóng gói bản mới, cài dependency, kiểm schema DB và sao lưu DB. Sau đó script đổi unit systemd, khởi động lại service rồi chờ API báo sẵn sàng và trả được danh sách template.
+The script packages the new build, installs dependencies, checks the DB schema, and backs up the DB. It then switches the systemd unit, restarts the service, and waits for the API to report ready and return the template list.
 
-## Quay lui
+## Roll back
 
-Nếu lỗi xảy ra sau khi đổi unit, script tự khôi phục unit cũ và khởi động lại bản trước. Script in `Restoring prior Studio unit` và trả mã 1.
+If an error occurs after the unit has been switched, the script restores the old unit and restarts the previous build on its own. It prints `Restoring prior Studio unit` and exits with code 1.
 
-Để quay lui sau khi triển khai đã xong, dùng unit cũ được lưu trong thư mục cấu hình của bản mới. Thay `ID` bằng tên trong dòng `Deployed`.
+To roll back after a deploy has finished, use the old unit saved in the new build's configuration directory. Replace `ID` with the name in the `Deployed` line.
 
 ```bash
 config="$HOME/content-studio/config/ID"
@@ -49,14 +49,14 @@ systemctl --user restart content-studio-ui.service
 systemctl --user status content-studio-ui.service
 ```
 
-Các lệnh trên chỉ đổi phiên bản chương trình. Bản sao DB trước khi triển khai nằm ở `studio-before-deploy.db` trong cùng thư mục. Khôi phục DB này làm mất dữ liệu phát sinh sau khi triển khai, nên cần đối soát job và lịch đăng trước. Nếu DB lịch sử của Voice Kit đã lên schema mới hơn, bản kit cũ báo `unsupported_schema_version`.
+The commands above change only the program version. The DB copy taken before the deploy is `studio-before-deploy.db` in the same directory. Restoring this DB loses data created after the deploy, so reconcile jobs and the publishing schedule first. If the Voice Kit history DB has moved to a newer schema, the old kit build reports `unsupported_schema_version`.
 
-## Khi gặp lỗi
+## Troubleshooting
 
-| Thông báo | Cách xử lý |
+| Message | Resolution |
 |---|---|
-| `Another Studio deployment is running` | Chờ lượt triển khai kia xong. |
-| `Studio has a running job. Retry after it finishes.` | Chờ job xong rồi chạy lại. Service chưa bị thay đổi. |
-| Script dừng ngay mà không in gì | Kiểm service đang chạy, 2 repo ở `main` và không có thay đổi chưa commit. |
-| `Studio health check failed for the candidate release.` | Script đã khôi phục bản trước. Xem `journalctl --user -u content-studio-ui.service`. |
-| Lỗi khi cài dependency | Xem `npm-ci.log` hoặc `uv-sync.log` trong thư mục cấu hình của bản mới. |
+| `Another Studio deployment is running` | Wait for the other deployment to finish. |
+| `Studio has a running job. Retry after it finishes.` | Wait for the job to finish, then run again. The service has not been changed. |
+| The script stops immediately without printing anything | Check that the service is running, both repos are on `main`, and there are no uncommitted changes. |
+| `Studio health check failed for the candidate release.` | The script has restored the previous build. See `journalctl --user -u content-studio-ui.service`. |
+| Dependency installation errors | See `npm-ci.log` or `uv-sync.log` in the new build's configuration directory. |

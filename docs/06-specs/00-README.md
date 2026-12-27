@@ -1,5 +1,5 @@
 ---
-title: Đặc tả Voice Content Kit
+title: Voice Content Kit specifications
 type: reference
 audience: [dev]
 sources:
@@ -9,16 +9,16 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Đặc tả Voice Content Kit
+# Voice Content Kit specifications
 
-Tra quy tắc đọc nguồn, dedup, failover, render và dọn artifact của Voice Kit.
+Look up Voice Kit rules for source reading, dedup, failover, render, and artifact cleanup.
 
-1. [Voice Kit V1](01-voice-kit-v1.md). Hợp đồng nguồn, AI, media và artifact trong luồng Content Studio.
-2. [Chính sách cleanup](02-cleanup-policy.md). Điều kiện dọn và thời hạn giữ file trên máy render.
-3. [Thiết kế portable kit](03-portable-kit-design.md). Ranh giới service, template và artifact từ đợt tách kit.
+1. [Voice Kit V1](01-voice-kit-v1.md). Contracts for sources, AI, media, and artifacts in the Content Studio flow.
+2. [Cleanup policy](02-cleanup-policy.md). Cleanup conditions and file retention periods on the render host.
+3. [Portable kit design](03-portable-kit-design.md). Service, template, and artifact boundaries from the kit split.
 
-[Theo dõi triển khai](../07-implementation/00-README.md) ghi task còn mở, merge SHA và nơi tra hồ sơ đã nghiệm thu.
+[Implementation tracking](../07-implementation/00-README.md) records open tasks, merge SHAs, and where to find accepted records.
 
-## V19 · Tích hợp Studio ngày 22/12/2026
+## V19 · Studio integration 2026-12-22
 
-[Kiểm profile, xem trước nguồn và nghiên cứu tức thời](../07-implementation/05-tasks/05-V19.md) thuộc R2. Bản fd43bbf có trong gói đang chạy trên anhnq-sv. Studio báo cấu hình giọng và quyền chạy AI sẵn sàng.
+[Profile validation, source preview, and on-demand research](../07-implementation/05-tasks/05-V19.md) belongs to R2. Version fd43bbf is in the package currently running on anhnq-sv. Studio reports that the voice configuration and permission to run AI are ready.

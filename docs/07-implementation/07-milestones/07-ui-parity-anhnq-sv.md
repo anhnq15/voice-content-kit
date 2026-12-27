@@ -1,5 +1,5 @@
 ---
-title: Nghiệm thu so hình và vùng presenter trên anhnq-sv
+title: Visual parity and presenter zone acceptance on anhnq-sv
 type: reference
 audience: [dev]
 sources:
@@ -14,60 +14,60 @@ sources:
 last_verified: 2026-12-19
 ---
 
-# Nghiệm thu so hình và vùng presenter trên anhnq-sv
+# Visual parity and presenter zone acceptance on anhnq-sv
 
-Đây là biên bản của Task 5.1 trong [kế hoạch khôi phục giao diện video](../05-tasks/02-ui-parity-and-chibi.md), chạy ngày 2026-12-19. Mục đích là kiểm những thứ mà git không giữ được: font cài trên Ubuntu, bản Chromium và `ffmpeg` của máy render. Test so hình chạy trên macOS chỉ chứng minh kit giống ảnh mẫu legacy trên chính máy Mac đó. Lần chạy này cho biết máy render thật có ra cùng hình hay không.
+This is the record of Task 5.1 in the [plan to restore the video look](../05-tasks/02-ui-parity-and-chibi.md), run on 2026-12-19. The goal is to check what git cannot capture: the fonts installed on Ubuntu, and the Chromium and `ffmpeg` builds on the render host. Visual comparison tests run on macOS only prove that the kit matches the legacy golden images on that same Mac. This run shows whether the real render host produces the same images.
 
-## Cách chạy
+## How it was run
 
-Bản cài đang chạy trên `anhnq-sv`, dữ liệu Studio, service, systemd unit, cron và cấu hình đều không bị đụng tới. Không có gói hệ thống nào được cài thêm và không có service nào được khởi động lại.
+The installation running on `anhnq-sv`, Studio data, services, systemd units, cron, and configuration were all left untouched. No system packages were installed and no services were restarted.
 
-1. Trên Mac, xuất nhánh `feat/ui-parity-chibi` bằng `git archive` (lần đầu ở commit `b66e38b`) rồi chép sang một thư mục tạm tạo bằng `mktemp -d` trong thư mục nhà trên `anhnq-sv`. Bản xuất từ git có cả `tests/` và `fixtures/`, còn tarball của `npm pack` thì không, nên kế hoạch ghi `npm run test:pack` ở bước 1 được thay bằng `git archive`.
-2. Trong thư mục tạm, chạy `npm ci` bằng Node đã có sẵn trên máy, với cache npm riêng trong thư mục tạm.
-3. Dùng `chrome-headless-shell` mà bản cài đang dùng (giá trị `tools.browserBin` trong cấu hình Studio), đặt vào `PATH` của lần chạy qua một symlink trong thư mục tạm. Biến `TMPDIR` trỏ vào thư mục tạm.
-4. Chạy `tests/v15-visual-baseline.test.mjs`, `tests/v16-presenter-zone.test.mjs`, `tests/v10-html-tour.test.mjs`, `tests/v14-template-parity.test.mjs`, `tests/v11-frame-renderer.test.mjs`, `tests/v13-frame-chibi.test.mjs` và `tests/frame-library-media.mjs`, với `CONTENTKIT_VISUAL_OUT` để giữ frame đã cắt. Frame của Ubuntu được chép về Mac và so SSIM với frame của cùng test trên macOS.
-5. Sau mỗi bản sửa, chép các file đã đổi sang thư mục tạm và chạy lại test liên quan.
-6. Xoá thư mục tạm khi xong.
+1. On the Mac, export the `feat/ui-parity-chibi` branch with `git archive` (the first time at commit `b66e38b`), then copy it to a temporary directory created with `mktemp -d` in the home directory on `anhnq-sv`. The git export includes `tests/` and `fixtures/`, while the `npm pack` tarball does not, so `git archive` replaces the `npm run test:pack` that the plan lists in step 1.
+2. In the temporary directory, run `npm ci` with the Node already on the machine, with a private npm cache in the temporary directory.
+3. Use the `chrome-headless-shell` that the installation uses (the `tools.browserBin` value in the Studio configuration), put into the run's `PATH` through a symlink in the temporary directory. The `TMPDIR` variable points into the temporary directory.
+4. Run `tests/v15-visual-baseline.test.mjs`, `tests/v16-presenter-zone.test.mjs`, `tests/v10-html-tour.test.mjs`, `tests/v14-template-parity.test.mjs`, `tests/v11-frame-renderer.test.mjs`, `tests/v13-frame-chibi.test.mjs`, and `tests/frame-library-media.mjs`, with `CONTENTKIT_VISUAL_OUT` to keep the extracted frames. The Ubuntu frames are copied to the Mac and compared by SSIM with the frames from the same tests on macOS.
+5. After each fix, copy the changed files to the temporary directory and rerun the related tests.
+6. Delete the temporary directory when done.
 
-## Môi trường
+## Environment
 
-| Thành phần | `anhnq-sv` | Mac dùng để chụp ảnh mẫu và chạy test |
+| Component | `anhnq-sv` | Mac used to capture golden images and run tests |
 |---|---|---|
-| Hệ điều hành | Ubuntu 26.04.1 LTS, x86_64 | macOS |
+| Operating system | Ubuntu 26.04.1 LTS, x86_64 | macOS |
 | Node | v24.24.0 | v25.9.0 |
-| Chromium | Chrome for Testing 160.0.8195.19 (`chrome-headless-shell` của bản cài) | Google Chrome 159.0.8154.108 |
-| `ffmpeg` | 8.0.1 (gói Ubuntu) | 8.1.1 |
-| Font hệ thống | 58 file font. `fc-match` trả `system-ui`, `SF Pro` và `Menlo` về DejaVu Sans, `Helvetica` về Liberation Sans, `monospace` về DejaVu Sans Mono | Có SF Pro, SF Mono, Menlo, Helvetica |
-| Tuỳ chọn giảm chuyển động | Không bật | Bật "Reduce motion" |
+| Chromium | Chrome for Testing 160.0.8195.19 (the installation's `chrome-headless-shell`) | Google Chrome 159.0.8154.108 |
+| `ffmpeg` | 8.0.1 (Ubuntu package) | 8.1.1 |
+| System fonts | 58 font files. `fc-match` resolves `system-ui`, `SF Pro`, and `Menlo` to DejaVu Sans, `Helvetica` to Liberation Sans, `monospace` to DejaVu Sans Mono | Has SF Pro, SF Mono, Menlo, Helvetica |
+| Reduce motion option | Off | "Reduce motion" on |
 
-Máy không thiếu công cụ nào cho các test này. Chromium không nằm trong `PATH` của hệ thống, nên kit cần `tools.browserBin` trong cấu hình, như bản cài đang làm.
+The machine was not missing any tool needed for these tests. Chromium is not in the system `PATH`, so the kit needs `tools.browserBin` in the configuration, as the installation does.
 
-## Kết quả
+## Results
 
-SSIM đo độ giống nhau về cấu trúc giữa hai ảnh, từ 0 đến 1. Ngưỡng đạt là 0,90 cho mỗi frame so với ảnh mẫu legacy. Cột "Ubuntu so với macOS" so frame của cùng một test trên hai máy. Kế hoạch đặt mục tiêu 0,98 cho cột này.
+SSIM measures the structural similarity between two images, from 0 to 1. The passing threshold is 0.90 for each frame against the legacy golden image. The "Ubuntu vs. macOS" column compares the frames of the same test on the two machines. The plan set a target of 0.98 for this column.
 
-| Bộ test | Ubuntu so với ảnh mẫu | Ubuntu so với macOS |
+| Test suite | Ubuntu vs. golden images | Ubuntu vs. macOS |
 |---|---|---|
-| `v15-visual-baseline` (harness so hình) | 8/8 test đạt | Không áp dụng |
-| `v16-presenter-zone` (audit bố cục) | 6/6 test đạt | Không áp dụng |
-| Slide `repo-card` | 8/8 frame đạt. Thấp nhất 0,9359 (frame 75), trung bình 0,9544. macOS: thấp nhất 0,9246, trung bình 0,9581. Cả 30 test của `v14-template-parity` đạt | 0,9307 đến 0,9636. Bố cục và xuống dòng giống nhau. Phần khác là nền mờ và kính (blur), cùng chữ monospace: macOS vẽ bằng SF Mono, Ubuntu bằng JetBrains Mono đóng gói |
-| `repo-frame` | 8/8 frame đạt. Thấp nhất 0,9021 (frame 602, macOS 0,9003), trung bình 0,9387. Cả 15 test của `v11-frame-renderer` đạt | 0,9326 đến 0,9890. Bố cục giống nhau, chỉ khác cách khử răng cưa của chữ |
-| `repo-frame` có Chibi, vùng y < 1536 so với bản không Chibi | 1,0000, 0,9793, 0,9932 (ngưỡng 0,95). Cả 9 test của `v13-frame-chibi` đạt | Không áp dụng |
-| HTML Tour `repo-tour`, lần chạy đầu | 11/12 test đạt. Test so hình có 3 frame dưới ngưỡng: 525 (0,8986), 1575 (0,8801), 1720 (0,8911) | 0,8856 đến 0,9884 |
-| HTML Tour `repo-tour`, sau các bản sửa | 9 frame không mang `knownDifference` thì 8 frame đạt, thấp nhất 0,9464 (frame 75). Frame 1720 (end card) còn 0,8903 | 0,9681 đến 0,9884, trừ frame 1720 (0,9018) |
-| Thư viện Frame, lần chạy đầu | 2 frame dưới ngưỡng: `frame-bold-poster` frame 38 (0,8922), `frame-pentagram-stat` frame 30 (0,8674) | Không đo |
-| Thư viện Frame, sau bản sửa | 28/28 pack đạt, 48/48 test đạt. Frame không mang `knownDifference`: thấp nhất 0,9009 (`frame-product-promo-30s` frame 810), trung bình 0,9700. macOS: thấp nhất 0,9243, trung bình 0,9781 | `frame-product-promo-30s` 0,90 đến 0,91: lưới phối cảnh mảnh trên nền đen được khử răng cưa khác nhau |
-| Thư viện Frame, Arimo thay Helvetica | Test `swiss-grid and vignelli bring their own Helvetica stand-in` đạt: cả ba tên Helvetica, Helvetica Neue và Arial nạp từ font đóng gói, không lấy Liberation Sans của máy | Không áp dụng |
+| `v15-visual-baseline` (visual comparison harness) | 8/8 tests pass | Not applicable |
+| `v16-presenter-zone` (layout audit) | 6/6 tests pass | Not applicable |
+| Slide `repo-card` | 8/8 frames pass. Lowest 0.9359 (frame 75), average 0.9544. macOS: lowest 0.9246, average 0.9581. All 30 tests of `v14-template-parity` pass | 0.9307 to 0.9636. Layout and line breaks are identical. The differences are the blurred background and glass (blur), plus monospace text: macOS draws with SF Mono, Ubuntu with the packaged JetBrains Mono |
+| `repo-frame` | 8/8 frames pass. Lowest 0.9021 (frame 602, macOS 0.9003), average 0.9387. All 15 tests of `v11-frame-renderer` pass | 0.9326 to 0.9890. Layout is identical; only text anti-aliasing differs |
+| `repo-frame` with Chibi, region y < 1536 vs. the version without Chibi | 1.0000, 0.9793, 0.9932 (threshold 0.95). All 9 tests of `v13-frame-chibi` pass | Not applicable |
+| HTML Tour `repo-tour`, first run | 11/12 tests pass. The visual comparison test has 3 frames below the threshold: 525 (0.8986), 1575 (0.8801), 1720 (0.8911) | 0.8856 to 0.9884 |
+| HTML Tour `repo-tour`, after the fixes | Of the 9 frames without `knownDifference`, 8 pass, lowest 0.9464 (frame 75). Frame 1720 (end card) is still 0.8903 | 0.9681 to 0.9884, except frame 1720 (0.9018) |
+| Frame library, first run | 2 frames below the threshold: `frame-bold-poster` frame 38 (0.8922), `frame-pentagram-stat` frame 30 (0.8674) | Not measured |
+| Frame library, after the fix | 28/28 packs pass, 48/48 tests pass. Frames without `knownDifference`: lowest 0.9009 (`frame-product-promo-30s` frame 810), average 0.9700. macOS: lowest 0.9243, average 0.9781 | `frame-product-promo-30s` 0.90 to 0.91: the thin perspective grid on a black background is anti-aliased differently |
+| Frame library, Arimo instead of Helvetica | The test `swiss-grid and vignelli bring their own Helvetica stand-in` passes: all three names Helvetica, Helvetica Neue, and Arial load from the packaged font, not the machine's Liberation Sans | Not applicable |
 
-## Lỗi tìm thấy và cách xử lý
+## Problems found and how they were handled
 
-1. **Chữ thường của trang Tour lấy font hệ thống.** Chữ không có lớp `ds-*` dùng chuỗi font mặc định của Tailwind (`ui-sans-serif, system-ui`). Trên Ubuntu chuỗi này ra DejaVu Sans, rộng hơn SF Pro, nên bullet và dòng phụ đề xuống dòng khác macOS. Commit `083e83b` cho chữ thường của trang Tour dùng Be Vietnam Pro đóng gói, và khai báo tên `Menlo` là JetBrains Mono đóng gói cho chữ monospace. Sau bản sửa, hai máy cho cùng hình (0,97 đến 0,99). Ảnh mẫu được chụp trên Mac với SF Pro, nên frame 525 và 1575 giờ khác ảnh mẫu trên cả hai máy (0,9014 và 0,8843 trên macOS). Hai frame này được ghi `knownDifference` trong commit `083e83b` và `2e86f2c`.
-2. **Chín pack thư viện dừng animation khi máy bật "Reduce motion".** Các pack này có khối `@media (prefers-reduced-motion: reduce)` đưa mọi animation về trạng thái cuối. Chromium lấy tuỳ chọn này từ máy. Mac chụp ảnh mẫu bật tuỳ chọn này, nên cả ảnh mẫu lẫn trang kit trên Mac đều là trang đứng yên và khớp nhau, còn Ubuntu phát animation thật. Commit `2e86f2c` đổi khối này thành `@media not all` trong trang pack, đặt `prefers-reduced-motion: no-preference` khi chụp, và chụp lại ảnh mẫu của chín pack từ legacy `87f26b2`.
-3. **Mũi tên của end card lấy font hệ thống.** Be Vietnam Pro không có glyph `↓`, nên mũi tên trong lời mời theo dõi ở end card là SF Pro đậm trên macOS và DejaVu Sans mảnh trên Ubuntu. Commit `2a35f88` lấy mũi tên từ JetBrains Mono đóng gói. Bản sửa làm phần lời mời giống nhau trên hai máy, nhưng không đưa frame 1720 lên ngưỡng.
+1. **Plain text on Tour pages picked up system fonts.** Text without a `ds-*` class uses Tailwind's default font stack (`ui-sans-serif, system-ui`). On Ubuntu this stack resolves to DejaVu Sans, which is wider than SF Pro, so bullets and caption lines wrapped differently from macOS. Commit `083e83b` makes plain text on Tour pages use the packaged Be Vietnam Pro, and declares the name `Menlo` as the packaged JetBrains Mono for monospace text. After the fix, both machines produce the same images (0.97 to 0.99). The golden images were captured on the Mac with SF Pro, so frames 525 and 1575 now differ from the golden images on both machines (0.9014 and 0.8843 on macOS). These two frames are marked `knownDifference` in commits `083e83b` and `2e86f2c`.
+2. **Nine library packs stopped their animation when the machine had "Reduce motion" on.** These packs have a `@media (prefers-reduced-motion: reduce)` block that puts every animation into its final state. Chromium takes this option from the machine. The Mac that captured the golden images had it on, so both the golden images and the kit pages on the Mac were static and matched each other, while Ubuntu played the real animation. Commit `2e86f2c` changes this block to `@media not all` in the pack pages, sets `prefers-reduced-motion: no-preference` when capturing, and recaptures the golden images of the nine packs from legacy `87f26b2`.
+3. **The end card arrow picked up a system font.** Be Vietnam Pro has no `↓` glyph, so the arrow in the follow invitation on the end card was bold SF Pro on macOS and thin DejaVu Sans on Ubuntu. Commit `2a35f88` takes the arrow from the packaged JetBrains Mono. The fix makes the invitation identical on both machines but does not bring frame 1720 up to the threshold.
 
-## Việc còn mở
+## Open items
 
-- **Frame 1720 của HTML Tour trên Ubuntu đạt 0,8903.** Frame này là end card, phát video `templates/repo-tour/assets/channel-outro.mp4` cỡ 1440×2560. Chromium thu video xuống 1080×1920, và cách giải mã và thu nhỏ khác nhau giữa hai máy, nên toàn bộ nền khác nhẹ (Ubuntu so với macOS 0,9018). Hai máy chọn cùng một frame của video. Lỗi này không do font. Một hướng xử lý là chuẩn bị sẵn video ở đúng 1080×1920, nhưng cách này đổi asset của template nên chưa làm.
-- Thẻ repo của Slide dùng các ký hiệu `★`, `⑂` và `●` không có trong Be Vietnam Pro. Các ký hiệu này vẫn lấy từ font của máy. Frame của Slide vẫn đạt trên Ubuntu.
-- Mục tiêu 0,98 giữa Ubuntu và macOS chỉ đạt ở HTML Tour sau bản sửa. Slide và `repo-frame` ở mức 0,93 đến 0,99 vì nền mờ, chữ monospace và khử răng cưa, dù bố cục giống nhau.
-- Bước 3 của Task 5.1, render qua Studio cho `repo-card`, `repo-tour`, `repo-frame` và một pack thư viện có và không có Chibi, chưa làm. Phạm vi của lượt này không cho phép cập nhật bản cài hay đụng tới Studio trên `anhnq-sv`.
+- **HTML Tour frame 1720 on Ubuntu reaches 0.8903.** This frame is the end card, which plays the video `templates/repo-tour/assets/channel-outro.mp4` at 1440×2560. Chromium downscales the video to 1080×1920, and decoding and downscaling differ between the two machines, so the whole background differs slightly (Ubuntu vs. macOS 0.9018). Both machines pick the same video frame. The problem is not caused by fonts. One option is to prepare the video at exactly 1080×1920 in advance, but that changes a template asset, so it has not been done.
+- The Slide repo card uses the symbols `★`, `⑂`, and `●`, which Be Vietnam Pro does not have. These symbols still come from the machine's fonts. The Slide frames still pass on Ubuntu.
+- The 0.98 target between Ubuntu and macOS is met only by HTML Tour after the fix. Slide and `repo-frame` sit at 0.93 to 0.99 because of the blurred background, monospace text, and anti-aliasing, although the layout is identical.
+- Step 3 of Task 5.1, rendering through Studio for `repo-card`, `repo-tour`, `repo-frame`, and one library pack with and without Chibi, has not been done. The scope of this run did not allow updating the installation or touching Studio on `anhnq-sv`.

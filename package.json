@@ -2,6 +2,25 @@
   "name": "voice-content-kit",
   "version": "0.1.0",
   "description": "Generate scripted content and narrated video from portable templates and an AI gateway",
+  "license": "MIT",
+  "author": "Nguyễn Quốc Anh (anhnq15)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anhnq15/voice-content-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/anhnq15/voice-content-kit/issues"
+  },
+  "homepage": "https://github.com/anhnq15/voice-content-kit#readme",
+  "keywords": [
+    "cli",
+    "video-generation",
+    "remotion",
+    "vietnamese",
+    "tts",
+    "content-automation",
+    "ai-gateway"
+  ],
   "type": "module",
   "engines": {
     "node": "^22.19.0 || >=24.0.0"
@@ -14,6 +33,7 @@
     "./schemas/*": "./src/contracts/*.schema.json"
   },
   "files": [
+    "LICENSE",
     "src",
     "templates",
     "runtime",

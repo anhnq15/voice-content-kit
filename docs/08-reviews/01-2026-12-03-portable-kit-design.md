@@ -1,9 +1,9 @@
 ---
 review_format: "document-review/v1"
-title: "Review độc lập thiết kế voice-content-kit"
+title: "Independent review of the voice-content-kit design"
 date: "2026-12-03"
 verdict: "revise"
-scope: "Review tĩnh thiết kế và kế hoạch, đối chiếu source của my-ai-news-video và ai-cli-wrapper, kiểm kê tarball Python và đọc cấu hình Orca 17:30."
+scope: "Static review of the design and plan, cross-checked against the source of my-ai-news-video and ai-cli-wrapper, inventory of the Python tarball, and reading of the Orca 17:30 configuration."
 type: explanation
 audience: [dev, pm]
 sources:
@@ -12,134 +12,134 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# Review độc lập thiết kế voice-content-kit
+# Independent review of the voice-content-kit design
 
-## 1. Tổng quan
+## 1. Overview
 
-**Giữ kiến trúc hai package và có thể bắt đầu spike M0. Chưa nên chuyển Voice UI sang core mới hoặc đưa MP4 của kit vào lịch Orca 17:30.** Node sở hữu pipeline, media và artifact. Wrapper Python sở hữu việc gọi provider qua HTTP. Ba điểm chặn theo từng mốc là xử lý request AI mất phản hồi, contract timing và asset cho render độc lập, và bàn giao MP4 đúng phiên bản cho scheduler.
+**Keep the two-package architecture; the M0 spike can start. Do not yet move Voice UI to the new core or feed the kit's MP4s into the Orca 17:30 schedule.** Node owns the pipeline, media, and artifacts. The Python wrapper owns calling providers over HTTP. The three blockers, by milestone, are handling AI requests whose response is lost, the timing and asset contract for standalone rendering, and handing off the correct MP4 version to the scheduler.
 
-## 2. Tài liệu và phạm vi
+## 2. Documents and scope
 
-- [Thiết kế](../06-specs/03-portable-kit-design.md) và [kế hoạch](../07-implementation/06-archive/10-portable-kit-plan.md) được đối chiếu với source của hai project.
-- Phiên review gốc chỉ đọc source, kiểm kê tarball Python và đọc cấu hình automation Orca. Cài sạch, gọi provider, render và đặt lịch thật chưa được xác minh.
+- The [design](../06-specs/03-portable-kit-design.md) and [plan](../07-implementation/06-archive/10-portable-kit-plan.md) were cross-checked against the source of both projects.
+- The original review session only read source, inventoried the Python tarball, and read the Orca automation configuration. Clean install, provider calls, rendering, and real scheduling have not been verified.
 
-## 3. Phát hiện
+## 3. Findings
 
-### F01 | P0 | M1–M2 cần contract cho request AI mất phản hồi
+### F01 | P0 | M1–M2 need a contract for AI requests with a lost response
 
-**Vị trí:** [Wrapper API](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L70), [kế hoạch resume](../07-implementation/06-archive/10-portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
+**Location:** [Wrapper API](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L70), [resume plan](../07-implementation/06-archive/10-portable-kit-plan.md#m2-voice-captions-headless-render-and-recovery).
 
-**Nhận xét:** JSON chỉ trả ID khi thành công. SSE cấp ID qua `run.started`. Wrapper chưa lưu kết quả theo ID và chưa có endpoint tra cứu hay khóa chống gửi lặp.
+**Observation:** JSON returns an ID only on success. SSE provides the ID through `run.started`. The wrapper does not yet store results by ID and has no lookup endpoint or duplicate-send guard key.
 
-**Tác động:** Sau khi mất kết nối, `resume` thiếu căn cứ để biết provider đã chạy tới đâu. Tự động gửi lại có thể tạo lần gọi thứ hai.
+**Impact:** After a connection loss, `resume` has no basis for knowing how far the provider got. Resending automatically can create a second call.
 
-**Đề xuất:** Ghi trạng thái chưa xác định sau dispatch, giữ ID nếu đã nhận và yêu cầu quyết định rõ ràng trước khi gửi lại. Nếu cần tự động nối lại, bổ sung contract tra cứu và idempotency phía wrapper. Nghiệm thu ba ca mất kết nối trước `run.started`, sau `run.started`, và sau khi provider hoàn tất nhưng trước khi client nhận kết quả. Đếm số lần gọi provider và xác nhận plan chỉ được commit khi hợp lệ.
+**Recommendation:** Record an undetermined state after dispatch, keep the ID if one was received, and require an explicit decision before resending. If automatic reconnection is needed, add a lookup and idempotency contract on the wrapper side. Accept three disconnect cases: before `run.started`, after `run.started`, and after the provider finishes but before the client receives the result. Count provider calls and confirm that the plan is committed only when valid.
 
-### F02 | P0 | M4 cần bàn giao MP4 đúng phiên bản cho scheduler
+### F02 | P0 | M4 needs to hand off the correct MP4 version to the scheduler
 
-**Vị trí:** [Quét MP4 và sinh đề xuất](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1135), [nhận diện phiên bản](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler/native-schedule.mjs#L26), [tìm title theo mtime](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler-publish-metadata.mjs#L113), [lưu lịch và gọi publisher](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1341).
+**Location:** [Scan MP4s and generate suggestions](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1135), [version identification](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler/native-schedule.mjs#L26), [find title by mtime](../../../create-video-from-md/my-ai-news-video/src/voice/scheduler-publish-metadata.mjs#L113), [save schedule and call publisher](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L1341).
 
-**Nhận xét:** Scheduler quét trực tiếp `out/`, nhận diện phiên bản bằng basename và mtime, rồi tìm `title*.md` theo loại, slug, ngôn ngữ và thời điểm render. `POST /schedule` có thể kích hoạt `runTick()` ngay với job native khi `postNow: false`.
+**Observation:** The scheduler scans `out/` directly, identifies versions by basename and mtime, then finds `title*.md` by type, slug, language, and render time. `POST /schedule` can trigger `runTick()` immediately for a native job with `postNow: false`.
 
-**Tác động:** Copy đè có thể đổi mtime và tạo lại đề xuất cho bản đã có lịch. Đưa MP4 ra trước metadata có thể khiến automation đọc thiếu title hoặc lấy title của lần render cũ.
+**Impact:** Copying over a file can change its mtime and recreate a suggestion for a video that is already scheduled. Publishing the MP4 before the metadata can make automation miss the title or pick up the title of an older render.
 
-**Đề xuất:** Export lặp an toàn theo định danh artifact và từ chối xung đột basename. Chuẩn bị metadata trước, rồi đổi tên MP4 từ staging cùng filesystem vào `out/`. Nghiệm thu hai video trùng slug khác ngày, bản `vi` và `en`, export cùng artifact hai lần, hai exporter đồng thời và job `scheduled` hoặc `uncertain`. Kiểm tra payload Instagram, Threads, YouTube và TikTok bằng store riêng và publisher giả.
+**Recommendation:** Make export idempotent by artifact identifier and reject basename conflicts. Prepare metadata first, then rename the MP4 from staging on the same filesystem into `out/`. Accept two videos with the same slug on different dates, `vi` and `en` versions, exporting the same artifact twice, two concurrent exporters, and `scheduled` or `uncertain` jobs. Check the Instagram, Threads, YouTube, and TikTok payloads with a separate store and a fake publisher.
 
-### F03 | P0 | M2–M3 cần contract asset và timing cho Remotion headless
+### F03 | P0 | M2–M3 need an asset and timing contract for headless Remotion
 
-**Vị trí:** [Remotion Root](../../../create-video-from-md/my-ai-news-video/src/Root.tsx#L1), [Slide đọc timing và asset](../../../create-video-from-md/my-ai-news-video/src/SlideVideo/index.tsx#L134), [manifest renderer đề xuất](../06-specs/03-portable-kit-design.md#template-do-người-dùng-cung-cấp).
+**Location:** [Remotion Root](../../../create-video-from-md/my-ai-news-video/src/Root.tsx#L1), [Slide reads timing and assets](../../../create-video-from-md/my-ai-news-video/src/SlideVideo/index.tsx#L134), [proposed renderer manifest](../06-specs/03-portable-kit-design.md#user-provided-templates).
 
-**Nhận xét:** Entry point hiện import ba manifest generated. Slide tìm timing, cue và ảnh qua `staticFile()`, có thể rơi về timing preview và trả kích thước từ hằng số composition.
+**Observation:** The entry point currently imports three generated manifests. Slide looks up timing, cues, and images through `staticFile()`, can fall back to preview timing, and returns the size from composition constants.
 
-**Tác động:** Video có thể xuất thành công với timing sai, thiếu cue hoặc bỏ qua kích thước trong template nếu chỉ truyền `plan.json` sang composition cũ.
+**Impact:** A video can export successfully with wrong timing, missing cues, or ignoring the template's size if only `plan.json` is passed to the old composition.
 
-**Đề xuất:** Dùng entry point headless riêng với composition ID ổn định và ánh xạ asset theo run. Quy định nguồn quyết định `width`, `height` và `fps`. Render cuối phải fail khi thiếu timing hoặc asset bắt buộc. Nghiệm thu từ tarball với hai run có asset trùng tên nhưng nội dung khác. Đo hình, tiếng, cue và thời lượng theo số frame sai lệch đã định, có tính intro, outro và khoảng nghỉ.
+**Recommendation:** Use a separate headless entry point with a stable composition ID and per-run asset mapping. Define which source determines `width`, `height`, and `fps`. The final render must fail when timing or a required asset is missing. Accept from the tarball with two runs that have same-named assets with different content. Measure video, audio, cues, and duration against the defined frame tolerance, including intro, outro, and pauses.
 
-### F04 | P1 | Đổi gateway cần kiểm chứng contract, capacity và kết nối hai máy
+### F04 | P1 | Switching gateways requires verifying contract, capacity, and two-machine connectivity
 
-**Vị trí:** [CLI wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/cli.py#L26), [API wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L22), [giới hạn stdout](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/runner.py#L173), [stream legacy](../../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs#L99).
+**Location:** [Wrapper CLI](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/cli.py#L26), [wrapper API](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/api.py#L22), [stdout limit](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/runner.py#L173), [legacy stream](../../../create-video-from-md/my-ai-news-video/src/voice/gateway-stream-runner.mjs#L99).
 
-**Nhận xét:** Wrapper bind loopback. `doctor` kiểm tra binary và credential cục bộ. Request giới hạn 12.000 ký tự prompt và runner giới hạn 2.000.000 byte stdout. Khi hết slot, JSON trả `429`, SSE trả `error: busy` qua HTTP 200. Gateway cũ có cơ chế chờ output ổn định đặc thù.
+**Observation:** The wrapper binds to loopback. `doctor` checks binaries and local credentials. Requests are limited to 12,000 prompt characters and the runner to 2,000,000 bytes of stdout. When slots run out, JSON returns `429` and SSE returns `error: busy` over HTTP 200. The old gateway has its own mechanism that waits for stable output.
 
-**Tác động:** Hai profile cùng chạy được trên máy dev vẫn có thể khác nhau về địa chỉ tiếp cận, thời điểm kết thúc stream và lỗi có thể retry.
+**Impact:** Two profiles that both work on a dev machine can still differ in reachable address, stream completion point, and which errors can be retried.
 
-**Đề xuất:** Chốt recipe reverse proxy hoặc tunnel, timeout theo từng lớp và hành vi lỗi của từng adapter. Đo prompt sau khi ghép và stdout thực trên fixture M0. Test đổi base URL có prefix, đổi transport, đúng workspace/model, hết slot, stream dở dang và một request có quyền từ máy video không có CLI provider. Wrapper SSE chỉ commit sau `run.completed`.
+**Recommendation:** Finalize a reverse proxy or tunnel recipe, timeouts per layer, and each adapter's error behavior. Measure the assembled prompt and actual stdout on the M0 fixtures. Test changing to a base URL with a prefix, changing transport, correct workspace/model, slot exhaustion, a truncated stream, and an authorized request from a video machine with no provider CLI. For wrapper SSE, commit only after `run.completed`.
 
-### F05 | P1 | Cài sạch cần ma trận dependency theo capability
+### F05 | P1 | Clean installation needs a dependency matrix by capability
 
-**Vị trí:** [Kit shell](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/kit.sh#L7), [setup wrapper](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/kit.py#L108), [dependency video](../../../create-video-from-md/my-ai-news-video/package.json#L24), [kế hoạch đóng gói](../07-implementation/06-archive/10-portable-kit-plan.md#m3-đóng-gói-và-hướng-dẫn-cài-trên-máy-mới).
+**Location:** [Kit shell](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/kit.sh#L7), [wrapper setup](https://github.com/anhnq15/ai-cli-wrapper/blob/14696b4/src/ai_cli_wrapper/kit.py#L108), [video dependencies](../../../create-video-from-md/my-ai-news-video/package.json#L24), [packaging plan](../07-implementation/06-archive/10-portable-kit-plan.md#m3-package-and-document-setup-on-a-new-machine).
 
-**Nhận xét:** Tarball wrapper đã có source, web assets và `uv.lock`. Host cần `uv`, binary provider và auth riêng. Baseline Node đặt Playwright, package Whisper và font trong `devDependencies`.
+**Observation:** The wrapper tarball already has source, web assets, and `uv.lock`. The host needs `uv`, the provider binary, and separate auth. The Node baseline puts Playwright, the Whisper package, and fonts in `devDependencies`.
 
-**Tác động:** Checkout phát triển có thể che thiếu dependency hoặc phụ thuộc đường dẫn máy cũ khi cài từ tarball.
+**Impact:** A development checkout can hide missing dependencies or depend on old machine paths when installing from a tarball.
 
-**Đề xuất:** Chốt nguồn cài và phiên bản theo capability. Dùng đúng hai artifact có checksum với prefix/cache mới, ngoài checkout và package directory chỉ đọc. Nghiệm thu trên macOS Apple Silicon và Linux x86_64 nếu công bố hỗ trợ cả hai. `generate` chạy trước khi cài media. Sau setup, fixture render local chạy khi tắt mạng.
+**Recommendation:** Finalize the install sources and versions by capability. Use exactly the two checksummed artifacts with a fresh prefix/cache, outside the checkout, with a read-only package directory. Accept on macOS Apple Silicon and Linux x86_64 if support for both is announced. `generate` runs before media is installed. After setup, the local fixture render runs with the network off.
 
-### F06 | P1 | Service và template cần quy tắc sở hữu dữ liệu rõ ràng
+### F06 | P1 | Services and templates need clear data ownership rules
 
-**Vị trí:** [Service và path đề xuất](../06-specs/03-portable-kit-design.md#ranh-giới-module-service), [Template V1](../06-specs/03-portable-kit-design.md#template-do-người-dùng-cung-cấp), [Frame asset fallback](../../../create-video-from-md/my-ai-news-video/src/voice/frameTemplate.mjs#L46).
+**Location:** [Proposed services and paths](../06-specs/03-portable-kit-design.md#service-module-boundaries), [Template V1](../06-specs/03-portable-kit-design.md#user-provided-templates), [Frame asset fallback](../../../create-video-from-md/my-ai-news-video/src/voice/frameTemplate.mjs#L46).
 
-**Nhận xét:** Tài liệu chưa chốt schema `slide-plan/v1`, cách xử lý trùng template ID/version và cách lưu snapshot khi pack thay đổi. Frame legacy có `assetTemplate` trỏ sang pack khác.
+**Observation:** The document has not finalized the `slide-plan/v1` schema, how to handle duplicate template ID/version, or how to keep snapshots when a pack changes. Legacy Frame has `assetTemplate` pointing to another pack.
 
-**Tác động:** Resume có thể dùng template khác lần chạy đầu. Adapter Frame có thể thiếu asset ngoài pack khi đóng gói.
+**Impact:** Resume can use a different template from the first run. The Frame adapter can miss assets outside the pack when packaging.
 
-**Đề xuất:** Pipeline sở hữu thứ tự, retry và chính sách vô hiệu hóa. Artifact service sở hữu lock và commit. Các service nhận context bất biến theo run. Snapshot tài nguyên đã resolve, kiểm tra containment cho prompt, example, ảnh, font và các path từ plan. Adapter Frame khai báo dependency giữa pack hoặc đóng gói asset vào pack. Test đổi `cwd`, Unicode, dấu cách, trùng ID và symlink ra ngoài root.
+**Recommendation:** The pipeline owns ordering, retry, and invalidation policy. The artifact service owns locks and commits. Services receive an immutable per-run context. Snapshot resolved resources, and check containment for prompts, examples, images, fonts, and paths from the plan. The Frame adapter declares dependencies between packs or bundles assets into the pack. Test changing `cwd`, Unicode, spaces, duplicate IDs, and symlinks pointing outside the root.
 
-### F07 | P1 | VieNeu cần ba nhánh profile và caption cần đo theo WAV cuối
+### F07 | P1 | VieNeu needs three profile branches and captions need to be measured on the final WAV
 
-**Vị trí:** [Nhánh ref hiện tại](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L348), [VieNeu helper](../../../create-video-from-md/my-ai-news-video/scripts/vieneu-infer-batch.py#L68), [Whisper](../../../create-video-from-md/my-ai-news-video/sub.mjs#L52), [caption dịch](../../../create-video-from-md/my-ai-news-video/sub.mjs#L204).
+**Location:** [Current ref branch](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L348), [VieNeu helper](../../../create-video-from-md/my-ai-news-video/scripts/vieneu-infer-batch.py#L68), [Whisper](../../../create-video-from-md/my-ai-news-video/sub.mjs#L52), [translated captions](../../../create-video-from-md/my-ai-news-video/sub.mjs#L204).
 
-**Nhận xét:** Python helper hỗ trợ `model-default` khi thiếu preset và ref, nhưng Node buộc có ref nếu thiếu preset. VieNeu enroll audio trực tiếp. Phụ đề tiếng Việt có timestamp Whisper. Âm thanh tiếng Anh với caption Việt dùng timing xấp xỉ theo đoạn.
+**Observation:** The Python helper supports `model-default` when both preset and ref are missing, but Node forces a ref if there is no preset. VieNeu enrolls audio directly. Vietnamese captions have Whisper timestamps. English audio with Vietnamese captions uses approximate per-segment timing.
 
-**Tác động:** Bọc nguyên CLI có thể làm sai contract `model-default`, vô hiệu hóa cache sai khi ref đổi hoặc xuất cue lệch sau khi concat và đổi tempo.
+**Impact:** Wrapping the CLI as is can break the `model-default` contract, invalidate the cache wrongly when the ref changes, or output cues that drift after concat and tempo change.
 
-**Đề xuất:** Validate ba profile riêng theo model đã pin, một ref mỗi batch và hành vi rõ với `textPath`. Cache gồm revision model và hash nội dung ref. Test `model-default` và `preset` trên máy không có ref, thay ref giữ nguyên tên, cue có thứ tự và nằm trong WAV cuối, và `disabled` chạy được khi chưa cài Whisper nhưng vẫn có timing cho renderer.
+**Recommendation:** Validate the three profiles separately against the pinned model, one ref per batch, with defined behavior for `textPath`. The cache includes the model revision and the hash of the ref content. Test `model-default` and `preset` on a machine without a ref, replace a ref keeping the same name, check that cues are ordered and fall within the final WAV, and that `disabled` runs without Whisper installed but still has timing for the renderer.
 
-### F08 | P1 | Frame headless còn phụ thuộc checkout và ghi vào đích xuất bản
+### F08 | P1 | Headless Frame still depends on the checkout and writes into the publish destination
 
-**Vị trí:** [Headless và readability](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L512), [asset và đích ghi](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L641).
+**Location:** [Headless and readability](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L512), [assets and write destination](../../../create-video-from-md/my-ai-news-video/render-frame.mjs#L641).
 
-**Nhận xét:** Frame đã dùng Playwright headless. Renderer còn đọc template theo `cwd`, lấy nhạc, SFX và outro từ `public/`, và ghi đích cuối trong `out/`.
+**Observation:** Frame already uses headless Playwright. The renderer still reads templates relative to `cwd`, takes music, SFX, and outro from `public/`, and writes the final output into `out/`.
 
-**Tác động:** Frame có thể hụt asset, mất parity bố cục hoặc để scheduler nhìn thấy file chưa hoàn chỉnh.
+**Impact:** Frame can miss assets, lose layout parity, or let the scheduler see an incomplete file.
 
-**Đề xuất:** Giữ Frame ở M4. Adapter phải giữ layout/readability, audio mix và rule outro theo template. Chốt HTML/JS và tài nguyên được phép tải. Nghiệm thu Frame thường và một template có rule riêng khi mạng tắt, so hình tại các mốc chuyển cảnh, kiểm tiếng và cue, kiểm dọn file tạm khi hủy và chỉ xuất sau validation media.
+**Recommendation:** Keep Frame in M4. The adapter must keep layout/readability, audio mix, and the outro rule per template. Finalize which HTML/JS and resources may be loaded. Accept a standard Frame and one template with its own rule with the network off, compare images at scene transition points, check audio and cues, check temporary file cleanup on cancel, and export only after media validation.
 
-### F09 | P1 | Lock theo run chưa bao phủ cache và đích export
+### F09 | P1 | Per-run locks do not yet cover the cache and export destination
 
-**Vị trí:** [Thư mục tạm phụ đề](../../../create-video-from-md/my-ai-news-video/sub.mjs#L97), [ghi cache voice](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L723), [kế hoạch checkpoint](../07-implementation/06-archive/10-portable-kit-plan.md#m2-giọng-phụ-đề-render-headless-và-phục-hồi).
+**Location:** [Caption temp directory](../../../create-video-from-md/my-ai-news-video/sub.mjs#L97), [voice cache write](../../../create-video-from-md/my-ai-news-video/gen-voice.mjs#L723), [checkpoint plan](../07-implementation/06-archive/10-portable-kit-plan.md#m2-voice-captions-headless-render-and-recovery).
 
-**Nhận xét:** Baseline phụ đề dùng thư mục `cwd/temp` chung và có nhánh xóa cả thư mục. Voice ghi trực tiếp vào cache. Kế hoạch chưa chốt cơ chế lock qua process và khi process chết.
+**Observation:** The caption baseline uses a shared `cwd/temp` directory and has a branch that deletes the whole directory. Voice writes directly into the cache. The plan has not finalized the cross-process lock mechanism or what happens when a process dies.
 
-**Tác động:** Run song song có thể đọc cache chưa hoàn chỉnh, xóa file của nhau hoặc tranh chấp cùng một đích export.
+**Impact:** Parallel runs can read an incomplete cache, delete each other's files, or contend for the same export destination.
 
-**Đề xuất:** Dùng staging theo run, commit sau validation và xác định quy tắc thu hồi lock. Test hai process `resume` cùng ID, hai run chung cache và dừng giữa lúc ghi rồi khởi động lại. Đổi ref chỉ chạy lại voice, caption và render. Đổi style chỉ chạy lại render khi narration và timing còn khớp.
+**Recommendation:** Use per-run staging, commit after validation, and define lock reclamation rules. Test two processes running `resume` on the same ID, two runs sharing a cache, and stopping mid-write then restarting. Changing the ref reruns only voice, captions, and render. Changing style reruns only render when narration and timing still match.
 
-## 4. Đối chiếu tài liệu
+## 4. Document cross-check
 
-- M2/M3 nghiệm thu Slide headless. Frame, Tour, Ads và các nhánh chuyên biệt chuyển ở M4 theo fixture riêng. [Phạm vi bản đầu](../06-specs/03-portable-kit-design.md#ranh-giới-bản-cài-đầu), [bảng mốc](../07-implementation/06-archive/10-portable-kit-plan.md#thứ-tự-và-điều-kiện-bàn-giao)
-- Adapter `/pipeline` bao phủ A–Z. Manual, batch và `/stop` vẫn cần parity riêng. UI đọc SSE `/logs` cùng `PIPELINE_RESULT`; Slide legacy trả link Studio, còn UI dùng `video` để mở `/frame-video`. Cần fixture cho cả hai kiểu kết quả trước khi đưa MP4 Slide vào UI. [Pipeline legacy](../../../create-video-from-md/my-ai-news-video/gen-pipeline.mjs#L364), [UI đọc SSE](../../../create-video-from-md/my-ai-news-video/voice-ui.html#L2849), [dừng theo section](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L2072)
-- Cấu hình Orca được xác nhận trong phiên review. Automation **Lên lịch video theo giờ đề xuất** bật hằng ngày lúc **17:30 `Asia/Ho_Chi_Minh`**, trên checkout chính. Prompt gọi `scripts/schedule-suggested-videos.mjs` bằng Node theo đường dẫn tuyệt đối. Script dùng Voice UI loopback, đối chiếu lại giờ đề xuất rồi gửi lịch. [Script Orca gọi](../../../create-video-from-md/my-ai-news-video/scripts/schedule-suggested-videos.mjs#L3)
+- M2/M3 accept headless Slide. Frame, Tour, Ads, and specialized branches move over in M4 with their own fixtures. [Scope of the first release](../06-specs/03-portable-kit-design.md#scope-of-the-first-release), [milestone table](../07-implementation/06-archive/10-portable-kit-plan.md#order-and-handoff-conditions)
+- The `/pipeline` adapter covers A–Z. Manual, batch, and `/stop` still need their own parity. The UI reads SSE `/logs` with `PIPELINE_RESULT`; legacy Slide returns a Studio link, while the UI uses `video` to open `/frame-video`. Fixtures are needed for both result kinds before bringing Slide MP4 into the UI. [Legacy pipeline](../../../create-video-from-md/my-ai-news-video/gen-pipeline.mjs#L364), [UI reads SSE](../../../create-video-from-md/my-ai-news-video/voice-ui.html#L2849), [stop by section](../../../create-video-from-md/my-ai-news-video/voice-ui.mjs#L2072)
+- The Orca configuration was confirmed during the review session. The automation **Lên lịch video theo giờ đề xuất** (schedule videos at the suggested times) is enabled daily at **17:30 `Asia/Ho_Chi_Minh`**, on the main checkout. The prompt calls `scripts/schedule-suggested-videos.mjs` with Node by absolute path. The script uses the loopback Voice UI, rechecks the suggested time, then submits the schedule. [Script Orca calls](../../../create-video-from-md/my-ai-news-video/scripts/schedule-suggested-videos.mjs#L3)
 
-## 5. Đề xuất cải thiện
+## 5. Suggested improvements
 
-- Ghim engine cho từng job tại thời điểm nhận. Tắt cờ rollout chỉ đổi đường đi của job mới. Replay request và SSE từ fixture để kiểm tra UI cũ, kể cả reconnect, stop, hai job đồng thời và hiển thị lỗi theo stage.
-- Giữ automation, checkout, port và dữ liệu lịch hiện tại trong đợt chuyển core. Chạy kiểm thử bàn giao với store/publisher riêng. Sau rollback, lịch cũ vẫn đọc được, video đã có lịch vẫn bị loại khỏi đề xuất và payload fixture vẫn giữ đúng `postNow: false`.
+- Pin the engine for each job at acceptance time. Turning off the rollout flag changes only the path of new jobs. Replay requests and SSE from fixtures to test the old UI, including reconnect, stop, two concurrent jobs, and per-stage error display.
+- Keep the current automation, checkout, port, and schedule data during the core migration. Run handoff tests with a separate store/publisher. After rollback, old schedules are still readable, already scheduled videos are still excluded from suggestions, and fixture payloads still keep `postNow: false`.
 
-## 6. Câu hỏi phản biện
+## 6. Challenge questions
 
-| Câu hỏi | Bằng chứng cần chuẩn bị |
+| Question | Evidence to prepare |
 |---|---|
-| Khi mất phản hồi AI, client dựa vào đâu để quyết định có gửi lại? | Kết quả ba ca ngắt kết nối và số lần gọi provider. |
-| Kit có thể render từ đúng tarball trên máy sạch không? | Log cài và probe MP4 từ hai máy, fixture có asset trùng tên và thời lượng đã định. |
-| Export lặp và rollback có giữ nguyên lịch 17:30 không? | Snapshot đề xuất trước/sau, payload bốn nền tảng qua publisher giả và kết quả đọc lịch cũ. |
+| When an AI response is lost, what does the client rely on to decide whether to resend? | Results of the three disconnect cases and the provider call count. |
+| Can the kit render from the exact tarball on a clean machine? | Install logs and MP4 probes from two machines, fixtures with same-named assets and defined durations. |
+| Do repeated export and rollback keep the 17:30 schedule intact? | Before/after suggestion snapshots, four-platform payloads through a fake publisher, and results of reading the old schedule. |
 
-## 7. Kế hoạch hành động
+## 7. Action plan
 
-1. M0 đo workload và chốt contract gateway, template, renderer và định danh export.
-2. M1–M3 nghiệm thu từng service bằng fixture rồi cài hai artifact độc lập trên máy sạch. Bản đầu tập trung Slide tiếng Việt và kiểm tra `generate`, `render`, `resume` qua đúng entry point đóng gói.
-3. M4 bật Slide theo workspace thử. Xác nhận A–Z, manual, batch, SSE và rollback. Chuyển từng mode còn lại sau parity và bật export riêng sau khi qua fixture scheduler.
+1. M0 measures the workload and finalizes the gateway, template, renderer, and export identifier contracts.
+2. M1–M3 accept each service with fixtures, then install the two artifacts independently on a clean machine. The first release focuses on Vietnamese Slide and checks `generate`, `render`, and `resume` through the packaged entry point.
+3. M4 enables Slide on a trial workspace. Confirm A–Z, manual, batch, SSE, and rollback. Move each remaining mode after parity, and enable export separately after it passes the scheduler fixtures.
 
-## 8. Nguồn tham khảo
+## 8. References
 
-Nguồn của review gồm hai tài liệu, các vị trí source được dẫn trong từng phát hiện, tarball `ai-cli-wrapper-kit-0.1.0.tar.gz` hiện có và cấu hình automation đọc qua Orca CLI.
+The review's sources are the two documents, the source locations cited in each finding, the existing `ai-cli-wrapper-kit-0.1.0.tar.gz` tarball, and the automation configuration read through the Orca CLI.

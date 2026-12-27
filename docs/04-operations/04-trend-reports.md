@@ -1,5 +1,5 @@
 ---
-title: Làm mới báo cáo xu hướng
+title: Refresh the trend report
 type: how-to
 audience: [ops, dev]
 sources:
@@ -9,34 +9,34 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Làm mới báo cáo xu hướng
+# Refresh the trend report
 
-Trang này chạy một lần làm mới bằng tay. Trước đó cần [tạo workspace nghiên cứu](../01-setup/03-configure-gateway.md#workspace-nghiên-cứu-cho-phân-tích-xu-hướng).
+This page runs one refresh by hand. First, [create the research workspace](../01-setup/03-configure-gateway.md#research-workspace-for-trend-analysis).
 
-1. Gom tín hiệu và chép gói bằng chứng vào workspace. Ghi lại `data.evidenceId`.
+1. Collect signals and copy the evidence bundle into the workspace. Record `data.evidenceId`.
 
 ```sh
 contentkit trends collect --config ./research.yaml --trends-config ./trends.json \
   --research-workspace ./trend-research --json --request-id collect-2026-12-26
 ```
 
-2. Phân tích gói đó.
+2. Analyze that bundle.
 
 ```sh
 contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
   --previous-report latest --research-workspace ./trend-research --json --request-id analyze-2026-12-26
 ```
 
-`--research-workspace` kiểm gói bằng chứng và skill trong workspace trước khi gọi Gateway. Lệnh có thể chờ tới hết `timeoutSeconds` của profile.
+`--research-workspace` checks the evidence bundle and the skill in the workspace before calling the Gateway. The command can wait up to the profile's `timeoutSeconds`.
 
-3. Đọc kết quả.
+3. Read the result.
 
 ```sh
 contentkit trends show --config ./research.yaml --latest --json
 ```
 
-Nếu `analyze` trả `reconcile_pending`, Voice Kit chưa biết kết quả của lượt chạy. Đợi vài phút rồi chạy lại đúng lệnh cũ với cùng `--request-id`. Nếu lệnh trả `timeout` hoặc `dispatch_unknown`, chạy lại với `--request-id` mới sau khi xem trạng thái lượt chạy trên Gateway. Khi lượt đã hạ xuống `read_only` mà mất phản hồi, câu trả lời không lấy lại được. Nếu `researchMode` là `evidence_only`, agent chỉ phân tích gói bằng chứng. Khi `warnings` có `research_downgraded`, nguyên nhân là provider không tìm được web.
+If `analyze` returns `reconcile_pending`, Voice Kit does not know the outcome of the run yet. Wait a few minutes, then rerun the same command with the same `--request-id`. If the command returns `timeout` or `dispatch_unknown`, check the run status on the Gateway, then rerun with a new `--request-id`. When the run has been downgraded to `read_only` and the response is lost, the answer cannot be retrieved. If `researchMode` is `evidence_only`, the agent only analyzed the evidence bundle. When `warnings` contains `research_downgraded`, the cause is that the provider cannot search the web.
 
-Gói bằng chứng và báo cáo nằm trong `data/trends/`. Sao lưu thư mục này cùng `data/` còn lại. Kit không tự xoá báo cáo cũ.
+Evidence bundles and reports are in `data/trends/`. Back up this directory along with the rest of `data/`. The kit does not delete old reports on its own.
 
-Lần thử với Gateway và provider thật chưa được thực hiện. Các bước trên mới được kiểm bằng Gateway giả.
+A trial with a real Gateway and provider has not been done. The steps above have only been verified with a fake Gateway.

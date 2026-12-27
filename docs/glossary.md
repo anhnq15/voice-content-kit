@@ -1,5 +1,5 @@
 ---
-title: Thuật ngữ Voice Content Kit
+title: Voice Content Kit glossary
 type: reference
 audience: [dev, ops]
 sources:
@@ -12,22 +12,22 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Thuật ngữ Voice Content Kit
+# Voice Content Kit glossary
 
-| Thuật ngữ | Nghĩa |
+| Term | Meaning |
 |---|---|
-| `contentkit` | CLI tạo dự án, chọn template, thu thập nguồn, sinh nội dung, dựng video và dọn dữ liệu. |
-| Template pack | Thư mục có `template.yaml`, prompt, plan ví dụ và assets tùy chọn. Kit giữ bản chụp pack trong mỗi run. |
-| Run | Một lần thực hiện có ID. `run.json` giữ trạng thái và thông tin đầu ra. |
-| Plan | JSON mô tả lời đọc, bố cục từng cảnh và metadata. Mỗi loại video có schema riêng: `slide-plan/v1`, `tour-plan/v1`, `frame-plan/v1` hoặc `ads-plan/v1`. |
-| Snapshot | Bản chụp nguồn do `collect` lưu, hoặc bản chụp nguồn và template trong một run. Nội dung không đổi khi trang gốc thay đổi. |
-| Checkpoint | File trung gian đã kiểm hash để `resume` có thể dùng lại. |
-| `dispatch_unknown` | Kit chưa xác nhận được kết quả của lần gửi AI. Hành vi tiếp theo phụ thuộc số profile và trạng thái đã lưu. |
-| Artifact | MP4 cùng metadata đăng bài và manifest có hash. ID artifact tính từ 2 hash. |
-| Receipt | File JSON do Publisher phát hành, xác nhận trạng thái từng đích đăng. `cleanup` kiểm file này trước khi dọn. |
-| Khoá máy dựng | Khoá chung cho kit và Studio, để mỗi máy chỉ dựng 1 video tại một thời điểm. |
-| Export | MP4 được công bố trong output root. Kết quả đo và hash được ghi dưới `video` trong manifest run. |
-| Gói bằng chứng | File `evidence.json` do `trends collect` ghi, chứa các tín hiệu về chủ đề đang được quan tâm. Mỗi tín hiệu có một `ref`. |
-| Báo cáo xu hướng | File theo `trend-report.v1` do `trends analyze` ghi, xếp chủ đề theo mảng kèm điểm và bằng chứng. |
-| `topicKey` | Khoá ổn định của một chủ đề qua các báo cáo, gồm mảng nội dung và tên rút gọn không dấu. Ghim và chặn dùng khoá này. |
-| Workspace nghiên cứu | Workspace trên Gateway bật `allow_research`, chỉ chứa skill `trend-research` và gói bằng chứng. |
+| `contentkit` | CLI that creates projects, selects templates, collects sources, generates content, renders video, and cleans up data. |
+| Template pack | A directory with `template.yaml`, a prompt, an example plan, and optional assets. The kit keeps a snapshot of the pack in each run. |
+| Run | One execution with an ID. `run.json` holds its status and output information. |
+| Plan | JSON that describes the narration, the layout of each scene, and metadata. Each video type has its own schema: `slide-plan/v1`, `tour-plan/v1`, `frame-plan/v1`, or `ads-plan/v1`. |
+| Snapshot | A copy of a source saved by `collect`, or a copy of the source and template inside a run. Its content does not change when the original page changes. |
+| Checkpoint | A hash-checked intermediate file that `resume` can reuse. |
+| `dispatch_unknown` | The kit has not been able to confirm the result of an AI submission. What happens next depends on the number of profiles and the saved state. |
+| Artifact | An MP4 with its publishing metadata and a hashed manifest. The artifact ID is computed from 2 hashes. |
+| Receipt | A JSON file issued by Publisher that confirms the status of each publishing target. `cleanup` checks this file before cleaning up. |
+| Render lock | A lock shared by the kit and Studio so that each machine renders only 1 video at a time. |
+| Export | An MP4 published in the output root. Measurements and the hash are recorded under `video` in the run manifest. |
+| Evidence bundle | The `evidence.json` file written by `trends collect`, containing signals about topics currently getting attention. Each signal has a `ref`. |
+| Trend report | A file following `trend-report.v1` written by `trends analyze`, ranking topics by content area with scores and evidence. |
+| `topicKey` | A stable key for a topic across reports, made of the content area and a shortened name without diacritics. Pin and block use this key. |
+| Research workspace | A workspace on the Gateway with `allow_research` enabled, containing only the `trend-research` skill and evidence bundles. |

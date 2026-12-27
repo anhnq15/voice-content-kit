@@ -1,5 +1,5 @@
 ---
-title: Bằng chứng nghiệm thu Voice Content Kit
+title: Voice Content Kit acceptance evidence
 type: reference
 audience: [dev]
 sources:
@@ -13,15 +13,15 @@ sources:
 last_verified: 2026-12-19
 ---
 
-# Bằng chứng nghiệm thu Voice Content Kit
+# Voice Content Kit acceptance evidence
 
-- [M0 · Baseline](01-m0-baseline.md) giữ snapshot nguồn, fixture và giới hạn tham chiếu.
-- [M1 · Core](02-m1-core.md) ghi kết quả CLI và Gateway.
-- [M2 · Media](03-m2-video.md) ghi TTS, caption và Slide headless.
-- [M3 · Phát hành](04-m3-release.md) ghi gói cài và phép thử. [Ubuntu ARM64 trong OrbStack](06-ubuntu-arm64-acceptance.md) ghi lại ca trên máy ảo.
-- [M4 · Tích hợp legacy](05-m4-legacy-integration.md) ghi fixture bridge và bàn giao scheduler.
-- [So hình và vùng presenter trên `anhnq-sv`](07-ui-parity-anhnq-sv.md) ghi kết quả SSIM của Slide, HTML Tour, `repo-frame` và thư viện Frame trên máy render Ubuntu, cùng ba lỗi phụ thuộc máy đã sửa.
+- [M0 · Baseline](01-m0-baseline.md) keeps the source snapshot, fixtures, and reference limits.
+- [M1 · Core](02-m1-core.md) records the CLI and Gateway results.
+- [M2 · Media](03-m2-video.md) records TTS, captions, and headless Slide.
+- [M3 · Release](04-m3-release.md) records the installer bundle and its tests. [Ubuntu ARM64 in OrbStack](06-ubuntu-arm64-acceptance.md) records a rerun on a virtual machine.
+- [M4 · Legacy integration](05-m4-legacy-integration.md) records the bridge fixture and scheduler handoff.
+- [Image comparison and presenter area on `anhnq-sv`](07-ui-parity-anhnq-sv.md) records SSIM results for Slide, HTML Tour, `repo-frame`, and the Frame library on the Ubuntu render host, plus three fixed machine-dependent bugs.
 
-[Trạng thái](../02-status.md) tóm tắt phạm vi đã có bằng chứng theo từng mốc.
+[Status](../02-status.md) summarizes the scope that has evidence for each milestone.
 
-Lệnh trong các biên bản giữ nguyên như lúc nghiệm thu, khi `ai-cli-wrapper` nằm cạnh repo này. Khi chạy lại, thay `../ai-cli-wrapper` bằng đường dẫn wrapper trên máy. Lệnh build gói cần commit wrapper `14696b4`.
+The commands in these records are kept as they were at acceptance time, when `ai-cli-wrapper` sat next to this repo. When you rerun them, replace `../ai-cli-wrapper` with the path of the wrapper on your machine. The package build command needs wrapper commit `14696b4`.

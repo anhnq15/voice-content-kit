@@ -1,5 +1,5 @@
 ---
-title: Review và kế hoạch làm lại Content Studio
+title: Content Studio review and rework plan
 type: reference
 audience: [dev, ops]
 sources:
@@ -9,35 +9,35 @@ sources:
 last_verified: 2026-12-20
 ---
 
-# Review và kế hoạch làm lại Content Studio
+# Content Studio review and rework plan
 
-Thay **Video & duyệt** bằng **Thư viện nội dung**. Người vận hành tìm và quản lý bài trong bảng, mở một modal để xem kịch bản, nghe giọng, xem video và thao tác trên từng phiên bản. Thêm mục **AI** để kết nối tài khoản, kiểm tra xác thực và chọn cách dùng tài khoản. Ưu tiên Thư viện và các thao tác dựng lại vì đây là đường làm việc hằng ngày.
+Replace **Video & duyệt** (Video & approval) with **Thư viện nội dung** (Content library). The operator finds and manages posts in a table, and opens a modal to view the script, listen to the voice-over, watch the video, and act on each version. Add an **AI** menu item to connect accounts, check authentication, and choose how accounts are used. Prioritize the library and the rebuild actions because they are the daily working path.
 
-## Hiện trạng đã kiểm tra
+## Verified current state
 
-| Khu vực | Hiện trạng và vấn đề |
+| Area | Current state and problem |
 |---|---|
-| Video & duyệt | Màn hình tải toàn bộ lượt dựng và artifact qua snapshot, rồi dựng các thẻ theo thứ tự mới đến cũ. API danh sách mới lọc theo trạng thái thực thi và lịch. Thiếu tìm theo tiêu đề, lọc thời gian, phân trang và một mục đại diện cho các phiên bản của cùng bài. [Danh sách](../../../content-studio-ui/src/ui/app.js#L1068) · [Snapshot](../../../content-studio-ui/src/services/studio-service.mjs#L1851) · [API](../../../content-studio-ui/src/server/app.mjs#L827) |
-| Dọn nội dung | **Xóa video** dọn MP4 và media của lượt dựng. Studio giữ lượt dựng cùng trạng thái đã xóa nên danh sách tiếp tục dài ra. Cần thao tác riêng để đưa bài vào Thùng rác và xóa dữ liệu nội dung thuộc bài khi đủ điều kiện. [Xóa video](../../../content-studio-ui/src/services/studio-service.mjs#L1567) · [Chính sách dọn](../06-specs/02-cleanup-policy.md) |
-| Chỉnh sửa và dựng lại | Form tạo mới đã có giọng, tốc độ và chế độ phụ đề. **Render lại từ checkpoint** nhận giọng và audio tham chiếu, còn chế độ phụ đề lấy từ lượt dựng cũ. Voice Kit đã có `generate`, `render` và khóa checkpoint riêng cho giọng, phụ đề, video. Cần đưa từng hành động lên cùng một màn hình và hiện bản đầu ra của hành động đó. [Form](../../../content-studio-ui/src/ui/index.html#L71) · [Dựng lại](../../../content-studio-ui/src/services/studio-service.mjs#L440) · [Checkpoint](../../src/pipeline/video.mjs#L144) |
-| Phê duyệt | Hệ thống đã gắn duyệt với đúng artifact và tập tài khoản đăng. UI dùng nhãn **Phê duyệt tập đích** và đặt cạnh nút **Bàn giao Publisher**, khiến người dùng khó nhận ra mỗi nút có tác dụng gì. Hiển thị bản video, tài khoản, giờ đăng và trạng thái của từng đích trước khi bàn giao. [Phần duyệt hiện tại](../../../content-studio-ui/src/ui/app.js#L1308) · [Kiểm phê duyệt khi bàn giao](../../../content-studio-ui/src/services/studio-service.mjs#L897) |
-| AI | **Token quan sát** chỉ đọc catalog, lịch sử và thống kê. Địa chỉ do server cấu hình, khối **Kết nối sinh nội dung** chỉ hiển thị cấu hình. Gateway hiện nhận một cấu hình cho mỗi tên `codex`, `antigravity`, `claude`. Voice Kit có thể ưu tiên hoặc xoay vòng **profile gọi AI** bằng YAML. Cần bổ sung quản lý nhiều tài khoản cho cùng provider ở Gateway và màn lưu chính sách ở owner tương ứng. [Cài đặt Studio](../../../content-studio-ui/src/services/gateway-settings.mjs#L47) · [Config Gateway](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L121) · [Routing Voice Kit](../../src/config/index.mjs#L93) |
+| Video & duyệt | The screen loads all runs and artifacts through a snapshot, then builds cards from newest to oldest. The list API only filters by execution state and schedule. It lacks title search, time filters, pagination, and a single entry representing the versions of the same post. [List](../../../content-studio-ui/src/ui/app.js#L1068) · [Snapshot](../../../content-studio-ui/src/services/studio-service.mjs#L1851) · [API](../../../content-studio-ui/src/server/app.mjs#L827) |
+| Content cleanup | **Xóa video** (Delete video) cleans up the MP4 and media of a run. Studio keeps the run with a deleted state, so the list keeps growing. A separate action is needed to move a post to the trash and delete the post's content data when eligible. [Delete video](../../../content-studio-ui/src/services/studio-service.mjs#L1567) · [Cleanup policy](../06-specs/02-cleanup-policy.md) |
+| Editing and rebuilding | The new-post form already has voice, speed, and caption mode. **Render lại từ checkpoint** (Re-render from checkpoint) accepts a voice and reference audio, while caption mode comes from the old run. Voice Kit already has `generate`, `render`, and separate checkpoint keys for voice-over, captions, and video. Each action needs to be brought onto the same screen and show that action's output version. [Form](../../../content-studio-ui/src/ui/index.html#L71) · [Rebuild](../../../content-studio-ui/src/services/studio-service.mjs#L440) · [Checkpoint](../../src/pipeline/video.mjs#L144) |
+| Approval | The system already ties approval to the exact artifact and set of posting accounts. The UI uses the label **Phê duyệt tập đích** (Approve target set) and puts it next to the **Bàn giao Publisher** (Hand off to Publisher) button, so users can hardly tell what each button does. Show the video version, account, posting time, and state of each target before handoff. [Current approval section](../../../content-studio-ui/src/ui/app.js#L1308) · [Approval check at handoff](../../../content-studio-ui/src/services/studio-service.mjs#L897) |
+| AI | **Token quan sát** (Observer token) only reads the catalog, history, and statistics. The address is set by server configuration, and the **Kết nối sinh nội dung** (Content generation connection) block only displays configuration. The Gateway currently accepts one configuration for each name `codex`, `antigravity`, `claude`. Voice Kit can prioritize or rotate **AI profiles** through YAML. Multiple accounts for the same provider need to be managed in the Gateway, plus a policy screen in the corresponding owner. [Studio settings](../../../content-studio-ui/src/services/gateway-settings.mjs#L47) · [Gateway config](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L121) · [Voice Kit routing](../../src/config/index.mjs#L93) |
 
-## Menu sau khi làm lại
+## Menu after the rework
 
-| Menu | Màn hình và thao tác |
+| Menu | Screen and actions |
 |---|---|
-| **Tổng quan** | Đang chạy, chờ duyệt, lỗi và chờ đối soát. Mỗi số liệu mở danh sách đã lọc. Hiện giờ dựng và giờ đăng kế tiếp, trạng thái Gateway, máy dựng và dung lượng. |
-| **Tạo nội dung** | Chọn nguồn đã lưu, URL, văn bản, file hoặc nguồn nghiên cứu được hỗ trợ. Chọn kiểu và mẫu, rồi **Tạo bản nháp** hoặc **Tạo và dựng video**. Giọng, chibi và phụ đề có mặc định nhìn thấy ngay. Thông số âm thanh, kích thước và FPS nằm trong mục mở rộng. |
-| **Thư viện** | Bảng tìm kiếm, phân trang, các lượt đang xử lý, lưu trữ và Thùng rác. Mỗi hàng mở modal gồm kịch bản, giọng và phụ đề, video, xuất bản và lịch sử. |
-| **Lịch dựng** | Danh sách lịch theo nguồn và mẫu. Tạo, sửa, tạm dừng, chạy ngay, xem múi giờ, lần kế tiếp và kết quả gần nhất. Click kết quả mở đúng bài trong Thư viện. |
-| **Xuất bản** | Tab **Chờ duyệt**, **Lịch đăng** và **Tài khoản đăng**. Lọc theo nền tảng, tài khoản, ngày và trạng thái. Xem bản đã duyệt, giờ đăng và lỗi theo từng đích. Thao tác sửa lịch hoặc đối soát chạy qua Publisher. |
-| **AI** | Tab **Tài khoản AI**, **Cách chọn tài khoản** và **Nhật ký AI**. Quản lý Codex, Antigravity, Claude, thứ tự chọn và kết quả kiểm tra xác thực. Nhật ký tìm theo ngày, provider, tài khoản được dùng, bài và mã lỗi. |
-| **Cấu hình** | Nguồn đã lưu và tài nguyên dùng chung gồm mẫu, giọng tham chiếu, chibi, nhạc. Kèm mặc định tạo bài, múi giờ, kết nối giữa các kit và thông tin phiên bản. Quản lý tài nguyên ở đây, chọn tài nguyên ngay trong form tạo và modal. |
+| **Tổng quan** (Overview) | Running, pending approval, errors, and pending reconciliation. Each figure opens a filtered list. Shows the next render and posting times, Gateway status, render host, and disk usage. |
+| **Tạo nội dung** (Create content) | Choose a saved source, URL, text, file, or a supported research source. Choose type and template, then **Tạo bản nháp** (Create draft) or **Tạo và dựng video** (Create and render video). Voice, Chibi, and captions have visible defaults. Audio parameters, size, and FPS are in an expandable section. |
+| **Thư viện** (Library) | Search table, pagination, runs in progress, archive, and trash. Each row opens a modal with script, voice and captions, video, publishing, and history. |
+| **Lịch dựng** (Render schedule) | List of schedules by source and template. Create, edit, pause, run now, view time zone, next run, and latest result. Clicking a result opens the right post in the library. |
+| **Xuất bản** (Publishing) | Tabs **Chờ duyệt** (Pending approval), **Lịch đăng** (Posting schedule), and **Tài khoản đăng** (Posting accounts). Filter by platform, account, date, and state. View the approved version, posting time, and errors for each target. Schedule edits and reconciliation go through Publisher. |
+| **AI** | Tabs **Tài khoản AI** (AI accounts), **Cách chọn tài khoản** (Account selection), and **Nhật ký AI** (AI log). Manage Codex, Antigravity, Claude, the selection order, and authentication check results. The log is searchable by date, provider, account used, post, and error code. |
+| **Cấu hình** (Settings) | Saved sources and shared resources, including templates, reference voices, Chibi, and music. Plus post creation defaults, time zone, connections between kits, and version information. Manage resources here; pick resources directly in the create form and the modal. |
 
-## Thư viện và modal
+## Library and modal
 
-**Một dòng là một bài**, kể cả khi bài có nhiều kịch bản, lượt tổng hợp giọng và bản MP4. Bài có mã cố định. Lịch sử nối các phiên bản bằng ID và quan hệ cha con. Khi nhập dữ liệu cũ, chỉ gộp các lượt có lineage xác nhận được. Các lượt khác giữ thành bài độc lập, kể cả khi cùng URL.
+**One row is one post**, even when the post has several scripts, voice synthesis runs, and MP4 versions. A post has a fixed code. History links versions by ID and parent-child relations. When importing old data, merge only runs whose lineage can be confirmed. Other runs stay as independent posts, even when they share a URL.
 
 ```text
 Thư viện nội dung                                      [ + Tạo nội dung ]
@@ -50,121 +50,123 @@ Tất cả      Chờ duyệt      Đang xử lý      Lưu trữ      Thùng r�
 Đã chọn 1 bài                                        [ Đưa vào thùng rác ]
 ```
 
-- Tìm theo tiêu đề, tên repo, URL và mã. Lọc ngày tạo hoặc ngày cập nhật, trạng thái, kiểu/mẫu, nguồn/lịch và đích đăng khi có. Lọc ở server theo múi giờ hiển thị, mặc định mới cập nhật lên đầu. Phân trang có thứ tự ổn định. URL giữ bộ lọc, trang và bài đang mở để quay lại đúng vị trí.
-- Click tiêu đề hoặc **Xem chi tiết** mở modal. Modal có thể mở bằng link, hỗ trợ bàn phím và hiển thị toàn màn hình trên điện thoại. Tiến độ cập nhật theo lượt mà người dùng đang xem. Đóng modal quay về dòng đã chọn. Nút **⋯** có thao tác theo trạng thái, kèm lý do nếu bài đang bị chặn.
+The mockup shows the Vietnamese UI labels: Content library, Create content; search by title, repo, URL, or code, From date, To date, Filters; All, Pending approval, Processing, Archive, Trash; Title / source, Type, Updated, State; 1 post selected, Move to trash.
 
-| Tab modal | Nội dung và thao tác |
+- Search by title, repo name, URL, and code. Filter by creation or update date, state, type/template, source/schedule, and posting target when available. Filtering runs on the server in the display time zone, with the most recently updated first by default. Pagination has a stable order. The URL keeps the filters, page, and open post so you can return to the same place.
+- Clicking a title or **Xem chi tiết** (View details) opens the modal. The modal can be opened by link, supports the keyboard, and is full screen on phones. Progress updates for the run the user is viewing. Closing the modal returns to the selected row. The **⋯** button has actions based on state, with a reason if the post is blocked.
+
+| Modal tab | Content and actions |
 |---|---|
-| **Tổng quan** | Video hiện tại, nguồn gốc và tiến độ. Mở ngay lỗi ở bước tương ứng hoặc chọn phiên bản trước để xem. |
-| **Kịch bản** | Xem nguồn đã chụp, tiêu đề, lời đọc theo cảnh và metadata. **Sửa và lưu bản nháp** hoặc **Tạo lại nội dung**, mặc định dùng nguồn cũ. Có lựa chọn lấy nguồn mới khi người vận hành yêu cầu rõ. |
-| **Giọng & phụ đề** | Nghe mẫu giọng hiện tại, đổi profile/audio tham chiếu, tốc độ và khoảng nghỉ. **Tạo lại giọng** có thể yêu cầu tổng hợp mới với cùng profile. **Tạo giọng và dựng lại** chạy cả hai bước trong một thao tác. Chọn **Bật / Tắt** phụ đề, và chọn timing theo đoạn hoặc Whisper khi kit báo hỗ trợ. |
-| **Video** | Xem MP4, tải xuống, chọn bản khác, đổi thông số hỗ trợ và **Dựng lại video**. Nút hiện bước sẽ chạy lại. Bản mới chỉ thay bản hiện hành sau khi xuất thành công và qua kiểm tra artifact. |
-| **Xuất bản** | Sửa metadata đăng theo quyền, chọn tài khoản và giờ dự kiến. **Duyệt bản này** xác nhận đúng bản và đúng các tài khoản đã chọn. **Bàn giao để đăng** gửi yêu cầu sang Publisher. Hiện giờ xác nhận và trạng thái từng đích. |
-| **Lịch sử** | Kịch bản, giọng, cấu hình và bản video theo thời điểm. Hiện ai thao tác, phiên bản nào đã duyệt, lịch nào đã bàn giao và mã đối soát khi cần. |
+| **Tổng quan** (Overview) | Current video, origin, and progress. Jump straight to the error at the relevant step or pick a previous version to view. |
+| **Kịch bản** (Script) | View the captured source, title, narration per scene, and metadata. **Sửa và lưu bản nháp** (Edit and save draft) or **Tạo lại nội dung** (Regenerate content), using the old source by default. There is an option to fetch the source again when the operator explicitly asks. |
+| **Giọng & phụ đề** (Voice & captions) | Listen to the current voice sample, change the profile/reference audio, speed, and pauses. **Tạo lại giọng** (Regenerate voice) can request a new synthesis with the same profile. **Tạo giọng và dựng lại** (Generate voice and rebuild) runs both steps in one action. Choose captions **Bật / Tắt** (On / Off), and choose segment or Whisper timing when the kit reports support. |
+| **Video** | Watch the MP4, download it, pick another version, change supported parameters, and **Dựng lại video** (Rebuild video). The button shows which step will rerun. The new version replaces the current one only after it is exported successfully and passes the artifact check. |
+| **Xuất bản** (Publishing) | Edit posting metadata according to permissions, choose accounts and the planned time. **Duyệt bản này** (Approve this version) confirms the exact version and the exact selected accounts. **Bàn giao để đăng** (Hand off for posting) sends the request to Publisher. Shows the confirmation time and the state of each target. |
+| **Lịch sử** (History) | Scripts, voice-overs, configurations, and video versions over time. Shows who acted, which version was approved, which schedule was handed off, and reconciliation codes when needed. |
 
-| Thao tác | Phạm vi xử lý |
+| Action | Processing scope |
 |---|---|
-| **Tạo lại nội dung** | Sinh một bản nháp từ snapshot đã chọn. Người dùng xem và chọn dựng. Một bản nháp mới giữ liên kết tới bài và phiên bản trước. |
-| **Tạo lại giọng** | Dùng kịch bản đã lưu, tạo WAV cho cấu hình giọng đã chọn và cập nhật timing. Phụ đề bật được làm lại theo WAV mới. Nút dựng phát hành bản MP4 tương ứng. |
-| **Đổi phụ đề** | Lưu chế độ mới và dựng lại video. Voice Kit tái dùng WAV khi lời đọc và thông số giọng khớp. Tắt bỏ lớp phụ đề, bật dùng checkpoint phù hợp hoặc tạo cue mới. |
-| **Dựng lại video** | Dùng kịch bản, giọng và cue còn hợp lệ. Giữ cấu hình hiện tại và áp các thay đổi đã chọn. |
+| **Tạo lại nội dung** | Generates a draft from the selected snapshot. The user reviews it and chooses to render. A new draft keeps a link to the post and the previous version. |
+| **Tạo lại giọng** | Uses the saved script, creates WAV for the selected voice configuration, and updates timing. Enabled captions are rebuilt from the new WAV. The render button publishes the corresponding MP4. |
+| **Đổi phụ đề** (Change captions) | Saves the new mode and rebuilds the video. Voice Kit reuses the WAV when the narration and voice parameters match. Off removes the caption layer; on uses a matching checkpoint or creates new cues. |
+| **Dựng lại video** | Uses the script, voice-over, and cues that are still valid. Keeps the current configuration and applies the selected changes. |
 
-Một bản nháp có thể tồn tại cạnh bản video đã duyệt. Thay video hoặc metadata đăng tạo bản xuất cần duyệt lại. Lịch đã bàn giao tiếp tục tham chiếu bản đã gửi. Việc đổi hoặc hủy lịch là một thao tác ở **Xuất bản**.
+A draft can exist alongside an approved video version. Changing the video or posting metadata creates an export that needs approval again. A schedule already handed off keeps referring to the version that was sent. Changing or canceling a schedule is an action in **Xuất bản**.
 
-### Xóa và giảm bừa bộn
+### Deletion and reducing clutter
 
-- **Đưa vào Thùng rác** là thao tác xóa ở bảng, hỗ trợ từng bài và nhiều bài. Bài biến khỏi Thư viện mặc định ngay. **Khôi phục** đưa bài trở lại cùng lịch sử. **Lưu trữ** dành cho bài muốn giữ để tra cứu, có một bộ lọc riêng.
-- **Xóa vĩnh viễn** nằm trong Thùng rác. Hộp xác nhận liệt kê kịch bản, metadata, snapshot riêng và những bản media sẽ dọn, cùng mục đang bị giữ bởi lượt dựng, preview, lịch hoặc bản khác. Mỗi kit thực hiện phần dọn do mình sở hữu. Studio hiện kết quả từng bài trong thao tác hàng loạt và giữ các bài lỗi để thử lại. Chọn tất cả mặc định áp dụng trang đang xem và hiện số lượng trước khi xác nhận.
-- **Xóa file video** vẫn là hành động giải phóng đĩa trong modal. Hành động này giữ bài để có thể xem kịch bản hoặc dựng lại khi dữ liệu cần thiết còn. Xóa vĩnh viễn dọn nội dung thực sự khi hết tham chiếu. Bản ghi audit và chống trùng sau khi xóa chỉ giữ định danh/hash và thông tin thao tác cần tra. Dữ liệu người dùng tải lên hoặc tài nguyên dùng chung có vòng đời riêng. Bản đã lên lịch hoặc đăng vẫn được quản lý trong Publisher.
-- Bài đang chạy có hành động hủy theo khả năng của kit. Nếu kết quả gửi AI hoặc đăng bài chưa rõ, Studio hiện **Chờ đối soát**. Dọn file đang được tham chiếu chỉ chạy sau khi owner trả đủ bằng chứng. [Quy tắc phục hồi và duyệt](../../../content-studio-ui/docs/06-specs/02-studio-v1.md#ui-01-queue-và-phục-hồi) · [Dọn dữ liệu Voice Kit](../06-specs/02-cleanup-policy.md)
+- **Đưa vào Thùng rác** (Move to trash) is the delete action in the table, supporting one or many posts. The post disappears from the default library immediately. **Khôi phục** (Restore) brings the post back with its history. **Lưu trữ** (Archive) is for posts you want to keep for reference, with a separate filter.
+- **Xóa vĩnh viễn** (Delete permanently) is inside the trash. The confirmation dialog lists the scripts, metadata, private snapshots, and media versions that will be cleaned up, along with items held by a run, preview, schedule, or another version. Each kit performs the cleanup of what it owns. Studio shows the result for each post in a bulk action and keeps failed posts for retry. Select all applies to the current page by default and shows the count before confirmation.
+- **Xóa file video** (Delete video file) remains a disk-freeing action in the modal. It keeps the post so the script can still be viewed or the video rebuilt while the required data exists. Permanent deletion cleans up the content for real once no references remain. Audit and dedup records after deletion keep only identifiers/hashes and the action information needed for lookup. User uploads and shared resources have their own lifecycle. Scheduled or posted versions are still managed in Publisher.
+- A running post has a cancel action according to the kit's capability. If the result of an AI submission or a post is unclear, Studio shows **Chờ đối soát** (Pending reconciliation). Cleanup of referenced files runs only after the owner returns sufficient evidence. [Recovery and approval rules](../../../content-studio-ui/docs/06-specs/02-studio-v1.md#ui-01-queue-và-phục-hồi) · [Voice Kit data cleanup](../06-specs/02-cleanup-policy.md)
 
-## Cấu hình AI
+## AI configuration
 
-**Dùng hiện tại.** Ô trong ảnh dùng token quan sát do Gateway cấp. Tài khoản chạy AI khai báo trên host Gateway trong `wrapper.toml` và allowlist của caller. Codex dùng `./kit.sh login codex` hoặc API key, Antigravity dùng `./kit.sh login antigravity`, API key hoặc ADC theo cấu hình, và Claude dùng key Console qua `./kit.sh set-key claude` trong adapter hiện có. Sau khi các provider được cấp quyền, Voice Kit chọn bằng `ai.profiles`, `ai.active`, `ai.order` và `ai.strategy: fixed | round-robin`. Một mục trong `ai.order` là cấu hình gọi AI. Quay vòng các mục đó là tính năng hiện có với các provider đã cấu hình. Nhiều tài khoản của cùng provider cần quản lý profile riêng ở Gateway. [Hướng dẫn Gateway](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/01-setup/04-server-kit.md#kết-nối-thêm-provider) · [Config provider](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L127) · [Config Voice Kit](../../src/contracts/config.v1.schema.json#L171)
+**Current use.** The field in the screenshot uses the observer token issued by the Gateway. The accounts that run AI are declared on the Gateway host in `wrapper.toml` and the caller's allowlist. Codex uses `./kit.sh login codex` or an API key, Antigravity uses `./kit.sh login antigravity`, an API key, or ADC depending on configuration, and Claude uses a Console key through `./kit.sh set-key claude` in the existing adapter. After the providers are granted access, Voice Kit selects with `ai.profiles`, `ai.active`, `ai.order`, and `ai.strategy: fixed | round-robin`. An entry in `ai.order` is an AI call configuration. Rotating through those entries is an existing feature for the configured providers. Multiple accounts of the same provider need separate profile management in the Gateway. [Gateway guide](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/01-setup/04-server-kit.md#kết-nối-thêm-provider) · [Provider config](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L127) · [Voice Kit config](../../src/contracts/config.v1.schema.json#L171)
 
-**UI đề xuất.** Trong **AI → Tài khoản AI**, bấm **Thêm tài khoản**, chọn provider, đặt tên dễ nhận ra, rồi hoàn tất xác thực qua Gateway. Bảng hiện tên, provider, workspace được dùng, bật/tắt, kết quả kiểm tra xác thực gần nhất và lý do tạm ngừng nhận lượt. Có **Kiểm tra kết nối**, **Kết nối lại**, **Tắt cho lượt mới** và **Gỡ tài khoản khi hết lượt đang dùng**. Báo rõ lỗi thiếu xác thực hoặc hết hạn và bước xử lý. Với Claude, giai đoạn đầu hỗ trợ key Console theo adapter hiện tại.
+**Proposed UI.** In **AI → Tài khoản AI**, click **Thêm tài khoản** (Add account), choose a provider, give it a recognizable name, then complete authentication through the Gateway. The table shows name, provider, workspaces allowed, enabled/disabled, the latest authentication check result, and why it is paused from accepting runs. It offers **Kiểm tra kết nối** (Test connection), **Kết nối lại** (Reconnect), **Tắt cho lượt mới** (Disable for new runs), and **Gỡ tài khoản khi hết lượt đang dùng** (Remove account once no runs use it). Report missing or expired authentication clearly with the next step. For Claude, the first phase supports a Console key through the current adapter.
 
-Trong **AI → Cách chọn tài khoản**, người dùng chọn cấu hình mặc định cho workspace hoặc lịch.
+In **AI → Cách chọn tài khoản**, the user chooses the default configuration for a workspace or schedule.
 
-| Chế độ | Hành vi |
+| Mode | Behavior |
 |---|---|
-| **Dùng tài khoản cố định** | Chọn một tài khoản đã kiểm tra. Nếu tài khoản không dùng được, hiện lỗi rõ. |
-| **Ưu tiên rồi dự phòng** | Dùng lựa chọn đầu tiên phù hợp. Chuyển lựa chọn tiếp theo với lỗi đã xác nhận thuộc chính sách failover. |
-| **Xoay vòng** | Đổi lựa chọn đầu tiên giữa các lượt mới. Ưu tiên tài khoản đã bật, đủ quyền và đủ điều kiện theo giới hạn provider. |
+| **Dùng tài khoản cố định** (Use a fixed account) | Choose one verified account. If the account cannot be used, show a clear error. |
+| **Ưu tiên rồi dự phòng** (Priority then fallback) | Use the first suitable choice. Move to the next choice on a confirmed error that falls under the failover policy. |
+| **Xoay vòng** (Round-robin) | Change the first choice between new runs. Prefer accounts that are enabled, authorized, and eligible under provider limits. |
 
-Gateway chọn tài khoản trong provider và giữ kết quả chọn theo `attemptId`. Voice Kit chọn provider/profile và sở hữu quyết định failover giữa các provider. Nếu UI đặt đúng một tài khoản, Voice Kit gửi ID đó như ràng buộc. Tài khoản bị tắt ngừng nhận việc mới, lượt đã gửi tiếp tục được tra bằng ID cũ. Lưu phiên bản chính sách với mỗi lượt để xem lại vì sao tài khoản được chọn. Với `dispatch_unknown`, đối soát trước khi tạo lượt gửi khác.
+The Gateway selects the account within a provider and keeps the selection by `attemptId`. Voice Kit selects the provider/profile and owns the failover decision between providers. If the UI pins exactly one account, Voice Kit sends that ID as a constraint. A disabled account stops accepting new work; submitted runs are still looked up by the old ID. Store the policy version with each run so you can review why an account was chosen. With `dispatch_unknown`, reconcile before creating another submission.
 
-Gateway trực tiếp giữ profile CLI và bí mật. Studio nhận ID, tên gợi nhớ, tình trạng và thời điểm kiểm tra. Việc kết nối dùng quy trình xác thực do Gateway điều khiển hoặc bước xác thực có hướng dẫn trên host khi provider cần. Tách quyền quản trị tài khoản, quyền gọi sinh nội dung và quyền quan sát. Kiểm tra xác thực có kết quả riêng với thực tế provider xử lý prompt. [Quyền hiện tại](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L10) · [Hợp đồng attempt](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/07-implementation/06-archive/02-G02.md)
+The Gateway directly holds the CLI profiles and secrets. Studio receives the ID, friendly name, status, and check time. Connecting uses an authentication flow driven by the Gateway or a guided authentication step on the host when the provider needs it. Separate the permissions for account administration, content generation, and observation. An authentication check has its own result, distinct from whether the provider actually processes a prompt. [Current permissions](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/src/ai_cli_wrapper/config.py#L10) · [Attempt contract](https://github.com/anhnq15/ai-cli-wrapper/blob/7879a6d/docs/07-implementation/06-archive/02-G02.md)
 
-## Hợp đồng giữa các phần
+## Contracts between the parts
 
 ```mermaid
 flowchart LR
-    UI[Trình duyệt] <-->|JSON và SSE| Studio[Content Studio]
-    Studio <-->|Lệnh theo phiên bản, ID và kết quả| Voice[Voice Kit]
-    Voice <-->|Yêu cầu và kết quả theo attemptId| AI[AI Gateway]
-    Studio <-->|Quản trị AI theo quyền| AI
-    Studio <-->|Artifact đã duyệt và receipt| Pub[Publisher]
+    UI[Browser] <-->|JSON and SSE| Studio[Content Studio]
+    Studio <-->|Commands by version, ID, and result| Voice[Voice Kit]
+    Voice <-->|Requests and results by attemptId| AI[AI Gateway]
+    Studio <-->|Permissioned AI administration| AI
+    Studio <-->|Approved artifacts and receipt| Pub[Publisher]
 ```
 
-- **Studio** sở hữu bài, trạng thái hiển thị, thao tác, lịch dựng và duyệt. Browser gửi ID, lựa chọn và thao tác. Danh sách và UI lấy trạng thái hành động từ API Studio. Studio không cần biết script thực thi CLI, đường dẫn cache hay tên thư mục profile.
-- **Voice Kit** sở hữu nguồn snapshot, kịch bản, giọng, cue, render và dọn phần dữ liệu của kit. Mở rộng interface cho đọc bản nháp, tạo lại đúng bước và dọn nội dung riêng theo ID. Trả capability, ID phiên bản, tiến độ, lỗi có mã và manifest. Giữ CLI V1 và adapter hiện tại làm đường tương thích. Quyết định checkpoint nào hợp lệ nằm trong Voice Kit.
-- **Gateway** sở hữu account, đăng nhập, hạn mức và đối soát attempt. **Publisher** sở hữu tài khoản đăng, lịch từng đích, bản sao nhận được và receipt. Studio quản trị bằng interface của owner, ghép dữ liệu qua ID.
-- Tái dùng `requestId`, `runId`, `artifactId`, `attemptId` và `handoffId`. Thao tác dài trả ID sớm, UI theo dõi qua SSE và có thể tải lại trạng thái. Cùng mã yêu cầu với cùng input cho cùng kết quả. Thao tác sửa, duyệt hoặc xóa kiểm phiên bản kỳ vọng để phát hiện thay đổi từ tab khác. API công bố capability, fields, lỗi và phiên bản qua schema có fixture chung.
-- Hôm nay preview xác thực manifest và đọc artifact dưới export root do server cấu hình. Đợt đầu giữ đường này sau adapter. Để tách host hoặc đổi cách truyền, adapter đọc media qua ID và luồng bytes, kiểm lại hash khi chuyển bản xuất sang Publisher. Browser chỉ dùng URL xem trước theo ID. [CLI và manifest V1](../../../content-studio-ui/contracts/README.md) · [Nhập artifact](../../../content-studio-ui/src/adapters/voice-kit.mjs)
+- **Studio** owns posts, display state, actions, render schedules, and approval. The browser sends IDs, choices, and actions. Lists and the UI get action state from the Studio API. Studio does not need to know CLI execution scripts, cache paths, or profile directory names.
+- **Voice Kit** owns source snapshots, scripts, voice-over, cues, rendering, and cleanup of the kit's data. Extend the interface to read drafts, redo the right step, and clean up private content by ID. Return capability, version IDs, progress, coded errors, and manifests. Keep CLI V1 and the current adapter as the compatibility path. The decision on which checkpoint is valid lives in Voice Kit.
+- **Gateway** owns accounts, login, limits, and attempt reconciliation. **Publisher** owns posting accounts, per-target schedules, received copies, and receipts. Studio administers through the owner's interface and joins data by ID.
+- Reuse `requestId`, `runId`, `artifactId`, `attemptId`, and `handoffId`. Long operations return an ID early, the UI follows through SSE and can reload state. The same request code with the same input gives the same result. Edit, approve, or delete actions check the expected version to detect changes from another tab. The API publishes capability, fields, errors, and versions through a schema with shared fixtures.
+- Today preview validates the manifest and reads artifacts under the export root set by server configuration. The first wave keeps this path behind an adapter. To split hosts or change the transport, the adapter reads media by ID and byte stream, and rechecks the hash when sending an export to Publisher. The browser only uses preview URLs by ID. [CLI and manifest V1](../../../content-studio-ui/contracts/README.md) · [Artifact import](../../../content-studio-ui/src/adapters/voice-kit.mjs)
 
-| Ví dụ thao tác | Input gửi owner | Output dùng ở Studio |
+| Example action | Input sent to the owner | Output used in Studio |
 |---|---|---|
-| Dựng Slide với phụ đề tắt | Mã yêu cầu, ID kịch bản/phiên bản, chế độ phụ đề và cấu hình cần áp | ID lượt dựng, trạng thái và progress theo bước, ID bản MP4 cùng manifest khi hoàn tất |
-| Kiểm tra một tài khoản AI | ID tài khoản, workspace và quyền quản trị phù hợp | Trạng thái xác thực, mã lỗi đã lọc, thời điểm kiểm và capability còn dùng được |
-| Bàn giao một bản đã duyệt | ID bản MP4, ý định và thời điểm đăng, tài khoản đã duyệt, hash manifest | ID bàn giao, trạng thái từng đích và receipt dùng đối soát/dọn video |
+| Render a Slide with captions off | Request code, script/version ID, caption mode, and configuration to apply | Run ID, state and progress per step, ID of the MP4 and manifest on completion |
+| Check an AI account | Account ID, workspace, and suitable admin permission | Authentication state, filtered error code, check time, and remaining usable capability |
+| Hand off an approved version | MP4 ID, intent and posting time, approved accounts, manifest hash | Handoff ID, state of each target, and receipt used for reconciliation/video cleanup |
 
-## Yêu cầu UI/UX khi triển khai
+## UI/UX requirements for implementation
 
-### Giao diện và khả năng truy cập dùng chung
+### Shared interface and accessibility
 
-- Dùng bố cục bảng điều hành để người vận hành quét nhanh tiêu đề, trạng thái và bước tiếp theo. Mỗi màn hình hoặc tab có một hành động chính theo ngữ cảnh. Dùng lại HTML, JavaScript và các biến CSS của Studio cho màu chữ, nền, viền và trạng thái. Chuẩn hóa nút, nhãn trạng thái, ô nhập, thông báo và hộp thoại ngay trong đợt Thư viện. Kiểm dấu tiếng Việt và cách xuống dòng của tiêu đề, URL và mã dài.
-- Ở desktop, Thư viện dùng bảng có tiêu đề cột và checkbox được gắn tên bài. Ở màn hình hẹp, mỗi bài xếp thành một mục dọc, giữ tiêu đề, trạng thái, thời gian cập nhật, checkbox và menu thao tác. Đưa các bộ lọc phụ vào **Bộ lọc** và giữ bộ lọc đang áp dụng ở nơi nhìn thấy được. Trang vừa chiều rộng màn hình, kể cả khi tăng cỡ chữ. Vùng bấm các điều khiển chính trên điện thoại hướng tới 44 × 44 CSS px.
-- Chữ thường đạt tương phản tối thiểu 4,5:1 và chữ lớn đạt 3:1. Nhãn trạng thái có chữ và nút chỉ có biểu tượng có tên truy cập được. Thứ tự Tab theo giao diện, focus nhìn thấy được và thanh cố định chừa chỗ cho phần tử đang focus. Tôn trọng `prefers-reduced-motion`. Biểu mẫu có nhãn hiển thị và lỗi ngay tại trường. Khi gửi biểu mẫu có nhiều lỗi, chuyển focus đến phần tóm tắt có liên kết về từng trường lỗi.
+- Use a dashboard layout so the operator can quickly scan titles, states, and next steps. Each screen or tab has one primary action for its context. Reuse Studio's HTML, JavaScript, and CSS variables for text color, background, borders, and states. Standardize buttons, state labels, inputs, notifications, and dialogs within the library wave itself. Check Vietnamese diacritics and line wrapping for long titles, URLs, and codes.
+- On desktop, the library uses a table with column headers and checkboxes labeled with the post name. On narrow screens, each post stacks vertically, keeping title, state, update time, checkbox, and action menu. Move secondary filters into **Bộ lọc** (Filters) and keep applied filters visible. The page fits the screen width, even with enlarged text. Tap targets for primary controls on phones aim for 44 × 44 CSS px.
+- Normal text has a contrast of at least 4.5:1 and large text 3:1. State labels have text, and icon-only buttons have accessible names. Tab order follows the interface, focus is visible, and fixed bars leave room for the focused element. Respect `prefers-reduced-motion`. Forms have visible labels and inline field errors. When submitting a form with several errors, move focus to a summary that links to each invalid field.
 
-### Thư viện và chi tiết bài
+### Library and post details
 
-- Phân biệt đang tải lần đầu, thư viện chưa có bài, không có kết quả lọc và lỗi tải. Thư viện trống có lối tới **Tạo nội dung**. Không có kết quả thì cho xóa bộ lọc. Lỗi mạng có nút **Thử lại** và giữ bộ lọc. Tìm kiếm có độ trễ ngắn giữa các lần gõ, phản hồi cũ bị bỏ qua nếu đã có truy vấn mới. Đổi bộ lọc đưa về trang đầu và bỏ lựa chọn hàng loạt ngoài trang. Sau khi chuyển hết bài ở trang cuối vào Thùng rác, về trang liền trước nếu còn dữ liệu.
-- Hộp chi tiết có tên theo bài, đưa focus vào khi mở, giữ Tab trong hộp và hỗ trợ nút **Đóng** cùng Escape. Khi đóng, trả focus về nút đã mở bài. Với link trực tiếp hoặc khi dòng đã biến mất khỏi danh sách, trả focus về tiêu đề Thư viện. Giữ bộ lọc, phân trang và vị trí cuộn khi quay lại. Nếu còn sửa đổi chưa lưu, cho người dùng chọn **Tiếp tục sửa** hoặc **Bỏ thay đổi** trước khi đóng hoặc đổi phiên bản.
-- Hiện phiên bản đang xem và nhãn **Bản hiện hành** nếu trùng. Mỗi thao tác dựng lại cho biết đầu vào đang dùng, bước sẽ chạy lại và đầu ra dự kiến trước khi gửi. MP4 và WAV có điều khiển phát/dừng, tải khi mở phần xem tương ứng và chỉ phát khi người dùng yêu cầu. Nếu media chưa sẵn sàng hoặc đã được dọn, hiện lý do và thao tác khả dụng.
-- Sau khi gửi thao tác, chặn gửi lặp trong lúc chờ phản hồi và hiển thị tiến độ ngay cạnh hành động. SSE cập nhật đúng lượt đang xem. Khi mất kết nối, hiển thị đang kết nối lại và đồng bộ trạng thái từ server khi kết nối trở lại. Thông báo cho trình đọc màn hình theo mốc đổi bước, hoàn tất hoặc lỗi, giữ nguyên focus. Với xung đột phiên bản, giữ nội dung đang sửa và cho tải phiên bản mới để đối chiếu. Với **Chờ đối soát**, hiện lý do và bước tiếp theo theo trạng thái server.
+- Distinguish first load, an empty library, no filter results, and load errors. An empty library offers a path to **Tạo nội dung**. With no results, allow clearing filters. A network error has a **Thử lại** (Retry) button and keeps the filters. Search has a short debounce between keystrokes, and old responses are ignored if there is a newer query. Changing filters goes back to the first page and clears bulk selections outside the page. After moving all posts on the last page to the trash, go to the previous page if data remains.
+- The detail dialog is named after the post, takes focus on open, traps Tab inside, and supports a **Đóng** (Close) button and Escape. On close, return focus to the button that opened the post. With a direct link, or when the row has disappeared from the list, return focus to the library heading. Keep filters, pagination, and scroll position on return. If there are unsaved edits, let the user choose **Tiếp tục sửa** (Keep editing) or **Bỏ thay đổi** (Discard changes) before closing or switching versions.
+- Show the version being viewed and a **Bản hiện hành** (Current version) label if it matches. Each rebuild action states the input in use, the step that will rerun, and the expected output before sending. MP4 and WAV have play/pause controls, load when the corresponding view opens, and play only on user request. If media is not ready or has been cleaned up, show the reason and the available actions.
+- After sending an action, block duplicate submissions while waiting for the response and show progress right next to the action. SSE updates the run being viewed. On disconnect, show reconnecting and sync state from the server when the connection returns. Notify screen readers at step changes, completion, or errors, without moving focus. On a version conflict, keep the content being edited and allow loading the new version to compare. For **Chờ đối soát**, show the reason and the next step based on server state.
 
-### AI và xuất bản
+### AI and publishing
 
-- Màn hình AI hiển thị riêng kết quả xác thực gần nhất, thời điểm kiểm tra và trạng thái nhận lượt mới. Trong khi kiểm tra, phản hồi nằm ở đúng hàng tài khoản. Các lựa chọn thứ tự ưu tiên và xoay vòng có nút **Lên** và **Xuống** dùng được bằng bàn phím nếu giao diện có kéo thả. Luồng xác thực qua Gateway cho biết người dùng cần làm gì tiếp theo và hiển thị kết quả khi quay về Studio.
-- Màn hình duyệt hiển thị bản MP4, tài khoản và giờ theo múi giờ hiển thị trước khi xác nhận. Khi bàn giao, hiện kết quả từng đích và cho thực hiện lại với đích lỗi khi Publisher trả về thao tác tương ứng. Thông báo lỗi và kết quả từng đích vẫn xem được sau khi tải lại trang.
+- The AI screen shows the latest authentication result, check time, and whether new runs are accepted separately. During a check, the feedback is on the account's row. Priority order and round-robin choices have keyboard-operable **Lên** (Up) and **Xuống** (Down) buttons if the interface has drag and drop. The Gateway authentication flow tells the user what to do next and shows the result on return to Studio.
+- The approval screen shows the MP4 version, accounts, and time in the display time zone before confirmation. At handoff, show the result for each target and allow retrying failed targets when Publisher returns the corresponding action. Error messages and per-target results remain visible after reloading the page.
 
-Định hướng bảng điều hành, thứ tự ưu tiên nội dung và các yêu cầu về focus, phản hồi bất đồng bộ và lỗi biểu mẫu tham chiếu [skill ui-ux-pro-max](../../.agents/skills/ui-ux-pro-max/SKILL.md). Cơ sở tái sử dụng giao diện là [CSS của Studio](../../../content-studio-ui/src/ui/styles.css) tại `5e51bbc`.
+The dashboard direction, content priority order, and requirements for focus, asynchronous feedback, and form errors reference the [ui-ux-pro-max skill](../../.agents/skills/ui-ux-pro-max/SKILL.md). The basis for reusing the interface is [Studio's CSS](../../../content-studio-ui/src/ui/styles.css) at `5e51bbc`.
 
-## Thứ tự triển khai và nghiệm thu
+## Implementation order and acceptance
 
-| Đợt | Repo sở hữu và công việc | Đạt khi |
+| Wave | Owning repo and work | Done when |
 |---|---|---|
-| **1. Thư viện** | Studio làm read model, bảng, tìm kiếm/lọc/phân trang, modal, lưu trữ và Thùng rác. Nhập và ghép lượt dựng cũ theo lineage. Giữ các nút hiện có trong modal. | Tìm đúng bài theo repo và khoảng ngày, mở/đóng modal giữ vị trí. Xóa hàng loạt đưa đúng bài vào Thùng rác, refresh vẫn ẩn, khôi phục được. Kiểm bàn phím và mobile. |
-| **2. Dựng lại và xóa nội dung** | Studio đưa tùy chọn phụ đề và giọng vào modal qua adapter hiện tại. Voice Kit bổ sung tạo bản nháp, tổng hợp lại giọng, đọc theo ID và dọn nội dung riêng. Studio hiển thị các thao tác theo capability và điều kiện từng bài. | Đổi phụ đề tạo MP4 mới và tái dùng đúng WAV, đổi giọng cập nhật timing, sinh lại tạo bản nháp và giữ bản cũ dùng được. Xóa vĩnh viễn dọn đúng dữ liệu đã xác nhận, giữ input dùng chung và thử lại an toàn khi bị gián đoạn. |
-| **3. Tài khoản AI** | Gateway bổ sung quản lý account theo provider và xác thực. Voice Kit lưu và sử dụng chính sách gọi AI. Studio làm trang tài khoản, cấu hình chọn và liên kết nhật ký. | Fixture có hai tài khoản cùng provider, ba provider, cố định/ưu tiên/xoay vòng, account tắt hoặc xác thực lỗi, đồng thời nhiều lượt và mất phản hồi sau dispatch. Trạng thái được ghi về đúng bài và tài khoản. |
-| **4. Chốt luồng vận hành** | Studio chỉnh Tổng quan, Tạo nội dung, Cấu hình, Lịch dựng và Xuất bản theo menu mới. Kiểm truyền media qua adapter và đối chiếu cả luồng với Publisher fixture. | Một bài đi từ nguồn đến preview, duyệt, bàn giao và dọn theo receipt. Kiểm với các kit ở hai root dữ liệu độc lập, cùng với dữ liệu cũ, SSE reconnect, capability thiếu ở bản cũ và rollback migration. |
+| **1. Library** | Studio builds the read model, table, search/filter/pagination, modal, archive, and trash. Import and group old runs by lineage. Keep the existing buttons in the modal. | The right post is found by repo and date range, and opening/closing the modal keeps position. Bulk delete moves the right posts to the trash, they stay hidden after refresh, and can be restored. Keyboard and mobile checked. |
+| **2. Rebuild and content deletion** | Studio brings caption and voice options into the modal through the current adapter. Voice Kit adds draft creation, voice resynthesis, reading by ID, and cleanup of private content. Studio shows actions according to each post's capabilities and conditions. | Changing captions creates a new MP4 and reuses the right WAV, changing voice updates timing, regenerating creates a draft and keeps the old version usable. Permanent deletion cleans up exactly the confirmed data, keeps shared inputs, and retries safely when interrupted. |
+| **3. AI accounts** | Gateway adds per-provider account management and authentication. Voice Kit stores and applies the AI call policy. Studio builds the accounts page, selection configuration, and log links. | Fixtures cover two accounts of the same provider, three providers, fixed/priority/round-robin, disabled or failed-authentication accounts, concurrent runs, and lost responses after dispatch. State is recorded back to the right post and account. |
+| **4. Finalize the operating flow** | Studio adjusts Overview, Create content, Settings, Render schedule, and Publishing to the new menu. Check media transport through the adapter and cross-check the whole flow with a Publisher fixture. | One post goes from source to preview, approval, handoff, and cleanup by receipt. Verified with the kits on two independent data roots, along with old data, SSE reconnect, missing capability on old versions, and migration rollback. |
 
-Làm từng đợt với fixture và dữ liệu tạm. Trước khi triển khai dữ liệu thật, diễn tập migration trên bản sao DB và kiểm cả producer lẫn consumer với cùng bộ schema/fixture. Các lựa chọn trong bản thiết kế này gồm mặc định xóa qua Thùng rác, dùng bản nháp để kiểm nội dung mới và ưu tiên Slide cho ca nghiệm thu đầu tiên. [Quy trình SDD](../../../content-studio-ui/docs/07-implementation/03-task-plan.md)
+Work wave by wave with fixtures and temporary data. Before deploying on real data, rehearse the migration on a DB copy and check both producer and consumer against the same schema/fixtures. The choices in this design include deletion through the trash by default, using drafts to check new content, and prioritizing Slide for the first acceptance case. [SDD process](../../../content-studio-ui/docs/07-implementation/03-task-plan.md)
 
-### Ca nghiệm thu UI/UX theo đợt
+### UI/UX acceptance cases by wave
 
-| Đợt | Ca kiểm trên trình duyệt với fixture |
+| Wave | Browser test case with fixtures |
 |---|---|
-| **1. Thư viện** | Kiểm ở 375, 768 và 1440 CSS px, thêm mức zoom 200%. Dùng bàn phím từ tìm kiếm đến phân trang, mở tab chi tiết và đóng bằng Escape. Kiểm focus khi mở qua link trực tiếp và sau khi hàng biến mất. Thử lần tải đầu, dữ liệu trống, lọc không có kết quả, lỗi tải, phản hồi tìm kiếm về sai thứ tự và thao tác hàng loạt đúng phạm vi trang. |
-| **2. Dựng lại và xóa nội dung** | Đổi giọng và bật/tắt phụ đề trên đúng bản, xem bước dự kiến rồi kiểm tiến độ khi mất/kết nối lại SSE. Kiểm chưa lưu khi đóng, xung đột từ tab khác và preview thiếu media. Trong Thùng rác, kiểm xác nhận xóa, bài bị chặn, kết quả thành công một phần và nút thử lại cho bài lỗi. |
-| **3. Tài khoản AI** | Kiểm hai tài khoản cùng provider, xác thực thành công/hết hạn, tài khoản tắt vẫn hiện trong lượt cũ và tài khoản bị chặn có lý do. Dùng bàn phím để đổi thứ tự ưu tiên. Kiểm khi xác thực bị hủy và khi thao tác trả lỗi, giao diện chỉ rõ bước kế tiếp. |
-| **4. Chốt luồng vận hành** | Đi từ **Tạo nội dung** đến duyệt và bàn giao bằng bàn phím. Kiểm biểu mẫu giữ dữ liệu khi lỗi, bảng duyệt đúng phiên bản và múi giờ, kết quả hỗn hợp theo đích, tải lại trang và đối soát. Kiểm bằng trình đọc màn hình luồng mở chi tiết, đổi trạng thái tác vụ và đọc lỗi biểu mẫu. |
+| **1. Library** | Check at 375, 768, and 1440 CSS px, plus 200% zoom. Use the keyboard from search to pagination, open the detail tabs, and close with Escape. Check focus when opened by direct link and after a row disappears. Try first load, empty data, filters with no results, load errors, out-of-order search responses, and bulk actions scoped to the right page. |
+| **2. Rebuild and content deletion** | Change voice and toggle captions on the right version, view the expected steps, then check progress when SSE drops/reconnects. Check unsaved changes on close, conflicts from another tab, and preview with missing media. In the trash, check delete confirmation, blocked posts, partial success results, and the retry button for failed posts. |
+| **3. AI accounts** | Check two accounts of the same provider, successful/expired authentication, a disabled account still shown in old runs, and a blocked account with a reason. Use the keyboard to change the priority order. Check that when authentication is canceled or an action returns an error, the interface states the next step clearly. |
+| **4. Finalize the operating flow** | Go from **Tạo nội dung** to approval and handoff using the keyboard. Check that forms keep data on error, the approval table has the right version and time zone, mixed results per target, page reload, and reconciliation. Use a screen reader on the flow of opening details, changing task state, and reading form errors. |
 
-Ghi ca kiểm, viewport, trạng thái fixture và bằng chứng bàn phím hoặc ảnh chụp vào hồ sơ nghiệm thu của task Studio.
+Record the test cases, viewports, fixture states, and keyboard evidence or screenshots in the acceptance record of the Studio task.
 
-Đối chiếu tĩnh tại các checkout Studio `e0730bb`, Voice Kit `2b71ae8`, Gateway `7879a6d` và Publisher `ba5ef48`.
+Static cross-check against checkouts of Studio `e0730bb`, Voice Kit `2b71ae8`, Gateway `7879a6d`, and Publisher `ba5ef48`.
 
-## Kiểm tra lại UI trên source ngày 2026-12-21
+## UI recheck on source dated 2026-12-21
 
-S14–S17 đã có trên `main` của Studio. Bản sửa dùng viền focus màu sáng ở menu nền tối. Chrome đạt ở 375, 768, 1440 CSS px và zoom thật 200%. Cây trợ năng hiển thị đúng tên hộp thoại và tên tab. Nghiệm thu bằng trình đọc màn hình và nghiệm thu trên máy đích vẫn mở. [Kết quả Chrome](../../../content-studio-ui/docs/07-implementation/08-evidence/02-s14-local-acceptance.md)
+S14–S17 are on Studio's `main`. The fix uses a light focus outline on the dark-background menu. Chrome passes at 375, 768, and 1440 CSS px and at true 200% zoom. The accessibility tree shows the correct dialog names and tab names. Screen reader acceptance and acceptance on the target machine are still open. [Chrome results](../../../content-studio-ui/docs/07-implementation/08-evidence/02-s14-local-acceptance.md)

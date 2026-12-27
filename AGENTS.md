@@ -1,28 +1,28 @@
-# Hướng dẫn agent cho voice-content-kit
+# Agent guide for voice-content-kit
 
-Đây là repo triển khai kit sinh nội dung và video. Source hiện có để đối chiếu nằm ở hai project đồng cấp.
+This repo implements the content and video generation kit. The existing source to compare against lives in two sibling projects.
 
-| Phần | Đường dẫn từ root repo này |
+| Part | Path from this repo root |
 |---|---|
-| Voice UI gốc, dùng để đối chiếu hình và hành vi | `../create-video-from-md/my-ai-news-video` |
-| Content Studio, nơi gọi kit và giữ kế hoạch chung | `../content-studio-ui` |
+| Original Voice UI, used to compare visuals and behavior | `../create-video-from-md/my-ai-news-video` |
+| Content Studio, which calls the kit and holds the shared plan | `../content-studio-ui` |
 | AI gateway | `../../10-ai-kit/ai-cli-wrapper` |
 
-Đọc theo thứ tự sau trước khi triển khai.
+Read in this order before implementing.
 
-1. [Trạng thái triển khai](docs/07-implementation/02-status.md) và [task còn mở](docs/07-implementation/05-tasks/00-README.md)
-2. [Đặc tả Voice Kit V1](docs/06-specs/01-voice-kit-v1.md) và [chính sách cleanup](docs/06-specs/02-cleanup-policy.md)
-3. [Tổng quan kiến trúc](docs/02-architecture/01-overview.md)
+1. [Implementation status](docs/07-implementation/02-status.md) and [open tasks](docs/07-implementation/05-tasks/00-README.md)
+2. [Voice Kit V1 specification](docs/06-specs/01-voice-kit-v1.md) and [cleanup policy](docs/06-specs/02-cleanup-policy.md)
+3. [Architecture overview](docs/02-architecture/01-overview.md)
 
-Các mốc M0 đến M4 đã nghiệm thu. [Thiết kế portable kit](docs/06-specs/03-portable-kit-design.md), [kế hoạch ban đầu](docs/07-implementation/06-archive/10-portable-kit-plan.md) và [review độc lập](docs/08-reviews/01-2026-12-03-portable-kit-design.md) là hồ sơ để tra lý do thiết kế. Triển khai theo task người dùng giao và kiểm chứng từng module trước khi nối với module kế tiếp.
+Milestones M0 through M4 are accepted. The [portable kit design](docs/06-specs/03-portable-kit-design.md), the [original plan](docs/07-implementation/06-archive/10-portable-kit-plan.md), and the [independent review](docs/08-reviews/01-2026-12-03-portable-kit-design.md) are records for looking up design rationale. Implement the tasks the user assigns and verify each module before connecting it to the next one.
 
-Thực hiện các thay đổi triển khai trong repo này. Dùng các project trong bảng để đọc và đối chiếu. Các thay đổi ở project nguồn, gateway hoặc lịch Orca 17:30 cần có nhiệm vụ riêng hoặc chỉ dẫn rõ trong lượt làm việc. Kiểm thử scheduler bằng store và publisher fixture.
+Make implementation changes in this repo. Use the projects in the table for reading and comparison. Changes to the source project, the gateway, or the 17:30 Orca schedule need their own task or explicit instructions in the current turn. Test the scheduler with a fixture store and publisher.
 
-Nếu checkout nguồn đặt ở chỗ khác, tìm đường dẫn thực trên máy trước khi chạy lệnh. File cấu hình runtime cung cấp URL gateway, path dữ liệu và các công cụ media. Không ghi token hoặc đường dẫn máy cá nhân vào cấu hình mặc định.
+If the source checkout is located elsewhere, find the actual path on the machine before running commands. The runtime configuration file provides the gateway URL, data paths, and media tools. Do not write tokens or personal machine paths into default configuration.
 
-## Kỷ luật cập nhật Plan, Docs và Xác minh
+## Plan, docs, and verification discipline
 
-- **Làm xong mục nào, cập nhật plan & docs ngay trước khi báo xong (không đợi nhắc):** sau mỗi task, đợt tính năng hoặc hạng mục vận hành/hạ tầng, phải cập nhật đồng bộ bảng tiến độ trong plan liên quan (`docs/08-reviews/*`, `docs/07-implementation/05-tasks/*`, và kế hoạch chung ở [`../content-studio-ui/docs/07-implementation/03-task-plan.md`](../content-studio-ui/docs/07-implementation/03-task-plan.md) khi task có phạm vi sửa repo đó), trạng thái triển khai ([`docs/07-implementation/02-status.md`](docs/07-implementation/02-status.md)) và tài liệu đặc tả/cài đặt bị ảnh hưởng (`docs/06-specs/*`, `docs/01-setup/*`, `docs/04-operations/*`), kèm ghi rõ cả các mục tùy chọn chưa làm.
-- **Xác minh trực tiếp trước khi đề xuất hoặc kết luận:** luôn kiểm tra đường dẫn file, biến môi trường, gói cài đặt và trạng thái service thực tế (kể cả trên `anhnq-sv`) thay vì suy đoán; chạy test/smoke tương ứng trước khi commit & push `main`.
-- **Trang tra cứu có test:** khi thêm lệnh CLI, mã lỗi, biến môi trường hoặc khoá config, sửa trang tra cứu tương ứng. `tests/docs-reference.test.mjs` so các danh sách này với code.
-- **Không rò rỉ bí mật:** tuyệt đối không in, ghi log, lưu DB hoặc commit token, API key, OAuth secret hay proxy secret.
+- **After finishing an item, update the plan and docs right away, before reporting it done (without being reminded):** after each task, feature batch, or operations/infrastructure item, update all of the following together: the progress table in the related plan (`docs/08-reviews/*`, `docs/07-implementation/05-tasks/*`, and the shared plan at [`../content-studio-ui/docs/07-implementation/03-task-plan.md`](../content-studio-ui/docs/07-implementation/03-task-plan.md) when the task includes changes to that repo), the implementation status ([`docs/07-implementation/02-status.md`](docs/07-implementation/02-status.md)), and the affected specification/setup docs (`docs/06-specs/*`, `docs/01-setup/*`, `docs/04-operations/*`), and also record any optional items not yet done.
+- **Verify directly before proposing or concluding:** always check actual file paths, environment variables, installed packages, and service state (including on `anhnq-sv`) instead of guessing; run the corresponding tests/smoke checks before you commit and push `main`.
+- **Reference pages are tested:** when you add a CLI command, error code, environment variable, or config key, update the corresponding reference page. `tests/docs-reference.test.mjs` compares these lists with the code.
+- **Do not leak secrets:** never print, log, save to a DB, or commit tokens, API keys, OAuth secrets, or proxy secrets.

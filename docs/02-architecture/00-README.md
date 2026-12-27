@@ -1,5 +1,5 @@
 ---
-title: Kiến trúc Voice Content Kit
+title: Voice Content Kit architecture
 type: reference
 audience: [dev]
 sources:
@@ -9,10 +9,10 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Kiến trúc Voice Content Kit
+# Voice Content Kit architecture
 
-- [Tổng quan](01-overview.md) giải thích các thành phần và ranh giới với Gateway, Studio.
-- [Tính năng](02-features.md) tra 24 lệnh CLI, 4 loại video và Node API.
-- [Luồng dữ liệu](03-data-flow.md) lần từ nguồn và plan tới MP4, rồi tới bước dọn.
-- [Giới hạn](04-limits.md) ghi trần dữ liệu, request, số lần sửa plan và timeout.
-- [Bố cục và hình ảnh khi dựng video](05-video-layout.md) ghi vùng Chibi, nhịp timeline, font và ảnh mẫu.
+- [Overview](01-overview.md) explains the components and the boundaries with the Gateway and Studio.
+- [Features](02-features.md) lists the 24 CLI commands, 4 video types, and the Node API.
+- [Data flow](03-data-flow.md) traces the path from source and plan to MP4, then to cleanup.
+- [Limits](04-limits.md) records data and request ceilings, plan repair attempts, and timeouts.
+- [Video layout and visuals](05-video-layout.md) records the Chibi area, timeline pacing, fonts, and reference images.

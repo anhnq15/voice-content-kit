@@ -1,5 +1,5 @@
 ---
-title: Luồng nguồn, plan và MP4
+title: Source, plan, and MP4 flow
 type: explanation
 audience: [dev]
 sources:
@@ -15,103 +15,103 @@ sources:
 last_verified: 2026-12-26
 ---
 
-# Luồng nguồn, plan và MP4
+# Source, plan, and MP4 flow
 
-## Sinh plan
+## Generate the plan
 
 ```mermaid
 sequenceDiagram
   participant CLI as CLI
   participant Gen as Pipeline generate
   participant Source as SourceService
-  participant Hist as Lịch sử SQLite
+  participant Hist as SQLite history
   participant GW as AI gateway
   participant Store as Artifact store
-  CLI->>Gen: Request và template
-  Gen->>Source: Đọc và chuẩn hóa nguồn
-  Gen->>Hist: Giữ chỗ chống trùng
-  Gen->>Store: Lưu bản chụp nguồn và pack
-  Gen->>GW: Gửi prompt theo profile
-  GW-->>Gen: JSON hoặc SSE
-  Gen->>Store: Commit plan và metadata khi hợp lệ
+  CLI->>Gen: Request and template
+  Gen->>Source: Read and normalize source
+  Gen->>Hist: Reserve for dedup
+  Gen->>Store: Save source and pack snapshot
+  Gen->>GW: Send prompt per profile
+  GW-->>Gen: JSON or SSE
+  Gen->>Store: Commit plan and metadata when valid
 ```
 
-| Bước | Dữ liệu | Trường hợp lỗi | Căn cứ |
+| Step | Data | Failure case | Reference |
 |---|---|---|---|
-| Đọc nguồn | Text, Markdown, file hoặc URL thành văn bản chuẩn hóa. | URL hoặc file ngoài phạm vi cho phép bị từ chối. | [SourceService](../../src/services/source.mjs) |
-| Chống trùng | Khoá gồm nguồn, template, ngôn ngữ và lựa chọn Chibi. | Lượt trùng trả `skipped` và không gọi AI. | [History store](../../src/services/history-store.mjs) |
-| Gọi AI | Prompt theo template và profile; xử lý JSON/SSE. | Mất phản hồi thì run chuyển sang `dispatch_unknown` và kit không chuyển profile. Lỗi đã xác nhận và nằm trong `ai.failoverAllowlist` thì kit thử profile tiếp theo. | [AI adapter](../../src/adapters/ai.mjs) · [Generate](../../src/pipeline/generate.mjs) |
-| Lưu plan | `plan.json`, `script.md` và `metadata.json`. | Schema hoặc asset reference sai sẽ chặn commit plan. | [Artifact store](../../src/services/artifacts.mjs) |
+| Read source | Text, Markdown, file, or URL into normalized text. | A URL or file outside the allowed scope is rejected. | [SourceService](../../src/services/source.mjs) |
+| Dedup | A key made of source, template, language, and Chibi choice. | A duplicate attempt returns `skipped` and does not call the AI. | [History store](../../src/services/history-store.mjs) |
+| Call the AI | Prompt based on template and profile; JSON/SSE handling. | If the response is lost, the run moves to `dispatch_unknown` and the kit does not switch profiles. If the error is confirmed and is in `ai.failoverAllowlist`, the kit tries the next profile. | [AI adapter](../../src/adapters/ai.mjs) · [Generate](../../src/pipeline/generate.mjs) |
+| Save the plan | `plan.json`, `script.md`, and `metadata.json`. | A wrong schema or asset reference blocks the plan commit. | [Artifact store](../../src/services/artifacts.mjs) |
 
-## Dựng video
+## Render the video
 
-Slide, HTML Tour, Frame và Ads đi qua cùng các bước dưới đây, chỉ khác renderer.
+Slide, HTML Tour, Frame, and Ads go through the same steps below; only the renderer differs.
 
 ```mermaid
 sequenceDiagram
   participant CLI as CLI
   participant Video as Pipeline video
   participant Store as Artifact store
-  participant Lock as Khoá máy dựng
+  participant Lock as Render lock
   participant Media as Media services
-  CLI->>Video: Run ID hoặc plan
-  Video->>Store: Kiểm snapshot và checkpoint
-  Video->>Lock: Lấy khoá
+  CLI->>Video: Run ID or plan
+  Video->>Store: Check snapshot and checkpoint
+  Video->>Lock: Acquire lock
   Video->>Media: TTS, timeline, caption, render
-  Media-->>Video: MP4 và kết quả đo
-  Video->>Store: Lưu trạng thái, hash và manifest
-  Video->>Lock: Nhả khoá
+  Media-->>Video: MP4 and measurements
+  Video->>Store: Save state, hash and manifest
+  Video->>Lock: Release lock
 ```
 
-Pipeline đo timing từ WAV đã chuẩn hóa và chỉ dùng lại checkpoint khi dữ liệu còn khớp. Nếu render dở, manifest giữ thông tin resume. Khi media hợp lệ, MP4 được công bố vào output root. [Pipeline video](../../src/pipeline/video.mjs)
+The pipeline measures timing from the normalized WAV and reuses a checkpoint only while the data still matches. If a render is left unfinished, the manifest keeps the information needed to resume. When the media is valid, the MP4 is published to the output root. [Video pipeline](../../src/pipeline/video.mjs)
 
-## Dọn sau khi bàn giao
+## Clean up after handoff
 
-1. Publisher phát hành receipt ghi trạng thái từng đích đăng.
-2. `cleanup` kiểm receipt, ID artifact, hash và khoá đang giữ artifact.
-3. Kit ghi nhật ký, xoá file thuộc run, rồi chuyển run sang `cleaned`.
-4. Lịch sử chống trùng vẫn còn, nên nguồn cũ không bị dựng lại ngoài ý muốn.
+1. Publisher issues a receipt that records the status of each publishing target.
+2. `cleanup` checks the receipt, artifact ID, hashes, and the lock holding the artifact.
+3. The kit writes the journal, deletes the files belonging to the run, then moves the run to `cleaned`.
+4. The dedup history remains, so an old source is not rendered again by accident.
 
-Nếu bị ngắt ở bước 3, lần chạy sau đọc nhật ký và làm tiếp. [Cleanup](../../src/services/cleanup.mjs)
+If step 3 is interrupted, the next invocation reads the journal and continues. [Cleanup](../../src/services/cleanup.mjs)
 
-## Gom tín hiệu xu hướng
+## Collect trend signals
 
-`contentkit trends collect` lấy tín hiệu về các chủ đề đang được quan tâm và ghi thành một gói bằng chứng theo `trend-evidence.v1`. Lệnh không gọi AI Gateway.
+`contentkit trends collect` gathers signals about topics that are currently getting attention and writes them as an evidence bundle following `trend-evidence.v1`. The command does not call the AI Gateway.
 
 ```sh
 contentkit trends collect --config ./contentkit.yaml --trends-config ./trends.json \
   --performance ./performance.json --research-workspace ./research --json --request-id trends-2026-12-26
 ```
 
-File `--trends-config` theo `trend-config.v1`. File này liệt kê quốc gia (`geo`), các mảng nội dung kèm từ khoá gốc và feed, cùng danh sách adapter được chạy. Khi bỏ cờ này, lệnh dùng `trends.geo` và `trends.adapters` trong `contentkit.yaml` và không có mảng nội dung nào, nên 3 adapter cần feed hoặc từ khoá gốc báo `source_not_configured`. File `--performance` theo `topic-performance.v1`. Thư mục `--research-workspace` phải có sẵn.
+The `--trends-config` file follows `trend-config.v1`. It lists the country (`geo`), the content areas with their seed keywords and feeds, and the list of adapters to run. Without this flag, the command uses `trends.geo` and `trends.adapters` in `contentkit.yaml` and has no content areas, so the 3 adapters that need feeds or seed keywords report `source_not_configured`. The `--performance` file follows `topic-performance.v1`. The `--research-workspace` directory must already exist.
 
-| Adapter | Lấy gì | `metric.name` |
+| Adapter | What it collects | `metric.name` |
 |---|---|---|
-| `google-trends-rss` | Từ khoá trong RSS xu hướng tìm kiếm của quốc gia `geo` | `approx_traffic` |
-| `feed-cooccurrence` | Tin trong 72 giờ từ các feed của từng mảng, gộp tin có tiêu đề gần giống, tối đa 30 tin mỗi mảng | `feed_count` |
-| `github-trending` | Repo trên trang GitHub Trending theo ngày và theo tuần, đọc bằng parser của collector `github-trending` | `stars` |
-| `hackernews` | 30 bài đầu của Hacker News | `score` |
-| `autocomplete` | Gợi ý tìm kiếm của Google cho tối đa 10 từ khoá gốc mỗi mảng | `rank` |
-| `youtube-search` | Video đăng trong 7 ngày có nhiều lượt xem, tối đa 2 từ khoá gốc mỗi mảng để giữ quota | `view_count` |
-| `own-performance` | Từng chủ đề trong file `--performance`, `title` là `topicKey` | `views` |
+| `google-trends-rss` | Keywords in the trending searches RSS for the `geo` country | `approx_traffic` |
+| `feed-cooccurrence` | News from the last 72 hours from each area's feeds, merging items with near-identical titles, at most 30 items per area | `feed_count` |
+| `github-trending` | Repos on the daily and weekly GitHub Trending pages, read with the parser of the `github-trending` collector | `stars` |
+| `hackernews` | The top 30 Hacker News posts | `score` |
+| `autocomplete` | Google search suggestions for at most 10 seed keywords per area | `rank` |
+| `youtube-search` | High-view videos posted in the last 7 days, at most 2 seed keywords per area to conserve quota | `view_count` |
+| `own-performance` | Each topic in the `--performance` file; `title` is the `topicKey` | `views` |
 
-Adapter chỉ chạy khi có tên trong danh sách `adapters`. Vì vậy `--performance` chỉ có tác dụng khi danh sách có `own-performance`.
+An adapter runs only when its name is in the `adapters` list. So `--performance` has an effect only when the list includes `own-performance`.
 
-Gói bằng chứng nằm ở `data/trends/<evidenceId>/evidence.json`, trong đó `data` là thư mục cha của `paths.runsDir`. Khi có `--research-workspace`, lệnh chép thêm một bản vào `<workspace>/evidence/<evidenceId>.json`. Với `--json`, `data` gồm `evidenceId`, `evidencePath`, `workspaceEvidencePath`, `signalCounts` và `warnings`.
+The evidence bundle is at `data/trends/<evidenceId>/evidence.json`, where `data` is the parent directory of `paths.runsDir`. With `--research-workspace`, the command also copies it to `<workspace>/evidence/<evidenceId>.json`. With `--json`, `data` contains `evidenceId`, `evidencePath`, `workspaceEvidencePath`, `signalCounts`, and `warnings`.
 
-Một nguồn lỗi không làm lệnh thất bại. Lệnh ghi cảnh báo vào `warnings` với một trong 3 mã:
+One failing source does not fail the command. The command writes a warning to `warnings` with one of 3 codes:
 
-| Mã cảnh báo | Nghĩa | Cách xử lý |
+| Warning code | Meaning | What to do |
 |---|---|---|
-| `source_unavailable` | Không đọc được nguồn do lỗi mạng, lỗi HTTP hoặc địa chỉ bị chặn. | Chạy lại sau với `--request-id` mới. Với feed, mở URL để kiểm. |
-| `source_format_changed` | Nguồn trả nội dung không đúng dạng mà adapter đọc được. | Mở URL nguồn để so. Nếu nguồn đã đổi dạng thì phải sửa adapter. |
-| `source_not_configured` | Thiếu feed, từ khoá gốc, `CONTENTKIT_YOUTUBE_API_KEY` hoặc file `--performance`. | Bổ sung phần còn thiếu, hoặc bỏ adapter khỏi danh sách. |
+| `source_unavailable` | The source could not be read because of a network error, an HTTP error, or a blocked address. | Rerun later with a new `--request-id`. For a feed, open the URL to check it. |
+| `source_format_changed` | The source returned content in a format the adapter cannot read. | Open the source URL and compare. If the source changed its format, the adapter must be fixed. |
+| `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
 
-Khi không adapter nào trả tín hiệu, lệnh trả lỗi `trend_no_signals` và không ghi gói. Gọi lại cùng `--request-id` và cùng tham số sau một lần thành công thì lệnh trả gói cũ mà không gọi mạng. Feed và GitHub chỉ được đọc từ địa chỉ IP công khai, mỗi phản hồi tối đa 2 MB và 15 giây.
+When no adapter returns a signal, the command returns the `trend_no_signals` error and writes no bundle. Calling again with the same `--request-id` and the same arguments after a successful run returns the old bundle without any network calls. Feeds and GitHub are read only from public IP addresses, with a limit of 2 MB and 15 seconds per response.
 
-## Phân tích xu hướng
+## Analyze trends
 
-`contentkit trends analyze` biến một gói bằng chứng thành báo cáo xu hướng. Agent chạy trong workspace nghiên cứu trên máy Gateway, đọc skill `trend-research` và file `evidence/<evidenceId>.json`, rồi trả về một object JSON.
+`contentkit trends analyze` turns an evidence bundle into a trend report. An agent runs in a research workspace on the Gateway machine, reads the `trend-research` skill and the `evidence/<evidenceId>.json` file, then returns one JSON object.
 
 ```sh
 contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
@@ -119,23 +119,23 @@ contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
   --research-workspace ./trend-research --json --request-id analyze-2026-12-26
 ```
 
-1. Lệnh đọc gói bằng chứng tại `data/trends/<evidenceId>/evidence.json`. Có `--research-workspace` thì lệnh kiểm luôn bản chép của gói và skill trong workspace.
-2. Lệnh dựng prompt ngắn hơn 12.000 ký tự. Prompt nêu tên skill, đường dẫn gói trong workspace, danh sách ghim và chặn, cùng `topicKey` và nhãn của báo cáo trước. Nội dung gói không nằm trong prompt. Khi danh sách quá dài, prompt bỏ bớt phần cuối, còn ghim và chặn vẫn được áp lại lên câu trả lời.
-3. Lệnh gửi `POST /v1/runs` với `policy: "research"` và `output_schema`. Profile được chọn và chuyển dự phòng theo `ai.order`, `ai.strategy` và `ai.failoverAllowlist` như khi sinh nội dung. Profile `chat-completions` bị bỏ qua vì không có workspace. Mọi profile `ai-cli-wrapper` dùng cho lệnh này, kể cả profile dự phòng, phải trỏ tới workspace nghiên cứu. Khi có `--ai-account-policy`, tài khoản, provider, model và workspace lấy theo policy.
-4. Lệnh cắt phần văn bản quá dài của agent, kiểm câu trả lời, áp ghim và chặn, rồi ghi `data/trends/reports/<trendReportId>.json`.
+1. The command reads the evidence bundle at `data/trends/<evidenceId>/evidence.json`. With `--research-workspace`, it also checks the bundle copy and the skill in the workspace.
+2. The command builds a prompt shorter than 12,000 characters. The prompt names the skill, the path of the bundle in the workspace, the pin and block lists, and the `topicKey` values and labels of the previous report. The bundle content is not in the prompt. When the lists are too long, the prompt drops the tail, and pins and blocks are still applied to the answer.
+3. The command sends `POST /v1/runs` with `policy: "research"` and `output_schema`. Profiles are selected and failed over according to `ai.order`, `ai.strategy`, and `ai.failoverAllowlist`, as when generating content. `chat-completions` profiles are skipped because they have no workspace. Every `ai-cli-wrapper` profile used for this command, including fallback profiles, must point to the research workspace. With `--ai-account-policy`, the account, provider, model, and workspace come from the policy.
+4. The command truncates overlong text from the agent, checks the answer, applies pins and blocks, then writes `data/trends/reports/<trendReportId>.json`.
 
-Báo cáo còn hiệu lực trong `trends.validityHours` giờ. `trends show` và `trends list` đọc các file trong `data/trends/reports/`.
+A report stays valid for `trends.validityHours` hours. `trends show` and `trends list` read the files in `data/trends/reports/`.
 
-Câu trả lời sai được tính như lỗi `invalid_plan`: nếu còn profile dự phòng thì lệnh chuyển sang profile đó, còn không thì trả `trend_report_invalid`. Gọi lại cùng `--request-id` sau một lỗi đã xác nhận sẽ mở lượt chạy mới. Lượt hết giờ hoặc không rõ kết quả thì được giữ nguyên theo cùng quy tắc với `generate`. Quy tắc này nằm ở [`src/services/attempts.mjs`](../../src/services/attempts.mjs).
+A wrong answer counts as an `invalid_plan` error: if a fallback profile remains, the command switches to it, otherwise it returns `trend_report_invalid`. Calling again with the same `--request-id` after a confirmed error opens a new attempt. A timed-out attempt or one with unknown outcome is kept as is, following the same rule as `generate`. The rule is in [`src/services/attempts.mjs`](../../src/services/attempts.mjs).
 
-Phần bị cắt gồm cảnh báo (tối đa 10, `code` 64 ký tự, `message` 300), góc khai thác (5 mục, mỗi mục 200), tiêu đề bằng chứng (300) và `source` (100). Khi có cắt, báo cáo thêm cảnh báo `report_text_truncated`.
+The truncated parts are warnings (at most 10, `code` 64 characters, `message` 300), angles (5 items, 200 each), evidence titles (300), and `source` (100). When anything is truncated, the report adds the `report_text_truncated` warning.
 
-Khi lượt `research` mất phản hồi, lệnh hỏi lại Gateway mỗi `trends.recoveryPollSeconds` giây tới khi lượt kết thúc hoặc quá `timeoutSeconds` của profile, rồi trả `reconcile_pending` nếu vẫn chưa rõ.
+When a `research` attempt loses its response, the command asks the Gateway again every `trends.recoveryPollSeconds` seconds until the attempt ends or the profile's `timeoutSeconds` has passed, then returns `reconcile_pending` if the outcome is still unknown.
 
-`latest` bỏ qua file báo cáo hỏng trong `data/trends/reports/`.
+`latest` skips corrupt report files in `data/trends/reports/`.
 
-Gateway chỉ giữ câu trả lời của lượt `research`. Lượt đã hạ xuống `read_only` mà mất phản hồi thì không lấy lại được qua `GET /v1/attempts/{id}`.
+The Gateway keeps the answers of `research` attempts only. An attempt that was downgraded to `read_only` and lost its response cannot be retrieved with `GET /v1/attempts/{id}`.
 
-## Dùng báo cáo khi cào và viết kịch bản
+## Use the report when collecting and writing scripts
 
-Báo cáo xu hướng được dùng ở hai chỗ, cả hai đều không gọi thêm AI. `collect` với `sortOrder: trend_score` chấm từng bài bằng từ khoá của các chủ đề rồi xếp trước khi cắt `--limit`. Phép chấm nằm ở [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` thêm từ khoá và góc khai thác của một chủ đề vào prompt sinh kịch bản. Quy tắc đầy đủ nằm ở [đặc tả V22](../06-specs/01-voice-kit-v1.md#v22--xếp-hạng-bài-theo-xu-hướng).
+The trend report is used in two places, and neither makes an additional AI call. `collect` with `sortOrder: trend_score` scores each post with the topics' keywords, then sorts before cutting to `--limit`. The scoring is in [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` adds one topic's keywords and angles to the script generation prompt. The full rules are in the [V22 specification](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend).

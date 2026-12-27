@@ -1,5 +1,5 @@
 ---
-title: Thiết kế tách Voice UI thành bộ sinh nội dung có thể cài độc lập
+title: Design for splitting Voice UI into a standalone installable content generator
 type: reference
 audience: [dev]
 sources:
@@ -9,87 +9,87 @@ sources:
 last_verified: 2026-12-14
 ---
 
-# Thiết kế tách Voice UI thành bộ sinh nội dung có thể cài độc lập
+# Design for splitting Voice UI into a standalone installable content generator
 
-## Kiến trúc đề xuất
+## Proposed architecture
 
-Tạo repo Git độc lập `voice-content-kit` bên cạnh `create-video-from-md` và `ai-cli-wrapper`. Repo mới cung cấp package Node.js, CLI `contentkit`, API nội bộ cho UI và toàn bộ pipeline từ nguồn tới MP4. `ai-cli-wrapper` là package Python đã có, chạy các AI CLI trên máy đặt gateway. Hai package phân phối riêng và giao tiếp qua HTTP. Người dùng có thể cài cả hai cùng máy hoặc trỏ package Node.js sang gateway ở máy khác. Giọng đọc, phụ đề, Remotion và các công cụ media chạy trên máy cài `voice-content-kit`.
+Create a standalone Git repo `voice-content-kit` next to `create-video-from-md` and `ai-cli-wrapper`. The new repo provides a Node.js package, the `contentkit` CLI, an internal API for the UI, and the whole pipeline from source to MP4. `ai-cli-wrapper` is an existing Python package that runs the AI CLIs on the machine hosting the gateway. The two packages are distributed separately and communicate over HTTP. Users can install both on the same machine or point the Node.js package at a gateway on another machine. Voice-over, captions, Remotion, and the media tools run on the machine where `voice-content-kit` is installed.
 
 ```mermaid
 flowchart LR
-    U[CLI hoặc Voice UI] --> P[Pipeline của voice-content-kit]
-    S[URL, chủ đề, văn bản hoặc file] --> P
-    T[Template pack của người dùng] --> P
-    P -->|Prompt và dữ liệu nguồn qua HTTP| A[ai-cli-wrapper hoặc gateway tương thích]
-    A -->|Văn bản AI| P
-    P --> V[VieNeu hoặc TTS được cấu hình]
-    P --> R[Remotion hoặc renderer Frame]
-    P --> O[Script, metadata, phụ đề và MP4]
+    U[CLI or Voice UI] --> P[voice-content-kit pipeline]
+    S[URL, topic, text, or file] --> P
+    T[User's template pack] --> P
+    P -->|Prompt and source data over HTTP| A[ai-cli-wrapper or compatible gateway]
+    A -->|AI text| P
+    P --> V[VieNeu or configured TTS]
+    P --> R[Remotion or Frame renderer]
+    P --> O[Script, metadata, captions, and MP4]
 ```
 
-CLI và Voice UI gọi cùng một hàm `runContent()`. UI có thể chọn nguồn, template, ngôn ngữ, giọng và xem tiến độ. Luồng CLI hoạt động khi UI, Edge và scheduler đăng bài đều tắt. Có thể chạy `generate` để lấy nội dung, `render` để xuất video từ plan có sẵn hoặc `run` để chạy từ nguồn tới MP4.
+The CLI and Voice UI call the same `runContent()` function. The UI can select the source, template, language, and voice, and view progress. The CLI flow works when the UI, Edge, and the publishing scheduler are all off. You can run `generate` to produce content, `render` to export video from an existing plan, or `run` to go from source to MP4.
 
-## Đối chiếu với code hiện tại
+## Comparison with the current code
 
-| Phần | Code hiện tại | Hệ quả khi đóng gói |
+| Area | Current code | Packaging consequence |
 |---|---|---|
-| Nhập liệu | `POST /pipeline` trong `voice-ui.mjs` lưu `input.txt`, gọi `gen-pipeline.mjs`. `src/voice/content-source.mjs` có reader URL, kiểm tra URL public, Firecrawl tùy chọn và fallback HTML/RSS. | Dùng lại reader nhưng đưa lựa chọn nguồn, giới hạn và kết quả chuẩn hóa ra khỏi HTTP route. |
-| Gọi AI | `src/voice/call-ai.mjs` nhận chuỗi lệnh CLI, phân tích cú pháp rồi gửi `/v1/chat/completions`, truyền model và ngữ cảnh qua `X-Project`. Một số lệnh rơi về CLI local. | Cần hợp đồng gọi AI có kiểu dữ liệu rõ và adapter cho từng giao thức. CLI local phục vụ tương thích hiện tại. |
-| Prompt và mẫu | Slide đọc prompt dưới `prompts/`. Frame đọc `templates/frame/<id>/template.json`, mẫu HTML và assets. Tour tạo HTML hoặc nhận HTML theo đường dẫn riêng. | Chuẩn hóa manifest, tách prompt, ví dụ và renderer. Có bộ chuyển cho template Frame hiện có. |
-| Giọng | `voice-config.mjs` mặc định VieNeu, Python trỏ vào thư mục cá nhân. `gen-voice.mjs` dùng preset hoặc ref audio, có concat, chuẩn hóa và cache. `scripts/vieneu-infer-batch.py` nhận JSONL và xuất WAV. | Giữ xử lý giọng hiện có ở adapter, truyền cấu hình đã resolve vào từng job và cung cấp môi trường Python riêng trên máy đích. |
-| Phụ đề | `sub.mjs` dùng Whisper.cpp cho tiếng Việt. Luồng legacy audio tiếng Anh tạo caption tiếng Việt xấp xỉ theo mốc đoạn. | Tách ngôn ngữ nội dung, giọng đọc và phụ đề. Công bố rõ phụ đề theo từ hay xấp xỉ theo đoạn. |
-| Render | Slide, Tour, Ads đăng ký composition từ manifest dùng chung trong `src/Root.tsx`. `gen-pipeline.mjs` đồng bộ manifest để mở Studio cho các mode đó. Frame dùng `render-frame.mjs`, Playwright và FFmpeg để xuất MP4. | Bổ sung lệnh xuất MP4 headless cho Remotion từ props của từng run. Frame là renderer khác sau cùng một interface. |
-| Dữ liệu | Nội dung dưới `public/contents/`, video dưới `out/`, cache và một số manifest phụ thuộc `cwd`. Scheduler dùng danh sách MP4 và metadata hiện tại. | Tách vùng dữ liệu khỏi package cài đặt. Nếu tích hợp lại scheduler, export MP4 và sidecar qua adapter tương thích. |
+| Input | `POST /pipeline` in `voice-ui.mjs` saves `input.txt` and calls `gen-pipeline.mjs`. `src/voice/content-source.mjs` has a URL reader, public URL checks, optional Firecrawl, and an HTML/RSS fallback. | Reuse the reader but move source selection, limits, and normalized results out of the HTTP route. |
+| AI calls | `src/voice/call-ai.mjs` takes a CLI command string, parses it, then sends `/v1/chat/completions`, passing model and context through `X-Project`. Some commands fall back to a local CLI. | Needs a typed AI call contract and an adapter per protocol. The local CLI serves current compatibility. |
+| Prompts and templates | Slide reads prompts under `prompts/`. Frame reads `templates/frame/<id>/template.json`, HTML samples, and assets. Tour generates HTML or takes HTML through a separate path. | Standardize the manifest and separate prompt, examples, and renderer. Provide a converter for existing Frame templates. |
+| Voice | `voice-config.mjs` defaults to VieNeu, with Python pointing into a personal directory. `gen-voice.mjs` uses a preset or reference audio, with concat, normalization, and caching. `scripts/vieneu-infer-batch.py` takes JSONL and outputs WAV. | Keep the existing voice processing in the adapter, pass the resolved configuration into each job, and provide a separate Python environment on the target machine. |
+| Captions | `sub.mjs` uses Whisper.cpp for Vietnamese. The legacy English audio flow creates approximate Vietnamese captions based on segment marks. | Separate content language, voice-over, and captions. State clearly whether captions are per word or approximate per segment. |
+| Render | Slide, Tour, and Ads register compositions from a shared manifest in `src/Root.tsx`. `gen-pipeline.mjs` syncs the manifest to open Studio for those modes. Frame uses `render-frame.mjs`, Playwright, and FFmpeg to export MP4. | Add a headless MP4 export command for Remotion from each run's props. Frame is a different renderer behind the same interface. |
+| Data | Content under `public/contents/`, video under `out/`, cache and some manifests depend on `cwd`. The scheduler uses the current MP4 list and metadata. | Separate the data area from the installed package. If the scheduler is reintegrated, export MP4 and sidecars through a compatible adapter. |
 
-## Skeleton repo độc lập
+## Standalone repo skeleton
 
 ```text
-voice-content-kit/                # repo mới, ngang cấp với hai project đang dùng
-  package.json                    # bin, exports và allowlist cho npm pack
+voice-content-kit/                # new repo, sibling of the two projects in use
+  package.json                    # bin, exports, and allowlist for npm pack
   src/
-    app/                          # lắp service, CLI, HTTP/UI local
-    contracts/                    # schema, artifact, lỗi và event dùng chung
+    app/                          # service wiring, CLI, local HTTP/UI
+    contracts/                    # shared schemas, artifacts, errors, and events
     config/                       # precedence, path resolution, diagnostics
     pipeline/                     # orchestration, checkpoint, resume
     services/
-      source/                     # text, topic, file, URL public
+      source/                     # text, topic, file, public URL
       template/                   # manifest, registry, template validation
-      generation/                 # ghép prompt, gọi AI, kiểm tra plan
-      voice/                      # TTS, WAV theo đoạn, concat và timing
-      captions/                   # Whisper, caption theo đoạn, disabled
-      render/                     # Remotion headless, Frame khi migrate
-      artifacts/                  # run store, kiểm tra và xuất artifact
-    adapters/                     # AI transports, subprocess, media và legacy export
-  runtime/                        # VieNeu helper, Remotion entry point và compositions
-  templates/                      # template mẫu có quyền phân phối
-  tests/                          # tests theo service, contract, e2e và cài từ tarball
-  fixtures/                       # nguồn, phản hồi gateway, audio và plan thử nghiệm
+      generation/                 # prompt assembly, AI calls, plan validation
+      voice/                      # TTS, per-segment WAV, concat, and timing
+      captions/                   # Whisper, per-segment captions, disabled
+      render/                     # headless Remotion, Frame after migration
+      artifacts/                  # run store, artifact checks and export
+    adapters/                     # AI transports, subprocess, media, and legacy export
+  runtime/                        # VieNeu helper, Remotion entry point, and compositions
+  templates/                      # sample templates cleared for distribution
+  tests/                          # tests by service, contract, e2e, and tarball install
+  fixtures/                       # sources, gateway responses, audio, and test plans
 ai-cli-wrapper/
-  src/ai_cli_wrapper/             # giữ service, CLI, runner và kit hiện tại
-  tests/                          # thêm contract cho workload dài nếu spike yêu cầu
+  src/ai_cli_wrapper/             # keep the current service, CLI, runner, and kit
+  tests/                          # add contracts for long workloads if the spike requires it
 ```
 
-Thư mục `runtime/` chứa mã và asset đi kèm phiên bản package. Project tự đóng gói được mà không cần checkout `create-video-from-md`, kể cả khi chạy sinh giọng và render. Setup trên máy đích cung cấp Python, VieNeu/model, Chromium và FFmpeg theo phiên bản đã nghiệm thu. Voice profile, model path và thư mục cache có thể thay bằng config.
+The `runtime/` directory holds code and assets that ship with the package version. The project packages itself without needing a `create-video-from-md` checkout, including when it runs voice generation and rendering. Setup on the target machine provides Python, VieNeu/model, Chromium, and FFmpeg at the accepted versions. The voice profile, model path, and cache directory can be replaced through config.
 
-## Ranh giới module service
+## Service module boundaries
 
-Thiết kế theo modular monolith. Các service chạy trong cùng ứng dụng Node.js, có thể gọi và kiểm thử riêng. Gateway AI là ranh giới HTTP. VieNeu, Whisper và công cụ render được gọi qua adapter subprocess hoặc API thư viện theo engine. CLI và UI dùng chung composition root để lắp service, nên mỗi máy chỉ cần cấu hình dependency một lần.
+The design is a modular monolith. Services run in the same Node.js application and can be called and tested separately. The AI Gateway is an HTTP boundary. VieNeu, Whisper, and the render tools are called through subprocess adapters or library APIs depending on the engine. The CLI and UI share a composition root to wire the services, so each machine configures dependencies only once.
 
-| Service | Nhận | Trả | Kiểm chứng độc lập |
+| Service | Takes | Returns | Independent verification |
 |---|---|---|---|
-| `SourceService` | Đặc tả nguồn và root cho phép | `SourceSnapshot` có provenance | URL fixture, text, file và redirect |
-| `TemplateService` | Template ID hoặc thư mục | `ResolvedTemplate` đã kiểm tra | Manifest, renderer capability và asset path |
-| `GenerationService` | Nguồn, template và AI profile | `ContentPlan`, script, metadata | Fake gateway trước, contract thật sau |
-| `VoiceService` | Đoạn lời đọc và voice profile | WAV, timing đã đo | Fixture plan qua VieNeu với preset và ref |
-| `CaptionService` | Audio, timing và caption profile | Cue có ngôn ngữ và độ chính xác timing | Đối chiếu cue với WAV fixture |
-| `RenderService` | Plan, audio, cue, renderer profile | MP4 và thông số đã kiểm tra | Render từ fixture local, xác nhận bằng `ffprobe` |
-| `ArtifactService` | Run ID, kết quả và trạng thái stage | Manifest, checkpoint, bản export | Ghi atomic, resume và hai run đồng thời |
+| `SourceService` | Source specification and allowed roots | `SourceSnapshot` with provenance | URL fixture, text, file, and redirect |
+| `TemplateService` | Template ID or directory | Validated `ResolvedTemplate` | Manifest, renderer capability, and asset path |
+| `GenerationService` | Source, template, and AI profile | `ContentPlan`, script, metadata | Fake gateway first, real contract later |
+| `VoiceService` | Narration segments and voice profile | WAV, measured timing | Fixture plan through VieNeu with preset and ref |
+| `CaptionService` | Audio, timing, and caption profile | Cues with language and timing accuracy | Compare cues with the WAV fixture |
+| `RenderService` | Plan, audio, cues, renderer profile | MP4 and verified parameters | Render from a local fixture, confirm with `ffprobe` |
+| `ArtifactService` | Run ID, results, and stage status | Manifest, checkpoint, export copy | Atomic writes, resume, and two concurrent runs |
 
-`pipeline` sở hữu thứ tự stage, hủy, retry và resume. Mỗi service xử lý một công việc, nhận cấu hình và adapter qua tham số. Service dùng các hợp đồng chung để trao đổi và có thể được gọi với fixture đầu vào mà không cần chạy các stage trước. Chỉ `app/` chọn implementation theo cấu hình máy. Các dependency cài trên host và tài nguyên runtime phải được mô tả, pin phiên bản và kiểm tra bằng `doctor`.
+`pipeline` owns stage order, cancellation, retry, and resume. Each service handles one job and receives configuration and adapters as parameters. Services exchange data through shared contracts and can be called with fixture inputs without running earlier stages. Only `app/` chooses implementations based on machine configuration. Host-installed dependencies and runtime resources must be described, version-pinned, and checked by `doctor`.
 
-## Cấu hình và đường dẫn
+## Configuration and paths
 
-Ví dụ cấu hình mục tiêu trên máy đích. Tên lệnh và khóa dưới đây là contract đề xuất.
+Target configuration example on the destination machine. The command and key names below are the proposed contract.
 
 ```yaml
 schemaVersion: 1
@@ -134,13 +134,13 @@ tts:
 captions: { mode: word, language: vi }
 ```
 
-- Giá trị mặc định của package → template → cấu hình project → tùy chọn cho run. Env cung cấp token và các override hạ tầng có tên cụ thể. Giá trị hiệu lực được ghi vào manifest sau khi loại khóa bí mật.
-- Path trong config tương đối theo thư mục chứa config. Path trong template tương đối theo template pack. Path đối số CLI tương đối theo thư mục gọi lệnh. Hỗ trợ absolute path do operator cấu hình. UI/API chỉ dùng các ID và root đã được cấu hình.
-- Giữ đuôi URL khi gateway nằm sau reverse proxy, chuẩn hóa dấu `/`, ghép endpoint đúng một lần và báo lỗi rõ nếu URL, transport hoặc credential sai. Có thể thay `baseUrl` cùng giao thức hoặc đổi `ai.active` khi giao thức khác. URL bài viết và URL gateway có cấu hình riêng.
-- `tts.voice` nhận `model-default`, `preset` với `name`, hoặc `reference` với `audioPath`. Hai nhánh đầu chạy khi máy không có file ref. VieNeu enroll một audio ref mỗi batch và không nhận `textPath` trong adapter V1. Engine khác chỉ nhận transcript nếu contract của engine khai báo hỗ trợ. Audio ref theo run ghi đè profile. Không đem file ref vào tarball hoặc gửi sang gateway.
-- `language` của nội dung, `narration.language` và `captions.language` là lựa chọn độc lập. Gói đầu tiên xác nhận tiếng Việt bằng VieNeu. Tiếng Anh được mở khi profile được kiểm thử, có thể dùng engine khác. `word` chỉ bật khi có aligner phù hợp. `segment` xuất timing theo đoạn đã đo, kể cả trường hợp caption dịch. Kết hợp chưa hỗ trợ phải báo lỗi trước khi gọi AI.
+- Package defaults → template → project configuration → per-run options. Env supplies tokens and specifically named infrastructure overrides. Effective values are written to the manifest after secret keys are removed.
+- Paths in config are relative to the directory containing the config. Paths in a template are relative to the template pack. Paths in CLI arguments are relative to the directory the command is called from. Operator-configured absolute paths are supported. The UI/API uses only configured IDs and roots.
+- Keep the URL suffix when the gateway sits behind a reverse proxy, normalize `/`, append the endpoint exactly once, and report a clear error if the URL, transport, or credential is wrong. You can change `baseUrl` within the same protocol, or change `ai.active` when the protocol differs. Article URLs and gateway URLs are configured separately.
+- `tts.voice` accepts `model-default`, `preset` with `name`, or `reference` with `audioPath`. The first two branches work on a machine without a reference file. VieNeu enrolls one reference audio per batch and does not accept `textPath` in the V1 adapter. Other engines accept a transcript only if the engine's contract declares support. A per-run reference audio overrides the profile. Do not put the reference file in the tarball or send it to the gateway.
+- The content `language`, `narration.language`, and `captions.language` are independent choices. The first package confirms Vietnamese with VieNeu. English opens up once a profile has been tested, possibly with a different engine. `word` is enabled only when a suitable aligner exists. `segment` outputs measured per-segment timing, including for translated captions. Unsupported combinations must fail before the AI is called.
 
-## Template do người dùng cung cấp
+## User-provided templates
 
 ```text
 templates/editorial-vertical/
@@ -164,44 +164,44 @@ renderer: { kind: remotion, composition: editorial-slides, width: 1080, height: 
 assetsDir: assets
 ```
 
-`contentkit templates check --path ./templates/editorial-vertical` xác thực manifest, nội dung ví dụ, asset và renderer đã đăng ký. CLI có thể dùng `--template <id>` từ các thư mục cấu hình hoặc `--template-path <dir>` để chạy một template được đưa trực tiếp. Prompt chứa hướng dẫn nội dung, cấu trúc đầu ra và mục tiêu. Ví dụ ảnh hưởng cách viết và hình thức, còn nguồn của run cung cấp dữ kiện. Một template nội dung khác có thể dùng `content/v1` để xuất script, tiêu đề, mô tả, hashtag mà không cần TTS hay render. Bộ template đầu tiên cho phép thay prompt, ví dụ, màu, typography, bố cục đã hỗ trợ và asset. Template HTML Frame và plugin renderer có executable code là các bước tích hợp riêng. Asset của template phải nằm trong pack sau khi resolve symlink. Chế độ UI giới hạn template theo các root đã cấu hình. URL nguồn và output AI được coi là dữ liệu, không dùng để quyết định lệnh shell hoặc đường dẫn ghi file.
+`contentkit templates check --path ./templates/editorial-vertical` validates the manifest, example content, assets, and registered renderer. The CLI can use `--template <id>` from the configured directories or `--template-path <dir>` to run a template passed in directly. The prompt holds content guidelines, output structure, and goals. Examples shape writing style and form, while the run's source provides the facts. A different content template can use `content/v1` to output script, title, description, and hashtags without TTS or rendering. The first set of templates allows replacing prompt, examples, colors, typography, supported layouts, and assets. Frame HTML templates and renderer plugins with executable code are separate integration steps. Template assets must be inside the pack after symlinks are resolved. UI mode limits templates to the configured roots. Source URLs and AI output are treated as data and are not used to decide shell commands or file write paths.
 
-`slide-plan/v1` có `schemaVersion`, ngôn ngữ, metadata và danh sách scene có thứ tự. Mỗi scene có ID ổn định, lời đọc, dữ liệu layout theo union của renderer và các `assetId` lấy từ catalog đã xác thực. Chốt schema máy đọc và fixture hợp lệ ở M0. Khi resolve pack, từ chối trùng `id@version` giữa các root và ghi bản sao manifest, prompt, example, font và asset đã resolve kèm hash. Resume dùng đúng snapshot đó. Một pack đã sửa được chọn ở run mới. Với Frame, adapter resolve `assetTemplate` thành dependency đã khai báo và chụp tài nguyên theo cùng quy tắc.
+`slide-plan/v1` has `schemaVersion`, language, metadata, and an ordered scene list. Each scene has a stable ID, narration, layout data following the renderer's union, and `assetId` values taken from a validated catalog. Finalize the machine-readable schema and valid fixtures in M0. When resolving a pack, reject duplicate `id@version` across roots and record copies of the resolved manifest, prompt, examples, fonts, and assets with their hashes. Resume uses that exact snapshot. An edited pack is picked up by a new run. For Frame, the adapter resolves `assetTemplate` into a declared dependency and snapshots the resources under the same rules.
 
-## Hợp đồng giữa hai package
+## Contract between the two packages
 
-`generate({ prompt, profile, signal, onDelta }) → { text, requestId }` là biên transport. Builder ghép prompt, schema, dữ liệu nguồn và ví dụ vào payload đã đo kích thước. AI trả nội dung cho bộ kiểm tra schema bên Node.js. Gateway chỉ cần nhận văn bản qua mạng, kể cả khi nguồn là file local của máy sinh video.
+`generate({ prompt, profile, signal, onDelta }) → { text, requestId }` is the transport boundary. The builder assembles the prompt, schema, source data, and examples into a size-measured payload. The AI returns content to the schema validator on the Node.js side. The gateway only needs to receive text over the network, even when the source is a local file on the video machine.
 
-| Transport | Gửi | Nhận |
+| Transport | Sends | Receives |
 |---|---|---|
-| `ai-cli-wrapper` | `POST /v1/runs` với `workspace_id`, `provider`, `prompt`, `stream`, `agent` tùy chọn. Bearer token theo quyền workspace/provider. | JSON `{run_id,provider,text}` hoặc SSE `run.started`, `text.delta`, `run.completed`, `error`. Chỉ ghi kết quả hoàn chỉnh sau event kết thúc. Model được cấu hình tại provider bên wrapper. |
-| `chat-completions` | `POST /v1/chat/completions` với `model`, `messages` và header tương thích của gateway cũ. | Nội dung completion và sự kiện stream theo adapter gateway cũ. Giữ hành vi kết thúc stream đặc thù ở adapter này. |
+| `ai-cli-wrapper` | `POST /v1/runs` with `workspace_id`, `provider`, `prompt`, `stream`, optional `agent`. Bearer token scoped to workspace/provider. | JSON `{run_id,provider,text}` or SSE `run.started`, `text.delta`, `run.completed`, `error`. Write the result only once it is complete, after the terminal event. The model is configured at the provider on the wrapper side. |
+| `chat-completions` | `POST /v1/chat/completions` with `model`, `messages`, and the old gateway's compatibility header. | Completion content and stream events per the old gateway adapter. Keep the stream termination behavior specific to it in this adapter. |
 
-Wrapper hiện giới hạn prompt 12.000 ký tự, stdout theo ngưỡng 2.000.000 byte, timeout mặc định 120 giây và cấu hình được đến 1.800 giây, parallel mặc định 2. Đo từng template bằng fixture thật trước khi chốt gói. Nếu vượt giới hạn, ưu tiên tách stage hoặc rút gọn phần được phép theo budget minh bạch. Wrapper bind loopback. Với gateway ở máy khác, dùng reverse proxy có TLS và xác thực hoặc tunnel trong mạng riêng, giữ path prefix và tắt buffering/retry POST ở proxy. Đặt timeout kết nối, timeout nhàn rỗi của stream và tổng deadline đủ rõ ở client, proxy và provider. `doctor` và `/health` xác minh điều kiện cục bộ. Một request có xác thực từ máy video mới xác minh được quyền provider/workspace và đường truyền thực tế. Token chỉ nằm phía CLI/server.
+The wrapper currently limits the prompt to 12,000 characters, stdout to a 2,000,000-byte threshold, default timeout to 120 seconds (configurable up to 1,800 seconds), and default parallelism to 2. Measure each template with real fixtures before finalizing the package. If a limit is exceeded, prefer splitting stages or trimming the parts that may be trimmed under a transparent budget. The wrapper binds to loopback. For a gateway on another machine, use a reverse proxy with TLS and authentication or a tunnel in a private network, keep the path prefix, and turn off buffering/POST retry at the proxy. Set clear connect timeout, stream idle timeout, and total deadline at the client, proxy, and provider. `doctor` and `/health` verify local conditions. Only an authenticated request from the video machine verifies provider/workspace permissions and the actual network path. Tokens stay on the CLI/server side only.
 
-Mất phản hồi AI. Pipeline ghi attempt trước khi gửi. JSON chỉ cấp `run_id` khi có kết quả. SSE cấp ID qua `run.started` và chỉ được commit plan sau `run.completed` và schema pass. `429` của JSON và `error: busy` của SSE là trường hợp wrapper báo chưa chạy provider. Khi kết nối đứt và chưa thể chứng minh request chưa tới gateway, kể cả trước `run.started`, ghi `dispatch_unknown`, giữ ID nếu đã có và chặn `resume` tự gửi lại. Wrapper hiện chưa có tra cứu kết quả hoặc idempotency. Người dùng xác nhận gửi lại qua lựa chọn rõ ràng, và lần gửi mới có attempt riêng. Tự động nối lại cần cả tra cứu trạng thái lẫn idempotency ở wrapper. Legacy giữ quy tắc nhận kết quả riêng của adapter.
+Lost AI responses. The pipeline records the attempt before sending. JSON provides `run_id` only when there is a result. SSE provides the ID through `run.started`, and the plan may be committed only after `run.completed` and a schema pass. JSON `429` and SSE `error: busy` are the cases where the wrapper reports that the provider was not run. When the connection drops and it cannot yet be proven that the request never reached the gateway, including before `run.started`, record `dispatch_unknown`, keep the ID if there is one, and block `resume` from resending on its own. The wrapper has no result lookup or idempotency yet. The user confirms a resend through an explicit option, and the new send gets its own attempt. Automatic reconnection needs both status lookup and idempotency in the wrapper. Legacy keeps the adapter's own rules for receiving results.
 
-Với job từ Studio, `--ai-account-policy` có thể mang `provider`, `workspaceId`, `model` tùy chọn và cặp `strategy`/`accountIds` tùy chọn. Voice Kit lấy kết nối từ profile Wrapper đang hoạt động rồi ghi snapshot cấu hình đã chọn vào run. Lựa chọn theo lượt được chuyển thành `workspace_id`, `provider`, `model` và chính sách tài khoản trong API Gateway. Lượt dùng cấu hình YAML và policy cũ theo `profileId` tiếp tục được hỗ trợ.
+For jobs from Studio, `--ai-account-policy` can carry `provider`, `workspaceId`, an optional `model`, and an optional `strategy`/`accountIds` pair. Voice Kit takes the connection from the active Wrapper profile and writes a snapshot of the selected configuration into the run. The per-job choice is converted to `workspace_id`, `provider`, `model`, and the account policy in the Gateway API. Jobs that use the YAML configuration and the old policy by `profileId` remain supported.
 
-Hợp đồng danh sách tài khoản nhận `targets` có `accountId`, `provider` và model. Khi Studio đã chọn tài khoản theo cursor xoay vòng, Voice Kit ghim target đó như chế độ mặc định. Với danh sách ưu tiên, từng target tạo một candidate riêng, kể cả khi chung provider. Replay đối chiếu bằng candidate và Gateway attempt để tránh gửi lại khi trạng thái chưa xác định.
+The account list contract accepts `targets` with `accountId`, `provider`, and model. When Studio has selected an account by the rotation cursor, Voice Kit pins that target as the default mode. With a priority list, each target creates its own candidate, even when providers are the same. Replay matches by candidate and Gateway attempt to avoid resending while the status is undetermined.
 
-## Stage, run và artifact
+## Stages, runs, and artifacts
 
-1. Resolve source. `topic` là chủ đề do người dùng đưa, `text` là nội dung tự nhập, `file` đọc `.txt`/`.md`, `url` lấy nội dung từ bài viết public. Lưu nguồn đã chuẩn hóa và provenance gồm URL cuối, tiêu đề nguồn, thời điểm lấy và hash. Chủ đề không có URL tự động chỉ sinh từ dữ liệu đã cung cấp. Tra cứu bổ sung là capability riêng của source adapter.
-2. Generate and validate. Chọn template/version, tạo prompt, gọi AI, kiểm tra plan theo schema, lưu `plan.json`, `script.md` và `metadata.json`. Giữ mapping tiêu đề, mô tả và hashtag để có thể xuất `title*.md` theo format cũ.
-3. Narrate and caption. Ghép và xử lý WAV rồi đo timing từ WAV cuối sau khi concat và đổi tempo. `timing.json` gắn scene ID với khoảng thời gian trên track cuối. Cue phụ đề phải có thứ tự và nằm trong WAV cuối. Cache gồm phiên bản engine/model, hash ref, lời đọc và tham số giọng. Đổi giọng vô hiệu hóa voice/caption/render. Chế độ `disabled` giữ timing mà không cần Whisper.
-4. Render and export. Remotion headless có entry point và composition ID ổn định, nhận plan đã validate, `timing.json`, WAV, cue khi bật phụ đề và catalog asset theo run. Manifest template quyết định `width`, `height`, `fps` trong phạm vi renderer công bố. Giá trị không hỗ trợ, timing thiếu hoặc asset bắt buộc thiếu làm render cuối thất bại. Tính số frame trước khi render theo timing đã đo và policy intro, outro, khoảng nghỉ; đóng gói entry point độc lập với manifest generated của Studio. Hai run dùng asset trùng tên có đường dẫn riêng. Gate M2 đo sai lệch timeline và track bằng `ffprobe`, với mục tiêu tối đa một frame sau khi tính padding encoder.
+1. Resolve source. `topic` is a topic supplied by the user, `text` is user-entered content, `file` reads `.txt`/`.md`, `url` takes content from a public article. Store the normalized source and provenance including final URL, source title, fetch time, and hash. A topic without a URL automatically generates only from the supplied data. Additional lookup is a separate source adapter capability.
+2. Generate and validate. Select template/version, build the prompt, call the AI, validate the plan against the schema, and save `plan.json`, `script.md`, and `metadata.json`. Keep the title, description, and hashtag mapping so `title*.md` can be exported in the old format.
+3. Narrate and caption. Assemble and process the WAV, then measure timing from the final WAV after concat and tempo change. `timing.json` maps scene IDs to time ranges on the final track. Caption cues must be ordered and fall within the final WAV. The cache covers engine/model version, ref hash, narration, and voice parameters. Changing the voice invalidates voice/caption/render. `disabled` mode keeps timing without needing Whisper.
+4. Render and export. Headless Remotion has a stable entry point and composition ID and takes the validated plan, `timing.json`, WAV, cues when captions are on, and a per-run asset catalog. The template manifest sets `width`, `height`, and `fps` within the range the renderer declares. Unsupported values, missing timing, or missing required assets fail the final render. Compute the frame count before rendering from measured timing and the intro, outro, and pause policy; package the entry point independently of Studio's generated manifest. Two runs using assets with the same name have separate paths. The M2 gate measures timeline and track deviation with `ffprobe`, with a target of at most one frame after accounting for encoder padding.
 
-Mỗi run có `runs/<runId>/run.json`, nguồn/plan, audio/caption, render tạm và log riêng. `ArtifactService` sở hữu commit atomic, lock qua process theo run, khóa theo cache key và đích export. Ghi file tạm, kiểm tra nội dung rồi publish vào cùng filesystem. Lease ghi định danh tiến trình và cơ chế nhận biết owner còn sống. Chỉ thu hồi khi xác minh owner đã chết, sau đó kiểm tra hoặc dọn staging; tuổi lock không đủ để thu hồi. `resume` dùng snapshot nguồn/template đã ghi và tiếp tục từ checkpoint hợp lệ theo chính sách AI ở trên. Một rerun chủ động có thể đổi nguồn, style hoặc giọng. Chỉ tái sử dụng checkpoint có hash đầu vào khớp.
+Each run has its own `runs/<runId>/run.json`, source/plan, audio/captions, temporary render, and log. `ArtifactService` owns atomic commit, per-run cross-process locking, and locks by cache key and export destination. Write a temporary file, check the content, then publish it into the same filesystem. The lease records the process identity and a way to tell whether the owner is still alive. Reclaim it only after verifying the owner is dead, then check or clean up staging; lock age is not enough to reclaim it. `resume` uses the recorded source/template snapshot and continues from a valid checkpoint under the AI policy above. A deliberate rerun can change source, style, or voice. Reuse only checkpoints whose input hashes match.
 
-## Bàn giao MP4 cho scheduler ở M4
+## MP4 handoff to the scheduler in M4
 
-Dùng định danh artifact ổn định từ manifest đã xác thực, gồm hash MP4 và metadata. Export lưu reservation theo workspace đích và artifact, giữ cùng basename, legacy slug và mtime khi chạy lại. Cấp basename và lookup slug riêng theo render, tương thích quy ước loại và hậu tố ngôn ngữ của loader cũ. Từ chối xung đột với file hoặc metadata khác, kể cả khi file đích có job đang chờ hoặc cần xác minh. Trong cùng lock đích, kiểm tra `title*.md` bằng lookup legacy theo đúng mtime MP4 dự kiến. Ghi metadata trước, sau đó đổi tên MP4 từ staging cùng filesystem vào `out/`. Nếu chết sau rename và trước commit, lần chạy sau đối chiếu hash với reservation rồi ghi nhận file đang có, giữ nguyên mtime. Chỉ bật thủ công theo workspace sau kiểm thử với store và publisher riêng.
+Use a stable artifact identifier from the validated manifest, including the MP4 hash and metadata. Export stores a reservation by destination workspace and artifact, and keeps the same basename, legacy slug, and mtime on reruns. Issue a separate basename and lookup slug per render, compatible with the old loader's type and language suffix conventions. Reject conflicts with other files or metadata, including when the destination file has a job pending or awaiting verification. Within the same destination lock, check `title*.md` with the legacy lookup against the exact expected MP4 mtime. Write metadata first, then rename the MP4 from staging on the same filesystem into `out/`. If the process dies after the rename and before the commit, the next run compares the hash with the reservation and records the existing file, keeping its mtime. Enable only manually per workspace, after testing with a separate store and publisher.
 
-## Ranh giới bản cài đầu
+## Scope of the first release
 
-- Mốc đầu hỗ trợ tạo script/metadata hoặc MP4 dọc từ CLI bằng template Slide, với `vi`, VieNeu CPU, preset/ref và tùy chọn phụ đề. Người dùng thử trên cả URL, text và template tự tạo.
-- Voice UI hiện tại chuyển dần sang gọi core. Sau đó chuyển template Frame, Tour, Ads và các nhánh render chuyên biệt. Giữ các route, định dạng dữ liệu và scheduler hiện tại hoạt động trong giai đoạn chuyển đổi. Phần đăng bài là tích hợp tùy chọn trên workspace đang dùng, với bàn giao artifact rõ ràng.
-- `ai-cli-wrapper` đã có `pyproject.toml`, `uv.lock` và kit tarball. Package video hiện `private: true`, `UNLICENSED`, và chưa có CLI đóng gói. Bản phân phối nội bộ chỉ mang runtime, template và asset đã kiểm kê. File ref giọng, credential, models đã tải, MP4 và dữ liệu cá nhân nằm ở host vận hành.
+- The first milestone supports creating script/metadata or vertical MP4 from the CLI with a Slide template, with `vi`, VieNeu CPU, preset/ref, and optional captions. Users try it on URLs, text, and their own templates.
+- The current Voice UI gradually moves to calling the core. Then migrate the Frame, Tour, and Ads templates and the specialized render branches. Keep the existing routes, data formats, and scheduler working during the transition. Publishing is an optional integration on the workspace in use, with an explicit artifact handoff.
+- `ai-cli-wrapper` already has `pyproject.toml`, `uv.lock`, and a kit tarball. The video package is currently `private: true`, `UNLICENSED`, and has no packaged CLI. The internal distribution carries only inventoried runtime, templates, and assets. Voice reference files, credentials, downloaded models, MP4s, and personal data stay on the operating host.
 
-Kế hoạch triển khai, kiểm thử và mốc nghiệm thu nằm trong [portable-content-kit-plan.md](../07-implementation/06-archive/10-portable-kit-plan.md).
+The implementation, testing, and acceptance milestone plan is in [portable-content-kit-plan.md](../07-implementation/06-archive/10-portable-kit-plan.md).

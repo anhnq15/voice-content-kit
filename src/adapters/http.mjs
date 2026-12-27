@@ -1,3 +1,7 @@
+import http from 'node:http';
+import https from 'node:https';
+import { Readable } from 'node:stream';
+
 export async function* responseChunks(body, limit) {
   if (!body) return;
   let bytes = 0;
@@ -33,4 +37,41 @@ export async function untilAborted(promise, signal) {
   } finally {
     signal.removeEventListener('abort', abort);
   }
+}
+
+// Node's built-in fetch (undici) caps headersTimeout/bodyTimeout at 300s.
+// Long-running non-streaming Gateway runs (>240s wait) use node:http/https so only `signal` governs the deadline.
+export function requestWithoutHeaderTimeout(url, { method = 'POST', headers = {}, body = '', signal } = {}) {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  const target = new URL(url);
+  const transport = target.protocol === 'https:' ? https : target.protocol === 'http:' ? http : null;
+  if (!transport) return Promise.reject(new TypeError(`Unsupported protocol: ${target.protocol}`));
+  const payload = Buffer.from(body, 'utf8');
+  return new Promise((resolve, reject) => {
+    const req = transport.request(target, {
+      method,
+      headers: { ...headers, 'Content-Length': String(payload.byteLength) },
+      signal,
+      timeout: 0,
+    }, (res) => {
+      const responseHeaders = new Headers();
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (Array.isArray(value)) {
+          for (const item of value) responseHeaders.append(key, item);
+        } else if (value !== undefined) {
+          responseHeaders.set(key, value);
+        }
+      }
+      const status = res.statusCode ?? 0;
+      resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        headers: responseHeaders,
+        body: Readable.toWeb(res),
+      });
+    });
+    req.setTimeout(0);
+    req.on('error', reject);
+    req.end(payload);
+  });
 }

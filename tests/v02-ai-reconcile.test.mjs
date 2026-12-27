@@ -613,3 +613,63 @@ test('V02 legacy transport compatibility: chat-completions omits G02 headers and
   await assert.rejects(app.resume(runId), /resend-unknown/);
   assert.equal(calls.length, 1, 'regular resume on legacy dispatch_unknown must not auto-retry');
 });
+
+test('Workspace timeout follows the selected project with an HTTP grace period', async () => {
+  const { workspaceWaitSeconds } = await import('../src/adapters/ai.mjs');
+  const profile = { workspaceId: 'content-generation', baseUrl: 'http://localhost', timeoutSeconds: 150 };
+  const lookup = async (url, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    const workspaceId = new URL(url).searchParams.get('workspaceId');
+    return Response.json({ schemaVersion: 1, workspaceId, timeoutSeconds: workspaceId === 'other' ? 240 : 600 });
+  };
+  assert.equal(await workspaceWaitSeconds(lookup, profile), 660);
+  assert.equal(await workspaceWaitSeconds(lookup, { ...profile, workspaceId: 'other' }), 300);
+  assert.equal(await workspaceWaitSeconds(async () => new Response(null, { status: 404 }), profile), 150);
+  assert.equal(await workspaceWaitSeconds(async () => Response.json({
+    schemaVersion: 1, workspaceId: 'other', timeoutSeconds: 900,
+  }), profile), 150);
+});
+
+test('requestWithoutHeaderTimeout handles JSON, non-redirect, and AbortSignal', async () => {
+  const http = await import('node:http');
+  const { readResponse, requestWithoutHeaderTimeout } = await import('../src/adapters/http.mjs');
+  const server = http.createServer((req, res) => {
+    if (req.url === '/redirect') {
+      res.writeHead(302, { Location: '/ok' });
+      return res.end();
+    }
+    if (req.url === '/slow') {
+      return; // intentionally hang until aborted
+    }
+    const chunks = [];
+    req.on('data', chunk => chunks.push(chunk));
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, echo: Buffer.concat(chunks).toString('utf8') }));
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const res = await requestWithoutHeaderTimeout(`${base}/ok`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"x":1}',
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(await readResponse(res.body, 4096)), { ok: true, echo: '{"x":1}' });
+
+    const redir = await requestWithoutHeaderTimeout(`${base}/redirect`, { method: 'POST', body: '' });
+    assert.equal(redir.ok, false);
+    assert.equal(redir.status, 302);
+    await redir.body.cancel();
+
+    await assert.rejects(
+      requestWithoutHeaderTimeout(`${base}/slow`, { method: 'POST', body: '', signal: AbortSignal.timeout(80) }),
+      err => err?.name === 'TimeoutError' || err?.name === 'AbortError',
+    );
+  } finally {
+    server.close();
+  }
+});

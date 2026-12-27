@@ -31,6 +31,7 @@ The first table summarizes capabilities. The "Task log" section records each tas
 
 | Milestone or capability | Status | Evidence and scope |
 |---|---|---|
+| Per-workspace Gateway timeout and long-wait HTTP transport | Verified locally | `workspaceWaitSeconds` reads `/v1/workspaces/timeout` when `CONTENTKIT_WORKSPACE_TIMEOUT=1` (+60s grace) and falls back to the local profile. Requests waiting >240s use `node:http`/`node:https` (`requestWithoutHeaderTimeout`) to avoid undici's 300s `headersTimeout`. Verified in `tests/v02-ai-reconcile.test.mjs` (207 fast tests pass). Not yet deployed to `anhnq-sv`. |
 | GitHub Trending with uploaded Chibi | Verified locally | CLI, dedup, V08 and docs tests passed (26). Live render pending. |
 | M0: baseline | Evidence recorded | [Snapshot, contract, and fixtures](07-milestones/01-m0-baseline.md). |
 | M1: content | Core verified | [M1 acceptance](07-milestones/02-m1-core.md) records the schema, Gateway, and CLI. |

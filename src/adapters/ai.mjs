@@ -1,4 +1,4 @@
-import { deadline, readResponse, responseChunks } from './http.mjs';
+import { deadline, readResponse, requestWithoutHeaderTimeout, responseChunks } from './http.mjs';
 
 const MAX_WIRE_BYTES = 12_000_000;
 const MAX_TEXT_BYTES = 2_000_000;
@@ -120,16 +120,40 @@ function normalizeGatewayAttempt(data, fallback = {}) {
   };
 }
 
+// Older Gateways do not advertise a workspace deadline. Keep the local profile in that case.
+export async function workspaceWaitSeconds(fetchFn, profile, token, signal) {
+  const url = `${profile.baseUrl}/v1/workspaces/timeout?workspaceId=${encodeURIComponent(profile.workspaceId)}`;
+  try {
+    const response = await fetchFn(url, {
+      method: 'GET', redirect: 'error', signal: deadline(signal, 3000),
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    if (response.ok) {
+      const data = JSON.parse(await readResponse(response.body, 4096));
+      if (data.schemaVersion === 1 && data.workspaceId === profile.workspaceId &&
+          Number.isInteger(data.timeoutSeconds) && data.timeoutSeconds >= 1 && data.timeoutSeconds <= 1800) {
+        return data.timeoutSeconds + 60;
+      }
+    } else await response.body?.cancel();
+  } catch {
+    signal?.throwIfAborted();
+  }
+  return profile.timeoutSeconds;
+}
+
 export function createGateway(fetchFn = fetch) {
   async function generate({
     prompt, profile, token, signal, onDelta, onStarted, attemptId, correlationId, policy, outputSchema,
   }) {
     signal?.throwIfAborted();
     const wrapper = profile.transport === 'ai-cli-wrapper';
+    const waitSeconds = wrapper && policy !== 'research' && process.env.CONTENTKIT_WORKSPACE_TIMEOUT === '1'
+      ? await workspaceWaitSeconds(fetchFn, profile, token, signal) : profile.timeoutSeconds;
+    const waitMs = Math.ceil(waitSeconds * 1000);
     const controller = new AbortController();
     const requestSignal = deadline(signal
       ? AbortSignal.any([signal, controller.signal])
-      : controller.signal, Math.ceil(profile.timeoutSeconds * 1000));
+      : controller.signal, waitMs);
     const endpoint = wrapper ? 'v1/runs' : 'v1/chat/completions';
     const accountPolicy = wrapper ? profile.accountPolicy : undefined;
     if (accountPolicy && !attemptId) throw new Error('Gateway account policy requires an attempt ID');
@@ -186,7 +210,8 @@ export function createGateway(fetchFn = fetch) {
     }
 
     try {
-      const response = await fetchFn(`${profile.baseUrl}/${endpoint}`, {
+      const send = fetchFn === fetch && waitMs > 240_000 ? requestWithoutHeaderTimeout : fetchFn;
+      const response = await send(`${profile.baseUrl}/${endpoint}`, {
         method: 'POST', redirect: 'manual', headers, body: JSON.stringify(body), signal: requestSignal,
       });
       if (!response.ok) {

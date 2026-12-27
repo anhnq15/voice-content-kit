@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { stringify } from 'yaml';
@@ -16,6 +16,15 @@ import { slideLayouts } from '../src/contracts/slide-styles.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan } from '../src/services/generation.mjs';
 import { attachGeneratedTour, tourThemeFor } from '../src/services/media/generated-tour.mjs';
+
+// CI splits this file over three jobs (TEST_SHARD=1..3); the slowest test has job 1 to itself.
+// Without TEST_SHARD every test runs.
+const shard = Number(process.env.TEST_SHARD || 0);
+let count = 0;
+function test(name, ...rest) {
+  const mine = name.startsWith('slide with Chibi') ? 1 : 2 + (count++ % 2);
+  if (!shard || shard === mine) nodeTest(name, ...rest);
+}
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
@@ -551,7 +560,9 @@ test("legacyToPlan('slide') leaves no unmapped field and keeps role, motion, wor
 const slideFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
 const slideGolden = fileURLToPath(new URL('../fixtures/visual-golden/slide/mattpocock-skills/', import.meta.url));
 
-test('repo-card slide mattpocock-skills matches the content above the overlays in 8 legacy frames', { timeout: 1_800_000 }, async (t) => {
+// The frames were captured on macOS and take minutes to render, so CI leaves them to `npm test`.
+const goldenSkip = process.env.CI ? 'legacy golden frames run locally with npm test' : false;
+test('repo-card slide mattpocock-skills matches the content above the overlays in 8 legacy frames', { timeout: 1_800_000, skip: goldenSkip }, async (t) => {
   const { legacyToPlan } = await import('../scripts/legacy-config-to-plan.mjs');
   const { renderSlidePlan } = await import('./support/slide-render.mjs');
   const { evenSceneSeconds } = await import('./support/tour-render.mjs');

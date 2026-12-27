@@ -17,7 +17,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
    npm ci
    npm test
    ```
-   CI splits the suite in two: `npm run test:fast` always runs, and `npm run test:render` runs only when code, templates, tests, or dependencies change.
+   CI splits the suite in two: `npm run test:fast` always runs, and `npm run test:render` runs only when code, templates, render tests, or dependencies change, one job per file. The legacy golden frame tests are skipped in CI, so run `npm test` locally after touching the renderers.
    If your change touches packaging, templates, or `runtime/`, also run:
    ```sh
    npm run test:pack

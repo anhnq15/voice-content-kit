@@ -150,7 +150,7 @@ scripts/    # Packaging, server setup, and acceptance
 |---|---|
 | `npm test` | Contracts, timing, recovery, contention between processes, and parity between reference docs and code |
 | `npm run test:fast` | The tests that do not render video; CI runs them on every Pull Request |
-| `npm run test:render` | The render tests; CI runs them when code, templates, tests, or dependencies change |
+| `npm run test:render` | The render tests; CI runs one job per file when code, templates, render tests, or dependencies change. The legacy golden frame tests run only outside CI |
 | `npm run test:pack` | A tarball install with a fresh npm cache, run outside the repo against a read-only package, with the fixture provider called exactly once |
 
 ## Contributing

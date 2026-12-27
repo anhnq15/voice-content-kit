@@ -669,6 +669,7 @@ test('tour with Chibi keeps y<1536 like the page without Chibi, points at the me
     assert.ok(patchLevel(two, middle) < 0.005, 'no arrow toward a hidden element');
     // Scene 3 names square-1 of tile 1, which is off-frame there: no arrow, and tile 3 shows unchanged.
     assert.ok(patchLevel(three, middle) < 0.005, 'no arrow toward an element outside the frame');
-    closeRgb(rgbAt(three, 540, 960, 1080), tileColors[2], 20);
-    closeRgb(rgbAt(two, 540, 960, 1080), tileColors[1], 20);
+    // Inside the square but clear of its centred label: glyph edges differ between platforms.
+    closeRgb(rgbAt(three, 420, 840, 1080), tileColors[2], 20);
+    closeRgb(rgbAt(two, 420, 840, 1080), tileColors[1], 20);
   });

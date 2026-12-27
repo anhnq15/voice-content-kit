@@ -13,6 +13,7 @@ The code for the tasks below is merged into `main`. Each task still has at least
 
 | Task | Remaining work |
 |---|---|
+| GitHub Trending with uploaded Chibi | Local repo-tour fixture passed. Verify with Studio after release. Keep existing reservations. |
 | [Restore the video look of the original Voice UI and sync Chibi](02-ui-parity-and-chibi.md) | Render through the real Studio per step 3 of Task 5.1. Merged at `78a0b2e`. |
 | [Extend video templates to match the original Voice UI](01-video-template-parity.md) | Trial-render the new Slide options on `anhnq-sv` and through the real Studio. |
 | [V17. Content versions for Content Studio](03-V17.md) | Verified with fixtures and merged at `1e298ba`. No results recorded on the target machine yet. |

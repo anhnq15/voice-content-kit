@@ -89,3 +89,7 @@ Before calling AI, `generate` and `run` reserve the source in `data/state/histor
 - `--rerender --rerender-reason 'Lý do'` (`Lý do` means a reason) allows a deliberate re-creation and keeps a link to the previous version.
 
 Look up the history with `contentkit history --config ./contentkit.yaml --limit 20 --json`.
+
+## GitHub Trending with an uploaded Chibi profile
+
+For a video using an uploaded profile, pass the same JSON file to collection and rendering. Use `collect --collector github-trending --only-new --template repo-tour --chibi true --chibi-profile ./profile.json` with the same workflow scope and dedup policy as the run. The profile hash participates in the reservation lookup. A held source is skipped before fetching its README. Draft generation omits the file.

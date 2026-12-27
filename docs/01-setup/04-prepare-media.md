@@ -374,3 +374,7 @@ contentkit resume --config ./contentkit.yaml --run-id RUN_ID --json
 ```
 
 The `render --plan` command also accepts a legacy Ads config (`ads.config.json`) through the `mapLegacyAdsPlan` adapter. Any image path outside the snapshot, network URL, wrong file type, or schema error stops at the `preflight` stage before VieNeu/Chromium runs, and no manifest is published. A completed artifact is probed with `ffprobe`, and the kit writes a `publish-meta/v1` sidecar and a V1 manifest that matches both SHA-256 hashes of the MP4 and the sidecar.
+
+## GitHub Trending with an uploaded Chibi profile
+
+For a video using an uploaded profile, pass the same JSON file to collection and rendering. Use `collect --collector github-trending --only-new --template repo-tour --chibi true --chibi-profile ./profile.json` with the same workflow scope and dedup policy as the run. The profile hash participates in the reservation lookup. A held source is skipped before fetching its README. Draft generation omits the file.

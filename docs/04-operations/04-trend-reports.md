@@ -27,7 +27,7 @@ contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
   --previous-report latest --research-workspace ./trend-research --json --request-id analyze-2026-12-26
 ```
 
-`--research-workspace` checks the evidence bundle and the skill in the workspace before calling the Gateway. The command can wait up to the profile's `timeoutSeconds`.
+`--research-workspace` checks the evidence bundle and the skill in the workspace before calling the Gateway. Optional flags `--research-mode <preferred|required|evidence_only>` and `--timeout-seconds <120..1800>` override the config defaults for a single run (`evidence_only` skips web search and calls the Gateway in `read_only` mode without a downgrade warning). To check whether the installed skill copies match the current kit before running, use `contentkit trends check-skill --workspace ./trend-research --json`. The command can wait up to `--timeout-seconds` (or the profile's `timeoutSeconds`).
 
 3. Read the result.
 

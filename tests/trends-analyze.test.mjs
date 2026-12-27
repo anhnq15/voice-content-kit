@@ -717,3 +717,43 @@ test('V21-M the skill allows read commands and explains warnings, dropped topics
   assert.match(skill, /`droppedOffNiche` is/);
   assert.match(await read('references/scoring.md'), /\| Independent sources \|/);
 });
+
+test('V21-N researchMode evidence_only, timeoutSeconds, check-skill and supportsTrendOptions', async (t) => {
+  const { root, config, store } = await setup(t);
+  const ws = join(root, 'ws-check');
+  await mkdir(ws, { recursive: true });
+
+  const before = JSON.parse((await promisify(execFile)(
+    process.execPath, [cliPath, 'trends', 'check-skill', '--workspace', ws, '--json'], { cwd: root },
+  )).stdout);
+  assert.equal(before.ok, true);
+  assert.equal(before.data.ready, false);
+  assert.equal(before.data.stalePaths.length, 2);
+
+  await installSkill(config, { workspace: ws });
+  const after = JSON.parse((await promisify(execFile)(
+    process.execPath, [cliPath, 'trends', 'check-skill', '--workspace', ws, '--json'], { cwd: root },
+  )).stdout);
+  assert.equal(after.ok, true);
+  assert.equal(after.data.ready, true);
+  assert.deepEqual(after.data.stalePaths, []);
+
+  const profiles = JSON.parse((await promisify(execFile)(
+    process.execPath, [cliPath, 'ai-profiles', '--json'], { cwd: root },
+  )).stdout);
+  assert.equal(profiles.ok, true);
+  assert.equal(profiles.data.supportsTrendOptions, true);
+
+  const gateway = fakeGateway(() => answer());
+  const data = await run(config, gateway, {
+    requestId: 'req-evidence-only',
+    researchMode: 'evidence_only',
+    timeoutSeconds: 960,
+  });
+  assert.equal(gateway.posts.length, 1);
+  assert.equal(gateway.posts[0].body.policy, 'read_only');
+  assert.equal(data.researchMode, 'evidence_only');
+  assert.deepEqual(data.warnings, []);
+  const saved = await readReport(data.trendReportId, store);
+  assert.equal(saved.researchMode, 'evidence_only');
+});

@@ -267,7 +267,14 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     ? await readInput(config, options.overrides, 'trend-overrides/v1', '--overrides')
     : undefined;
   const items = overrides?.items ?? [];
-  const { aiAccountPolicy } = options;
+  const { aiAccountPolicy, researchMode, timeoutSeconds } = options;
+  if (researchMode !== undefined && !['preferred', 'required', 'evidence_only'].includes(researchMode)) {
+    throw new CliError('invalid_arguments', '--research-mode must be preferred, required, or evidence_only', { exitCode: 2 });
+  }
+  if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 120 || timeoutSeconds > 1800)) {
+    throw new CliError('invalid_arguments', '--timeout-seconds must be an integer between 120 and 1800', { exitCode: 2 });
+  }
+  const effectiveResearchMode = researchMode ?? config.trends.research;
   const selected = aiAccountPolicy && resolveAiAccountProfiles(config, aiAccountPolicy);
   const gateway = createGateway(dependencies.fetch);
   const reconcile = config.aiRouting.reconcile;
@@ -280,6 +287,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       overridesDigest: overrides && computePayloadDigest('trend-overrides', overrides),
       previousReport: options.previousReport,
       ...(aiAccountPolicy && { aiAccountPolicy }),
+      ...(researchMode !== undefined && { researchMode }),
+      ...(timeoutSeconds !== undefined && { timeoutSeconds }),
     },
     correlationId,
     signal,
@@ -316,7 +325,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     if (options.researchWorkspace) await assertWorkspaceReady(config, options.researchWorkspace, evidenceId);
 
     let candidates = (selected ?? await selectAiCandidates(config, signal))
-      .filter((item) => item.transport === 'ai-cli-wrapper');
+      .filter((item) => item.transport === 'ai-cli-wrapper')
+      .map((item) => (timeoutSeconds !== undefined ? { ...item, timeoutSeconds } : item));
     if (!candidates.length) {
       throw new CliError('trend_research_unsupported', 'Trend analysis needs an ai-cli-wrapper profile', { exitCode: 3 });
     }
@@ -367,7 +377,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
             provider: profile.provider,
             ...(policy === 'read_only' && { researchMode: 'evidence_only' }),
           },
-          warnings: policy === 'read_only' ? [{ code: DOWNGRADED }] : [],
+          warnings: policy === 'read_only' && effectiveResearchMode !== 'evidence_only' ? [{ code: DOWNGRADED }] : [],
         }), items, previous);
       } catch (error) {
         if (error instanceof CliError) throw error;
@@ -376,10 +386,13 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     };
 
     const research = async (profile) => {
+      if (effectiveResearchMode === 'evidence_only') {
+        return attempt(profile, 'read_only');
+      }
       try {
         return await attempt(profile, 'research');
       } catch (error) {
-        if (error.code !== 'research_unsupported' || config.trends.research === 'required') throw error;
+        if (error.code !== 'research_unsupported' || effectiveResearchMode === 'required') throw error;
         return attempt(profile, 'read_only');
       }
     };

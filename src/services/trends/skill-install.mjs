@@ -66,6 +66,19 @@ export async function staleSkillCopies(workspace, digest) {
   return stale;
 }
 
+/** Check whether a workspace already has the current skill copies installed. */
+export async function checkWorkspaceSkill(config, { workspace }) {
+  const root = await resolveWorkspace(config, workspace, '--workspace');
+  const expected = digestOf(await readSkill(SOURCE));
+  const stalePaths = await staleSkillCopies(root, expected);
+  return {
+    workspace: root,
+    ready: stalePaths.length === 0,
+    stalePaths,
+    digest: expected,
+  };
+}
+
 /** `null` when the skill was never installed from this configuration. */
 export async function checkSkillInstalls(config) {
   const workspaces = await installedWorkspaces(config);

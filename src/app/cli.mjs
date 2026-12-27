@@ -4,7 +4,7 @@ import { createSourceService } from '../services/source.mjs';
 import { collectTrends } from '../pipeline/trends-collect.mjs';
 import { analyzeTrends } from '../pipeline/trends-analyze.mjs';
 import { listReports, readReport } from '../services/trends/report-store.mjs';
-import { installSkill } from '../services/trends/skill-install.mjs';
+import { checkWorkspaceSkill, installSkill } from '../services/trends/skill-install.mjs';
 import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -300,15 +300,16 @@ async function main([command, ...args], ctx) {
       collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
-        'research-workspace': string,
+        'research-workspace': string, 'research-mode': string, 'timeout-seconds': string,
         ...v1TrackedOptions,
       },
       show: { id: string, latest: boolean, ...v1CommonOptions },
       list: { limit: string, ...v1CommonOptions },
       'install-skill': { workspace: string, ...v1CommonOptions },
+      'check-skill': { workspace: string, ...v1CommonOptions },
     };
     if (!Object.hasOwn(definitions, action)) {
-      throw new CliError('invalid_arguments', 'Expected trends collect, analyze, show, list or install-skill', { exitCode: 2 });
+      throw new CliError('invalid_arguments', 'Expected trends collect, analyze, show, list, install-skill or check-skill', { exitCode: 2 });
     }
     const values = options(flags, { ...configOption, ...definitions[action] });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
@@ -331,15 +332,25 @@ async function main([command, ...args], ctx) {
       return { items: await listReports({ ...store, ...(values.limit && { limit: Number(values.limit) }) }) };
     }
     if (action === 'install-skill') return installSkill(config, { workspace: required(values, 'workspace') });
+    if (action === 'check-skill') return checkWorkspaceSkill(config, { workspace: required(values, 'workspace') });
     const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
     const common = { requestId: ctx.requestId, correlationId, onEvent: emit ? (stage) => emit(stage) : undefined };
     if (action === 'analyze') {
+      let timeoutSeconds;
+      if (values['timeout-seconds'] !== undefined) {
+        if (!/^\d{1,4}$/.test(values['timeout-seconds'])) {
+          throw new CliError('invalid_arguments', '--timeout-seconds must be an integer between 120 and 1800', { exitCode: 2 });
+        }
+        timeoutSeconds = Number(values['timeout-seconds']);
+      }
       return analyzeTrends(config, {
         ...common,
         evidenceId: required(values, 'evidence-id'),
         overrides: values.overrides,
         previousReport: values['previous-report'],
         researchWorkspace: values['research-workspace'],
+        researchMode: values['research-mode'],
+        timeoutSeconds,
         aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
       });
     }
@@ -540,6 +551,7 @@ async function main([command, ...args], ctx) {
     profiles: listAiAccountProfiles(config),
     supportsStudioRouting: config.ai.transport === 'ai-cli-wrapper',
     supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
+    supportsTrendOptions: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 

@@ -1198,7 +1198,9 @@ test('repo-frame generates in legacy repo mode: GitHub hook prompt, intro HTML c
 });
 
 const frameGolden = fileURLToPath(new URL('../fixtures/visual-golden/frame/mattpocock-skills/', import.meta.url));
-test('repo-frame mattpocock-skills matches the 8 legacy golden frames at 1080x1920', { timeout: 1_800_000 }, async (t) => {
+// The frames were captured on macOS and take minutes to render, so CI leaves them to `npm test`.
+const goldenSkip = process.env.CI ? 'legacy golden frames run locally with npm test' : false;
+test('repo-frame mattpocock-skills matches the 8 legacy golden frames at 1080x1920', { timeout: 1_800_000, skip: goldenSkip }, async (t) => {
   const { renderSlidePlan } = await import('./support/slide-render.mjs');
   const { evenSceneSeconds } = await import('./support/tour-render.mjs');
   const { assertMatchesGolden } = await import('./support/visual.mjs');

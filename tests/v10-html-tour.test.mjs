@@ -572,7 +572,9 @@ export async function legacyTourFixture() {
   return { config, html, camera, snapshot, sceneSeconds: evenSceneSeconds(config.segments.map(({ id }) => id)) };
 }
 
-test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x1920', { timeout: 1_800_000 }, async (t) => {
+// The frames were captured on macOS and take minutes to render, so CI leaves them to `npm test`.
+const goldenSkip = process.env.CI ? 'legacy golden frames run locally with npm test' : false;
+test('repo-tour mattpocock-skills matches the 12 legacy golden frames at 1080x1920', { timeout: 1_800_000, skip: goldenSkip }, async (t) => {
   const { html, camera, snapshot, sceneSeconds } = await legacyTourFixture();
   const result = await renderGeneratedTour(t, { html, plan: camera, sceneSeconds, template: 'repo-tour', snapshot });
   assert.equal(result.code, 0, JSON.stringify(result.output) + result.stderr);

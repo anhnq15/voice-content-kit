@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       render: ${{ steps.diff.outputs.render }}
+      files: ${{ steps.matrix.outputs.files }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,11 +37,15 @@ jobs:
           # Without a usable base (manual run, new branch, force push), run the render tests.
           render=true
           if [ -n "$BASE" ] && files=$(git diff --name-only "$BASE" HEAD); then
-            if ! grep -qE '^(src|runtime|templates|tests|fixtures)/|^package(-lock)?\.json$|^scripts/run-tests\.mjs$|^\.github/workflows/' <<<"$files"; then
+            if ! grep -qE '^(src|runtime|templates|fixtures)/|^tests/(support/|v(05|1[0-6])-)|^package(-lock)?\.json$|^scripts/run-tests\.mjs$|^\.github/workflows/' <<<"$files"; then
               render=false
             fi
           fi
           echo "render=$render" >> "$GITHUB_OUTPUT"
+
+      - name: List render test files
+        id: matrix
+        run: echo "files=$(node scripts/run-tests.mjs matrix)" >> "$GITHUB_OUTPUT"
 
   test:
     name: Test
@@ -71,11 +76,15 @@ jobs:
         run: npm run test:fast
 
   render:
-    name: Render test
+    name: Render test (${{ matrix.file }})
     needs: changes
     if: needs.changes.outputs.render == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.changes.outputs.files) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -98,4 +107,4 @@ jobs:
         run: npm ci
 
       - name: Run render tests
-        run: npm run test:render
+        run: npm run test:render -- ${{ matrix.file }}

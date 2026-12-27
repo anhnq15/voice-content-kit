@@ -149,6 +149,8 @@ scripts/    # Packaging, server setup, and acceptance
 | Command | What it checks |
 |---|---|
 | `npm test` | Contracts, timing, recovery, contention between processes, and parity between reference docs and code |
+| `npm run test:fast` | The tests that do not render video; CI runs them on every Pull Request |
+| `npm run test:render` | The render tests; CI runs them when code, templates, tests, or dependencies change |
 | `npm run test:pack` | A tarball install with a fresh npm cache, run outside the repo against a read-only package, with the fixture provider called exactly once |
 
 ## Contributing

@@ -46,6 +46,8 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "test:fast": "node scripts/run-tests.mjs fast",
+    "test:render": "node scripts/run-tests.mjs render",
     "test:pack": "node scripts/smoke-package.mjs",
     "test:frame-library": "node --test tests/frame-library-media.mjs"
   },

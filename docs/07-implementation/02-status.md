@@ -117,3 +117,5 @@ All tests on 2026-12-26 ran on macOS with fixtures and fakes of the other repo.
 Added the set of open source policies (MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`), the GitHub governance configuration (`.github/CODEOWNERS` assigning `* @anhnq15`, PR/Issue templates, and GitHub Actions CI running `npm test`), and license/repo metadata in `package.json` and `README.md`.
 
 - **Branch protection on `main`:** cannot yet be enabled through the API while the repo is still `PRIVATE` on a GitHub Free account (GitHub returns HTTP 403 and requires switching to `PUBLIC` or upgrading to GitHub Pro). It will be applied as soon as the repo owner switches to `PUBLIC`.
+
+On 2026-12-27, CI was split into two tiers: `test:fast` always runs, and `test:render` (`v05`, `v10`–`v16`) runs only when `src/`, `runtime/`, `templates/`, `tests/`, `fixtures/`, dependencies, or the workflow change. `npm test` still runs the full suite. The duration of each tier on the runner has not been measured yet.

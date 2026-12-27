@@ -338,9 +338,10 @@ tts:
   return { ...made, env, prompts, run };
 }
 
+// `run` judges staleness by the wall clock, not NOW, so this report must not expire.
 const angled = () => report([topic('ai/x', ['mô hình mở', 'open model'], 80, {
   suggestedAngles: ['So sánh chi phí tự chạy'],
-})]);
+})], { validUntilUtc: '2099-01-01T00:00:00Z' });
 
 test('V22-G run --trend-topic puts keywords and angles into the prompt', async (t) => {
   const { store, prompts, run, root } = await videoProject(t);

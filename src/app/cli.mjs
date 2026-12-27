@@ -44,7 +44,7 @@ const help = `contentkit <command>
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
-          [--only-new --template ID --chibi true|false --workflow-scope SCOPE --dedup-policy POLICY]
+          [--only-new --template ID --chibi true|false --chibi-profile PATH --workflow-scope SCOPE --dedup-policy POLICY]
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
@@ -458,6 +458,7 @@ async function main([command, ...args], ctx) {
       template: string,
       action: string,
       'only-new': boolean,
+      'chibi-profile': string,
       chibi: string,
       'workflow-scope': string,
       'dedup-policy': string,
@@ -662,6 +663,11 @@ async function main([command, ...args], ctx) {
     }
 
     if (command === 'collect') {
+      const profilePath = values['chibi-profile'];
+      if (profilePath !== undefined && (values.collector !== 'github-trending' || !values['only-new']
+          || values.chibi !== 'true' || !values.template || !isChibiProfilePath(profilePath))) {
+        throw new CliError('invalid_arguments', 'A Chibi file requires github-trending --only-new --template and --chibi true', { exitCode: 2 });
+      }
       if (values['selected-source-stdin']) {
         try {
           const input = JSON.parse(await readResponse(process.stdin, 16384));
@@ -711,6 +717,7 @@ async function main([command, ...args], ctx) {
             ...(values.template !== undefined ? { template: values.template } : {}),
             ...(values.action !== undefined ? { action: values.action } : {}),
             ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+            ...(profilePath && { chibiProfileHash: (await resolveChibiProfile(config, resolve(profilePath))).hash }),
             ...(values['only-new'] ? { onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'] } : {}),
             ...(values['sort-order'] !== undefined ? { sortOrder: values['sort-order'] } : {}),
           };

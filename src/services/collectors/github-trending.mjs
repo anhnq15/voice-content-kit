@@ -263,6 +263,7 @@ export function normalizeGitHubTrendingInput(input = {}, config = {}) {
     template,
     action,
     ...(input.presentation && { presentation: input.presentation }),
+    ...(input.onlyNew && input.chibiProfileHash && { chibiProfileHash: input.chibiProfileHash }),
     ...(input.onlyNew && { onlyNew: true, workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy }),
   };
 }
@@ -354,6 +355,10 @@ export async function collectGitHubTrending(input, ctx) {
     const capability = normalized.template
       ? await checkTemplateCapability(normalized.template, config, { requireVideo: video, presentation: normalized.presentation })
       : null;
+    // Match the presentation key used by the render reservation, including uploaded images.
+    if (capability?.available && normalized.chibiProfileHash) {
+      capability.dedupPresentation = { chibi: true, chibiProfileHash: normalized.chibiProfileHash };
+    }
     selection = {
       template: normalized.template,
       action: normalized.action,

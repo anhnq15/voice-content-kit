@@ -11,6 +11,7 @@ import { stringify } from 'yaml';
 import {
   canonicalizeGitHubRepo,
   createApp,
+  createHistoryStore,
   loadConfig,
   normalizeSourceText,
   resolveTemplate,
@@ -91,6 +92,16 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   assert.equal(next.items[0].sourceKey, 'github:org/next');
   assert.equal(next.items[0].provenance.window, 'daily:python');
   assert.equal(next.provenance.alreadyUsedCount, 1);
+  const chibiProfileHash = sha256('presenter A');
+  const history = createHistoryStore(project.config);
+  history.reserve({ runId: 'held-tour', workflowScope: 'studio-test', sourceKey: 'github:org/demo',
+    templateId: 'repo-tour', language: 'vi', presentation: { chibi: true, chibiProfileHash } });
+  history.updateStatus('held-tour', 'failed');
+  for (const hash of [chibiProfileHash, sha256('presenter B')]) {
+    const picked = await app.collect({ kind: 'github-trending', limit: 1, action: 'render', template: 'repo-tour',
+      workflowScope: 'studio-test', onlyNew: true, presentation: { chibi: true }, chibiProfileHash: hash });
+    assert.equal(picked.items[0].sourceKey, hash === chibiProfileHash ? 'github:org/next' : 'github:org/demo');
+  }
   const catalog = await app.listTemplates({ details: true });
   assert.equal(catalog.filter(({ id, composition, githubTrendingEditorial }) => composition === 'frame'
     && githubTrendingEditorial && id !== 'repo-frame').length, 28);

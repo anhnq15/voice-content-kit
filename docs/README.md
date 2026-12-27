@@ -50,7 +50,7 @@ last_verified: 2026-12-26
 | Sources | [Collect sources](04-operations/02-collect-sources.md) covers RSS, GitHub Trending, and news. |
 | Disk and backup | [Clean up data and back up](04-operations/03-cleanup-backup.md) covers choosing a cleanup command and backing up SQLite. |
 
-The repo has scripts to build, set up a machine, and update the Studio machine (run by hand), along with GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) that runs `npm test` on the `main` branch and on Pull Requests. The repo has no monitoring configuration yet. The kit has no user permissions, so there are no role-based guides.
+The repo has scripts to build, set up a machine, and update the Studio machine (run by hand), along with GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) that runs `npm run test:fast` on the `main` branch and on Pull Requests, and `npm run test:render` when code, templates, tests, or dependencies change. The repo has no monitoring configuration yet. The kit has no user permissions, so there are no role-based guides.
 
 ## Other documents
 

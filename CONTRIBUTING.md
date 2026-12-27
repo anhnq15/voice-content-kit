@@ -17,6 +17,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
    npm ci
    npm test
    ```
+   CI splits the suite in two: `npm run test:fast` always runs, and `npm run test:render` runs only when code, templates, tests, or dependencies change.
    If your change touches packaging, templates, or `runtime/`, also run:
    ```sh
    npm run test:pack

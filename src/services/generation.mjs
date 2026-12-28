@@ -309,12 +309,12 @@ export function assembleTourPagePrompt(
   template,
   config,
   repairing,
-  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo } = {},
+  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '' } = {},
 ) {
   const base = (template.pagePrompt ?? template.prompt).trim();
-  const modeDirective = contentMode === 'long' || config.explicitContentMode === 'short'
+  const modeDirective = seriesGuidance || (contentMode === 'long' || config.explicitContentMode === 'short'
     ? contentModePromptGuidance({ contentMode, targetMinutes, tempo, phase: 'tour-page' })
-    : '';
+    : '');
   const correction = repairing && (error || violations?.length) ? [
     `[CORRECTION — previous attempt failed]\n${[error, violations?.length && describeViolations(violations)].filter(Boolean).join('\n')}`,
     'Re-emit the full HTML and fix the stated validation error.',

@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { createGateway } from '../adapters/ai.mjs';
 import { loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
+import { createSeriesPlanner } from '../pipeline/series-plan.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
 import {
   artifactPinLockPath,
@@ -111,12 +112,14 @@ export function createApp(config, dependencies = {}) {
   const history = createHistoryStore(config);
   const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved });
   const cleanupService = createCleanupService(config, { artifacts, history });
+  const gateway = createGateway(dependencies.fetch);
   const pipeline = createPipeline(config, {
     artifacts,
     source,
-    gateway: createGateway(dependencies.fetch),
+    gateway,
     history,
   });
+  const series = createSeriesPlanner(config, { source, gateway, requests });
   async function collect(input, options = {}) {
     const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
     if (!requestId) {
@@ -163,6 +166,8 @@ export function createApp(config, dependencies = {}) {
 
   return {
     ...pipeline,
+    planSeries: series.planSeries,
+    showSeries: series.showSeries,
     collect,
     getSnapshot: source.getSnapshot,
     formatSnapshotItem: source.formatSnapshotItem,

@@ -26,6 +26,10 @@ import {
   contentModePromptGuidance, planWordCount, shortDurationFeedback,
   shortDurationInRange, validateContentModeOptions,
 } from '../services/content-modes.mjs';
+import {
+  episodeDurationFeedback, episodeDurationInRange, episodePromptGuidance,
+  episodeScopeKey, readSeriesPlan,
+} from '../services/series-store.mjs';
 import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
@@ -179,13 +183,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
     const contentMode = run.generation.contentMode ?? run.video?.settings?.contentMode ?? 'short';
     const explicitContentMode = run.generation.explicitContentMode ?? run.video?.settings?.explicitContentMode;
+    const seriesCtx = run.generation.series ?? null;
     const isLongMode = contentMode === 'long';
-    const enforceShortDuration = !isLongMode && explicitContentMode === 'short';
+    const isSeriesEpisode = contentMode === 'short_series' && Boolean(seriesCtx);
+    const enforceShortDuration = !isLongMode && !isSeriesEpisode && explicitContentMode === 'short';
     const legacySlides = template.manifest.promptFormat === 'legacy-slides';
     const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
-      : tourPagePhase || legacySlides || enforceShortDuration ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
+      : tourPagePhase || legacySlides || enforceShortDuration || isSeriesEpisode ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
     let currentRound = 0;
-    const editorial = !isLongMode && usesTrendingEditorial(snapshot, template);
+    const editorial = !isLongMode && !isSeriesEpisode && usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
     const editorialError = () => new CliError('trending_needs_review',
@@ -315,6 +321,20 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         } catch (error) {
           run.generation.trendingMeasured = true;
           return requestEditorialRevision(attempt, error);
+        }
+      } else if (isSeriesEpisode && run.video) {
+        const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, plan, signal);
+        if (!episodeDurationInRange(seconds, seriesCtx)) {
+          const feedback = episodeDurationFeedback(seconds, outroSeconds, planWordCount(plan), seriesCtx);
+          run.generation = { ...run.generation, durationFeedback: feedback, ...(legacySlides && { planFeedback: feedback }) };
+          const err = new CliError('duration_out_of_range', feedback, { exitCode: 3, retryable: false });
+          if (canRepairMore) {
+            Object.assign(attempt, { state: 'failed', code: 'duration_out_of_range' });
+            await artifacts.save(run);
+            return { committed: false, repair: true, failover: false, error: err };
+          }
+          await update('failed', attempt, { code: 'duration_out_of_range' });
+          return { committed: false, repair: false, failover: false, error: err };
         }
       } else if (enforceShortDuration && run.video) {
         const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, plan, signal);
@@ -545,14 +565,27 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const canRepairMore = !editorial && round < repairRounds;
         const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
         const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
-        const modeGuidance = (isLongMode || enforceShortDuration) && !editorial
-          ? contentModePromptGuidance({
-            contentMode,
-            targetMinutes: run.generation.targetMinutes,
-            tempo,
-            phase: 'script',
-            feedback: run.generation.durationFeedback ?? '',
-          })
+        const modeGuidance = isSeriesEpisode
+          ? episodePromptGuidance(
+            { seriesTitle: seriesCtx.seriesTitle, episodeCount: seriesCtx.episodeTotal },
+            seriesCtx.episode,
+            { tempo, phase: 'script', feedback: run.generation.durationFeedback ?? '' },
+          )
+          : (isLongMode || enforceShortDuration) && !editorial
+            ? contentModePromptGuidance({
+              contentMode,
+              targetMinutes: run.generation.targetMinutes,
+              tempo,
+              phase: 'script',
+              feedback: run.generation.durationFeedback ?? '',
+            })
+            : '';
+        const tourSeriesGuidance = isSeriesEpisode
+          ? episodePromptGuidance(
+            { seriesTitle: seriesCtx.seriesTitle, episodeCount: seriesCtx.episodeTotal },
+            seriesCtx.episode,
+            { tempo, phase: 'tour-page' },
+          )
           : '';
         const combinedExtraGuidance = [modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
@@ -573,6 +606,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             contentMode,
             targetMinutes: run.generation.targetMinutes,
             tempo,
+            seriesGuidance: tourSeriesGuidance,
           })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
 
@@ -993,8 +1027,38 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const editorial = usesTrendingEditorial(snapshot, template);
     const trend = options.trend && topicSupport(options.trend, template);
 
+    const rawContentMode = media?.contentMode ?? options.videoSettings?.contentMode ?? request.contentMode ?? 'short';
+    let seriesContext = null;
+    let episodeScope = null;
+    if (rawContentMode === 'short_series' && (options.seriesId !== undefined || options.episodeIndex !== undefined || request.seriesId !== undefined)) {
+      const seriesId = options.seriesId ?? request.seriesId;
+      const epIndex = options.episodeIndex ?? request.episodeIndex;
+      if (!seriesId || !Number.isInteger(epIndex) || epIndex < 1) {
+        throw new CliError('invalid_arguments', 'short_series episode run requires --series-id and integer --episode-index >= 1', {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      const plan = await readSeriesPlan(config.paths.seriesDir, seriesId);
+      const episode = plan.episodes.find((ep) => ep.episodeIndex === epIndex);
+      if (!episode) {
+        throw new CliError('invalid_arguments', `Episode ${epIndex} out of range for series ${seriesId} (1..${plan.episodeCount})`, {
+          exitCode: 2,
+          retryable: false,
+        });
+      }
+      seriesContext = {
+        seriesId: plan.seriesId,
+        seriesTitle: plan.seriesTitle,
+        episodeIndex: episode.episodeIndex,
+        episodeTotal: plan.episodeCount,
+        episode,
+      };
+      episodeScope = episodeScopeKey(plan.seriesId, episode.episodeIndex);
+    }
+
     const workflowScope = normalizeWorkflowScope(options.workflowScope ?? config.dedup?.workflowScope);
-    const dedupPolicy = normalizeDedupPolicy(options.dedupPolicy ?? config.dedup?.policy);
+    const dedupPolicy = episodeScope ? 'default' : normalizeDedupPolicy(options.dedupPolicy ?? config.dedup?.policy);
     const sourceKey = resolveSourceKey(snapshot, options.sourceKey);
     const sourceHash = resolveSourceHash(snapshot);
     const runId = options.runId ?? randomUUID();
@@ -1014,6 +1078,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         language: request.language,
         presentation: media?.presenter ? { chibi: true, chibiProfileHash: media.presenter.hash }
           : dedupPresentation(template, editorial),
+        episodeScope,
         rerender: Boolean(options.rerender),
         rerenderReason: options.rerenderReason ?? null,
         parentRunId: options.parentRunId ?? null,
@@ -1072,8 +1137,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(explicitMode !== undefined && { explicitContentMode: explicitMode }),
           ...(modeOpts.targetMinutes !== undefined && { targetMinutes: modeOpts.targetMinutes }),
           ...(modeOpts.maxEpisodes !== undefined && { maxEpisodes: modeOpts.maxEpisodes }),
+          ...(seriesContext ? { series: seriesContext } : {}),
         };
-        if (editorial && modeOpts.contentMode !== 'long') run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
+        if (editorial && modeOpts.contentMode !== 'long' && !seriesContext) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
           run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous) };
@@ -1101,7 +1167,19 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           }),
           ...(config.aiRouting?.reconcile ? { reconcile: config.aiRouting.reconcile } : {}),
         };
-        if (media) run.video = await videoState(media, dir);
+        if (media) {
+          run.video = await videoState(media, dir);
+          if (seriesContext) {
+            run.video.settings = {
+              ...run.video.settings,
+              series: {
+                seriesId: seriesContext.seriesId,
+                episodeIndex: seriesContext.episodeIndex,
+                episodeTotal: seriesContext.episodeTotal,
+              },
+            };
+          }
+        }
       }, {
         id: runId,
         commandRequestId: options.commandRequestId,

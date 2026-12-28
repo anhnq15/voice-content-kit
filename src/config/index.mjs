@@ -85,6 +85,7 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
         ? resolve(root, raw.cleanup.cleanupDir)
         : resolve(dataRoot, 'state', 'cleanup')));
   paths.trendsDir = resolve(dataRoot, 'trends');
+  paths.seriesDir = resolve(dataRoot, 'series');
   const trends = {
     adapters: ['google-trends-rss', 'feed-cooccurrence', 'github-trending', 'hackernews', 'autocomplete',
       'youtube-search', 'own-performance'],

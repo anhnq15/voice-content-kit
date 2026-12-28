@@ -185,15 +185,18 @@ export function normalizeWorkflowScope(raw) {
   return raw;
 }
 
-export function computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language, presentation }) {
+export function computeDedupKey({ workflowScope, dedupPolicy, sourceKey, templateId, language, presentation, episodeScope }) {
   const scope = normalizeWorkflowScope(workflowScope);
   const policy = normalizeDedupPolicy(dedupPolicy);
   if (policy === 'source_only') {
-    return JSON.stringify(['v1', 'source_only', scope, sourceKey]);
+    const key = ['v1', 'source_only', scope, sourceKey];
+    if (episodeScope) key.push(episodeScope);
+    return JSON.stringify(key);
   }
   const key = ['v1', 'default', scope, sourceKey, templateId, language];
   if (typeof presentation?.chibi === 'boolean') key.push(presentation.chibi);
   if (/^[a-f0-9]{64}$/.test(presentation?.chibiProfileHash ?? '')) key.push(presentation.chibiProfileHash);
+  if (episodeScope) key.push(episodeScope);
   return JSON.stringify(key);
 }
 
@@ -581,10 +584,10 @@ export function createHistoryStore(configOrDbPath) {
     `).get(dedupKey, workflowScope, sourceKey) ?? null;
   }
 
-  function isReserved({ workflowScope = defaultWorkflowScope, dedupPolicy = defaultPolicy, sourceKey, templateId, language, presentation }) {
+  function isReserved({ workflowScope = defaultWorkflowScope, dedupPolicy = defaultPolicy, sourceKey, templateId, language, presentation, episodeScope }) {
     const scope = normalizeWorkflowScope(workflowScope);
     const policy = normalizeDedupPolicy(dedupPolicy);
-    const dedupKey = computeDedupKey({ workflowScope: scope, dedupPolicy: policy, sourceKey, templateId, language, presentation });
+    const dedupKey = computeDedupKey({ workflowScope: scope, dedupPolicy: policy, sourceKey, templateId, language, presentation, episodeScope });
     return Boolean(withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) =>
       db && hasTable(db, 'run_history') && findActiveCollision(db, { workflowScope: scope, dedupPolicy: policy, dedupKey, sourceKey })));
   }
@@ -601,6 +604,7 @@ export function createHistoryStore(configOrDbPath) {
     templateVersion = null,
     language,
     presentation,
+    episodeScope = null,
     rerender = false,
     rerenderReason = null,
     parentRunId = null,
@@ -616,6 +620,7 @@ export function createHistoryStore(configOrDbPath) {
       templateId,
       language,
       presentation,
+      episodeScope,
     });
 
     return withDatabase(dbPath, { createIfMissing: true }, (db) => (

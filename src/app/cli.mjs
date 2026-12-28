@@ -59,6 +59,11 @@ const help = `contentkit <command>
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
+  series plan [--config PATH] (--template ID[@VERSION] | --template-path PATH)
+          (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
+          [--max-episodes 2..10] [--ai-account-policy JSON] [--source-key KEY]
+          [--json] [--request-id ID] [--correlation-id ID]
+  series show [--config PATH] --series-id ID [--json] [--request-id ID]
   preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
   collect selection: --item-id ID --expected-digest HEX
   run/generate profile: --profile-id ID --profile-revision N
@@ -115,6 +120,8 @@ const sourceOptions = {
   'ai-account-policy': string,
   language: string,
   'content-mode': string,
+  'series-id': string,
+  'episode-index': string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
   'video-settings': string, 'hide-captions': boolean, 'show-captions': boolean,
@@ -294,6 +301,58 @@ async function main([command, ...args], ctx) {
       return ctx.jsonMode ? { templates: list } : list;
     }
     throw new Error('Expected templates list, check or preview');
+  }
+
+  if (command === 'series') {
+    const [action, ...flags] = args;
+    const definitions = {
+      plan: {
+        ...sourceOptions,
+        'max-episodes': string,
+        'source-key': string,
+        ...v1TrackedOptions,
+      },
+      show: {
+        'series-id': string,
+        ...v1CommonOptions,
+      },
+    };
+    if (!Object.hasOwn(definitions, action)) {
+      throw new CliError('invalid_arguments', 'Expected series plan or show', { exitCode: 2 });
+    }
+    const values = options(flags, { ...configOption, ...definitions[action] });
+    const config = await loadCliConfig(values.config, ctx);
+    const app = createApp(config);
+    const requestId = ctx.jsonMode ? (values['request-id'] ? assertValidId('request-id', values['request-id']) : undefined) : values['request-id'];
+    if (action === 'show') {
+      const seriesId = required(values, 'series-id');
+      return app.showSeries(seriesId);
+    }
+    const correlationId = values['correlation-id'] ? assertValidId('correlation-id', values['correlation-id']) : undefined;
+    const aiAccountPolicy = values['ai-account-policy'] !== undefined
+      ? parseAiAccountPolicy(config, values['ai-account-policy'])
+      : undefined;
+    const maxEpisodes = values['max-episodes'] !== undefined ? Number(values['max-episodes']) : undefined;
+    const sources = ['text', 'topic', 'file', 'url', 'snapshot-id'].filter((key) => values[key] !== undefined);
+    if (sources.length !== 1) throw new CliError('invalid_arguments', 'Provide exactly one source option', { exitCode: 2 });
+    const kind = sources[0] === 'snapshot-id' ? 'snapshot' : sources[0];
+    const sourceInput = { kind, value: kind === 'file' ? resolve(values[sources[0]]) : values[sources[0]] };
+    const template = {
+      ...(values.template !== undefined && { template: values.template }),
+      ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
+    };
+    if (Boolean(template.template) === Boolean(template.templatePath)) {
+      throw new CliError('invalid_arguments', 'Provide exactly one of --template or --template-path', { exitCode: 2 });
+    }
+    return app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
+      maxEpisodes,
+      aiAccountPolicy,
+      sourceKey: values['source-key'],
+      requestId,
+      correlationId,
+      signal: abort.signal,
+      onEvent: (stage) => emitProgress?.(stage),
+    });
   }
 
   if (command === 'trends') {
@@ -983,6 +1042,10 @@ async function main([command, ...args], ctx) {
     };
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
+    const parsedEpisodeIndex = values['episode-index'] !== undefined ? Number(values['episode-index']) : undefined;
+    if (values['episode-index'] !== undefined && (!Number.isInteger(parsedEpisodeIndex) || parsedEpisodeIndex < 1)) {
+      throw new CliError('invalid_arguments', '--episode-index must be an integer >= 1', { exitCode: 2, retryable: false });
+    }
     const runOptions = {
       profileRef,
       aiAccountPolicy,
@@ -997,6 +1060,8 @@ async function main([command, ...args], ctx) {
       output: values.output,
       correlationId,
       onEvent,
+      ...(values['series-id'] !== undefined ? { seriesId: values['series-id'] } : {}),
+      ...(parsedEpisodeIndex !== undefined ? { episodeIndex: parsedEpisodeIndex } : {}),
       ...(emitProgress ? { onVideoStage: (stage) => emitProgress(`video.${stage}`) } : {}),
       ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
       ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),

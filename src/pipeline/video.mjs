@@ -16,6 +16,7 @@ import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-p
 import { CliError } from '../services/cli-v1.mjs';
 import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
 import { shortDurationInRange } from '../services/content-modes.mjs';
+import { episodeDurationBounds, episodeDurationInRange } from '../services/series-store.mjs';
 
 export async function videoState({ settings, reference, referenceHash, presenter, music }, runDir) {
   if (reference) {
@@ -221,7 +222,18 @@ export async function resumeVideo(
       const finalDuration = renderedMedia?.durationSeconds ?? publishTiming.totalFrames / publishTiming.fps;
       const effectiveMode = settings.contentMode ?? run.generation?.contentMode ?? 'short';
       const explicitMode = settings.explicitContentMode ?? run.generation?.explicitContentMode;
-      if (effectiveMode !== 'long') {
+      const seriesRef = settings.series ?? (run.generation?.series ? {
+        seriesId: run.generation.series.seriesId,
+        episodeIndex: run.generation.series.episodeIndex,
+        episodeTotal: run.generation.series.episodeTotal,
+      } : undefined);
+      if (effectiveMode === 'short_series' && seriesRef) {
+        if (!episodeDurationInRange(finalDuration, seriesRef)) {
+          const { minSeconds, maxSeconds } = episodeDurationBounds(seriesRef);
+          throw new CliError('duration_out_of_range',
+            `Tập ${seriesRef.episodeIndex}/${seriesRef.episodeTotal} đo được ${finalDuration.toFixed(1)} giây (yêu cầu từ ${minSeconds} đến ${maxSeconds} giây).`, { exitCode: 3 });
+        }
+      } else if (effectiveMode !== 'long') {
         if (usesTrendingEditorial(source, template) && !durationInRange(finalDuration)) {
           throw new CliError('trending_needs_review',
             'Video GitHub Trending phải dài từ 150 đến dưới 180 giây. Cần xem lại lời đọc hoặc tốc độ giọng.', { exitCode: 3 });
@@ -246,7 +258,8 @@ export async function resumeVideo(
         signal: activeSignal,
         onBeforeCommit,
         onAfterCommit,
-        ...(explicitMode !== undefined ? { contentMode: effectiveMode } : {}),
+        ...(explicitMode !== undefined || seriesRef ? { contentMode: effectiveMode } : {}),
+        ...(seriesRef ? { series: seriesRef } : {}),
       });
 
       const output = settings.destination ?? published.videoPath;

@@ -24,6 +24,6 @@ The code for the tasks below is merged into `main`. Each task still has at least
 | [V22. Rank posts by trend score](08-V22.md) | Merged locally at `ce323e1`, verified with fixtures. Not yet run with a real feed and provider. |
 | [V23. Repair-first for content gate failures and repo-tour prompt alignment](09-V23.md) | Verified locally with fake Gateway (`tests/v23-repair-first.test.mjs`). Not yet committed/deployed. |
 | [V24. Unified short (2-3 min) and long (5-15 min) content modes](10-V24.md) | Verified locally with fixtures (`tests/v24-content-modes.test.mjs`). Not yet committed/deployed. |
-| [V25. Episodic short series planning and per-episode generation](11-V25.md) | Planned (Milestone 2, not started). Depends on `S30`, `V24`. |
+| [V25. Episodic short series planning and per-episode generation](11-V25.md) | Verified locally with fixtures (`tests/v25-short-series.test.mjs`, `tests/docs-reference.test.mjs`). Verified 6/6 including CLI documentation. Not deployed. |
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

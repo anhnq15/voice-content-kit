@@ -41,6 +41,8 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 | `contentkit trends show` | Reads a trend report by `--id` or `--latest`. |
 | `contentkit trends list` | Lists trend reports, newest first. |
 | `contentkit trends install-skill` | Copies the `trend-research` skill into the research workspace. |
+| `contentkit series plan` | Calls AI to split a source into a validated `series-plan/v1` outline of 1 to `maxEpisodes` short episodes (`<= 180s` each). |
+| `contentkit series show` | Reads a stored `series-plan/v1` outline by `--series-id`. |
 
 ## Voice-over and video
 

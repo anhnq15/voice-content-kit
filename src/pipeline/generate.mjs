@@ -22,6 +22,10 @@ import {
   assertTrendingSource, reviseTrendingDuration, TrendingRevision,
   trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
 } from '../services/trending-editorial.mjs';
+import {
+  contentModePromptGuidance, planWordCount, shortDurationFeedback,
+  shortDurationInRange, validateContentModeOptions,
+} from '../services/content-modes.mjs';
 import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
@@ -173,11 +177,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const frameRepairs = { plan: 2, story: 2, html: 2 }[frameStep?.kind];
     // A rejected Tour page is regenerated once with the validation error, as legacy gen-html-page did.
     // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
+    const contentMode = run.generation.contentMode ?? run.video?.settings?.contentMode ?? 'short';
+    const explicitContentMode = run.generation.explicitContentMode ?? run.video?.settings?.explicitContentMode;
+    const isLongMode = contentMode === 'long';
+    const enforceShortDuration = !isLongMode && explicitContentMode === 'short';
     const legacySlides = template.manifest.promptFormat === 'legacy-slides';
     const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
-      : tourPagePhase || legacySlides ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
+      : tourPagePhase || legacySlides || enforceShortDuration ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
     let currentRound = 0;
-    const editorial = usesTrendingEditorial(snapshot, template);
+    const editorial = !isLongMode && usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
     const editorialError = () => new CliError('trending_needs_review',
@@ -258,10 +266,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       let html;
       try {
         if (tourPagePhase) {
-          html = await decodeTourPage(text, template, { theme: run.generation.tourTheme, repo: snapshot.provenance?.repo, audit: {
-            browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
-            chibi: Boolean(run.video?.settings?.chibiProfile),
-          } });
+          html = await decodeTourPage(text, template, {
+            theme: run.generation.tourTheme,
+            contentMode,
+            repo: snapshot.provenance?.repo,
+            audit: {
+              browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
+              chibi: Boolean(run.video?.settings?.chibiProfile),
+            },
+          });
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
         if (plan && run.generation.slideHero && !plan.hero) plan = { ...plan, hero: run.generation.slideHero };
@@ -302,6 +315,20 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         } catch (error) {
           run.generation.trendingMeasured = true;
           return requestEditorialRevision(attempt, error);
+        }
+      } else if (enforceShortDuration && run.video) {
+        const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, plan, signal);
+        if (!shortDurationInRange(seconds)) {
+          const feedback = shortDurationFeedback(seconds, outroSeconds, planWordCount(plan));
+          run.generation = { ...run.generation, durationFeedback: feedback, ...(legacySlides && { planFeedback: feedback }) };
+          const err = new CliError('duration_out_of_range', feedback, { exitCode: 3, retryable: false });
+          if (canRepairMore) {
+            Object.assign(attempt, { state: 'failed', code: 'duration_out_of_range' });
+            await artifacts.save(run);
+            return { committed: false, repair: true, failover: false, error: err };
+          }
+          await update('failed', attempt, { code: 'duration_out_of_range' });
+          return { committed: false, repair: false, failover: false, error: err };
         }
       }
       run.artifacts = await artifacts.commit(run, attempt, plan);
@@ -518,6 +545,16 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const canRepairMore = !editorial && round < repairRounds;
         const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
         const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
+        const modeGuidance = (isLongMode || enforceShortDuration) && !editorial
+          ? contentModePromptGuidance({
+            contentMode,
+            targetMinutes: run.generation.targetMinutes,
+            tempo,
+            phase: 'script',
+            feedback: run.generation.durationFeedback ?? '',
+          })
+          : '';
+        const combinedExtraGuidance = [modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
         const { prompt, ...size } = frameStep?.kind === 'plan'
           ? assembleFramePlanPrompt(snapshot, template, run.generation, { feedback: frameState.feedback?.plan ?? '' })
@@ -533,8 +570,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             chibi: Boolean(run.video?.settings?.chibiProfile),
             violations: run.generation.tourPageFeedback?.violations,
             error: run.generation.tourPageFeedback?.message,
+            contentMode,
+            targetMinutes: run.generation.targetMinutes,
+            tempo,
           })
-          : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, run.generation.trend?.guidance);
+          : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
 
         let token;
         let attempt;
@@ -1019,7 +1059,21 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     try {
       id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
         if (options.profileRef) await atomicWrite(join(dir, 'studio-profile.json'), json(options.profileRef));
-        if (editorial) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
+        const rawMode = media?.contentMode ?? options.videoSettings?.contentMode ?? request.contentMode;
+        const explicitMode = media?.explicitContentMode ?? options.videoSettings?.contentMode ?? request.contentMode;
+        const modeOpts = validateContentModeOptions({
+          contentMode: rawMode,
+          targetMinutes: media?.targetMinutes ?? options.videoSettings?.targetMinutes ?? request.targetMinutes,
+          maxEpisodes: media?.maxEpisodes ?? options.videoSettings?.maxEpisodes ?? request.maxEpisodes,
+        });
+        run.generation = {
+          ...run.generation,
+          contentMode: modeOpts.contentMode,
+          ...(explicitMode !== undefined && { explicitContentMode: explicitMode }),
+          ...(modeOpts.targetMinutes !== undefined && { targetMinutes: modeOpts.targetMinutes }),
+          ...(modeOpts.maxEpisodes !== undefined && { maxEpisodes: modeOpts.maxEpisodes }),
+        };
+        if (editorial && modeOpts.contentMode !== 'long') run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
           run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous) };

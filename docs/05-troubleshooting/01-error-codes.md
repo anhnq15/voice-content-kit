@@ -98,6 +98,8 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | `source_changed` | 4 | The content changed after the preview. | Rerun `preview-source` and select the item again. |
 | `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. | Choose another repo. |
 | `trending_needs_review` | 3 | The script or duration of the GitHub Trending video still fails after the repair attempts. | Review the script and voice speed, or start a new run. |
+| `duration_out_of_range` | 3 | The measured narration/video duration for `short` mode is outside 120–180 seconds after repair attempts. | Adjust the narration length, voice tempo, or switch `contentMode` to `long` or `short_series`. |
+| `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode or `maxEpisodes` outside `short_series` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
 | `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load. | Rerun when the network is stable. |
 | `snapshot_not_found` | 3 | No snapshot with the given ID. | Get `snapshotId` again from the `collect` result. |
 | `snapshot_corrupt` | 3 | The snapshot is corrupt or its hash is wrong. | Rerun `collect`. |

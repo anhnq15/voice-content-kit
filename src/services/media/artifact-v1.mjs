@@ -195,6 +195,8 @@ export async function publishArtifactV1({
   signal,
   onBeforeCommit,
   onAfterCommit,
+  contentMode,
+  series,
 }) {
   const root = resolve(exportRoot);
   const stagingRoot = join(root, '.staging');
@@ -258,6 +260,8 @@ export async function publishArtifactV1({
         bytes: metaDigest.bytes,
       },
       media: manifestMedia,
+      ...(contentMode ? { contentMode } : {}),
+      ...(series ? { series } : {}),
     }, 'artifact-manifest/v1');
 
     const manifestBytesBuf = Buffer.from(json(manifest), 'utf8');

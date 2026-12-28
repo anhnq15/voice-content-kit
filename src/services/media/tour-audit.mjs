@@ -42,8 +42,11 @@ export async function auditTourTiles(html, tiles, viewport, { browserExecutable,
 }
 
 /** Throw layout_violation when a generated page fails the audit. */
-export async function assertTourLayout({ pages, tiles, viewport }, options) {
-  const html = [...pages.values()][0];
-  const violations = await auditTourTiles(html, tiles, viewport, options);
-  if (violations.length) throw layoutViolationError(violations, { page: 'generated Tour page' });
+export async function assertTourLayout({ pages, pageViewports, tiles, viewport }, options) {
+  for (const [pageId, html] of pages.entries()) {
+    const pageTiles = tiles.filter((tile) => (tile.pageId ?? pageId) === pageId);
+    const vp = pageViewports?.get(pageId) ?? viewport;
+    const violations = await auditTourTiles(html, pageTiles, vp, options);
+    if (violations.length) throw layoutViolationError(violations, { page: `generated Tour page (${pageId})` });
+  }
 }

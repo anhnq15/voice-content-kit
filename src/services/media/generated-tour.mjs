@@ -1,6 +1,7 @@
 import { load } from 'cheerio';
 import { prepareTourPack } from './tour-pack.mjs';
 import { injectTourDesign } from './tour-design.mjs';
+import { LONG_MAX_TOUR_PAGES } from '../content-modes.mjs';
 
 export const tourPageId = 'generated-page';
 /** One 9:16 tile of a generated page. The page stacks its tiles vertically. */
@@ -10,6 +11,10 @@ const maxPageBytes = 100_000;
 const maxTiles = 14;
 const elementId = /^[a-z][a-z0-9-]{0,63}$/u;
 const legacyTileId = /^tile-\d+$/u;
+
+export function tourPageIdFor(pageIndex) {
+  return pageIndex === 0 ? tourPageId : `${tourPageId}-${pageIndex + 1}`;
+}
 
 /** Viewport of a page with `tileCount` stacked 1080x1920 tiles. */
 export function tourViewportFor(tileCount) {
@@ -53,10 +58,13 @@ function assertRepositoryIntro($, repo) {
   }
 }
 
-export async function generatedTourPage(html, { theme, repo }) {
-  if (typeof html !== 'string' || Buffer.byteLength(html) > maxPageBytes
+export async function generatedTourPage(html, { theme, repo, contentMode = 'short' } = {}) {
+  const isLong = contentMode === 'long';
+  const maxAllowedTiles = isLong ? maxTiles * LONG_MAX_TOUR_PAGES : maxTiles;
+  const maxAllowedBytes = isLong ? maxPageBytes * LONG_MAX_TOUR_PAGES : maxPageBytes;
+  if (typeof html !== 'string' || Buffer.byteLength(html) > maxAllowedBytes
       || !/^\s*(?:<!doctype html>\s*)?<html[\s>]/iu.test(html) || !/<\/html>\s*$/iu.test(html)) {
-    throw new Error('Tour page must be a complete HTML document under 100 KB');
+    throw new Error(`Tour page must be a complete HTML document under ${Math.round(maxAllowedBytes / 1000)} KB`);
   }
   const unsafeStat = findUnsafeAtomicStatRow(html);
   if (unsafeStat) {
@@ -67,26 +75,80 @@ export async function generatedTourPage(html, { theme, repo }) {
   if (!source('section[data-tour-tile]').length) {
     source('section[id]').filter((_, element) => legacyTileId.test(element.attribs.id)).attr('data-tour-tile', '');
   }
-  const designed = await injectTourDesign(source.html(), theme);
-  const pages = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(designed)]]));
-  const $ = load(pages.get(tourPageId));
-  const targets = new Map();
-  const tiles = [];
-  $('[data-tour-tile]').each((_, element) => {
-    const node = $(element);
+  const rawTileElements = source('[data-tour-tile]').toArray();
+  const seenIds = new Set();
+  for (const element of rawTileElements) {
+    const node = source(element);
     const id = node.attr('id');
-    if (element.name !== 'section' || !id || !elementId.test(id) || $(`[id="${id}"]`).length !== 1 || !node.closest('body').length
-      || node.parents('[data-tour-tile]').length || !node.text().trim()) {
+    if (element.name !== 'section' || !id || !elementId.test(id) || seenIds.has(id) || source(`[id="${id}"]`).length !== 1
+      || !node.closest('body').length || node.parents('[data-tour-tile]').length || !node.text().trim()) {
       throw new Error('Each Tour tile must be a separate, nonempty section with a unique lowercase ID');
     }
-    // IDs inside a tile are the elements a presenter can point at.
-    const children = node.find('[id]').map((__, child) => $(child).attr('id')).get().filter((child) => elementId.test(child));
-    tiles.push({ id, children });
-    targets.set(`#${id}`, node.text().trim().replace(/\s+/gu, ' ').slice(0, 360));
-  });
-  if (tiles.length < 2 || tiles.length > maxTiles) throw new Error(`Tour page requires 2 to ${maxTiles} tiles`);
-  if (repo) assertRepositoryIntro($, repo);
-  return { pages, targets, tiles, viewport: tourViewportFor(tiles.length) };
+    seenIds.add(id);
+  }
+  if (rawTileElements.length < 2 || rawTileElements.length > maxAllowedTiles) {
+    throw new Error(`Tour page requires 2 to ${maxAllowedTiles} tiles`);
+  }
+  if (repo) assertRepositoryIntro(source, repo);
+
+  const pages = new Map();
+  const pageViewports = new Map();
+  const targets = new Map();
+  const tiles = [];
+
+  if (!isLong || rawTileElements.length <= maxTiles) {
+    const designed = await injectTourDesign(source.html(), theme);
+    const baked = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(designed)]]));
+    const pageHtml = baked.get(tourPageId);
+    pages.set(tourPageId, pageHtml);
+    const $ = load(pageHtml);
+    const vp = tourViewportFor(rawTileElements.length);
+    pageViewports.set(tourPageId, vp);
+    $('[data-tour-tile]').each((indexInPage, element) => {
+      const node = $(element);
+      const id = node.attr('id');
+      const children = node.find('[id]').map((__, child) => $(child).attr('id')).get().filter((child) => elementId.test(child));
+      tiles.push({ id, children, pageId: tourPageId, indexInPage, viewport: vp });
+      targets.set(`#${id}`, node.text().trim().replace(/\s+/gu, ' ').slice(0, 360));
+    });
+    return { pages, pageViewports, targets, tiles, viewport: vp };
+  }
+
+  // Long mode with > 14 tiles: paginate into <= 14-tile pages so every page stays under Chromium's 32,768 px limit.
+  const allIds = rawTileElements.map((el) => source(el).attr('id'));
+  const totalPages = Math.ceil(allIds.length / maxTiles);
+  for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+    const chunkIds = new Set(allIds.slice(pageIdx * maxTiles, (pageIdx + 1) * maxTiles));
+    const pageDoc = load(source.html());
+    pageDoc('[data-tour-tile]').each((_, el) => {
+      if (!chunkIds.has(pageDoc(el).attr('id'))) pageDoc(el).remove();
+    });
+    // Drop empty scene wrappers left after pruning tiles belonging to other pages.
+    pageDoc('article.scene').each((_, el) => {
+      if (!pageDoc(el).find('[data-tour-tile]').length) pageDoc(el).remove();
+    });
+    const pageHtmlSource = pageDoc.html();
+    if (Buffer.byteLength(pageHtmlSource) > maxPageBytes) {
+      throw new Error(`Tour page ${pageIdx + 1} exceeds 100 KB after pagination`);
+    }
+    const pageId = tourPageIdFor(pageIdx);
+    const filename = `${pageId}.html`;
+    const designed = await injectTourDesign(pageHtmlSource, theme);
+    const baked = prepareTourPack({ [pageId]: filename }, new Map([[filename, Buffer.from(designed)]]));
+    const bakedHtml = baked.get(pageId);
+    pages.set(pageId, bakedHtml);
+    const vp = tourViewportFor(chunkIds.size);
+    pageViewports.set(pageId, vp);
+    const $ = load(bakedHtml);
+    $('[data-tour-tile]').each((indexInPage, element) => {
+      const node = $(element);
+      const id = node.attr('id');
+      const children = node.find('[id]').map((__, child) => $(child).attr('id')).get().filter((child) => elementId.test(child));
+      tiles.push({ id, children, pageId, indexInPage, viewport: vp });
+      targets.set(`#${id}`, node.text().trim().replace(/\s+/gu, ' ').slice(0, 360));
+    });
+  }
+  return { pages, pageViewports, targets, tiles, viewport: pageViewports.get(tourPageId) };
 }
 
 /** The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. */
@@ -126,13 +188,14 @@ export const findUnsafeAtomicStatRow = (html) => {
   return null;
 };
 
-export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme } = {}) {
-  const { pages, targets, tiles, viewport } = await generatedTourPage(html, { theme });
+export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme, contentMode = 'short' } = {}) {
+  const { pages, pageViewports, targets, tiles, viewport } = await generatedTourPage(html, { theme, contentMode });
   return {
     ...template,
     tourTheme: theme,
-    assetIds: new Set([tourPageId]),
+    assetIds: new Set([...pages.keys()]),
     tourPages: pages,
+    tourPageViewports: pageViewports,
     tourTargets: targets,
     tourTiles: tiles,
     tourViewport: viewport,
@@ -143,8 +206,8 @@ export function mapGeneratedTourPlan(plan, template) {
   if (!Array.isArray(plan?.scenes) || !plan.camera || typeof plan.camera !== 'object') return plan;
   const selectors = new Set(plan.scenes.map((scene) => scene?.focus?.selector));
   if (selectors.size < 2) throw new Error('Generated Tour camera needs at least two tiles');
-  const viewport = template.tourViewport ?? tourViewportFor(template.tourTiles?.length ?? 1);
-  const order = (template.tourTiles ?? []).map(({ id }) => id);
+  const defaultViewport = template.tourViewport ?? tourViewportFor(template.tourTiles?.length ?? 1);
+  const tileMeta = new Map((template.tourTiles ?? []).map((tile, idx) => [tile.id, { ...tile, globalIndex: idx }]));
   return {
     ...plan,
     // Each scene shows one whole tile: no padding, hard cuts between tiles.
@@ -156,13 +219,16 @@ export function mapGeneratedTourPlan(plan, template) {
         throw new Error('Generated Tour camera must select a tile ID. Page geometry is measured during render.');
       }
       const tileId = selector.slice(1);
-      const index = Math.max(0, order.indexOf(tileId));
+      const meta = tileMeta.get(tileId);
+      const pageId = meta?.pageId ?? tourPageId;
+      const viewport = meta?.viewport ?? template.tourPageViewports?.get(pageId) ?? defaultViewport;
+      const indexInPage = meta?.indexInPage ?? meta?.globalIndex ?? 0;
       return {
         ...scene,
-        page: tourPageId,
+        page: pageId,
         viewport,
         tileId,
-        focus: { selector, x: 0, y: index * TOUR_TILE.height, ...TOUR_TILE },
+        focus: { selector, x: 0, y: indexInPage * TOUR_TILE.height, ...TOUR_TILE },
       };
     }),
   };

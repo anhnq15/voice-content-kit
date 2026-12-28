@@ -7,6 +7,7 @@ import { generatedTourPage, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutli
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
 import { selectReadmeEvidence } from './trending-editorial.mjs';
+import { contentModePromptGuidance } from './content-modes.mjs';
 import { SLIDE_TARGET_PATTERNS } from './slide-targets.mjs';
 
 const codePoints = (text) => Array.from(text);
@@ -303,8 +304,17 @@ function repositoryData(source) {
  * followed by the TARGET LANG / TARGET THEME directives, the presenter band
  * when Chibi is on and, on a repair round, the validation error.
  */
-export function assembleTourPagePrompt(source, template, config, repairing, { theme, chibi = false, violations, error } = {}) {
+export function assembleTourPagePrompt(
+  source,
+  template,
+  config,
+  repairing,
+  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo } = {},
+) {
   const base = (template.pagePrompt ?? template.prompt).trim();
+  const modeDirective = contentMode === 'long' || config.explicitContentMode === 'short'
+    ? contentModePromptGuidance({ contentMode, targetMinutes, tempo, phase: 'tour-page' })
+    : '';
   const correction = repairing && (error || violations?.length) ? [
     `[CORRECTION — previous attempt failed]\n${[error, violations?.length && describeViolations(violations)].filter(Boolean).join('\n')}`,
     'Re-emit the full HTML and fix the stated validation error.',
@@ -312,6 +322,7 @@ export function assembleTourPagePrompt(source, template, config, repairing, { th
   const intro = [
     base,
     `TARGET LANG: vi\nTARGET THEME: ${theme ?? template.tourTheme ?? template.manifest.tourTheme}`,
+    ...(modeDirective ? [modeDirective] : []),
     'Page phase. The page is baked offline: no images, no external URLs, no scripts, forms or frames. '
       + 'Each tile is a section with id tile-N and the classes aspect-[9/16] w-[1080px]. '
       + 'Wrap code lines in spans with data-line starting at 1 inside pre. '
@@ -331,14 +342,17 @@ export function assembleTourPagePrompt(source, template, config, repairing, { th
  * tile is also measured in Chromium; text past the tile edge, or into the
  * presenter band while Chibi is on, raises layout_violation for a repair round.
  */
-export async function decodeTourPage(text, template, { theme, audit, repo } = {}) {
+export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short' } = {}) {
   // The legacy page prompt answers with the raw document; the kit envelope is { html }.
   const raw = /^\s*(?:```(?:html)?\s*)?<!doctype html/iu.test(text)
     ? text.trim().replace(/^```(?:html)?\s*/iu, '').replace(/```\s*$/u, '').trim() : null;
   const payload = raw ? { html: raw } : parsePlanText(text);
   if (!payload || Object.keys(payload).length !== 1) throw new Error('Tour page response must contain only html');
-  const page = await generatedTourPage(payload.html, { theme: theme ?? template.manifest.tourTheme,
-    ...(template.manifest.repoMode && { repo: repo ?? {} }) });
+  const page = await generatedTourPage(payload.html, {
+    theme: theme ?? template.manifest.tourTheme,
+    contentMode,
+    ...(template.manifest.repoMode && { repo: repo ?? {} }),
+  });
   if (audit?.browserExecutable) await assertTourLayout(page, audit);
   return payload.html;
 }

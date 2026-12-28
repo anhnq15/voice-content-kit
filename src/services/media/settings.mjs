@@ -10,6 +10,7 @@ import { validate } from '../../contracts/index.mjs';
 import { DEFAULT_AUDIO_RULES } from '../../../runtime/frame-timeline.mjs';
 import { probeFrameAudio } from './frame-audio.mjs';
 import { resolveChibiProfile } from './chibi-profile.mjs';
+import { validateContentModeOptions } from '../content-modes.mjs';
 
 export const MAX_BACKGROUND_MUSIC_BYTES = 8_000_000;
 
@@ -138,6 +139,12 @@ export function mediaEnv(config, ai = config.ai) {
 export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
   const preferences = validate('video-settings/v1', videoSettings ?? {});
+  const explicitContentMode = preferences.contentMode !== undefined ? preferences.contentMode : undefined;
+  const contentModeConfig = validateContentModeOptions({
+    contentMode: preferences.contentMode,
+    targetMinutes: preferences.targetMinutes,
+    maxEpisodes: preferences.maxEpisodes,
+  });
   const { width, height, fps } = preferences;
   const geometry = { ...(width && { width, height }), ...(fps && { fps }) };
   if (Object.keys(geometry).length && template.manifest.renderer.composition !== 'editorial-slides') {
@@ -239,9 +246,16 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     presenter,
     music,
     ...(mixedProfile && { mixedProfile }),
+    contentMode: contentModeConfig.contentMode,
+    ...(explicitContentMode !== undefined && { explicitContentMode }),
+    ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
+    ...(contentModeConfig.maxEpisodes !== undefined && { maxEpisodes: contentModeConfig.maxEpisodes }),
     settings: {
       ...(!musicFile && pinnedMusic && { backgroundMusic: { ...pinnedMusic, volume } }),
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
+      contentMode: contentModeConfig.contentMode,
+      ...(explicitContentMode !== undefined && { explicitContentMode }),
+      ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
       profile: selected,
       renderer: template.manifest.renderer.composition,
       rendererContract: rendererContractFor(template),

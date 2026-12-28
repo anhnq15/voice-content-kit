@@ -15,6 +15,7 @@ import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../servic
 import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
+import { shortDurationInRange } from '../services/content-modes.mjs';
 
 export async function videoState({ settings, reference, referenceHash, presenter, music }, runDir) {
   if (reference) {
@@ -217,9 +218,18 @@ export async function resumeVideo(
         }
         publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
       }
-      if (usesTrendingEditorial(source, template) && !durationInRange(renderedMedia?.durationSeconds ?? publishTiming.totalFrames / publishTiming.fps)) {
-        throw new CliError('trending_needs_review',
-          'Video GitHub Trending phải dài từ 150 đến dưới 180 giây. Cần xem lại lời đọc hoặc tốc độ giọng.', { exitCode: 3 });
+      const finalDuration = renderedMedia?.durationSeconds ?? publishTiming.totalFrames / publishTiming.fps;
+      const effectiveMode = settings.contentMode ?? run.generation?.contentMode ?? 'short';
+      const explicitMode = settings.explicitContentMode ?? run.generation?.explicitContentMode;
+      if (effectiveMode !== 'long') {
+        if (usesTrendingEditorial(source, template) && !durationInRange(finalDuration)) {
+          throw new CliError('trending_needs_review',
+            'Video GitHub Trending phải dài từ 150 đến dưới 180 giây. Cần xem lại lời đọc hoặc tốc độ giọng.', { exitCode: 3 });
+        }
+        if (explicitMode === 'short' && !shortDurationInRange(finalDuration)) {
+          throw new CliError('duration_out_of_range',
+            `Video chế độ Short đo được ${finalDuration.toFixed(1)} giây (yêu cầu từ 120 đến 180 giây). Cần xem lại lời đọc hoặc tốc độ giọng.`, { exitCode: 3 });
+        }
       }
       const published = await publishArtifactV1({
         runId: run.id,
@@ -236,6 +246,7 @@ export async function resumeVideo(
         signal: activeSignal,
         onBeforeCommit,
         onAfterCommit,
+        ...(explicitMode !== undefined ? { contentMode: effectiveMode } : {}),
       });
 
       const output = settings.destination ?? published.videoPath;

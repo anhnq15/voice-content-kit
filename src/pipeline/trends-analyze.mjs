@@ -338,8 +338,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     if (held > 0) candidates = [...candidates.slice(held), ...candidates.slice(0, held)];
     const targets = Boolean(aiAccountPolicy?.targets);
     const allowlist = new Set(targets
-      ? [...DEFAULT_FAILOVER_ALLOWLIST, 'account_disabled', 'account_not_found']
-      : config.aiRouting.failoverAllowlist ?? DEFAULT_FAILOVER_ALLOWLIST);
+      ? [...DEFAULT_FAILOVER_ALLOWLIST, 'invalid_plan', 'account_disabled', 'account_not_found']
+      : [...(config.aiRouting.failoverAllowlist ?? DEFAULT_FAILOVER_ALLOWLIST), 'invalid_plan']);
     const maxFailovers = (targets ? undefined : config.aiRouting.maxFailovers) ?? candidates.length - 1;
     const round = record.round ?? 0;
 

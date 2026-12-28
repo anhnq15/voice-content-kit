@@ -31,6 +31,7 @@ import { builtInTemplates, listTemplates, selectPresentation } from '../services
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { findReport, topicGuidance } from '../services/trends/scoring.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
+import { validateContentModeOptions } from '../services/content-modes.mjs';
 
 const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
 
@@ -113,6 +114,7 @@ const sourceOptions = {
   'snapshot-id': string,
   'ai-account-policy': string,
   language: string,
+  'content-mode': string,
 };
 const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
   'video-settings': string, 'hide-captions': boolean, 'show-captions': boolean,
@@ -947,8 +949,15 @@ async function main([command, ...args], ctx) {
       try {
         videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
       } catch (error) {
-        throw new CliError('invalid_arguments', error.message, { exitCode: 2, retryable: false });
+        const isContentModeErr = /contentMode|targetMinutes|maxEpisodes/.test(error.message);
+        throw new CliError(isContentModeErr ? 'invalid_video_settings' : 'invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
+    }
+    if (values['content-mode'] !== undefined) {
+      videoSettings = { ...videoSettings, contentMode: values['content-mode'] };
+    }
+    if (videoSettings && ('contentMode' in videoSettings || 'targetMinutes' in videoSettings || 'maxEpisodes' in videoSettings)) {
+      validateContentModeOptions(videoSettings);
     }
     if (values['hide-captions'] && values['show-captions']) {
       throw new CliError('invalid_arguments', 'Choose either --hide-captions or --show-captions', { exitCode: 2 });

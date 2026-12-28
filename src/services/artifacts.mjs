@@ -122,7 +122,13 @@ export function createArtifactService(root) {
     if (!template.manifest.tourTheme || !attempt || typeof page.html !== 'string' || sha256(page.html) !== page.sha256) {
       throw new Error('Run generated Tour page snapshot hash or attempt mismatch');
     }
-    return { source, template: await attachGeneratedTour(template, page.html, { theme: run.generation.tourTheme }) };
+    return {
+      source,
+      template: await attachGeneratedTour(template, page.html, {
+        theme: run.generation.tourTheme,
+        contentMode: run.generation.contentMode ?? 'short',
+      }),
+    };
   }
 
   async function commit(run, attempt, plan, dir = runPath(run.id)) {

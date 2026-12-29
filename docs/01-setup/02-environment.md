@@ -11,7 +11,7 @@ sources:
   - runtime/setup-media.sh
   - runtime/cache-media.py
   - scripts/setup-contentkit-ubuntu.sh
-last_verified: 2026-12-26
+last_verified: 2026-12-29
 ---
 
 # Voice Content Kit environment variables
@@ -56,3 +56,5 @@ The kit uses a shared lock so that each machine renders only 1 video at a time. 
 When the gateway returns `401`, check the profile actually in use and the variable name in `tokenEnv`. When an offline render cannot find a model, compare `HF_HOME` between the cache setup and the run. [Troubleshooting](../05-troubleshooting/00-README.md)
 
 `CONTENTKIT_WORKSPACE_TIMEOUT` set to `1` by Studio enables workspace timeout lookup before non-research AI CLI Wrapper requests. Voice Kit waits 60 seconds longer than the returned limit. An unavailable or older Gateway falls back to the profile timeout.
+
+`CONTENTKIT_AGENT_WORKSPACE` names the single workspace for agent execution. Studio passes `content-generation`. The Gateway must also advertise `allowAgent: true` for the same workspace. Unset by default. Explicit trend policies take precedence.

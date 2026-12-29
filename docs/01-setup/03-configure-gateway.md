@@ -6,7 +6,7 @@ sources:
   - src/config/index.mjs
   - src/adapters/ai.mjs
   - src/app/cli.mjs
-last_verified: 2026-12-26
+last_verified: 2026-12-29
 ---
 
 # Configure the gateway for Voice Content Kit
@@ -31,6 +31,10 @@ contentkit doctor --config ./my-content/contentkit.yaml
 contentkit generate --config ./my-content/contentkit.yaml \
   --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'
 ```
+
+## Agent permission for Studio generation
+
+Studio passes `CONTENTKIT_AGENT_WORKSPACE=content-generation`. To enable command execution for trusted generation jobs on an isolated worker, add `allow_agent = true` to the existing `[workspaces.content-generation]` table in Gateway TOML and restart the Gateway. This grants the CLI the OS permissions of the service account. The setting is off by default. The Voice Kit adapter checks the workspace ID and the boolean capability before sending `policy: "agent"`. The setting leaves trend research and its evidence-only fallback unchanged.
 
 ## Gateway over TLS
 

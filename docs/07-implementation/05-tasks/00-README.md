@@ -11,6 +11,7 @@ last_verified: 2026-12-29
 
 These features are on main. Live acceptance is handled separately by the owner.
 
+- [Workspace permissions for Studio generation](../../01-setup/03-configure-gateway.md#agent-permission-for-studio-generation) · Verified with fixture CLIs. Live acceptance pending.
 - GitHub Trending with uploaded Chibi
 - [Restore the video look of the original Voice UI and sync Chibi](02-ui-parity-and-chibi.md)
 - [Extend video templates to match the original Voice UI](01-video-template-parity.md)

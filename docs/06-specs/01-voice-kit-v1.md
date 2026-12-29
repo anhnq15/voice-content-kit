@@ -6,7 +6,7 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
-last_verified: 2026-12-26
+last_verified: 2026-12-29
 ---
 
 # Voice Content Kit V1 specification
@@ -28,6 +28,8 @@ Collect per adapter after the MVP. GitHub Trending uses one source and applies i
 Use SQLite outside the repo. By default, reserve by `(sourceKey, templateId, language)` before AI dispatch. The `source_only` policy has a workflow-specific scope if a schedule wants to lock duplicates across templates. The template version is recorded in the run; upgrading the version does not by itself create a new publication for the same dedup key. A file/text adapter with no other identity uses the hash of the normalized content as `sourceKey`. Release a reservation only when termination is confirmed and the policy allows trying a new run. A stage retry continues the old run. The `dispatch_unknown` state keeps the reservation until reconciliation or an operator decision. The deliberate rerender path keeps a link to the previous version and assigns a new ID when it creates a new run.
 
 Voice Kit creates `attemptId` before sending to the Gateway. Errors allowed to fail over are configuration/provider errors before dispatch, or `provider_failed`, `empty_output`, `invalid_plan` that have clearly terminated and are in the allowlist; the number of attempts is limited by configuration. `busy` keeps the same attempt so the queue waits and retries after a not-accepted signal. Permission or schema errors stop so the configuration can be fixed. When the response is lost, interrupted, or times out without the Gateway confirming the outcome, record `dispatch_unknown`, block failover, and look it up by `attemptId`. If the Gateway confirms completion but no longer has a result to retrieve, hold the job for the operator to decide. `resume --resend-unknown` records a deliberate action, assigns a new attempt, and keeps the old history. Fixtures must simulate two providers, loss before and after `run.started`, the `busy` error, and clear terminal errors.
+
+For tracked generation and series planning, Voice Kit sends `policy: "agent"` only if the profile matches `CONTENTKIT_AGENT_WORKSPACE` and a validated Gateway workspace timeout response includes `allowAgent: true`. An older or unreachable settings endpoint leaves the policy unset. Explicit `research` and `read_only` requests keep their original policy.
 
 ## VCK-03. Render and export
 

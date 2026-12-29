@@ -11,7 +11,7 @@ sources:
   - src/pipeline/generate.mjs
   - src/pipeline/video.mjs
   - src/services
-last_verified: 2026-12-26
+last_verified: 2026-12-29
 ---
 
 # Voice Content Kit error reference
@@ -182,3 +182,9 @@ When an error in this group occurs, the kit stops before deleting the file being
 | `cleanup_journal_conflict` | 3 | The cleanup journal belongs to a different receipt or plan. | Use the original receipt or hash again. |
 | `cleanup_journal_corrupt` | 3 | The cleanup journal cannot be read. | Restore the journal from a backup. |
 | `content_purge_blocked` | 3 | The draft has changed, has been rendered before, or has files used by another run. | Use the video cleanup procedure for rendered runs. |
+
+### Workspace permissions
+
+| Code | Exit | Cause | Action |
+|---|---|---|---|
+| `agent_not_allowed` | 4 | The Gateway rejected an agent request for this workspace. | Check the workspace ID and its `allow_agent` flag before starting a new job. |

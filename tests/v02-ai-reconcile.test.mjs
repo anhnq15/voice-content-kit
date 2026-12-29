@@ -671,3 +671,37 @@ test('requestWithoutHeaderTimeout handles JSON, non-redirect, and AbortSignal', 
     server.close();
   }
 });
+
+test('Studio only requests agent mode for generation on a workspace advertising it', async (t) => {
+  const { createGateway } = await import('../src/adapters/ai.mjs');
+  const saved = process.env.CONTENTKIT_WORKSPACE_TIMEOUT;
+  const agentWorkspace = process.env.CONTENTKIT_AGENT_WORKSPACE;
+  t.after(() => {
+    if (agentWorkspace === undefined) delete process.env.CONTENTKIT_AGENT_WORKSPACE;
+    else process.env.CONTENTKIT_AGENT_WORKSPACE = agentWorkspace;
+    if (saved === undefined) delete process.env.CONTENTKIT_WORKSPACE_TIMEOUT;
+    else process.env.CONTENTKIT_WORKSPACE_TIMEOUT = saved;
+  });
+  process.env.CONTENTKIT_WORKSPACE_TIMEOUT = '1';
+  const profile = { baseUrl: 'http://localhost', transport: 'ai-cli-wrapper', stream: false,
+    provider: 'antigravity', workspaceId: 'content-generation', timeoutSeconds: 150 };
+  let settings = { schemaVersion: 1, workspaceId: profile.workspaceId, timeoutSeconds: 120, allowAgent: true };
+  const sent = [];
+  const gateway = createGateway(async (url, init) => {
+    if (init.method === 'GET') return Response.json(settings);
+    sent.push(JSON.parse(init.body).policy);
+    return Response.json({ run_id: 'run-1', provider: profile.provider, text: 'ok' });
+  });
+  const call = { prompt: 'script', profile, attemptId: 'attempt-1' };
+  process.env.CONTENTKIT_AGENT_WORKSPACE = 'other';
+  await gateway(call);
+  process.env.CONTENTKIT_AGENT_WORKSPACE = 'content-generation';
+  await gateway(call);
+  await gateway({ ...call, policy: 'read_only' });
+  await gateway({ ...call, policy: 'research' });
+  settings.allowAgent = 'true';
+  await gateway(call);
+  settings = { ...settings, allowAgent: true, workspaceId: 'other' };
+  await gateway(call);
+  assert.deepEqual(sent, [undefined, 'agent', 'read_only', 'research', undefined, undefined]);
+});

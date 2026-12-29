@@ -4,7 +4,7 @@ const MAX_WIRE_BYTES = 12_000_000;
 const MAX_TEXT_BYTES = 2_000_000;
 const SAFE_REJECTIONS = new Set([400, 401, 403, 409, 422, 429]);
 const WRAPPER_FAILURES = {
-  403: ['research_not_allowed'],
+  403: ['research_not_allowed', 'agent_not_allowed'],
   409: ['attempt_conflict'],
   422: ['research_unsupported'],
   429: ['usage_limit_exceeded'],
@@ -122,7 +122,7 @@ function normalizeGatewayAttempt(data, fallback = {}) {
 }
 
 // Older Gateways do not advertise a workspace deadline. Keep the local profile in that case.
-export async function workspaceWaitSeconds(fetchFn, profile, token, signal) {
+async function workspaceRunSettings(fetchFn, profile, token, signal) {
   const url = `${profile.baseUrl}/v1/workspaces/timeout?workspaceId=${encodeURIComponent(profile.workspaceId)}`;
   try {
     const response = await fetchFn(url, {
@@ -133,13 +133,17 @@ export async function workspaceWaitSeconds(fetchFn, profile, token, signal) {
       const data = JSON.parse(await readResponse(response.body, 4096));
       if (data.schemaVersion === 1 && data.workspaceId === profile.workspaceId &&
           Number.isInteger(data.timeoutSeconds) && data.timeoutSeconds >= 1 && data.timeoutSeconds <= 1800) {
-        return data.timeoutSeconds + 60;
+        return { waitSeconds: data.timeoutSeconds + 60, allowAgent: data.allowAgent === true };
       }
     } else await response.body?.cancel();
   } catch {
     signal?.throwIfAborted();
   }
-  return profile.timeoutSeconds;
+  return { waitSeconds: profile.timeoutSeconds, allowAgent: false };
+}
+
+export async function workspaceWaitSeconds(fetchFn, profile, token, signal) {
+  return (await workspaceRunSettings(fetchFn, profile, token, signal)).waitSeconds;
 }
 
 export function createGateway(fetchFn = fetch) {
@@ -148,9 +152,12 @@ export function createGateway(fetchFn = fetch) {
   }) {
     signal?.throwIfAborted();
     const wrapper = profile.transport === 'ai-cli-wrapper';
-    const waitSeconds = wrapper && policy !== 'research' && process.env.CONTENTKIT_WORKSPACE_TIMEOUT === '1'
-      ? await workspaceWaitSeconds(fetchFn, profile, token, signal) : profile.timeoutSeconds;
-    const waitMs = Math.ceil(waitSeconds * 1000);
+    const generation = wrapper && !policy && attemptId && profile.workspaceId === process.env.CONTENTKIT_AGENT_WORKSPACE;
+    const settings = wrapper && policy !== 'research' && (generation || process.env.CONTENTKIT_WORKSPACE_TIMEOUT === '1')
+      ? await workspaceRunSettings(fetchFn, profile, token, signal) : null;
+    // Trends always supply their own policy, including their read-only fallback.
+    const runPolicy = policy ?? (generation && settings?.allowAgent ? 'agent' : undefined);
+    const waitMs = Math.ceil((settings?.waitSeconds ?? profile.timeoutSeconds) * 1000);
     const controller = new AbortController();
     const requestSignal = deadline(signal
       ? AbortSignal.any([signal, controller.signal])
@@ -164,7 +171,7 @@ export function createGateway(fetchFn = fetch) {
     const body = wrapper
       ? { workspace_id: profile.workspaceId, provider: profile.provider, agent: profile.agent, prompt,
         stream: profile.stream, ...(profile.model && { model: profile.model }), ...account,
-        ...(policy && { policy }), ...(outputSchema && { output_schema: outputSchema }) }
+        ...(runPolicy && { policy: runPolicy }), ...(outputSchema && { output_schema: outputSchema }) }
       : { model: profile.model, messages: [{ role: 'user', content: prompt }], stream: profile.stream };
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;

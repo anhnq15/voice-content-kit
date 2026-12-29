@@ -24,6 +24,11 @@ const PRE_EFFECT_FAILURE_CODES = new Set([
   'start_failed',
   'prepare_failed',
   'preflight_failed',
+  'account_unavailable',
+  'disabled',
+  'not_authenticated',
+  'usage_limit_exceeded',
+  'rate_limited',
 ]);
 
 const BLOCKING_RERENDER_STATUSES = new Set([

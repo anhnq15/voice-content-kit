@@ -224,7 +224,8 @@ export function resolveAiAccountProfiles(config, policy) {
   const { strategy, workspaceId, targets } = policy;
   if (!Array.isArray(targets) || targets.length < 1 || targets.length > 64
     || (strategy === 'priority' ? targets.length < 2
-      : !['default', 'round-robin'].includes(strategy) || targets.length !== 1)
+      : strategy === 'default' ? targets.length !== 1
+        : strategy !== 'round-robin')
     || !targets.every((target) => target && typeof target.accountId === 'string')
     || new Set(targets.map(({ accountId }) => accountId)).size !== targets.length) {
     throw new Error('Invalid Studio account targets');

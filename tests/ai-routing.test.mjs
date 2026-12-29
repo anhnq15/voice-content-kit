@@ -267,3 +267,77 @@ test('fixed policy rejects an unexpected account and sends no requests for inval
   assert.equal(dispatches, 1);
   assert.equal((await app.status(runId)).state, 'dispatch_unknown');
 });
+
+test('Studio round-robin rotated target list fails over on 429 usage_limit_exceeded and keeps single-target compatibility', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  const seen = [];
+  const app = createApp(config, { fetch: async (_url, init) => {
+    const { account_id, provider, model } = JSON.parse(init.body);
+    seen.push({ accountId: account_id, provider, model });
+    if (provider === 'codex') {
+      return Response.json(
+        { detail: { code: 'usage_limit_exceeded', message: 'Your workspace is out of credits.' } },
+        { status: 429 },
+      );
+    }
+    return Response.json({ run_id: 'gateway-agy', account_id, provider, text: validPlan });
+  } });
+
+  const rotated = [
+    { accountId: 'codex-first', provider: 'codex', model: 'gpt-6.3-astra' },
+    { accountId: 'agy-backup', provider: 'antigravity', model: 'gemini-helium-high' },
+  ];
+  const result = await app.generate(
+    { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Kiểm tra round-robin tự chuyển sang Antigravity khi Codex 429.' } },
+    { aiAccountPolicy: { strategy: 'round-robin', workspaceId: 'content-generation', targets: rotated } },
+  );
+  assert.equal(result.state, 'completed');
+  assert.deepEqual(seen, rotated);
+  assert.equal(result.attempts.length, 2);
+  assert.equal(result.attempts[0].code, 'usage_limit_exceeded');
+  assert.equal(result.attempts[1].provider, 'antigravity');
+  assert.equal(result.attempts[1].state, 'completed');
+
+  // Legacy single-target round-robin payload remains valid.
+  seen.length = 0;
+  const legacy = await app.generate(
+    { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Kiểm tra tương thích ngược payload round-robin một tài khoản.' } },
+    { aiAccountPolicy: { strategy: 'round-robin', workspaceId: 'content-generation', targets: [rotated[1]] } },
+  );
+  assert.equal(legacy.state, 'completed');
+  assert.deepEqual(seen, [rotated[1]]);
+});
+
+test('usage_limit_exceeded releases dedup reservation when releaseOnVerifiedPreEffectFailure is enabled', async (t) => {
+  const { dir, configPath } = await makeWorkspace();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfig(configPath, { cwd: dir, env: { CONTENT_AI_TOKEN: 'fixture-token' } });
+  config.dedup.releaseOnVerifiedPreEffectFailure = true;
+  let calls = 0;
+  const app = createApp(config, { fetch: async (_url, init) => {
+    calls++;
+    const { account_id, provider } = JSON.parse(init.body);
+    if (calls === 1) {
+      return Response.json(
+        { detail: { code: 'usage_limit_exceeded', message: 'Out of credits' } },
+        { status: 429 },
+      );
+    }
+    return Response.json({ run_id: 'gateway-ok-2', account_id, provider, text: validPlan });
+  } });
+
+  const request = { template: 'editorial-vertical', language: 'vi', source: { kind: 'text', value: 'Chủ đề kiểm tra nhả khóa dedup khi hết credit.' } };
+  await assert.rejects(
+    app.generate(request, {
+      aiAccountPolicy: { strategy: 'default', workspaceId: 'content-generation', targets: [{ accountId: 'codex-only', provider: 'codex' }] },
+    }),
+    { code: 'usage_limit_exceeded' },
+  );
+  const retry = await app.generate(request, {
+    aiAccountPolicy: { strategy: 'default', workspaceId: 'content-generation', targets: [{ accountId: 'agy-only', provider: 'antigravity' }] },
+  });
+  assert.equal(retry.state, 'completed');
+  assert.equal(calls, 2);
+});

@@ -22,10 +22,12 @@ sources:
   - tests/v14-template-parity.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
-last_verified: 2026-12-26
+last_verified: 2026-12-29
 ---
 
 # Voice Content Kit implementation status
+
+As of 2026-12-29, V17–V25 and the template changes are on main at `7a32820`. The owner handles live acceptance separately. Previous checks are retained as historical evidence.
 
 The first table summarizes capabilities. The "Task log" section records each task's commit, environment, and evidence.
 

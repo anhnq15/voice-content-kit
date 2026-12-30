@@ -1,4 +1,5 @@
 import { appendFile, readFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditLibraryPresenter, auditPage, MIN_SIZE } from './layout-audit.mjs';
@@ -51,8 +52,9 @@ if (action === 'bundle') {
     const composition = await selectComposition({ ...options, id: inputProps.renderer.composition });
     // Browser tabs drawing frames at once. Every composition seeks its pages by frame time, so the
     // tabs do not share state; the default stays 1 until a host has been checked against the goldens.
+    // More tabs than CPUs only adds memory pressure, so the request is capped at the CPU count.
     const tabs = Number.parseInt(process.env.CONTENTKIT_RENDER_CONCURRENCY ?? '', 10);
-    const concurrency = Number.isInteger(tabs) && tabs >= 1 ? Math.min(tabs, 16) : 1;
+    const concurrency = Number.isInteger(tabs) && tabs >= 1 ? Math.min(tabs, 16, availableParallelism()) : 1;
     await renderMedia({ ...options, composition, outputLocation, cancelSignal, codec: 'h264',
       x264Preset: 'veryfast', pixelFormat: 'yuv420p', muted: true, concurrency, logLevel: 'error' });
   } finally {

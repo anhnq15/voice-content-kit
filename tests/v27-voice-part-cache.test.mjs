@@ -74,3 +74,11 @@ test('V27: buildVoice keeps each narration part and only synthesizes the scene t
   await build('uncached', ['Cảnh mở đầu.', 'Cảnh kết.'], null);
   assert.deepEqual((await batches())[2], ['Cảnh mở đầu.', 'Cảnh kết.']);
 });
+
+test('V27: video-settings/v1 takes renderConcurrency from the caller and bounds it', async () => {
+  const { validate } = await import('../src/contracts/index.mjs');
+  assert.deepEqual(validate('video-settings/v1', { renderConcurrency: 4 }), { renderConcurrency: 4 });
+  for (const value of [0, 17, 1.5, '2']) {
+    assert.throws(() => validate('video-settings/v1', { renderConcurrency: value }), `${value} is rejected`);
+  }
+});

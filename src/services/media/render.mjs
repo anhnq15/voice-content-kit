@@ -353,8 +353,11 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     props.outro = { src, frames: outroInfo.outroFrames };
   }
   await writeFile(input, json({ ...props, style: settings.style }));
+  // The caller's setting wins over the host's CONTENTKIT_RENDER_CONCURRENCY; the worker caps both at the CPU count.
+  const renderEnv = settings.renderConcurrency
+    ? { ...env, CONTENTKIT_RENDER_CONCURRENCY: String(settings.renderConcurrency) } : env;
   await runProcess(process.execPath, [worker, 'render', serve, input, silent, settings.tools.browserBin], {
-    cwd: work, env, signal, label: 'Remotion render', timeout: 3_600_000,
+    cwd: work, env: renderEnv, signal, label: 'Remotion render', timeout: 3_600_000,
   });
 
   if (isFrame) {

@@ -262,6 +262,8 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
       outputSchema: template.manifest.outputSchema,
       ...(Object.keys(geometry).length && { geometry }),
       ...(showSlideCaptions && { showSlideCaptions }),
+      // How many browser tabs draw frames. It changes render speed only, so it is not part of any checkpoint key.
+      ...(preferences.renderConcurrency !== undefined && { renderConcurrency: preferences.renderConcurrency }),
       captions: captions.mode === 'word' ? { ...captions, modelPath: await regularFile(captions.modelPath),
         modelHash: await hashFile(captions.modelPath, signal), alignerHash: await hashFile(tools.whisperBin, signal) }
         : { mode: captions.mode, language: captions.language },

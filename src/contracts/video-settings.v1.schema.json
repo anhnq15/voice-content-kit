@@ -17,7 +17,8 @@
     "mixedProfile": { "enum": ["auto", "algorithm", "cli", "news"] },
     "contentMode": { "enum": ["short", "long", "short_series"] },
     "targetMinutes": { "type": "integer", "minimum": 5, "maximum": 15 },
-    "maxEpisodes": { "type": "integer", "minimum": 2, "maximum": 10 }
+    "maxEpisodes": { "type": "integer", "minimum": 2, "maximum": 10 },
+    "renderConcurrency": { "type": "integer", "minimum": 1, "maximum": 16 }
   },
   "dependencies": {
     "width": ["height"],

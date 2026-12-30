@@ -8,6 +8,10 @@ prompt: prompt.md
 examples: [plan.json]
 outputSchema: frame-plan/v1
 frameLibrary: library
+frameAi:
+  prompts: default
+  design: library
+  adFilter: true
 renderer:
   kind: remotion
   composition: frame

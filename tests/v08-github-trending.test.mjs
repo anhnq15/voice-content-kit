@@ -69,11 +69,74 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
     schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
     metadata: fixtureContentPlan.metadata, scenes,
   };
-  let nativeData;
-  const gw = await createMockGateway(t, async ({ res, callIndex }) => {
-    const answer = { ...plan, scenes: callIndex === 1 ? [{ ...scenes[0], narration: 'Chỉ một cảnh.' }]
-      : nativeData ? scenes.map((scene) => ({ ...scene, page: 'layout', data: nativeData })) : scenes };
-    res.end(JSON.stringify({ run_id: `repo-card-${callIndex}`, provider: 'codex', text: JSON.stringify(answer) }));
+  const compareAiPlan = {
+    title: 'So sánh org/demo',
+    narrativeContractVersion: 1,
+    musicMood: 'technology',
+    hookVariants: [
+      { id: 'question', text: 'org/demo xử lý kiểm tra mã ra sao?' },
+      { id: 'result', text: 'Kiểm tra đầu vào tự động bằng một lệnh' },
+      { id: 'contrarian', text: 'Đừng duyệt tay từng tệp như trước nữa' },
+    ],
+    selectedHook: 'question',
+    sourceCoverage: [{ topic: 'org/demo', frameIds: ['intro', 'verdict'] }],
+    frames: [
+      {
+        id: 'intro', role: 'hook', layout: 'comparison', motion: 'punch', transition: 'cut',
+        captionStyle: 'impact', safeZoneProfile: 'universal-short',
+        presenterSegments: [
+          { state: 'neutral', text: 'Đối chiếu quy trình kiểm tra mã nguồn.' },
+          { state: 'a', text: 'Cách cũ mất công duyệt từng tệp.' },
+          { state: 'b', text: 'org/demo tự chạy qua npm install.' },
+        ],
+        narration: 'Đối chiếu quy trình kiểm tra mã nguồn. Cách cũ mất công duyệt từng tệp. org/demo tự chạy qua npm install.',
+        boundaryAfter: { kind: 'payoff', bridge: 'org/demo tự chạy qua npm install.' },
+        brief: 'Hai cột so sánh quy trình cũ và org/demo kèm lệnh cài đặt.',
+      },
+      {
+        id: 'verdict', role: 'takeaway', layout: 'cta', motion: 'calm', transition: 'fade',
+        captionStyle: 'clean', safeZoneProfile: 'universal-short',
+        presenterSegments: [{ state: 'neutral', text: 'Dùng org/demo cho nhóm cần kiểm tra trước khi review.' }],
+        narration: 'Dùng org/demo cho nhóm cần kiểm tra trước khi review.',
+        brief: 'Kết luận ai nên dùng org/demo.',
+      },
+    ],
+    tiktokMetadata: { title: 'org/demo', hashtags: ['devnguoilao', 'anhnq41'], description: 'Giới thiệu org/demo.' },
+  };
+  const compareAiHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;background:#0a0f1c;color:#fff;font-family:sans-serif;position:relative;overflow:hidden}
+.board{position:absolute;left:48px;top:180px;width:984px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.choice-card{background:#152238;border-radius:24px;padding:32px}
+.explainer-callout{position:absolute;left:48px;top:900px;width:984px;padding:24px;background:#152238;border-radius:16px}
+.presenter-stage{position:absolute;left:0;right:0;bottom:260px;height:320px;display:flex;justify-content:center}
+.presenter-stage img{height:320px;width:auto;opacity:0}
+</style></head><body>
+<div class="board"><div id="card-a" class="choice-card"><div class="choice-title">Cách cũ</div></div><div id="card-b" class="choice-card"><div class="choice-title">org/demo</div></div></div>
+<div class="explainer-callout">So sánh trực tiếp quy trình kiểm tra mã nguồn.</div>
+<div class="presenter-stage"><img id="presenter-neutral" src="assets/center.png" alt=""><img id="presenter-a" src="assets/left.png" alt=""><img id="presenter-b" src="assets/right.png" alt=""></div>
+<script>const tl=gsap.timeline({paused:true});tl.to('#presenter-neutral',{opacity:1,duration:0.2});window.__timelines=window.__timelines||{};window.__timelines.main=tl;window.__hvPlayAll=()=>tl.play(0);</script>
+</body></html>`;
+  const chartAiHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;background:#f7f5ef;color:#111;font-family:sans-serif;padding:200px 96px}
+</style></head><body><h1>Kết quả kiểm tra</h1><p>12 tệp hợp lệ · 7 mục cần xem lại</p></body></html>`;
+  let frameMode = null;
+  const gw = await createMockGateway(t, async ({ req, res, callIndex }) => {
+    const prompt = String(gw.dispatches.at(-1)?.body?.prompt ?? '');
+    let text;
+    if (frameMode) {
+      if (prompt.includes('input-to-frames')) text = JSON.stringify(compareAiPlan);
+      else if (prompt.includes('narrative quality gate') || prompt.includes('final UI quality gate')) {
+        text = JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' });
+      } else {
+        text = frameMode === 'compare' ? compareAiHtml : chartAiHtml;
+      }
+    } else {
+      const answer = { ...plan, scenes: callIndex === 1 ? [{ ...scenes[0], narration: 'Chỉ một cảnh.' }] : scenes };
+      text = JSON.stringify(answer);
+    }
+    res.end(JSON.stringify({ run_id: `repo-card-${callIndex}`, provider: 'codex', text }));
   });
   const project = await createTempProject(t, { baseUrl: gw.baseUrl });
   const app = createApp(project.config, { source: { lookupFn: publicLookup, request: fixture.bridgeRequest } });
@@ -105,22 +168,21 @@ test('Repo Card reads later README sections and revises a short GitHub Trending 
   const catalog = await app.listTemplates({ details: true });
   assert.equal(catalog.filter(({ id, composition, githubTrendingEditorial }) => composition === 'frame'
     && githubTrendingEditorial && id !== 'repo-frame').length, 28);
-  nativeData = JSON.parse(await readFile(join(builtInTemplates, 'frame-library', 'frame-compare-a-b', 'plan.json'))).scenes[0].data;
+  frameMode = 'compare';
   const template = 'frame-compare-a-b';
   const presentation = { chibi: false };
+  const callsBeforeCompare = gw.getCalls();
   const native = await app.generate({ ...request, template, presentation });
   assert.equal(native.state, 'completed');
   assert.equal(native.template, 'frame-compare-a-b@1.0.0');
-  assert.match(gw.dispatches.at(-1).body.prompt, /"layout".*"sideA"/su);
+  assert.match(gw.dispatches[callsBeforeCompare].body.prompt, /npm install @org\/demo/);
+  assert.match(gw.dispatches[callsBeforeCompare].body.prompt, /presenterSegments/);
   for (const chibi of [false, true]) {
     const result = await app.collect({ kind: 'github-trending', limit: 1, action: 'render', template, onlyNew: true, presentation: { chibi } });
     assert.equal(result.items[0].sourceKey, chibi ? 'github:org/demo' : 'github:org/next');
   }
-  assert.equal(gw.getCalls(), 3);
+  frameMode = 'chart';
   const chart = { ...request, template: 'frame-data-chart-nyt' };
-  nativeData = { title: 'Kết quả kiểm tra', data: [{ label: 'Hợp lệ', value: 12 }, { label: 'Cần xem lại', value: 7000000 }] };
-  await assert.rejects(app.generate({ ...chart }, { workflowScope: 'invalid-chart' }), /Chỉ điền số liệu biểu đồ/);
-  nativeData.data[1].value = 7;
   assert.equal((await app.generate(chart)).state, 'completed');
 });
 

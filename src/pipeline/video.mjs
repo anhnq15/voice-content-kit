@@ -8,7 +8,7 @@ import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
 import { assertRendererContract, buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
 import { probeOutroVideo } from '../services/media/frame-audio.mjs';
-import { resolveFrameScenes } from '../services/media/frame-pack.mjs';
+import { mergeFrameConfig, resolveFrameScenes, resolveOutroRule } from '../services/media/frame-pack.mjs';
 import { MAX_BACKGROUND_MUSIC_BYTES, mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
@@ -91,7 +91,14 @@ export async function measureTrendingVideo(run, artifacts, config, template, pla
     const ffmpegHash = settings.ffmpegHash ?? await hashFile(settings.tools.ffmpegBin, activeSignal);
     const checkFFmpeg = verifyFFmpeg(settings.tools, ffmpegHash, activeSignal);
     const { timing } = await loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal });
-    const outro = template.framePack && resolveFrameScenes(plan, template, 'trending plan').outro;
+    const outro = template.framePack
+      ? resolveFrameScenes(plan, template, 'trending plan').outro
+      : template.frameAi
+        ? (() => {
+          const pack = mergeFrameConfig([renderer.frame]);
+          return renderer.repoCard ? { enabled: false, assetId: null } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
+        })()
+        : null;
     const outroAsset = renderer.repoCard?.outroAssetId ?? (outro?.enabled ? outro.assetId : null);
     if (!outroAsset) return { seconds: timing.totalFrames / fps, outroSeconds: 0 };
     const stage = await mkdtemp(join(dir, '.outro-'));
@@ -130,7 +137,7 @@ export async function resumeVideo(
     assertTrendingSource(source, template, true);
     try {
       const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
-      if (template.frameLibrary && usesTrendingEditorial(source, template) && plan.scenes.some(({ layout }) => !layout)) {
+      if (template.frameLibrary && !template.frameAi && usesTrendingEditorial(source, template) && plan.scenes.some(({ layout }) => !layout)) {
         throw new CliError('trending_needs_review', 'Lượt dựng cũ chưa có kịch bản Trending cho mẫu Frame này. Hãy tạo lượt dựng mới.', {
           exitCode: 3,
         });
@@ -188,10 +195,16 @@ export async function resumeVideo(
       }
       await stage('render');
       const version = await renderVersion(composition, { backgroundMusic: Boolean(music) });
+      const frameAiPageHashes = run.generation.frameAi?.pages
+        ? Object.entries(run.generation.frameAi.pages).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, rec]) => [id, rec.sha256])
+        : [];
       const frameRenderKey = template.framePack
         ? [ffmpegHash, await hashFile(tools.ffprobeBin, activeSignal), await hashFile(tools.browserBin, activeSignal),
           template.framePack.rulesDigest]
-        : [];
+        : template.frameAi
+          ? [ffmpegHash, await hashFile(tools.ffprobeBin, activeSignal), await hashFile(tools.browserBin, activeSignal),
+            frameAiPageHashes, ...(run.presentation ? [run.presentation] : [])]
+          : [];
       const renderKey = keyFor([
         version,
         template.hash,
@@ -214,7 +227,7 @@ export async function resumeVideo(
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
-      const renderedMedia = (template.framePack || renderer.repoCard) ? await readJson(join(rendered.dir, 'media.json')) : null;
+      const renderedMedia = (template.framePack || template.frameAi || renderer.repoCard) ? await readJson(join(rendered.dir, 'media.json')) : null;
       let publishTiming = timing;
       if (renderedMedia?.outroApplied) {
         if (renderedMedia.bodyFrames !== timing.totalFrames

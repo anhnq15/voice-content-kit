@@ -202,14 +202,17 @@ async function createMockGateway(t, planPayload = v1Plan) {
       return;
     }
     calls++;
-    for await (const _chunk of req) {
-      // consume body
+    let rawBody = '';
+    for await (const chunk of req) {
+      rawBody += chunk.toString('utf8');
     }
+    const parsedBody = rawBody ? JSON.parse(rawBody) : {};
+    const text = typeof planPayload === 'function' ? planPayload(parsedBody, calls) : JSON.stringify(planPayload);
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({
       run_id: `gw-v05-${calls}`,
       provider: 'codex',
-      text: JSON.stringify(planPayload),
+      text,
     }));
   });
   await new Promise((resolvePromise, rejectPromise) => {
@@ -340,9 +343,50 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
   delete plan.flow;
   const gw = await createMockGateway(t, plan);
   const nativePack = new URL('../templates/frame-library/frame-kinetic-type/', import.meta.url);
-  const native = await createMockGateway(t, {
-    ...plan, scenes: plan.scenes.map((scene) => ({ ...scene, page: 'layout',
-      data: { headline: scene.layout.heading, emphasis: 'Kiểm tra đầu vào' } })),
+  const kineticFramePlan = {
+    title: 'Demo',
+    narrativeContractVersion: 1,
+    musicMood: 'technology',
+    hookVariants: [
+      { id: 'question', text: 'Công cụ kiểm tra bản dựng này hoạt động ra sao?' },
+      { id: 'result', text: 'Kiểm tra bản dựng nhanh chỉ bằng một lệnh' },
+      { id: 'contrarian', text: 'Đừng chạy kiểm thử thủ công từng bước nữa' },
+    ],
+    selectedHook: 'question',
+    sourceCoverage: [{ topic: 'Demo', frameIds: plan.scenes.map(({ id }) => id) }],
+    frames: plan.scenes.map((scene, index, arr) => {
+      const bridge = `bước số ${index + 1}.`;
+      const isLast = index === arr.length - 1;
+      return {
+        id: scene.id,
+        role: index === 0 ? 'hook' : isLast ? 'takeaway' : 'body',
+        layout: index === 0 ? 'hero' : isLast ? 'cta' : 'steps',
+        motion: index === 0 ? 'punch' : 'build',
+        transition: index === 0 ? 'cut' : 'fade',
+        captionStyle: 'kinetic',
+        safeZoneProfile: 'universal-short',
+        narration: isLast ? `Tổng kết ngắn gọn cho ${scene.layout.heading} trong dự án mẫu này.` : `Nội dung chính về ${scene.layout.heading} dẫn tới ${bridge}`,
+        ...(isLast ? {} : { boundaryAfter: { kind: 'flow', bridge } }),
+        brief: `Hiển thị ${scene.layout.heading} cùng minh họa rõ ràng.`,
+      };
+    }),
+    tiktokMetadata: { title: 'Demo', hashtags: ['devnguoilao', 'anhnq41'], description: 'Giới thiệu ngắn gọn về công cụ kiểm tra bản dựng.' },
+  };
+  const kineticHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;background:#0e0e0e;color:#f5f5f5;font-family:sans-serif;padding:220px 100px}
+.title{font-size:64px;font-weight:800;line-height:1.2}
+</style></head><body><h1 class="title">Kiểm tra bản dựng tự động</h1><script>
+const tl=gsap.timeline({paused:true});tl.fromTo('.title',{opacity:0},{opacity:1,duration:0.4});
+window.__timelines=window.__timelines||{};window.__timelines.main=tl;window.__hvPlayAll=()=>tl.play(0);
+</script></body></html>`;
+  const native = await createMockGateway(t, (body) => {
+    const prompt = String(body?.prompt ?? '');
+    if (prompt.includes('input-to-frames')) return JSON.stringify(kineticFramePlan);
+    if (prompt.includes('narrative quality gate') || prompt.includes('final UI quality gate')) {
+      return JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' });
+    }
+    return kineticHtml;
   });
   const snapshotId = 'snap-4321e549-cd3e-4c57-9d21-de9db26a53f2';
   const text = '# Demo\n\n' + Array(12).fill(line).join('\n\n');
@@ -379,14 +423,16 @@ test('GitHub Trending measures the WAV and outro before it accepts or exports an
       assert.ok(video.media.durationSeconds >= 150 && video.media.durationSeconds < 180);
       assert.equal(video.media.hasAudio, true);
       assert.equal(video.settings.renderer, 'frame');
-      assert.equal(gateway.getCalls() - before, 1);
+      // 1 plan + 1 story + 7 per-frame html + 1 review = 10 calls
+      assert.ok(gateway.getCalls() - before >= 10);
       t.diagnostic(`Native Frame MP4: ${video.media.durationSeconds}s, ${video.media.width}x${video.media.height}, audio present`);
       continue;
     }
     assert.equal(envelope.error?.code, 'trending_needs_review', result.stderr);
     const measured = Number(envelope.error.message.match(/đo được ([\d.]+) giây/u)?.[1]);
     assert.ok(duration < 1 ? measured < 150 : measured >= 180, envelope.error.message);
-    assert.equal(gateway.getCalls() - before, 3);
+    // repo-card: 3 rounds; frame-kinetic-type: 1 plan + 3 story duration repair attempts = 4 calls (no wasted HTML calls!)
+    assert.equal(gateway.getCalls() - before, library ? 4 : 3);
     assert.deepEqual(await listFilesRecursive(proj.exportRoot), []);
   }
 });

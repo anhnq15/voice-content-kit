@@ -15,11 +15,11 @@ import { slideHeroFor } from '../services/slide-options.mjs';
 import {
   assembleFrameHtmlPrompt, assembleFramePlanPrompt, assembleFrameStoryPrompt, assembleFrameUiReviewPrompt,
   decodeFrameHtml, decodeFramePlan, decodeFrameStory, decodeFrameUiReview, FRAME_AI_CODES, frameAiStep,
-  framePlanFromConfig, importFramePages, validateFrameNarrativeContract, withPresenter,
+  frameNarrativePolicy, framePlanFromConfig, importFramePages, validateFrameNarrativeContract, withPresenter,
 } from '../services/media/frame-ai.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import {
-  assertTrendingSource, reviseTrendingDuration, TrendingRevision,
+  assertTrendingSource, durationInRange, reviseTrendingDuration, TrendingRevision,
   trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
 } from '../services/trending-editorial.mjs';
 import {
@@ -95,12 +95,12 @@ function validateAnyToken(candidates, env) {
 }
 
 /**
- * Frame AI packs and the page phase of a generated Tour build their own prompts, which take no
- * topic guidance. The run goes on and says so.
+ * The page phase of a generated Tour builds its own prompt without topic guidance.
+ * Frame AI packs now accept trend guidance directly in assembleFramePlanPrompt.
  */
 function topicSupport(trend, template) {
   const code = 'trend_topic_unsupported_template';
-  if (!(template.frameAi || template.manifest.tourTheme) || trend.warnings.some((warning) => warning.code === code)) {
+  if (!template.manifest.tourTheme || trend.warnings.some((warning) => warning.code === code)) {
     return trend;
   }
   return { ...trend, warnings: [...trend.warnings, { code }] };
@@ -137,6 +137,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const emit = () => {
       const event = validate('event/v1', { type: 'run.state', state: run.state, runId: id, at: run.updatedAt });
       onEvent?.(event);
+    };
+    const emitFrameProgress = (stage, message) => {
+      onEvent?.({ type: 'frame.progress', stage, runId: id, at: new Date().toISOString(), message });
     };
     const ensureV2 = () => {
       if (run.schemaVersion === 1) run.schemaVersion = 2;
@@ -176,8 +179,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const { source: snapshot, template } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
-    // frame-ai: plan, story review, one HTML page per frame, then the UI review that commits the plan.
-    const frameStep = template.frameAi ? frameAiStep(run.generation) : null;
+    // frame-ai: plan, story review, one HTML page per frame, then batched UI review that commits the plan.
+    const frameStep = template.frameAi
+      ? frameAiStep(run.generation, { adFilter: Boolean(template.frameAi.adFilter), pages: template.frameAi.pages })
+      : null;
     const frameRepairs = { plan: 2, story: 2, html: 2 }[frameStep?.kind];
     // A rejected Tour page is regenerated once with the validation error, as legacy gen-html-page did.
     // Legacy slide prompts get one repair round with the broken rules, as their validator promises.
@@ -193,6 +198,17 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let currentRound = 0;
     const editorial = !isLongMode && !isSeriesEpisode && usesTrendingEditorial(snapshot, template);
     const tempo = run.video?.settings.profile.tempo ?? 1.5;
+    const framePolicy = template.frameAi
+      ? frameNarrativePolicy({
+        contentMode,
+        explicitContentMode,
+        targetMinutes: run.generation.targetMinutes,
+        tempo: run.video?.settings?.profile?.tempo ?? 1.0,
+        editorial,
+        seriesCtx,
+        adFilter: Boolean(template.frameAi.adFilter),
+      })
+      : null;
     const revisionCount = () => run.attempts.filter(({ code }) => code === 'trending_revision').length;
     const editorialError = () => new CliError('trending_needs_review',
       `GitHub Trending cần xem xét lại kịch bản. ${run.generation.trendingFeedback}`, { exitCode: 3 });
@@ -360,6 +376,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       chibi: Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi),
     });
     const frameChibi = () => Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi);
+    const comparePresenter = template.frameAi?.design?.presenter === 'compare';
     const commitFrameStep = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
       const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
       const pageFile = (id) => join(artifacts.runPath(run.id), 'frame-ai', `${id}.html`);
@@ -370,16 +387,23 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       };
       try {
         if (frameStep.kind === 'plan') {
-          state.config = decodeFramePlan(text, template, { source: snapshot, acceptInvalid: currentRound >= repairRounds });
+          state.config = decodeFramePlan(text, template, {
+            source: snapshot,
+            acceptInvalid: currentRound >= repairRounds,
+            policy: framePolicy,
+          });
           delete state.feedback.plan;
         } else if (frameStep.kind === 'story') {
           try {
-            const reviewed = decodeFrameStory(text, state.storyRepair?.config ?? state.config);
+            const reviewed = decodeFrameStory(text, state.storyRepair?.config ?? state.config, {
+              policy: framePolicy,
+              requirePresenterSegments: comparePresenter,
+            });
             state.config = reviewed.config;
             state.story = reviewed.status;
           } catch (error) {
             // Legacy keeps the plan when the review answer is unusable but the plan already holds the contract.
-            if (validateFrameNarrativeContract(state.config).length) {
+            if (validateFrameNarrativeContract(state.config, framePolicy).length) {
               state.storyRepair = { config: error.candidate ?? state.storyRepair?.config ?? state.config, error: error.message.slice(0, 2000) };
               throw error;
             }
@@ -394,10 +418,17 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           await writePage(id, html);
           delete state.feedback[id];
         } else {
-          const fixes = await decodeFrameUiReview(text, template, state.config, { audit: await frameAudit() });
+          const fixes = await decodeFrameUiReview(text, template, state.config, {
+            audit: await frameAudit(),
+            allowedIds: frameStep.frameIds,
+          });
           signal?.throwIfAborted();
           for (const { id, html } of fixes) await writePage(id, html);
-          state.reviewed = { fixes: fixes.length };
+          state.reviewBatches = {
+            ...(state.reviewBatches ?? {}),
+            [frameStep.batchIndex]: { fixes: fixes.length, attemptId: attempt.id },
+          };
+          state.reviewed = { fixes: Object.values(state.reviewBatches).reduce((sum, b) => sum + (b.fixes ?? 0), 0) };
         }
       } catch (error) {
         if (error.feedback && frameStep.kind === 'plan') state.feedback.plan = error.feedback;
@@ -419,21 +450,64 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         await update('failed', attempt, { code: 'invalid_plan' });
         return { committed: false, repair: false, failover: false, error };
       }
+
+      // Early TTS duration check right after story review (outside narrative fallback catch!)
+      // so out-of-range duration is repaired before spending 8-10 AI calls generating frame HTML.
+      if (frameStep.kind === 'story' && run.video && (enforceShortDuration || isSeriesEpisode || editorial)) {
+        const previewPlan = framePlanFromConfig(state.config);
+        const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, previewPlan, signal);
+        let durationErr = null;
+        let failCode = 'duration_out_of_range';
+        if (isSeriesEpisode && !episodeDurationInRange(seconds, seriesCtx)) {
+          durationErr = episodeDurationFeedback(seconds, outroSeconds, planWordCount(previewPlan), seriesCtx);
+        } else if (editorial && !durationInRange(seconds)) {
+          failCode = 'trending_needs_review';
+          durationErr = `Video GitHub Trending đo được ${seconds.toFixed(1)} giây (yêu cầu từ 150 đến dưới 180 giây). `
+            + `Hãy điều chỉnh độ dài lời đọc (hiện khoảng ${planWordCount(previewPlan)} tiếng) cho khớp khoảng thời lượng.`;
+        } else if (enforceShortDuration && !shortDurationInRange(seconds)) {
+          durationErr = shortDurationFeedback(seconds, outroSeconds, planWordCount(previewPlan));
+        }
+        if (durationErr) {
+          delete state.story;
+          state.storyRepair = { config: state.config, error: durationErr };
+          run.generation = { ...run.generation, frameAi: state, durationFeedback: durationErr };
+          const err = new CliError(failCode, durationErr, { exitCode: 3, retryable: false });
+          if (canRepairMore) {
+            Object.assign(attempt, { state: 'failed', code: failCode });
+            await artifacts.save(run);
+            return { committed: false, repair: true, failover: false, error: err };
+          }
+          await update('failed', attempt, { code: failCode });
+          return { committed: false, repair: false, failover: false, error: err };
+        }
+      }
+
       run.generation = { ...run.generation, frameAi: state };
       if (frameStep.kind !== 'review') {
         Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES[frameStep.kind] });
+        await update('prepared');
+        if (frameStep.kind === 'story') {
+          emitFrameProgress('frame.story.completed', 'Đã hoàn tất kịch bản Frame, chuyển sang dựng giao diện từng cảnh…');
+        }
+        return { committed: true, run };
+      }
+      if (frameStep.batchIndex + 1 < frameStep.batchCount) {
+        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.reviewBatch });
         await update('prepared');
         return { committed: true, run };
       }
       let plan;
       try {
-        // Reviewed pages: the snapshot pages with the UI review fixes written in this step.
+        // Reviewed pages: the snapshot pages with any UI review fixes written in this step.
         const pages = new Map(template.frameAi.pages);
         for (const id of Object.keys(state.pages)) {
           if (state.pages[id].attemptId === attempt.id) pages.set(id, await readBounded(pageFile(id), 4_000_000).then(String));
         }
+        const effectiveChibi = comparePresenter
+          ? template.presentation?.chibi !== false
+          : frameChibi();
         plan = validateTemplatePlan({ ...template, frameAi: { ...template.frameAi, pages } },
-          framePlanFromConfig(state.config, { chibi: frameChibi(), pages }), 'response');
+          framePlanFromConfig(state.config, { chibi: effectiveChibi, pages, comparePresenter }), 'response');
       } catch (error) {
         await update('failed', attempt, { code: 'invalid_plan' });
         return { committed: false, failover: false, error };
@@ -589,14 +663,35 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           : '';
         const combinedExtraGuidance = [modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
+        if (frameStep && round === roundStart) {
+          if (frameStep.kind === 'plan') emitFrameProgress('frame.plan', 'Đang lập kịch bản và bố cục từng cảnh Frame…');
+          else if (frameStep.kind === 'story') emitFrameProgress('frame.story', 'Đang rà soát mạch kể và thời lượng lời đọc…');
+          else if (frameStep.kind === 'html') {
+            emitFrameProgress('frame.html', `Đang dựng giao diện cảnh ${frameStep.index + 1}/${frameStep.total} (${frameStep.frame.id})…`);
+          } else if (frameStep.kind === 'review') {
+            emitFrameProgress('frame.review', frameStep.batchCount > 1
+              ? `Đang rà soát UI khung hình (đợt ${frameStep.batchIndex + 1}/${frameStep.batchCount})…`
+              : 'Đang rà soát UI toàn bộ khung hình…');
+          }
+        }
         const { prompt, ...size } = frameStep?.kind === 'plan'
-          ? assembleFramePlanPrompt(snapshot, template, run.generation, { feedback: frameState.feedback?.plan ?? '' })
+          ? assembleFramePlanPrompt(snapshot, template, run.generation, {
+            feedback: frameState.feedback?.plan ?? '',
+            guidance: combinedExtraGuidance,
+            editorial: guidance,
+            policy: framePolicy,
+          })
           : frameStep?.kind === 'story'
-            ? assembleFrameStoryPrompt(snapshot, frameState.config, run.generation, { repair: frameState.storyRepair })
+            ? assembleFrameStoryPrompt(snapshot, frameState.config, run.generation, {
+              repair: frameState.storyRepair,
+              policy: framePolicy,
+              guidance: combinedExtraGuidance,
+              editorial,
+            })
             : frameStep?.kind === 'html'
               ? assembleFrameHtmlPrompt(template, frameStep.frame, { feedback: frameState.feedback?.[frameStep.frame.id] ?? '', chibi: frameChibi() })
               : frameStep?.kind === 'review'
-                ? assembleFrameUiReviewPrompt(frameState.config.frames.map(({ id }) => ({ id, html: template.frameAi.pages.get(id) })))
+                ? assembleFrameUiReviewPrompt(frameStep.frameIds.map((frameId) => ({ id: frameId, html: template.frameAi.pages.get(frameId) })))
                 : tourPagePhase
           ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0, {
             theme: run.generation.tourTheme ?? template.manifest.tourTheme,
@@ -889,6 +984,35 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   }
 
   async function inspectContent(id) {
+    const existingRun = await artifacts.tryLoad(id);
+    if (!existingRun) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
+    if ((!existingRun.artifacts || !await artifacts.committed(existingRun)) && existingRun.generation?.frameAi?.config) {
+      const { source: snapshot } = await artifacts.snapshots(existingRun);
+      const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
+      return {
+        schemaVersion: 1,
+        runId: id,
+        preview: true,
+        ...(existingRun.lineage?.parentRunId && existingRun.lineage.parentRunId !== id
+          ? { parentRunId: existingRun.lineage.parentRunId } : {}),
+        source: {
+          kind, sourceKey, sourceHash, text,
+          ...(provenance && { provenance: {
+            url: provenance.url, finalUrl: provenance.finalUrl, name: provenance.name,
+          } }),
+        },
+        plan: framePlanFromConfig(existingRun.generation.frameAi.config),
+        planSha256: null,
+        capabilities: {
+          reviseDraft: false,
+          regenerateDraft: false,
+          prepareVoice: false,
+          purgeContent: false,
+          captions: ['disabled', 'segment',
+            ...(config.tools.whisperBin && config.captions?.modelPath ? ['word'] : [])],
+        },
+      };
+    }
     const { run, template, snapshot, plan } = await readContent(id);
     const slide = template.manifest.outputSchema === 'slide-plan/v1';
     const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
@@ -1318,7 +1442,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
-    const imported = template.frameAi && Array.isArray(input?.frames) ? importFramePages(input, template) : null;
+    const imported = template.frameAi && Array.isArray(input?.frames) ? await importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };
     let plan = imported ? validateTemplatePlan(template, imported.plan, 'plan') : template.tourPages && (input?.mode === 'tour' || Array.isArray(input?.segments))
       ? mapLegacyTourPlan(input, template)

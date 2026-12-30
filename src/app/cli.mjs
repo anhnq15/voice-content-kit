@@ -672,10 +672,11 @@ async function main([command, ...args], ctx) {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   const onEvent = emitProgress
-    ? (event) => emitProgress(`run.${event.state}`, {
+    ? (event) => emitProgress(event.stage ?? `run.${event.state}`, {
       runId: event.runId,
       at: event.at,
       level: event.state === 'failed' || event.state === 'dispatch_unknown' ? 'warn' : 'info',
+      ...(event.message ? { message: event.message } : {}),
     })
     : undefined;
 

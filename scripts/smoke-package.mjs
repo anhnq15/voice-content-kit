@@ -13,6 +13,54 @@ const work = await mkdtemp(join(tmpdir(), 'contentkit đóng gói '));
 const fixtures = JSON.parse(await readFile(join(repo, 'fixtures/m0/slide/plan.json'), 'utf8'));
 let providerCalls = 0;
 let framePlan;
+const comparePlan = {
+  title: 'So sánh A và B',
+  narrativeContractVersion: 1,
+  musicMood: 'technology',
+  hookVariants: [
+    { id: 'question', text: 'Chọn A hay B tốt hơn?' },
+    { id: 'result', text: 'A nhanh hơn nhưng B rẻ hơn' },
+    { id: 'contrarian', text: 'Không phải lúc nào A cũng thắng' },
+  ],
+  selectedHook: 'question',
+  sourceCoverage: [{ topic: 'So sánh A và B', frameIds: ['intro', 'verdict'] }],
+  frames: [
+    {
+      id: 'intro', role: 'hook', layout: 'comparison', motion: 'punch', transition: 'cut',
+      captionStyle: 'impact', safeZoneProfile: 'universal-short',
+      presenterSegments: [
+        { state: 'neutral', text: 'So sánh nhanh hai phương án.' },
+        { state: 'a', text: 'Phương án A chạy nhanh.' },
+        { state: 'b', text: 'Phương án B tiết kiệm.' },
+      ],
+      narration: 'So sánh nhanh hai phương án. Phương án A chạy nhanh. Phương án B tiết kiệm.',
+      boundaryAfter: { kind: 'payoff', bridge: 'Phương án B tiết kiệm.' },
+      brief: 'Hai cột so sánh A và B kèm nhãn rõ ràng.',
+    },
+    {
+      id: 'verdict', role: 'takeaway', layout: 'cta', motion: 'calm', transition: 'fade',
+      captionStyle: 'clean', safeZoneProfile: 'universal-short',
+      presenterSegments: [{ state: 'neutral', text: 'Chọn A khi cần tốc độ, chọn B khi tối ưu chi phí.' }],
+      narration: 'Chọn A khi cần tốc độ, chọn B khi tối ưu chi phí.',
+      brief: 'Kết luận chọn phương án theo mục tiêu.',
+    },
+  ],
+  tiktokMetadata: { title: 'So sánh A và B', hashtags: ['devnguoilao', 'anhnq41'], description: 'So sánh nhanh A và B.' },
+};
+const compareHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;background:#0a0f1c;color:#fff;font-family:sans-serif;position:relative;overflow:hidden}
+.board{position:absolute;left:48px;top:180px;width:984px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.choice-card{background:#152238;border-radius:24px;padding:32px}
+.explainer-callout{position:absolute;left:48px;top:900px;width:984px;padding:24px;background:#152238;border-radius:16px}
+.presenter-stage{position:absolute;left:0;right:0;bottom:260px;height:320px;display:flex;justify-content:center}
+.presenter-stage img{height:320px;width:auto;opacity:0}
+</style></head><body>
+<div class="board"><div id="card-a" class="choice-card"><div class="choice-title">Phương án A</div></div><div id="card-b" class="choice-card"><div class="choice-title">Phương án B</div></div></div>
+<div class="explainer-callout">So sánh trực tiếp hai lựa chọn.</div>
+<div class="presenter-stage"><img id="presenter-neutral" src="assets/center.png" alt=""><img id="presenter-a" src="assets/left.png" alt=""><img id="presenter-b" src="assets/right.png" alt=""></div>
+<script>const tl=gsap.timeline({paused:true});tl.to('#presenter-neutral',{opacity:1,duration:0.2});window.__timelines=window.__timelines||{};window.__timelines.main=tl;window.__hvPlayAll=()=>tl.play(0);</script>
+</body></html>`;
 const server = createServer(async (req, res) => {
   if (req.url === '/fixture/health') {
     res.end('{"status":"ok"}');
@@ -22,11 +70,17 @@ const server = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk.toString('utf8');
     providerCalls++;
+    let text;
+    if (body.includes('input-to-frames')) text = JSON.stringify(comparePlan);
+    else if (body.includes('narrative quality gate') || body.includes('final UI quality gate')) {
+      text = JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' });
+    } else if (body.includes('frame-html')) text = compareHtml;
+    else text = JSON.stringify(fixtures);
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({
       run_id: `pack-smoke-${providerCalls}`,
       provider: 'demo',
-      text: JSON.stringify(body.includes('sideA') ? framePlan : fixtures),
+      text,
     }));
     return;
   }
@@ -51,7 +105,7 @@ try {
     'templates/frame-ai/template.yaml', 'templates/frame-ai/frame-html.md', 'templates/frame-ai/input-to-frames.md',
     'templates/frame-ai/design/index.html', 'templates/frame-ai/design/assets/swiss-grid.svg',
     'templates/repo-frame/design/template.json', 'templates/repo-frame/github-repo-intro.md',
-    'src/services/media/frame-ai.mjs', 'src/services/media/chibi-ad-content.mjs', 'runtime/frame-library-clock.js',
+    'src/services/media/frame-ai.mjs', 'src/services/media/frame-layout-audit.mjs', 'src/services/media/chibi-ad-content.mjs', 'runtime/frame-library-clock.js',
     'templates/frame-chibi/template.yaml',
     'templates/frame-chibi/script-prompt.md',
     'templates/frame-chibi/assets/api-flow.html',
@@ -169,7 +223,8 @@ try {
   const frame = await run(['generate', ...config, '--template', 'frame-compare-a-b', '--chibi', 'false', '--topic', 'So sánh A và B']);
   assert.equal(frame.state, 'completed');
   assert.equal((await run(['status', ...config, '--run-id', frame.id])).presentation.chibi, false);
-  assert.equal(providerCalls, 2);
+  // 1 call for starter slide + 5 calls for frame-compare-a-b (plan + story + 2 html + review)
+  assert.equal(providerCalls, 6);
   console.log(`Installed tarball smoke passed (${tarball.filename}, ${files.size} files)`);
 } finally {
   if (server.listening) await new Promise((resolve) => server.close(resolve));

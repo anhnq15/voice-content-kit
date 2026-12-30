@@ -212,13 +212,14 @@ export function errorEnvelope(requestId, { code, message, retryable, details }) 
 
 export function createProgressEmitter(requestId, stream = process.stderr) {
   const safeId = isValidId(requestId) ? requestId : generateRequestId();
-  return function emit(stage, { level = 'info', runId, at = new Date().toISOString() } = {}) {
+  return function emit(stage, { level = 'info', runId, message, at = new Date().toISOString() } = {}) {
     const event = {
       requestId: safeId,
       stage: String(stage),
       at,
       level,
       ...(runId ? { runId } : {}),
+      ...(message ? { message: sanitizeMessage(message) } : {}),
     };
     stream.write(JSON.stringify(event) + '\n');
   };

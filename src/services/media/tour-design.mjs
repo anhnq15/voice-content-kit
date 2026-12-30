@@ -74,6 +74,27 @@ function classCandidates(html) {
 }
 
 /**
+ * Compile only the Tailwind 4 utilities referenced by `html` (without ds.css),
+ * used by Frame AI pages whose design template uses Tailwind classes.
+ */
+export async function compileTailwindUtilities(html) {
+  const candidates = classCandidates(html);
+  if (!candidates.length) return '';
+  const compiler = await compile('@import "tailwindcss";', { base: tailwindDir, loadStylesheet });
+  return compiler.build(candidates);
+}
+
+/**
+ * Bundled Be Vietnam Pro @font-face rules as data URLs so offline Frame pages
+ * render Vietnamese diacritics cleanly on Linux hosts lacking system fonts.
+ */
+export async function bundledBeVietnamProCss() {
+  const source = await dsCss();
+  const faces = [...source.matchAll(/@font-face\s*\{[\s\S]*?\}/gu)].map((m) => m[0]);
+  return faces.join('\n');
+}
+
+/**
  * CSS for one Tour page: ds.css (Be Vietnam Pro faces as data URLs) followed by
  * Tailwind 4 theme, preflight and the utilities the page's class attributes use,
  * then the kit's bundled default faces.

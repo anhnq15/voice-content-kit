@@ -35,6 +35,8 @@ async function manifestAt(path) {
   const repoTour = Boolean(tourTheme && manifest.repoMode);
   // A repository Frame writes one AI page per frame in legacy repo mode (frameAi).
   const frameAi = Boolean(manifest.frameAi);
+  const frameAiPromptsValid = !frameAi || manifest.frameAi.prompts === 'default'
+    || Boolean(manifest.frameAi.planPrompt && manifest.frameAi.htmlPrompt);
   const repoFrame = frameAi && Boolean(manifest.repoMode);
   const repoVideo = manifest.githubTrendingEditorial && manifest.renderer?.repoCard && !repoTour && !repoFrame;
   const hasFrameDeps = Boolean(manifest.assetTemplate || manifest.assetTemplates?.length);
@@ -43,8 +45,8 @@ async function manifestAt(path) {
       || (hasVideo && manifest.outputSchema !== (repoVideo ? 'slide-plan/v1' : rendererSchema[manifest.renderer.composition]))
       || (['tour-plan/v1', 'ads-plan/v1'].includes(manifest.outputSchema) && (!hasVideo || (!manifest.assetsDir && !tourTheme)))
       || (manifest.outputSchema === 'frame-plan/v1' && (!hasVideo || (!manifest.assetsDir && !hasFrameDeps && !manifest.frameLibrary && !frameAi)))
-      || (frameAi && (manifest.outputSchema !== 'frame-plan/v1' || manifest.renderer?.composition !== 'frame' || manifest.frameLibrary
-        || hasFrameDeps || tourTheme || manifest.examples?.length))
+      || (frameAi && (manifest.outputSchema !== 'frame-plan/v1' || manifest.renderer?.composition !== 'frame'
+        || !frameAiPromptsValid || hasFrameDeps || tourTheme || (manifest.examples?.length && !manifest.frameLibrary)))
       || (manifest.frameLibrary && (manifest.outputSchema !== 'frame-plan/v1' || hasFrameDeps || manifest.renderer?.chibi))
       || (manifest.renderer?.frame && manifest.renderer.composition !== 'frame')
       || (manifest.renderer?.repoCard && (!manifest.assetsDir || manifest.renderer.composition === 'ads-video'
@@ -125,9 +127,11 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   async function addAt(packRoot, relPath, snapshotKey, limit) {
     const file = await localPackPath(packRoot, relPath);
     const data = await readBounded(file, limit);
-    bytes += data.length;
-    if (bytes > PACK_LIMIT || files.size >= 264) throw new Error('Template pack exceeds snapshot limit');
-    files.set(snapshotKey, data);
+    if (!files.has(snapshotKey)) {
+      bytes += data.length;
+      if (bytes > PACK_LIMIT || files.size >= 264) throw new Error('Template pack exceeds snapshot limit');
+      files.set(snapshotKey, data);
+    }
     return data;
   }
   async function add(relPath, limit) {
@@ -268,33 +272,12 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
       tourPrompts.repoPrompts.push(text);
     }
   }
-  // Per-frame AI HTML (frame-ai): the legacy plan and frame prompts and the design template the pages copy.
-  let frameAi;
-  if (manifest.frameAi) {
-    const { planPrompt, htmlPrompt, design, adFilter = false } = manifest.frameAi;
-    const designRoot = relative(root, resolve(root, design)).split(sep).join('/');
-    async function visitDesign(dir, depth = 0) {
-      if (depth > 4) throw new Error('Frame design directory exceeds depth limit');
-      for (const item of (await readdir(await localPackPath(root, dir), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-        const file = `${dir}/${item.name}`;
-        if (item.isDirectory()) await visitDesign(file, depth + 1);
-        else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
-        else throw new Error(`Invalid Frame design resource: ${file}`);
-      }
-    }
-    await visitDesign(designRoot);
-    frameAi = {
-      planPrompt: await add(planPrompt, 128_000), htmlPrompt: await add(htmlPrompt, 128_000), adFilter,
-      design: frameAiDesign({ ...manifest, frameAi: { ...manifest.frameAi, design: designRoot } }, files),
-    };
-    if (!frameAi.planPrompt.trim() || !frameAi.htmlPrompt.trim()) throw new Error(`${path}/frameAi prompts must not be empty`);
-  }
   let frameLibrary;
   if (manifest.frameLibrary) {
     async function visitLibrary(dir, depth = 0) {
       if (depth > 8) throw new Error('Frame library directory exceeds depth limit');
       const current = await localPackPath(root, dir);
-      for (const item of await readdir(current, { withFileTypes: true })) {
+      for (const item of (await readdir(current, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
         const file = `${dir}/${item.name}`;
         if (item.isDirectory()) await visitLibrary(file, depth + 1);
         else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
@@ -313,8 +296,57 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
       }
     }
   }
+  // Per-frame AI HTML (frame-ai): the legacy plan and frame prompts and the design template the pages copy.
+  let frameAi;
+  if (manifest.frameAi) {
+    const { prompts, planPrompt, htmlPrompt, design, adFilter } = manifest.frameAi;
+    const designRoot = relative(root, resolve(root, design)).split(sep).join('/');
+    if (designRoot !== manifest.frameLibrary) {
+      async function visitDesign(dir, depth = 0) {
+        if (depth > 6) throw new Error('Frame design directory exceeds depth limit');
+        for (const item of (await readdir(await localPackPath(root, dir), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+          const file = `${dir}/${item.name}`;
+          if (item.isDirectory()) await visitDesign(file, depth + 1);
+          else if (item.isFile()) await addAt(root, file, file, ASSET_LIMIT);
+          else throw new Error(`Invalid Frame design resource: ${file}`);
+        }
+      }
+      await visitDesign(designRoot);
+    }
+    async function loadSharedPrompt(name) {
+      const snapKey = `.prompts/${name}`;
+      const embedded = await containedPath(root, snapKey).catch((error) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (embedded && await stat(embedded).then((s) => s.isFile(), () => false)) {
+        return (await addAt(root, snapKey, snapKey, 128_000)).toString('utf8');
+      }
+      if (snapshotOnly) throw new Error(`Missing embedded Frame AI prompt in snapshot: ${snapKey}`);
+      const sharedRoot = await realpath(resolve(builtInTemplates, 'frame-ai'));
+      return (await addAt(sharedRoot, name, snapKey, 128_000)).toString('utf8');
+    }
+    const loadedPlanPrompt = prompts === 'default'
+      ? await loadSharedPrompt('input-to-frames.md')
+      : await add(planPrompt, 128_000);
+    const loadedHtmlPrompt = prompts === 'default'
+      ? await loadSharedPrompt('frame-html.md')
+      : await add(htmlPrompt, 128_000);
+    const designObj = frameAiDesign(
+      { ...manifest, frameAi: { ...manifest.frameAi, design: designRoot } },
+      files,
+      { frameLibrary },
+    );
+    frameAi = {
+      planPrompt: loadedPlanPrompt,
+      htmlPrompt: loadedHtmlPrompt,
+      adFilter: Boolean(adFilter ?? designObj.meta.family === 'ads-chibi'),
+      design: designObj,
+    };
+    if (!frameAi.planPrompt.trim() || !frameAi.htmlPrompt.trim()) throw new Error(`${path}/frameAi prompts must not be empty`);
+  }
   const tourPages = manifest.outputSchema === 'tour-plan/v1' && !manifest.tourTheme ? prepareTourPack(assets, files) : undefined;
-  const framePack = frameLibrary ? {
+  const framePack = frameLibrary && !frameAi ? {
     pages: new Map([['layout', frameLibrary.html]]),
     config: mergeFrameConfig([manifest.renderer.frame]),
     rulesDigest: sha256(raw),
@@ -350,7 +382,14 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
     try {
-      template.examples.push(validateTemplatePlan(template, JSON.parse(rawExample), `${path}/${example}`));
+      const parsed = JSON.parse(rawExample);
+      if (frameLibrary && frameAi) {
+        validatePlan(manifest.outputSchema, parsed, template.assetIds, `${path}/${example}`);
+        validateFrameLibraryPlan(template, parsed, `${path}/${example}`);
+        template.examples.push(parsed);
+      } else {
+        template.examples.push(validateTemplatePlan(template, parsed, `${path}/${example}`));
+      }
     } catch (error) {
       throw new Error(`${example}: ${error.message}`);
     }
@@ -414,7 +453,7 @@ export function validateTemplatePlan(template, plan, location) {
     }
   }
   if (template.tourPages) resolveTourScenes(plan, template, location);
-  if (template.frameLibrary) validateFrameLibraryPlan(template, plan, location);
+  if (template.frameLibrary && !template.frameAi) validateFrameLibraryPlan(template, plan, location);
   else if (outputSchema === 'frame-plan/v1' && plan.scenes.some(({ data }) => data !== undefined)) {
     throw new Error(`${location}/scenes/data requires a Frame library template`);
   }

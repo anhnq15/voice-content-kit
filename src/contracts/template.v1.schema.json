@@ -24,8 +24,9 @@
     "frameAi": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["planPrompt", "htmlPrompt", "design"],
+      "required": ["design"],
       "properties": {
+        "prompts": { "const": "default" },
         "planPrompt": { "type": "string", "minLength": 1 },
         "htmlPrompt": { "type": "string", "minLength": 1 },
         "design": { "type": "string", "minLength": 1 },

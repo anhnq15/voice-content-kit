@@ -45,6 +45,8 @@ const frameSources = [
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
   new URL('./frame-ai.mjs', import.meta.url),
+  new URL('./frame-layout-audit.mjs', import.meta.url),
+  new URL('./tour-design.mjs', import.meta.url),
   new URL('./chibi-ad-content.mjs', import.meta.url),
 ];
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
@@ -99,7 +101,11 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const frameAi = template.frameAi ? frameAiRender(plan, template, renderer, style) : null;
+  const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
+  verifyCaptions(captions, measured, profile);
+  const frameAi = template.frameAi
+    ? await frameAiRender(plan, template, renderer, style, { timing: measured, cues: captions.cues, chibiImages })
+    : null;
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
     : frameAi;
@@ -128,9 +134,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
       assets[id] = `kit-assets/${id}${extension}`;
     }
   }
-  const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
-  verifyCaptions(captions, measured, profile);
-  const planAudio = template.frameLibrary && frame
+  const planAudio = template.frameLibrary && !template.frameAi && frame
     ? frameLibrarySound(template.frameLibrary, frame.scenes, measured, plan.audio)
     : plan.audio;
   const audioPlan = frame
@@ -150,7 +154,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
       && { presenterZone: PRESENTER_ZONE }),
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
-    ...(template.frameLibrary && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
+    ...(template.frameLibrary && !template.frameAi && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
   };
 }

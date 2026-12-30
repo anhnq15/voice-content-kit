@@ -89,7 +89,7 @@ export function createArtifactService(root) {
   }
 
   // frame-ai pages live beside run.json; each must match its recorded hash and the attempt that wrote it.
-  const FRAME_PAGE_CODES = new Set(['frame_html_completed', 'frame_review_completed', 'imported_plan']);
+  const FRAME_PAGE_CODES = new Set(['frame_html_completed', 'frame_review_batch_completed', 'frame_review_completed', 'imported_plan']);
   async function attachFramePages(run, template, records) {
     const pages = new Map();
     for (const [id, { sha256: hash, attemptId }] of Object.entries(records)) {

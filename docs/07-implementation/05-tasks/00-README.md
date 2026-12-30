@@ -4,7 +4,7 @@ type: reference
 audience: [dev]
 sources:
   - docs/07-implementation/02-status.md
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Task specifications
@@ -24,5 +24,6 @@ These features are on main. Live acceptance is handled separately by the owner.
 - [V23. Repair-first for content gate failures and repo-tour prompt alignment](09-V23.md)
 - [V24. Unified short (2-3 min) and long (5-15 min) content modes](10-V24.md)
 - [V25. Episodic short series planning and per-episode generation](11-V25.md)
+- [V26. Frame AI 4-phase generation for the 27 Frame library templates](12-V26.md)
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

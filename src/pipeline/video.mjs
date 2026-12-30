@@ -149,6 +149,9 @@ export async function resumeVideo(
       const { voiceKey, voice, wav, timing } = await loadVideoVoice({
         dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal,
       });
+      if (!voiceOnly) {
+        video.checkpoints = { ...video.checkpoints, voice };
+      }
 
       await stage('captions');
       const captionKey = keyFor([1, voiceKey, voice.hashes, captionProfile,
@@ -172,6 +175,7 @@ export async function resumeVideo(
         voice: { key: voiceKey, sha256: voice.hashes['audio.wav'], durationSeconds: timing.totalFrames / fps },
         captions: { key: captionKey, mode: captionProfile.mode },
       };
+      video.checkpoints = { ...video.checkpoints, voice, captions: caption };
       const captions = await readJson(join(caption.dir, 'captions.json'));
       const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
 

@@ -13,6 +13,7 @@ import {
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/900.css';
+import { karaokeCaption } from './repo-caption.mjs';
 import {
   adsCueAtFrame,
   adsSafeArea,
@@ -334,10 +335,12 @@ function measureTextLengths(scene, product) {
 
 function AdsVideo({ scenes, timing, cues, assets, ads, style }) {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { width, height, fps } = useVideoConfig();
   const windows = useMemo(() => adsWindows(scenes, timing), [scenes, timing]);
   const { scene, index, localFrame } = adsSceneAtFrame(frame, windows);
+  const sample = frame * timing.sampleRate / fps;
   const cue = adsCueAtFrame(frame, timing, cues);
+  const karaoke = karaokeCaption(cues, cue, sample, { maxWords: 8, maxChars: 42 });
   const hasCaptions = Array.isArray(cues) && cues.length > 0;
   const safeArea = adsSafeArea({ width, height, hasCaptions });
   const mergedPalette = {
@@ -407,7 +410,7 @@ function AdsVideo({ scenes, timing, cues, assets, ads, style }) {
         </div>
       )}
 
-      {cue && (
+      {karaoke && (
         <div style={{
           position: 'absolute',
           bottom: safeArea.captionBottom,
@@ -415,23 +418,59 @@ function AdsVideo({ scenes, timing, cues, assets, ads, style }) {
           right: safeArea.right,
           maxHeight: safeArea.captionMaxHeight,
           overflow: 'hidden',
-          textAlign: 'center',
-          fontFamily,
-          fontSize: typo.captionSize,
-          fontWeight: 700,
-          lineHeight: 1.28,
-          color: '#FFFFFF',
+          display: 'flex',
+          justifyContent: 'center',
           zIndex: 25,
+          pointerEvents: 'none',
         }}>
-          <span style={{
-            background: '#101419',
-            padding: '0.16em 0.42em',
-            boxDecorationBreak: 'clone',
-            WebkitBoxDecorationBreak: 'clone',
-            overflowWrap: 'anywhere',
+          <div style={{
+            width: 'fit-content',
+            maxWidth: '100%',
+            padding: `${Math.max(8, Math.round(safeArea.unit * 0.011))}px ${Math.max(14, Math.round(safeArea.unit * 0.022))}px`,
+            borderRadius: Math.max(12, Math.round(safeArea.unit * 0.018)),
+            border: '1px solid rgba(255,255,255,0.14)',
+            background: 'rgba(12,16,24,0.8)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: `${Math.max(3, Math.round(safeArea.unit * 0.004))}px ${Math.max(6, Math.round(safeArea.unit * 0.009))}px`,
+            fontFamily,
+            fontSize: Math.round(typo.captionSize * (karaoke.fontScale ?? 1) * 10) / 10,
+            fontWeight: 800,
+            lineHeight: 1.28,
+            color: '#FFFFFF',
           }}>
-            {cue.text}
-          </span>
+            {karaoke.words.map((word, idx) => {
+              const isActive = idx === karaoke.active;
+              const isSpoken = idx < karaoke.active;
+              const pct = isActive ? Math.round((karaoke.progress ?? 1) * 100) : 0;
+              return (
+                <span key={`${word}-${idx}`} style={{
+                  position: 'relative',
+                  display: 'inline-block',
+                  color: isActive ? 'rgba(255,255,255,0.58)' : isSpoken ? '#FFFFFF' : 'rgba(255,255,255,0.62)',
+                  transform: isActive ? 'scale(1.04)' : 'none',
+                  overflowWrap: 'anywhere',
+                }}>
+                  <span>{word}</span>
+                  {isActive ? (
+                    <span aria-hidden style={{
+                      position: 'absolute',
+                      inset: 0,
+                      backgroundImage: `linear-gradient(90deg, #ffd54f 0%, #ffd54f ${pct}%, transparent ${pct + 0.01}%, transparent 100%)`,
+                      WebkitBackgroundClip: 'text',
+                      backgroundClip: 'text',
+                      color: 'transparent',
+                      pointerEvents: 'none',
+                    }}>
+                      {word}
+                    </span>
+                  ) : null}
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
     </AbsoluteFill>

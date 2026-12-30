@@ -8,7 +8,7 @@ import { TourPresenter } from './presenter.jsx';
 import { presenterArrow } from './tour-presenter.mjs';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
-import { repoCaption } from './repo-caption.mjs';
+import { karaokeCaption } from './repo-caption.mjs';
 import {
   brandingPosition,
   captionStyleFor,
@@ -256,44 +256,94 @@ function BuyCtaOverlay({ variant, active, localFrame, durationFrames, fps, scale
   );
 }
 
-function CaptionOverlay({ cue, options, scale }) {
-  if (!cue || !options.enabled) return null;
+function CaptionOverlay({ karaoke, options, scale }) {
+  if (!karaoke?.words?.length || !options.enabled) return null;
   const styles = {
-    kinetic: { fontSize: 56 * scale, background: 'rgba(10,10,14,0.72)', textTransform: 'none' },
-    impact: { fontSize: 64 * scale, background: 'rgba(10,10,14,0.84)', textTransform: 'uppercase' },
-    clean: { fontSize: 50 * scale, background: 'rgba(10,10,14,0.58)', textTransform: 'none' },
-  }[options.style] ?? { fontSize: 56 * scale, background: 'rgba(10,10,14,0.72)', textTransform: 'none' };
+    kinetic: { fontSize: 42, background: 'rgba(12,16,24,0.78)', textTransform: 'none', accent: '#ffd54f' },
+    impact: { fontSize: 46, background: 'rgba(12,16,24,0.86)', textTransform: 'uppercase', accent: '#ffd54f' },
+    clean: { fontSize: 38, background: 'rgba(12,16,24,0.68)', textTransform: 'none', accent: '#7ef3d1' },
+  }[options.style] ?? { fontSize: 42, background: 'rgba(12,16,24,0.78)', textTransform: 'none', accent: '#ffd54f' };
+
+  const fontSize = Math.round(styles.fontSize * (karaoke.fontScale ?? 1) * scale * 10) / 10;
+  const padY = Math.round(14 * scale);
+  const padX = Math.round(26 * scale);
+  const maxLines = options.maxLines ?? 2;
+  const maxHeight = Math.ceil(fontSize * 1.28 * maxLines + padY * 2 + 6 * scale);
 
   return (
     <div
       data-style={options.style}
       data-safe-zone={options.safeZoneProfile}
+      data-karaoke="true"
       style={{
         position: 'absolute',
         // With Chibi in the presenter zone the caption moves into the band, right of it (PRESENTER_ZONE.caption).
         left: options.left !== undefined ? options.left * scale : '50%',
         ...(options.topPx !== undefined ? { top: options.topPx * scale } : { bottom: options.bottomPx * scale }),
         transform: options.left !== undefined ? 'none' : 'translateX(-50%)',
-        width: options.width !== undefined ? options.width * scale : `min(${760 * scale}px, calc(100% - ${320 * scale}px))`,
-        ...(options.width !== undefined && { boxSizing: 'border-box' }),
-        padding: `${18 * scale}px ${34 * scale}px`,
-        borderRadius: 28 * scale,
+        width: options.width !== undefined ? options.width * scale : 'fit-content',
+        maxWidth: options.width !== undefined ? options.width * scale : `min(${820 * scale}px, calc(100% - ${240 * scale}px))`,
+        boxSizing: 'border-box',
+        maxHeight,
+        overflow: 'hidden',
+        padding: `${padY}px ${padX}px`,
+        borderRadius: Math.round(22 * scale),
+        border: `${Math.max(1, Math.round(1.5 * scale))}px solid rgba(255,255,255,0.14)`,
         background: styles.background,
+        boxShadow: `0 ${Math.round(10 * scale)}px ${Math.round(28 * scale)}px rgba(0,0,0,0.34)`,
         fontFamily: '"Be Vietnam Pro", system-ui, sans-serif',
-        fontSize: styles.fontSize,
+        fontSize,
         fontWeight: 800,
-        lineHeight: 1.25,
+        lineHeight: 1.28,
         color: '#ffffff',
         textAlign: 'center',
         textTransform: styles.textTransform,
-        overflowWrap: 'anywhere',
-        ...(options.maxLines && {
-          display: '-webkit-box', WebkitLineClamp: options.maxLines, WebkitBoxOrient: 'vertical', overflow: 'hidden',
-        }),
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'center',
+        alignContent: 'center',
+        gap: `${Math.round(4 * scale)}px ${Math.round(11 * scale)}px`,
         pointerEvents: 'none',
       }}
     >
-      {cue.text}
+      {karaoke.words.map((word, index) => {
+        const isActive = index === karaoke.active;
+        const isSpoken = index < karaoke.active;
+        const pct = isActive ? Math.round((karaoke.progress ?? 1) * 100) : 0;
+        return (
+          <span
+            key={`${word}-${index}`}
+            style={{
+              position: 'relative',
+              display: 'inline-block',
+              color: isActive ? 'rgba(255,255,255,0.58)' : isSpoken ? '#ffffff' : 'rgba(255,255,255,0.62)',
+              opacity: isSpoken ? 0.96 : 1,
+              transform: isActive ? 'scale(1.04)' : 'none',
+              textShadow: isActive ? `0 0 ${Math.round(14 * scale)}px rgba(255,213,79,0.45)` : '0 1px 2px rgba(0,0,0,0.35)',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            <span>{word}</span>
+            {isActive ? (
+              <span
+                aria-hidden
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  backgroundImage: `linear-gradient(90deg, ${styles.accent} 0%, ${styles.accent} ${pct}%, transparent ${pct + 0.01}%, transparent 100%)`,
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  color: 'transparent',
+                  pointerEvents: 'none',
+                }}
+              >
+                {word}
+              </span>
+            ) : null}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -482,7 +532,6 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const transition = frameTransitionAt(localFrame, window.transition, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
-  const repoWords = (renderer?.repoCard || window.layout) && repoCaption(cue, sample);
   const code = library && window.layout?.kind === 'code' ? window.layout.lines : null;
   const captions = captionStyleFor(window, frameConfig?.captions);
   // frame-ai pages: Chibi only when the plan gives the scenes presenter cues (Chibi on for the run).
@@ -493,7 +542,13 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
     ? { ...captions, bottomPx: library.captionBottom, maxLines: 2 }
     : zonePresenter ? { ...captions, left: presenterZone.caption.x, width: presenterZone.caption.width,
       topPx: presenterZone.band.y + 24, maxLines: presenterZone.caption.maxLines }
-      : captions;
+      : { ...captions, maxLines: 2 };
+  const karaoke = captions.enabled
+    ? karaokeCaption(cues, cue, sample, {
+        maxWords: zonePresenter ? 6 : 8,
+        maxChars: zonePresenter ? 32 : 42,
+      })
+    : null;
   const brandingEnabled = window.overlay?.branding ?? frameConfig?.branding?.enabled ?? false;
   const branding = {
     ...frameConfig?.branding,
@@ -587,7 +642,7 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
         font: `${23 * scale}px/1.35 monospace`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {code.join('\n')}
       </pre>}
-      <CaptionOverlay cue={repoWords ? { ...cue, text: repoWords.words.join(' ') } : cue} options={captionOpts} scale={scale} />
+      <CaptionOverlay karaoke={karaoke} options={captionOpts} scale={scale} />
     </AbsoluteFill>
   );
 }

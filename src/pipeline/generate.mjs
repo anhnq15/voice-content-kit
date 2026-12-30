@@ -870,11 +870,48 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     return { run, template, snapshot, plan };
   }
 
+  async function readVerifiedCheckpointJson(runDir, kind, checkpointMeta, filename) {
+    if (!checkpointMeta || !/^[a-f0-9]{64}$/.test(checkpointMeta.key)) return null;
+    const expectedHash = checkpointMeta.hashes?.[filename];
+    if (!/^[a-f0-9]{64}$/.test(expectedHash)) return null;
+    try {
+      const root = await realpath(runDir);
+      const dir = join(root, 'media', `${kind}-${checkpointMeta.key}`);
+      if (await realpath(dir) !== dir || !isWithin(root, dir)) return null;
+      const filePath = join(dir, filename);
+      if (!(await lstat(filePath)).isFile()) return null;
+      const bytes = await readBounded(filePath, 4_000_000);
+      if (sha256(bytes) !== expectedHash) return null;
+      return JSON.parse(bytes);
+    } catch {
+      return null;
+    }
+  }
+
   async function inspectContent(id) {
     const { run, template, snapshot, plan } = await readContent(id);
     const slide = template.manifest.outputSchema === 'slide-plan/v1';
     const { kind, sourceKey, sourceHash, text, provenance } = snapshot;
+    const runDir = artifacts.runPath(id);
     const voice = run.video?.checkpoints?.voice;
+    const captionCp = run.video?.checkpoints?.captions;
+    const timing = voice ? await readVerifiedCheckpointJson(runDir, 'voice', voice, 'timing.json') : null;
+    const captionsData = captionCp ? await readVerifiedCheckpointJson(runDir, 'captions', captionCp, 'captions.json') : null;
+    const sampleRate = Number.isInteger(timing?.sampleRate) && timing.sampleRate > 0 ? timing.sampleRate : 48000;
+    const durationSeconds = Number.isInteger(timing?.totalFrames) && Number.isFinite(timing?.fps) && timing.fps > 0
+      ? Number((timing.totalFrames / timing.fps).toFixed(2))
+      : undefined;
+    const captions = captionsData && Array.isArray(captionsData.cues)
+      ? {
+        key: captionCp.key,
+        mode: captionsData.mode,
+        language: captionsData.language,
+        accuracy: captionsData.accuracy,
+        sampleRate,
+        ...(durationSeconds !== undefined && { durationSeconds }),
+        cues: captionsData.cues,
+      }
+      : undefined;
     return {
       schemaVersion: 1,
       runId: id,
@@ -889,6 +926,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       plan,
       planSha256: run.artifacts['plan.json'],
       ...(voice && { voice: { key: voice.key, sha256: voice.hashes['audio.wav'] } }),
+      ...(captions && { captions }),
       capabilities: {
         reviseDraft: slide,
         regenerateDraft: slide,
@@ -904,27 +942,25 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     if (!/^[a-f0-9]{64}$/.test(key)) throw new CliError('invalid_arguments', 'Invalid voice key', { exitCode: 2 });
     const existing = await artifacts.tryLoad(id);
     if (!existing) throw new CliError('not_found', 'Run not found', { exitCode: 3 });
-    return artifacts.lock(id, async () => {
-      try {
-        const run = await artifacts.load(id);
-        if (!run.artifacts) throw new Error('Draft unavailable');
-        const root = await realpath(artifacts.runPath(id));
-        const dir = join(root, 'media', `voice-${key}`);
-        if (await realpath(dir) !== dir || !isWithin(root, dir)) throw new Error('Invalid voice checkpoint directory');
-        const path = join(dir, 'audio.wav');
-        const receiptPath = join(dir, 'commit.json');
-        if (!(await lstat(receiptPath)).isFile()) throw new Error('Invalid voice receipt');
-        const info = await lstat(path);
-        const receipt = JSON.parse(await readBounded(receiptPath, 256_000));
-        const digest = receipt.hashes?.['audio.wav'];
-        if (!info.isFile() || receipt.key !== key || !/^[a-f0-9]{64}$/.test(digest)
-          || await hashFile(path, signal) !== digest) throw new Error('Invalid voice checkpoint');
-        return { runId: id, voice: { key, sha256: digest, bytes: info.size, path } };
-      } catch (error) {
-        signal?.throwIfAborted();
-        throw new CliError('voice_unavailable', 'The requested voice checkpoint is unavailable', { exitCode: 3 });
-      }
-    }, { signal });
+    try {
+      const run = await artifacts.load(id);
+      if (!run.artifacts) throw new Error('Draft unavailable');
+      const root = await realpath(artifacts.runPath(id));
+      const dir = join(root, 'media', `voice-${key}`);
+      if (await realpath(dir) !== dir || !isWithin(root, dir)) throw new Error('Invalid voice checkpoint directory');
+      const path = join(dir, 'audio.wav');
+      const receiptPath = join(dir, 'commit.json');
+      if (!(await lstat(receiptPath)).isFile()) throw new Error('Invalid voice receipt');
+      const info = await lstat(path);
+      const receipt = JSON.parse(await readBounded(receiptPath, 256_000));
+      const digest = receipt.hashes?.['audio.wav'];
+      if (!info.isFile() || receipt.key !== key || !/^[a-f0-9]{64}$/.test(digest)
+        || await hashFile(path, signal) !== digest) throw new Error('Invalid voice checkpoint');
+      return { runId: id, voice: { key, sha256: digest, bytes: info.size, path } };
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new CliError('voice_unavailable', 'The requested voice checkpoint is unavailable', { exitCode: 3 });
+    }
   }
 
   async function forkDraft(parentRunId, input, options) {

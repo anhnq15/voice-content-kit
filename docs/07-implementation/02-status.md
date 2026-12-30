@@ -22,10 +22,12 @@ sources:
   - tests/v14-template-parity.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Voice Content Kit implementation status
+
+As of 2026-12-30, local updates add incremental `voice`/`captions` checkpoint persistence during render (`src/pipeline/video.mjs`), lock-free `previewVoice` plus `captions` cue inspection in `inspectContent` (`src/pipeline/generate.mjs`), and 1–2 line TikTok-safe karaoke captions with adaptive font sizing (`runtime/repo-caption.mjs`, `runtime/frame.jsx`, `runtime/html-tour.jsx`, `runtime/ads-video.jsx`). Verified locally with `tests/v01-cli-contract.test.mjs` + `tests/v05-render-artifact.test.mjs` (15/15), `tests/karaoke-captions.test.mjs` (4/4), and real render checks `V11-A01` / `V10-A01` / `V12-A01`. Not yet committed/pushed or deployed to `anhnq-sv`.
 
 As of 2026-12-29, V17–V25 and the template changes are on main at `7a32820`. The owner handles live acceptance separately. Previous checks are retained as historical evidence.
 

@@ -3,7 +3,7 @@ import {
   AbsoluteFill, Composition, IFrame, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
-import { repoCaption } from './repo-caption.mjs';
+import { karaokeCaption } from './repo-caption.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
 import { TourPresenter } from './presenter.jsx';
 import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
@@ -142,8 +142,9 @@ function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, pre
   const shutter = tourShutterAtFrame(frame, windows, camera.transitionMs, fps);
   const sample = frame * timing.sampleRate / fps;
   const cue = cues.find(({ startSample, endSample }) => startSample <= sample && sample < endSample);
-  const caption = renderer.repoCard && repoCaption(cue, sample);
+  const karaoke = karaokeCaption(cues, cue, sample, { maxWords: 8, maxChars: 42 });
   const unit = Math.min(width, height);
+  const captionFontSize = Math.round(unit * 0.036 * (karaoke?.fontScale ?? 1) * 10) / 10;
   const box = shot.scene.chibi?.highlight;
   const highlight = box && 'x' in box ? tourHighlightAtShot(shot, box, output) : null;
   return <AbsoluteFill style={{ background: 'black', overflow: 'hidden', pointerEvents: 'none' }}>
@@ -152,12 +153,32 @@ function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, pre
     {shutter > 0 && <AbsoluteFill style={{ background: 'black', opacity: shutter }} />}
     {presenting && <TourPresenter cue={shot.scene.chibi} highlight={highlight} zone={presenterZone} renderer={renderer}
       assets={assets} style={style} shutter={shutter} unit={width / 1080} />}
-    {cue && <div style={{ position: 'absolute', bottom: '6%', left: '8%', right: '8%', textAlign: 'center',
-      color: 'white', fontFamily: 'Be Vietnam Pro', fontSize: unit * 0.037, fontWeight: 700,
-      lineHeight: 1.3, maxHeight: '23%', overflow: 'hidden' }}>
-      <span style={{ background: '#101419', padding: '0.18em 0.45em', boxDecorationBreak: 'clone', overflowWrap: 'anywhere' }}>
-        {caption ? caption.words.join(' ') : cue.text}
-      </span>
+    {karaoke && <div style={{ position: 'absolute', bottom: '18.5%', left: '50%', transform: 'translateX(-50%)',
+      width: 'fit-content', maxWidth: 'min(82%, calc(100% - 140px))', boxSizing: 'border-box',
+      padding: `${Math.round(unit * 0.013)}px ${Math.round(unit * 0.024)}px`,
+      borderRadius: Math.round(unit * 0.02), border: '1px solid rgba(255,255,255,0.14)',
+      background: 'rgba(12,16,24,0.78)', boxShadow: '0 8px 24px rgba(0,0,0,0.34)',
+      display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
+      gap: `${Math.round(unit * 0.004)}px ${Math.round(unit * 0.01)}px`,
+      fontFamily: 'Be Vietnam Pro', fontSize: captionFontSize, fontWeight: 800,
+      lineHeight: 1.28, maxHeight: Math.ceil(captionFontSize * 1.28 * 2 + unit * 0.03), overflow: 'hidden' }}>
+      {karaoke.words.map((word, index) => {
+        const isActive = index === karaoke.active;
+        const isSpoken = index < karaoke.active;
+        const pct = isActive ? Math.round((karaoke.progress ?? 1) * 100) : 0;
+        return <span key={`${word}-${index}`} style={{
+          position: 'relative', display: 'inline-block',
+          color: isActive ? 'rgba(255,255,255,0.58)' : isSpoken ? '#ffffff' : 'rgba(255,255,255,0.62)',
+          transform: isActive ? 'scale(1.04)' : 'none', overflowWrap: 'anywhere',
+        }}>
+          <span>{word}</span>
+          {isActive ? <span aria-hidden style={{
+            position: 'absolute', inset: 0,
+            backgroundImage: `linear-gradient(90deg, #ffd54f 0%, #ffd54f ${pct}%, transparent ${pct + 0.01}%, transparent 100%)`,
+            WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', pointerEvents: 'none',
+          }}>{word}</span> : null}
+        </span>;
+      })}
     </div>}
   </AbsoluteFill>;
 }

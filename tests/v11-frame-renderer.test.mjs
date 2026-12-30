@@ -1031,7 +1031,7 @@ async function frameAiGateway(t, { plan, pages, story = { status: 'pass', fixes:
       res.end(JSON.stringify({ entries: [{ workspace_id: 'frame-ai', provider: 'codex', status: 'ready' }] }));
       return;
     }
-    if (req.url.startsWith('/v1/attempts/')) {
+    if (req.url.startsWith('/v1/attempts/') || req.method !== 'POST') {
       res.statusCode = 404;
       res.end(JSON.stringify({ error: { code: 'not_found' } }));
       return;

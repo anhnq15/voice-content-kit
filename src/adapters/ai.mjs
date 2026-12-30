@@ -146,6 +146,35 @@ export async function workspaceWaitSeconds(fetchFn, profile, token, signal) {
   return (await workspaceRunSettings(fetchFn, profile, token, signal)).waitSeconds;
 }
 
+// Query ai-cli-wrapper's configured parallel run limit so multi-frame generation
+// auto-scales without exceeding the Gateway's concurrency cap.
+export async function serviceParallelCapacity(fetchFn, profile, token, signal) {
+  if (profile?.transport !== 'ai-cli-wrapper' || !profile.baseUrl) {
+    return { maxParallel: 1, inUse: 0, supported: false };
+  }
+  const url = `${profile.baseUrl}/v1/service/parallel`;
+  try {
+    const response = await fetchFn(url, {
+      method: 'GET',
+      redirect: 'error',
+      signal: deadline(signal, 3000),
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    if (response.ok) {
+      const data = JSON.parse(await readResponse(response.body, 4096));
+      if (data.schemaVersion === 1 && Number.isInteger(data.maxParallel) && data.maxParallel >= 1 && data.maxParallel <= 64) {
+        const inUse = Number.isInteger(data.inUse) && data.inUse >= 0 ? data.inUse : 0;
+        return { maxParallel: data.maxParallel, inUse, supported: true };
+      }
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
+  } catch {
+    signal?.throwIfAborted();
+  }
+  return { maxParallel: 1, inUse: 0, supported: false };
+}
+
 export function createGateway(fetchFn = fetch) {
   async function generate({
     prompt, profile, token, signal, onDelta, onStarted, attemptId, correlationId, policy, outputSchema,
@@ -395,6 +424,10 @@ export function createGateway(fetchFn = fetch) {
     } finally {
       controller.abort();
     }
+  };
+
+  generate.parallelCapacity = async function parallelCapacity({ profile, token, signal }) {
+    return serviceParallelCapacity(fetchFn, profile, token, signal);
   };
 
   return generate;

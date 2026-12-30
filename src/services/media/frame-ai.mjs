@@ -107,14 +107,13 @@ export function frameNarrativePolicy({
     const isFinal = seriesCtx.episodeIndex === seriesCtx.episodeTotal;
     const targetSeconds = isFinal ? 130 : 150;
     const targetWords = Math.round(targetSeconds * 2.5 * safeTempo);
-    const scale = Math.max(1, safeTempo / 1.05);
     const roleLimits = {
-      hook: Math.round(FRAME_ROLE_WORD_LIMITS.hook * scale),
-      body: Math.round(FRAME_ROLE_WORD_LIMITS.body * scale),
-      takeaway: Math.round(FRAME_ROLE_WORD_LIMITS.takeaway * scale),
+      hook: Math.round(Math.max(40, 34 * safeTempo)),
+      body: Math.round(Math.max(64, 54 * safeTempo)),
+      takeaway: Math.round(Math.max(68, 58 * safeTempo)),
     };
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
-    const suggestedMinFrames = Math.max(6, Math.ceil(targetWords / Math.max(28, roleLimits.body * 0.85)));
+    const suggestedMinFrames = Math.max(6, Math.min(9, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
       adFilter: false,
       customized: true,
@@ -123,20 +122,19 @@ export function frameNarrativePolicy({
       narrationWordBudget,
       roleLimits,
       suggestedMinFrames,
-      suggestedMaxFrames: suggestedMinFrames + 4,
+      suggestedMaxFrames: suggestedMinFrames + 2,
     };
   }
   if (editorial) {
     const targetSeconds = 165;
     const targetWords = Math.round(targetSeconds * 2.5 * safeTempo);
-    const scale = Math.max(1, safeTempo / 1.05);
     const roleLimits = {
-      hook: Math.round(FRAME_ROLE_WORD_LIMITS.hook * scale),
-      body: Math.round(FRAME_ROLE_WORD_LIMITS.body * scale),
-      takeaway: Math.round(FRAME_ROLE_WORD_LIMITS.takeaway * scale),
+      hook: Math.round(Math.max(40, 34 * safeTempo)),
+      body: Math.round(Math.max(64, 54 * safeTempo)),
+      takeaway: Math.round(Math.max(68, 58 * safeTempo)),
     };
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
-    const suggestedMinFrames = Math.max(7, Math.ceil(targetWords / Math.max(28, roleLimits.body * 0.85)));
+    const suggestedMinFrames = Math.max(7, Math.min(10, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
       adFilter: false,
       customized: true,
@@ -145,20 +143,19 @@ export function frameNarrativePolicy({
       narrationWordBudget,
       roleLimits,
       suggestedMinFrames,
-      suggestedMaxFrames: Math.min(14, Math.max(suggestedMinFrames + 3, 12)),
+      suggestedMaxFrames: Math.min(12, suggestedMinFrames + 2),
     };
   }
   if (explicitContentMode === 'short' || safeTempo > 1.1) {
     const targetSeconds = 150;
     const targetWords = Math.round(targetSeconds * 2.5 * safeTempo);
-    const scale = Math.max(1, safeTempo / 1.05);
     const roleLimits = {
-      hook: Math.round(FRAME_ROLE_WORD_LIMITS.hook * scale),
-      body: Math.round(FRAME_ROLE_WORD_LIMITS.body * scale),
-      takeaway: Math.round(FRAME_ROLE_WORD_LIMITS.takeaway * scale),
+      hook: Math.round(Math.max(40, 34 * safeTempo)),
+      body: Math.round(Math.max(64, 54 * safeTempo)),
+      takeaway: Math.round(Math.max(68, 58 * safeTempo)),
     };
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
-    const suggestedMinFrames = Math.max(6, Math.ceil(targetWords / Math.max(28, roleLimits.body * 0.85)));
+    const suggestedMinFrames = Math.max(6, Math.min(9, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
       adFilter: false,
       customized: narrationWordBudget !== FRAME_NARRATION_WORD_BUDGET || roleLimits.body !== FRAME_ROLE_WORD_LIMITS.body,
@@ -167,7 +164,7 @@ export function frameNarrativePolicy({
       narrationWordBudget,
       roleLimits,
       suggestedMinFrames,
-      suggestedMaxFrames: suggestedMinFrames + 4,
+      suggestedMaxFrames: suggestedMinFrames + 2,
     };
   }
   return {
@@ -1211,6 +1208,71 @@ export async function auditFramePages(pages, {
 }
 
 /**
+ * Shared lazy Chromium audit session for parallel frame generation/review waves.
+ * Opens at most one browser per wave and serializes page audits to keep memory flat.
+ */
+export function createFrameAuditSession({ browserExecutable } = {}) {
+  let browserPromise = null;
+  let chain = Promise.resolve();
+
+  const ensureBrowser = () => {
+    if (!browserPromise) {
+      browserPromise = import('@remotion/renderer').then(({ openBrowser }) =>
+        openBrowser('chrome', { browserExecutable }));
+    }
+    return browserPromise;
+  };
+
+  return {
+    browserExecutable,
+    auditPages(pages, options = {}) {
+      if (!browserExecutable) return Promise.resolve({});
+      const runAudit = async () => {
+        const browser = await ensureBrowser();
+        const dir = await mkdtemp(join(tmpdir(), 'contentkit-frame-audit-'));
+        try {
+          const results = {};
+          for (const [id, html] of pages) {
+            const file = join(dir, `${id}.html`);
+            await writeFile(file, html);
+            const page = await browser.newPage({
+              context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {},
+            });
+            try {
+              await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+              await page.goto({ url: pathToFileURL(file).href, timeout: 20000 });
+              results[id] = await auditFramePage(page, {
+                chibi: options.chibi,
+                layoutContract: options.layoutContract,
+                readabilityContract: options.readabilityContract,
+                rawHtml: options.rawHtmlById instanceof Map ? options.rawHtmlById.get(id) : options.rawHtmlById?.[id],
+                checkPresenter: options.checkPresenter,
+              });
+            } finally {
+              await page.close();
+            }
+          }
+          return results;
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      };
+      const next = chain.then(runAudit, runAudit);
+      chain = next.catch(() => {});
+      return next;
+    },
+    async close() {
+      await chain.catch(() => {});
+      if (browserPromise) {
+        const browser = await browserPromise.catch(() => null);
+        browserPromise = null;
+        await browser?.close({ silent: true }).catch(() => {});
+      }
+    },
+  };
+}
+
+/**
  * Every reason a generated frame page is rejected (legacy validateFrameHtml
  * plus the kit page preparation and Chromium audit). An empty list passes.
  */
@@ -1235,7 +1297,7 @@ export async function validateFrameHtml(html, template, frame, { audit } = {}) {
     errors.push(error.message);
   }
   if (prepared && !errors.length && audit?.browserExecutable) {
-    const result = (await auditFramePages(new Map([[frame.id, prepared]]), {
+    const auditOptions = {
       ...audit,
       // Only enforce presenter band on native-Chibi templates without their own presenter stage.
       chibi: Boolean(audit.chibi && !design.presenter),
@@ -1243,7 +1305,11 @@ export async function validateFrameHtml(html, template, frame, { audit } = {}) {
       readabilityContract: design.meta.readabilityContract ?? null,
       rawHtmlById: new Map([[frame.id, html]]),
       checkPresenter: presentationChibi,
-    }))[frame.id];
+    };
+    const pagesMap = new Map([[frame.id, prepared]]);
+    const result = (typeof audit.session?.auditPages === 'function'
+      ? await audit.session.auditPages(pagesMap, auditOptions)
+      : await auditFramePages(pagesMap, auditOptions))[frame.id];
     const runtimeViolations = result.violations.filter((v) => v.reason === 'runtime-error');
     const layoutViolations = result.violations.filter((v) => v.reason !== 'runtime-error');
     if (runtimeViolations.length) {

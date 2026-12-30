@@ -14,8 +14,9 @@ import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
 import {
   assembleFrameHtmlPrompt, assembleFramePlanPrompt, assembleFrameStoryPrompt, assembleFrameUiReviewPrompt,
-  decodeFrameHtml, decodeFramePlan, decodeFrameStory, decodeFrameUiReview, FRAME_AI_CODES, frameAiStep,
-  frameNarrativePolicy, framePlanFromConfig, importFramePages, validateFrameNarrativeContract, withPresenter,
+  computeReviewBatches, createFrameAuditSession, decodeFrameHtml, decodeFramePlan, decodeFrameStory,
+  decodeFrameUiReview, FRAME_AI_CODES, frameAiStep, frameNarrativePolicy, framePlanFromConfig,
+  importFramePages, validateFrameNarrativeContract, withPresenter,
 } from '../services/media/frame-ai.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import {
@@ -92,6 +93,37 @@ function validateAnyToken(candidates, env) {
     }
   }
   throw firstError;
+}
+
+const DEFAULT_MAX_FRAME_CONCURRENCY = 8;
+
+function parseEnvFrameConcurrency(env) {
+  const raw = env?.CONTENTKIT_FRAME_CONCURRENCY;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const parsed = Number.parseInt(String(raw).trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < 1) return 1;
+  return Math.min(16, parsed);
+}
+
+async function resolveFrameConcurrency({ candidates, config, gateway, signal }) {
+  const envCap = parseEnvFrameConcurrency(config.env ?? process.env);
+  if (envCap === 1) return 1;
+  const primary = candidates[0];
+  if (!primary) return 1;
+  if (primary.transport === 'ai-cli-wrapper' && typeof gateway?.parallelCapacity === 'function') {
+    let token;
+    try {
+      token = tokenFor(primary, config.env);
+    } catch {
+      return 1;
+    }
+    const cap = await gateway.parallelCapacity({ profile: primary, token, signal });
+    if (cap?.supported && Number.isInteger(cap.maxParallel) && cap.maxParallel >= 1) {
+      const requested = envCap ?? DEFAULT_MAX_FRAME_CONCURRENCY;
+      return Math.max(1, Math.min(requested, cap.maxParallel));
+    }
+  }
+  return envCap ?? 1;
 }
 
 /**
@@ -531,7 +563,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     let resentFromAttemptId;
 
     if (run.state === 'dispatch_unknown') {
-      const lastAttempt = run.attempts.at(-1);
+      const lastAttempt = [...run.attempts].reverse().find((entry) => entry.state === 'dispatch_unknown') ?? run.attempts.at(-1);
       if (!resendUnknown) {
         if (lastAttempt) {
           const profileIndex = findCandidateIndex(candidates, lastAttempt);
@@ -625,6 +657,492 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
 
     validateAnyToken(candidates, config.env);
+
+    // Parallel execution for Phase 3 (frame.html) and Phase 4 (frame.review batches)
+    // when Gateway reports maxParallel > 1 (or CONTENTKIT_FRAME_CONCURRENCY > 1).
+    if (frameStep && (frameStep.kind === 'html' || frameStep.kind === 'review')) {
+      const frameState = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
+      const pendingItems = frameStep.kind === 'html'
+        ? frameState.config.frames
+          .map((frame, index) => ({ frame, index, total: frameState.config.frames.length }))
+          .filter(({ frame }) => !frameState.pages?.[frame.id])
+        : computeReviewBatches(frameState.config.frames, template.frameAi.pages)
+          .map((frameIds, batchIndex, all) => ({ batchIndex, batchCount: all.length, frameIds }))
+          .filter(({ batchIndex }) => !frameState.reviewBatches?.[batchIndex]);
+
+      if (pendingItems.length > 1) {
+        const concurrency = await resolveFrameConcurrency({ candidates, config, gateway, signal });
+        if (concurrency > 1) {
+          const browserExecutable = run.video?.settings.tools?.browserBin
+            ?? await findBrowser(config.env ?? process.env).catch(() => null);
+          const auditSession = createFrameAuditSession({ browserExecutable });
+          const auditBase = {
+            browserExecutable,
+            chibi: frameChibi(),
+            session: auditSession,
+          };
+          const frameAiDir = join(artifacts.runPath(run.id), 'frame-ai');
+          const pageFile = (frameId) => join(frameAiDir, `${frameId}.html`);
+          await mkdir(frameAiDir, { recursive: true, mode: 0o700 });
+
+          let saveChain = Promise.resolve();
+          const serializeSave = (mutate) => {
+            const op = async () => {
+              if (mutate) mutate();
+              await artifacts.save(run);
+              syncHistory(run, { releaseOnVerifiedPreEffectFailure });
+            };
+            const next = saveChain.then(op, op);
+            saveChain = next.catch(() => {});
+            return next;
+          };
+
+          const workerCount = Math.min(concurrency, pendingItems.length);
+          const totalCount = frameStep.kind === 'html'
+            ? frameState.config.frames.length
+            : pendingItems[0].batchCount;
+          let completedCount = totalCount - pendingItems.length;
+          let pendingResentId = resentFromAttemptId;
+          resentFromAttemptId = undefined;
+
+          await serializeSave(() => {
+            run.generation = { ...run.generation, frameAi: frameState };
+            run.state = 'dispatching';
+          });
+          emit();
+
+          if (frameStep.kind === 'html') {
+            emitFrameProgress(
+              'frame.html',
+              `Đang dựng song song ${workerCount} cảnh (${completedCount}/${totalCount} đã xong, còn ${pendingItems.length} cảnh)…`,
+            );
+          } else {
+            emitFrameProgress(
+              'frame.review',
+              `Đang rà soát UI song song ${workerCount} đợt (${completedCount}/${totalCount} đợt đã xong)…`,
+            );
+          }
+
+          let stopQueue = false;
+          let nextCursor = 0;
+          const failures = [];
+
+          const executeTask = async (item) => {
+            const taskRepairRounds = frameStep.kind === 'html' ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
+            let taskFailovers = 0;
+            for (let cIndex = 0; cIndex < candidates.length; cIndex++) {
+              const profile = candidates[cIndex];
+              const hasFallback = cIndex + 1 < candidates.length;
+              const canFailover = (code) => hasFallback && taskFailovers < maxFailovers && allowlist.has(code);
+              for (let round = 0; round <= taskRepairRounds; round++) {
+                signal?.throwIfAborted();
+                const canRepairMore = round < taskRepairRounds;
+                const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailover('invalid_plan');
+                const { prompt, ...size } = frameStep.kind === 'html'
+                  ? assembleFrameHtmlPrompt(template, item.frame, {
+                    feedback: frameState.feedback?.[item.frame.id] ?? '',
+                    chibi: frameChibi(),
+                  })
+                  : assembleFrameUiReviewPrompt(
+                    item.frameIds.map((frameId) => ({ id: frameId, html: template.frameAi.pages.get(frameId) })),
+                  );
+
+                const taskResentId = pendingResentId;
+                pendingResentId = undefined;
+                const attempt = {
+                  id: randomUUID(),
+                  startedAt: new Date().toISOString(),
+                  state: 'dispatching',
+                  ...size,
+                  ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
+                  ...(taskResentId ? { resentFromAttemptId: taskResentId } : {}),
+                  ...(profile.profileId ? { profileId: profile.profileId } : {}),
+                  ...(profile.provider ? { provider: profile.provider } : {}),
+                };
+                if (effectiveCorrelationId || attempt.resentFromAttemptId) ensureV2();
+
+                let token;
+                try {
+                  token = tokenFor(profile, config.env);
+                } catch (error) {
+                  await serializeSave(() => {
+                    Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
+                    run.attempts.push(attempt);
+                  });
+                  if (canFailover('credential_missing')) {
+                    taskFailovers++;
+                    break;
+                  }
+                  stopQueue = true;
+                  return { ok: false, uncertain: false, error };
+                }
+
+                await serializeSave(() => {
+                  run.attempts.push(attempt);
+                });
+
+                const commitTaskOutput = async (text) => {
+                  try {
+                    if (frameStep.kind === 'html') {
+                      const html = await decodeFrameHtml(text, template, item.frame, { audit: auditBase });
+                      signal?.throwIfAborted();
+                      await atomicWrite(pageFile(item.frame.id), html);
+                      const pageHash = sha256(html);
+                      await serializeSave(() => {
+                        frameState.pages[item.frame.id] = { sha256: pageHash, attemptId: attempt.id };
+                        delete frameState.feedback[item.frame.id];
+                        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.html });
+                        run.generation = { ...run.generation, frameAi: frameState };
+                      });
+                      completedCount++;
+                      emitFrameProgress(
+                        'frame.html',
+                        `Đã dựng ${completedCount}/${totalCount} cảnh (${item.frame.id})…`,
+                      );
+                      return { done: true };
+                    }
+                    const fixes = await decodeFrameUiReview(text, template, frameState.config, {
+                      audit: auditBase,
+                      allowedIds: item.frameIds,
+                    });
+                    signal?.throwIfAborted();
+                    const written = [];
+                    for (const { id: fixId, html } of fixes) {
+                      await atomicWrite(pageFile(fixId), html);
+                      written.push({ id: fixId, sha256: sha256(html) });
+                    }
+                    await serializeSave(() => {
+                      for (const { id: fixId, sha256: hash } of written) {
+                        frameState.pages[fixId] = { sha256: hash, attemptId: attempt.id };
+                      }
+                      frameState.reviewBatches = {
+                        ...(frameState.reviewBatches ?? {}),
+                        [item.batchIndex]: { fixes: fixes.length, attemptId: attempt.id },
+                      };
+                      frameState.reviewed = {
+                        fixes: Object.values(frameState.reviewBatches).reduce((sum, b) => sum + (b.fixes ?? 0), 0),
+                      };
+                      Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.reviewBatch });
+                      run.generation = { ...run.generation, frameAi: frameState };
+                    });
+                    completedCount++;
+                    emitFrameProgress(
+                      'frame.review',
+                      `Đã rà soát UI ${completedCount}/${totalCount} đợt…`,
+                    );
+                    return { done: true };
+                  } catch (error) {
+                    await serializeSave(() => {
+                      if (error.feedback && frameStep.kind === 'html') {
+                        frameState.feedback[item.frame.id] = `${frameState.feedback[item.frame.id] ?? ''}${error.feedback}`.slice(-8000);
+                      }
+                      Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+                      run.generation = { ...run.generation, frameAi: frameState };
+                    });
+                    if (canRepairMore) return { done: false, repair: true, error };
+                    if (canFailoverInvalid) return { done: false, failover: true, error };
+                    return { done: false, error };
+                  }
+                };
+
+                let busyRetriesUsed = 0;
+                let moveNextCandidate = false;
+                let moveNextRound = false;
+                while (true) {
+                  let result;
+                  try {
+                    result = await gateway({
+                      prompt,
+                      profile,
+                      token,
+                      signal,
+                      attemptId: attempt.id,
+                      correlationId: headerCorrelationId,
+                      onStarted: async (gatewayRunId, accountId) => {
+                        await serializeSave(() => {
+                          recordGatewayRunId(attempt, gatewayRunId);
+                          recordGatewayAccount(attempt, accountId);
+                        });
+                      },
+                    });
+                  } catch (error) {
+                    if (error?.requestId) {
+                      await serializeSave(() => { recordGatewayRunId(attempt, error.requestId); });
+                    }
+                    const code = error instanceof GatewayError ? error.code : 'response_lost';
+                    const knownFailure = error instanceof GatewayError && !error.uncertain;
+
+                    if (knownFailure && code === 'busy') {
+                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                        busyRetriesUsed++;
+                        await serializeSave(() => {
+                          ensureV2();
+                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                          attempt.gatewayState = 'busy';
+                        });
+                        const jitterMs = Math.floor(Math.random() * 250);
+                        await sleep(policy.busyRetryDelayMs + jitterMs, signal);
+                        continue;
+                      }
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
+                      stopQueue = true;
+                      return { ok: false, uncertain: false, error };
+                    }
+
+                    if (knownFailure && code === 'timeout') {
+                      await serializeSave(() => {
+                        ensureV2();
+                        attempt.gatewayState = 'timeout';
+                        Object.assign(attempt, { state: 'dispatch_unknown', code: 'timeout' });
+                      });
+                      stopQueue = true;
+                      return { ok: false, uncertain: true, error };
+                    }
+
+                    if (knownFailure) {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code }); });
+                      if (!CONFIG_STOP_ERRORS.has(code) && canFailover(code) && !signal?.aborted) {
+                        taskFailovers++;
+                        moveNextCandidate = true;
+                        break;
+                      }
+                      if (CONFIG_STOP_ERRORS.has(code)) stopQueue = true;
+                      return { ok: false, uncertain: false, error };
+                    }
+
+                    // Uncertain failure -> persist dispatch_unknown first, then reconcile via lookupAttempt if available.
+                    await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code }); });
+                    if (signal?.aborted || profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
+                      stopQueue = true;
+                      return { ok: false, uncertain: true, error };
+                    }
+                    const decision = await lookupAndEvaluate(attempt, profile, token);
+                    if (decision.outcome === 'completed_text') {
+                      const out = await commitTaskOutput(decision.text);
+                      if (out.done) return { ok: true };
+                      if (out.repair) { moveNextRound = true; break; }
+                      if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
+                      return { ok: false, uncertain: false, error: out.error };
+                    }
+                    if (decision.outcome === 'busy') {
+                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                        busyRetriesUsed++;
+                        await serializeSave(() => {
+                          ensureV2();
+                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                        });
+                        await sleep(policy.busyRetryDelayMs + Math.floor(Math.random() * 250), signal);
+                        continue;
+                      }
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError('busy', 'Gateway busy', {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    if (decision.outcome === 'failover_eligible') {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
+                      if (canFailover(decision.code) && !signal?.aborted) {
+                        taskFailovers++;
+                        moveNextCandidate = true;
+                        break;
+                      }
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    if (decision.outcome === 'terminal_stop') {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    if (decision.outcome === 'hold_unknown' && (decision.code === 'reconcile_pending' || decision.code === 'completed_payload_missing')) {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code: decision.code }); });
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: true,
+                        error: new GatewayError(decision.code, decision.message, {
+                          uncertain: true,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    await serializeSave();
+                    stopQueue = true;
+                    return { ok: false, uncertain: true, error };
+                  }
+
+                  if (result.replay) {
+                    const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
+                    if (decision.outcome === 'completed_text') {
+                      const out = await commitTaskOutput(decision.text);
+                      if (out.done) return { ok: true };
+                      if (out.repair) { moveNextRound = true; break; }
+                      if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
+                      return { ok: false, uncertain: false, error: out.error };
+                    }
+                    if (decision.outcome === 'busy') {
+                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
+                        busyRetriesUsed++;
+                        await serializeSave(() => {
+                          ensureV2();
+                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+                        });
+                        await sleep(policy.busyRetryDelayMs + Math.floor(Math.random() * 250), signal);
+                        continue;
+                      }
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError('busy', 'Gateway busy', {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    if (decision.outcome === 'failover_eligible') {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
+                      if (canFailover(decision.code) && !signal?.aborted) {
+                        taskFailovers++;
+                        moveNextCandidate = true;
+                        break;
+                      }
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    if (decision.outcome === 'terminal_stop') {
+                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
+                      stopQueue = true;
+                      return {
+                        ok: false,
+                        uncertain: false,
+                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
+                          uncertain: false,
+                          requestId: attempt.gatewayRunId ?? attempt.requestId,
+                        }),
+                      };
+                    }
+                    await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code: decision.code }); });
+                    stopQueue = true;
+                    return {
+                      ok: false,
+                      uncertain: true,
+                      error: new GatewayError(decision.code, decision.message, {
+                        uncertain: true,
+                        requestId: attempt.gatewayRunId ?? attempt.requestId,
+                      }),
+                    };
+                  }
+
+                  if (result.accountId) {
+                    await serializeSave(() => { recordGatewayAccount(attempt, result.accountId); });
+                  }
+                  const out = await commitTaskOutput(result.text);
+                  if (out.done) return { ok: true };
+                  if (out.repair) { moveNextRound = true; break; }
+                  if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
+                  return { ok: false, uncertain: false, error: out.error };
+                }
+
+                if (moveNextCandidate) break;
+                if (moveNextRound) continue;
+              }
+            }
+            return { ok: false, uncertain: false, error: new Error('Frame AI parallel task exhausted candidates') };
+          };
+
+          try {
+            const workers = Array.from({ length: workerCount }, async () => {
+              while (true) {
+                if (stopQueue || signal?.aborted) return;
+                const idx = nextCursor++;
+                if (idx >= pendingItems.length) return;
+                try {
+                  const res = await executeTask(pendingItems[idx]);
+                  if (!res.ok) failures.push(res);
+                } catch (error) {
+                  stopQueue = true;
+                  failures.push({ ok: false, uncertain: false, error });
+                }
+              }
+            });
+            await Promise.all(workers);
+          } finally {
+            await auditSession.close();
+          }
+
+          if (failures.length > 0) {
+            const hasUncertain = failures.some((f) => f.uncertain);
+            await serializeSave(() => {
+              run.state = hasUncertain ? 'dispatch_unknown' : 'failed';
+            });
+            emit();
+            throw failures[0].error;
+          }
+
+          if (frameStep.kind === 'html') {
+            await serializeSave(() => {
+              run.state = 'prepared';
+            });
+            emit();
+            return run;
+          }
+
+          // All parallel UI review batches succeeded -> load latest reviewed pages and commit final plan.
+          let plan;
+          const finalAttempt = run.attempts.at(-1);
+          try {
+            const pages = new Map(template.frameAi.pages);
+            for (const frameId of Object.keys(frameState.pages)) {
+              pages.set(frameId, await readBounded(pageFile(frameId), 4_000_000).then(String));
+            }
+            const effectiveChibi = comparePresenter
+              ? template.presentation?.chibi !== false
+              : frameChibi();
+            plan = validateTemplatePlan(
+              { ...template, frameAi: { ...template.frameAi, pages } },
+              framePlanFromConfig(frameState.config, { chibi: effectiveChibi, pages, comparePresenter }),
+              'response',
+            );
+          } catch (error) {
+            await update('failed');
+            throw error;
+          }
+          finalAttempt.code = 'frame_review_completed';
+          run.artifacts = await artifacts.commit(run, finalAttempt, plan);
+          await update('completed', finalAttempt);
+          return run;
+        }
+      }
+    }
 
     const firstRound = initialRoundOverride ?? (editorial ? revisionCount() : 0);
     if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();

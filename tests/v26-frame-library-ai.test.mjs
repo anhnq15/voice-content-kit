@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { load } from 'cheerio';
 import { stringify } from 'yaml';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig, resolveTemplate } from '../src/app/index.mjs';
+import { serviceParallelCapacity } from '../src/adapters/ai.mjs';
 import {
   applyPresenterSegments,
   assembleFrameHtmlPrompt,
@@ -31,12 +32,12 @@ test('V26: frameNarrativePolicy scales dynamically with tempo, contentMode, edit
 
   const short13 = frameNarrativePolicy({ contentMode: 'short', explicitContentMode: 'short', tempo: 1.3 });
   assert.ok(short13.narrationWordBudget >= 550, `tempo 1.3 budget ${short13.narrationWordBudget} must allow ~488 words`);
-  assert.ok(short13.roleLimits.body >= 50);
-  assert.ok(short13.suggestedMinFrames >= 9);
+  assert.ok(short13.roleLimits.body >= 65, `tempo 1.3 body limit ${short13.roleLimits.body} should comfortably hold ~60 words`);
+  assert.ok(short13.suggestedMinFrames >= 7 && short13.suggestedMinFrames <= 9, `expected 7-9 frames, got ${short13.suggestedMinFrames}`);
 
   const short15 = frameNarrativePolicy({ contentMode: 'short', explicitContentMode: 'short', tempo: 1.5 });
   assert.ok(short15.narrationWordBudget >= 640);
-  assert.ok(short15.roleLimits.body >= 58);
+  assert.ok(short15.roleLimits.body >= 75);
 
   const long8 = frameNarrativePolicy({ contentMode: 'long', targetMinutes: 8, tempo: 1.3 });
   assert.equal(long8.targetSeconds, 480);
@@ -300,4 +301,297 @@ test('V26: legacy snapshot without frameAi remains backward-compatible and uncom
   assert.equal(inspected.capabilities.reviseDraft, false);
   assert.equal(inspected.plan.metadata.title, 'Umber Finch Preview');
   assert.equal(inspected.plan.scenes.length, 1);
+});
+
+test('V26: serviceParallelCapacity queries ai-cli-wrapper /v1/service/parallel and falls back safely to 1', async () => {
+  const seen = [];
+  const cap = await serviceParallelCapacity(
+    async (url, init) => {
+      seen.push({ url, auth: init?.headers?.Authorization });
+      return Response.json({ schemaVersion: 1, maxParallel: 10, defaultMaxParallel: 2, overridden: true, inUse: 2 });
+    },
+    { transport: 'ai-cli-wrapper', baseUrl: 'http://127.0.0.1:8893' },
+    'secret-token',
+  );
+  assert.deepEqual(cap, { maxParallel: 10, inUse: 2, supported: true });
+  assert.equal(seen[0].url, 'http://127.0.0.1:8893/v1/service/parallel');
+  assert.equal(seen[0].auth, 'Bearer secret-token');
+
+  // Non-wrapper transport falls back to 1 without hitting network
+  const nonWrapper = await serviceParallelCapacity(
+    async () => { throw new Error('must not fetch'); },
+    { transport: 'chat-completions', baseUrl: 'http://127.0.0.1:9' },
+    'tok',
+  );
+  assert.deepEqual(nonWrapper, { maxParallel: 1, inUse: 0, supported: false });
+
+  // 404 or network failure falls back safely to 1
+  const missing = await serviceParallelCapacity(
+    async () => new Response('not found', { status: 404 }),
+    { transport: 'ai-cli-wrapper', baseUrl: 'http://127.0.0.1:8893' },
+    'tok',
+  );
+  assert.deepEqual(missing, { maxParallel: 1, inUse: 0, supported: false });
+});
+
+test('V26: parallel frame.html and frame.review execute concurrently via Gateway maxParallel and preserve multi-batch fixes', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-v26-parallel-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+
+  const configPath = join(work, 'contentkit.yaml');
+  await writeFile(configPath, stringify({
+    schemaVersion: 1,
+    ai: {
+      active: 'wrapper',
+      profiles: {
+        wrapper: {
+          transport: 'ai-cli-wrapper',
+          baseUrl: 'http://127.0.0.1:9',
+          workspaceId: 'content-generation',
+          provider: 'codex',
+          agent: 'default',
+          stream: false,
+          tokenEnv: 'CONTENT_AI_TOKEN',
+        },
+      },
+    },
+  }));
+  const env = {
+    ...process.env,
+    CONTENT_AI_TOKEN: 'test-token',
+    CONTENTKIT_BROWSER_BIN: '',
+    [ENV_LOCK_FILE]: join(work, 'host.lock'),
+    [ENV_LOCK_STATE_DIR]: join(work, 'lock-state'),
+  };
+  const config = await loadConfig(configPath, { cwd: work, env });
+
+  const frameIds = ['f-1', 'f-2', 'f-3', 'f-4', 'f-5', 'f-6'];
+  const buildPlan = () => ({
+    title: 'Parallel Test Video',
+    narrativeContractVersion: 1,
+    hookVariants: [
+      { id: 'question', text: 'Hook 1' },
+      { id: 'result', text: 'Hook 2' },
+      { id: 'contrarian', text: 'Hook 3' },
+    ],
+    selectedHook: 'question',
+    sourceCoverage: [{ topic: 'Parallelism', frameIds }],
+    frames: frameIds.map((id, idx) => ({
+      id,
+      role: idx === 0 ? 'hook' : idx === frameIds.length - 1 ? 'takeaway' : 'body',
+      layout: 'hero',
+      motion: 'calm',
+      transition: 'cut',
+      narration: idx === frameIds.length - 1
+        ? `Cảnh ${idx + 1} chốt lại toàn bộ quy trình dựng song song.`
+        : `Cảnh ${idx + 1} giải thích phần nội dung chi tiết tiếp theo.`,
+      brief: `Bố cục cảnh ${idx + 1} cho ${id}.`,
+      ...(idx === frameIds.length - 1 ? {} : { boundaryAfter: { kind: 'flow', bridge: 'tiếp theo.' } }),
+    })),
+    tiktokMetadata: { title: 'Parallel Test Video', hashtags: ['dev'], description: 'Mô tả song song.' },
+  });
+
+  // Large ~17 KB HTML per frame so 6 frames force >= 3 review batches under 48 KB cap!
+  const pad = 'x'.repeat(17_000);
+  const makeHtml = (id, tag = 'initial') => `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>body{background:#fff;color:#111}</style></head><body><h1>${id}-${tag}</h1><!-- ${pad} --></body></html>`;
+
+  let inFlightHtml = 0;
+  let maxInFlightHtml = 0;
+  let inFlightReview = 0;
+  let maxInFlightReview = 0;
+  let runSeq = 0;
+  const progressEvents = [];
+
+  const app = createApp(config, {
+    fetch: async (url, req) => {
+      if (String(url).endsWith('/v1/service/parallel')) {
+        return Response.json({ schemaVersion: 1, maxParallel: 4, defaultMaxParallel: 1, overridden: true, inUse: 0 });
+      }
+      const body = JSON.parse(req.body);
+      const prompt = body.prompt;
+      const runId = `gw-run-${++runSeq}`;
+      if (prompt.includes('input-to-frames')) {
+        return Response.json({ run_id: runId, provider: 'codex', text: JSON.stringify(buildPlan()) });
+      }
+      if (prompt.includes('narrative quality gate')) {
+        return Response.json({ run_id: runId, provider: 'codex', text: JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' }) });
+      }
+      if (prompt.includes('final UI quality gate')) {
+        inFlightReview++;
+        maxInFlightReview = Math.max(maxInFlightReview, inFlightReview);
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          const jsonStart = prompt.indexOf('## GENERATED FRAMES\n');
+          const batchFrames = JSON.parse(prompt.slice(jsonStart + '## GENERATED FRAMES\n'.length));
+          // Fix the first frame in each batch to verify parallel review fixes from multiple batches are all preserved!
+          const first = batchFrames[0];
+          return Response.json({
+            run_id: runId,
+            provider: 'codex',
+            text: JSON.stringify({
+              status: 'fixed',
+              fixes: [{ id: first.id, html: makeHtml(first.id, 'reviewed') }],
+              summary: `Fixed ${first.id}`,
+            }),
+          });
+        } finally {
+          inFlightReview--;
+        }
+      }
+      // HTML generation call
+      const idMatch = prompt.match(/Bố cục cảnh \d+ cho (f-\d+)/u);
+      const frameId = idMatch?.[1] ?? 'f-1';
+      inFlightHtml++;
+      maxInFlightHtml = Math.max(maxInFlightHtml, inFlightHtml);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return Response.json({ run_id: runId, provider: 'codex', text: makeHtml(frameId, 'initial') });
+      } finally {
+        inFlightHtml--;
+      }
+    },
+  });
+
+  const run = await app.generate({
+    template: 'frame-takram-organic',
+    language: 'vi',
+    source: { kind: 'text', value: 'Kiểm thử dựng khung hình song song và rà soát UI song song.' },
+  }, {
+    onEvent: (ev) => { if (ev.type === 'frame.progress') progressEvents.push(ev); },
+  });
+
+  assert.equal(run.state, 'completed');
+  assert.ok(maxInFlightHtml >= 3, `expected >= 3 concurrent HTML calls (maxParallel=4), got ${maxInFlightHtml}`);
+  assert.ok(maxInFlightReview >= 2, `expected >= 2 concurrent review batch calls, got ${maxInFlightReview}`);
+  assert.ok(progressEvents.some((e) => e.stage === 'frame.html' && /song song/u.test(e.message)));
+  assert.ok(progressEvents.some((e) => e.stage === 'frame.review' && /song song/u.test(e.message)));
+
+  // Verify every reviewed batch fix was preserved on disk AND passes snapshot/commit integrity checks!
+  const inspected = await app.inspectContent(run.id);
+  assert.equal(inspected.plan.scenes.length, 6);
+  const f1Disk = await readFile(join(config.paths.runsDir, run.id, 'frame-ai', 'f-1.html'), 'utf8');
+  assert.match(f1Disk, /f-1-reviewed/u);
+  const reviewedCount = (await Promise.all(
+    frameIds.map((id) => readFile(join(config.paths.runsDir, run.id, 'frame-ai', `${id}.html`), 'utf8')),
+  )).filter((html) => html.includes('-reviewed')).length;
+  assert.ok(reviewedCount >= 2, `expected fixes from >= 2 parallel review batches on disk, got ${reviewedCount}`);
+});
+
+test('V26: partial failure in parallel frame.html preserves completed checkpoints and resume skips already-saved frames', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-v26-parallel-resume-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+
+  const configPath = join(work, 'contentkit.yaml');
+  await writeFile(configPath, stringify({
+    schemaVersion: 1,
+    ai: {
+      active: 'wrapper',
+      profiles: {
+        wrapper: {
+          transport: 'ai-cli-wrapper',
+          baseUrl: 'http://127.0.0.1:9',
+          workspaceId: 'content-generation',
+          provider: 'codex',
+          agent: 'default',
+          stream: false,
+          tokenEnv: 'CONTENT_AI_TOKEN',
+        },
+      },
+    },
+  }));
+  const env = {
+    ...process.env,
+    CONTENT_AI_TOKEN: 'test-token',
+    CONTENTKIT_BROWSER_BIN: '',
+    [ENV_LOCK_FILE]: join(work, 'host.lock'),
+    [ENV_LOCK_STATE_DIR]: join(work, 'lock-state'),
+  };
+  const config = await loadConfig(configPath, { cwd: work, env });
+
+  const frameIds = ['f-1', 'f-2', 'f-3', 'f-4'];
+  let failF3 = true;
+  let runSeq = 0;
+  const htmlCallsByFrame = new Map();
+
+  const makeHtml = (id) => `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>body{background:#fff;color:#111}</style></head><body><h1>${id}</h1></body></html>`;
+
+  const app = createApp(config, {
+    fetch: async (url, req) => {
+      if (String(url).endsWith('/v1/service/parallel')) {
+        return Response.json({ schemaVersion: 1, maxParallel: 4, defaultMaxParallel: 1, overridden: true, inUse: 0 });
+      }
+      const prompt = JSON.parse(req.body).prompt;
+      const runId = `gw-run-${++runSeq}`;
+      if (prompt.includes('input-to-frames')) {
+        return Response.json({
+          run_id: runId,
+          provider: 'codex',
+          text: JSON.stringify({
+            title: 'Partial Resume Test',
+            narrativeContractVersion: 1,
+            hookVariants: [
+              { id: 'question', text: 'H1' },
+              { id: 'result', text: 'H2' },
+              { id: 'contrarian', text: 'H3' },
+            ],
+            selectedHook: 'question',
+            sourceCoverage: [{ topic: 'Resume', frameIds }],
+            frames: frameIds.map((id, idx) => ({
+              id,
+              role: idx === 0 ? 'hook' : idx === frameIds.length - 1 ? 'takeaway' : 'body',
+              layout: 'hero',
+              motion: 'calm',
+              transition: 'cut',
+              narration: idx === frameIds.length - 1
+                ? `Cảnh ${idx + 1} kết thúc kiểm thử.`
+                : `Cảnh ${idx + 1} chuẩn bị bước tiếp theo.`,
+              brief: `Bố cục cho ${id}.`,
+              ...(idx === frameIds.length - 1 ? {} : { boundaryAfter: { kind: 'flow', bridge: 'tiếp theo.' } }),
+            })),
+            tiktokMetadata: { title: 'Partial Resume Test', hashtags: ['dev'], description: 'Resume test.' },
+          }),
+        });
+      }
+      if (prompt.includes('narrative quality gate') || prompt.includes('final UI quality gate')) {
+        return Response.json({ run_id: runId, provider: 'codex', text: JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' }) });
+      }
+      const frameId = prompt.match(/Bố cục cho (f-\d+)/u)?.[1] ?? 'f-1';
+      htmlCallsByFrame.set(frameId, (htmlCallsByFrame.get(frameId) ?? 0) + 1);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      if (frameId === 'f-3' && failF3) {
+        return Response.json(
+          { detail: { code: 'provider_failed', message: 'Simulated transient error on f-3' } },
+          { status: 502 },
+        );
+      }
+      return Response.json({ run_id: runId, provider: 'codex', text: makeHtml(frameId) });
+    },
+  });
+
+  let failedRunId;
+  await assert.rejects(app.generate({
+    template: 'frame-takram-organic',
+    language: 'vi',
+    source: { kind: 'text', value: 'Kiểm thử khôi phục checkpoint khi 1 cảnh trong đợt song song bị lỗi.' },
+  }), (err) => {
+    failedRunId = err.runId;
+    return Boolean(failedRunId);
+  });
+
+  const failedStatus = await app.status(failedRunId);
+  assert.equal(failedStatus.state, 'failed');
+  // Sibling frames f-1, f-2, f-4 completed and checkpointed on disk!
+  assert.deepEqual(Object.keys(failedStatus.generation.frameAi.pages).sort(), ['f-1', 'f-2', 'f-4']);
+
+  // Now fix f-3 and resume: ONLY f-3 should call HTML generation!
+  failF3 = false;
+  const resumed = await app.resume(failedRunId);
+  assert.equal(resumed.state, 'completed');
+  assert.equal(htmlCallsByFrame.get('f-1'), 1, 'f-1 must not be regenerated on resume');
+  assert.equal(htmlCallsByFrame.get('f-2'), 1, 'f-2 must not be regenerated on resume');
+  assert.equal(htmlCallsByFrame.get('f-4'), 1, 'f-4 must not be regenerated on resume');
+  assert.equal(htmlCallsByFrame.get('f-3'), 2, 'f-3 should run once during initial wave and once on resume');
+
+  const inspected = await app.inspectContent(failedRunId);
+  assert.equal(inspected.plan.scenes.length, 4);
 });

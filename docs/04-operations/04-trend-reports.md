@@ -40,3 +40,7 @@ If `analyze` returns `reconcile_pending`, Voice Kit does not know the outcome of
 Evidence bundles and reports are in `data/trends/`. Back up this directory along with the rest of `data/`. The kit does not delete old reports on its own.
 
 A trial with a real Gateway and provider has not been done. The steps above have only been verified with a fake Gateway.
+
+## Using channel feedback
+
+Check for `supportsTrendFocus` in `contentkit ai-profiles --json`. For a trend video, Studio selects an optional [script focus](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend) from Publisher measurements. Older clients can omit the flag. Keep the same focus when replaying a request ID. The report, research skill and source reservation are unchanged.

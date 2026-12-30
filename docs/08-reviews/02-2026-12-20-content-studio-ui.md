@@ -17,6 +17,7 @@ Replace **Video & duyệt** (Video & approval) with **Thư viện nội dung** (
 
 | Area | Current state and problem |
 |---|---|
+| Trend videos, 2026-12-30 | Studio can send a fixed editorial focus to the script prompt. Verified locally with the V22 fixture. Live validation pending. |
 | GitHub Trending | Local check passed on 2026-12-27. Collection uses the same uploaded Chibi hash as rendering. Live check pending. |
 | Video & duyệt | The screen loads all runs and artifacts through a snapshot, then builds cards from newest to oldest. The list API only filters by execution state and schedule. It lacks title search, time filters, pagination, and a single entry representing the versions of the same post. [List](../../../content-studio-ui/src/ui/app.js#L1068) · [Snapshot](../../../content-studio-ui/src/services/studio-service.mjs#L1851) · [API](../../../content-studio-ui/src/server/app.mjs#L827) |
 | Content cleanup | **Xóa video** (Delete video) cleans up the MP4 and media of a run. Studio keeps the run with a deleted state, so the list keeps growing. A separate action is needed to move a post to the trash and delete the post's content data when eligible. [Delete video](../../../content-studio-ui/src/services/studio-service.mjs#L1567) · [Cleanup policy](../06-specs/02-cleanup-policy.md) |

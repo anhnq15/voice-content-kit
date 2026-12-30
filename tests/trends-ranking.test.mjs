@@ -274,6 +274,8 @@ test('V22-F trend_score is rejected by CVE and GitHub, and trend flags need it',
     ['collect', '--collector', 'github-trending', '--trend-report', 'latest'],
     ['collect', '--file', 'feed.xml', '--sort-order', 'trend_score'],
     ['run', '--template', 'editorial-vertical', '--text', 'x', '--trend-topic', 'ai/x'],
+    ['run', '--template', 'editorial-vertical', '--text', 'x', '--trend-focus', 'hook'],
+    ['run', '--template', 'editorial-vertical', '--text', 'x', '--trend-report', 'latest', '--trend-topic', 'ai/x', '--trend-focus', '__proto__'],
   ]) {
     assert.equal((await cli(root, args)).error?.code, 'invalid_arguments', args.join(' '));
   }
@@ -346,12 +348,16 @@ const angled = () => report([topic('ai/x', ['mô hình mở', 'open model'], 80,
 test('V22-G run --trend-topic puts keywords and angles into the prompt', async (t) => {
   const { store, prompts, run, root } = await videoProject(t);
   await writeReport(angled(), store);
-  const result = await run(['--trend-report', 'latest', '--trend-topic', 'ai/x', '--request-id', 'req-g-1']);
+  assert.equal((await cli(root, ['ai-profiles'])).data.supportsTrendFocus, true);
+  const args = ['--trend-report', 'latest', '--trend-topic', 'ai/x', '--request-id', 'req-g-1'];
+  const result = await run([...args, '--trend-focus', 'hook']);
 
   assert.equal(prompts.length >= 1, true, JSON.stringify(result));
   assert.match(prompts[0], /mô hình mở/);
   assert.match(prompts[0], /open model/);
   assert.match(prompts[0], /So sánh chi phí tự chạy/);
+  assert.match(prompts[0], /Mở ngay bằng hệ quả cụ thể/);
+  assert.equal((await run([...args, '--trend-focus', 'example'])).error?.code, 'conflict');
   const status = await cli(root, ['status', '--lookup-request-id', 'req-g-1']);
   assert.equal(status.data.warnings, undefined, JSON.stringify(status));
 });

@@ -29,7 +29,7 @@ import { json, readBounded, sha256 } from '../services/files.mjs';
 import { frameGalleryPage } from '../services/media/frame-library.mjs';
 import { builtInTemplates, listTemplates, selectPresentation } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
-import { findReport, topicGuidance } from '../services/trends/scoring.mjs';
+import { findReport, topicGuidance, TREND_FOCUS } from '../services/trends/scoring.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
 import { validateContentModeOptions } from '../services/content-modes.mjs';
 
@@ -79,7 +79,7 @@ const help = `contentkit <command>
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
       [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
-      [--trend-report ID|latest --trend-topic KEY]
+      [--trend-report ID|latest --trend-topic KEY [--trend-focus hook|example|discussion|follow_up]]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
@@ -528,7 +528,7 @@ async function main([command, ...args], ctx) {
     'ai-profiles': { ...configOption, ...v1CommonOptions },
     generate: { ...configOption, ...profileFlags, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
     run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions,
-      'trend-report': string, 'trend-topic': string },
+      'trend-report': string, 'trend-topic': string, 'trend-focus': string },
     render: {
       ...configOption,
       ...templateOptions,
@@ -614,6 +614,7 @@ async function main([command, ...args], ctx) {
     supportsStudioRouting: config.ai.transport === 'ai-cli-wrapper',
     supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
     supportsTrendOptions: true,
+    supportsTrendFocus: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -1251,8 +1252,14 @@ async function main([command, ...args], ctx) {
         exitCode: 2, retryable: false,
       });
     }
+    const trendFocus = values['trend-focus'];
+    if (trendFocus !== undefined && (!trendTopic || !Object.hasOwn(TREND_FOCUS, trendFocus))) {
+      throw new CliError('invalid_arguments', 'Invalid --trend-focus or missing --trend-topic', {
+        exitCode: 2, retryable: false,
+      });
+    }
     const ranked = trendTopic ? await findReport(config, trendReport) : null;
-    if (trendTopic) runOptions.trend = { topicKey: trendTopic, ...topicGuidance(ranked, trendTopic) };
+    if (trendTopic) runOptions.trend = { topicKey: trendTopic, ...topicGuidance(ranked, trendTopic, Date.now(), trendFocus) };
 
     const normalizedPayload = {
       source: {
@@ -1281,6 +1288,7 @@ async function main([command, ...args], ctx) {
       ...(values['rerender-reason'] !== undefined ? { rerenderReason: values['rerender-reason'] } : {}),
       ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
       ...(trendTopic && { trendReport, trendTopic, trendReportDigest: ranked && sha256(json(ranked)) }),
+      ...(trendFocus && { trendFocus }),
     };
 
     let run;

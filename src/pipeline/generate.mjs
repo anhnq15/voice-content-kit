@@ -176,6 +176,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const ensureV2 = () => {
       if (run.schemaVersion === 1) run.schemaVersion = 2;
     };
+    // Attempts created or reconciled by this invocation get finishedAt once they settle.
+    const fresh = new Set();
+    const saveRun = async () => {
+      const now = new Date().toISOString();
+      for (const attempt of fresh) {
+        if (!attempt.finishedAt && (attempt.state === 'completed' || attempt.state === 'failed')) {
+          ensureV2();
+          attempt.finishedAt = now;
+        }
+      }
+      await artifacts.save(run);
+    };
     const recordGatewayRunId = (attempt, gatewayRunId) => {
       if (!gatewayRunId) return;
       ensureV2();
@@ -192,7 +204,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const update = async (state, attempt, info = {}) => {
       if (attempt) Object.assign(attempt, info, { state });
       run.state = state;
-      await artifacts.save(run);
+      await saveRun();
       syncHistory(run, { releaseOnVerifiedPreEffectFailure });
       emit();
     };
@@ -343,12 +355,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         }
         if (canRepairMore) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
-          await artifacts.save(run);
+          await saveRun();
           return { committed: false, repair: true, failover: false, error };
         }
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
-          await artifacts.save(run);
+          await saveRun();
           return { committed: false, repair: false, failover: true, error };
         }
         await update('failed', attempt, { code: 'invalid_plan' });
@@ -378,7 +390,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           const err = new CliError('duration_out_of_range', feedback, { exitCode: 3, retryable: false });
           if (canRepairMore) {
             Object.assign(attempt, { state: 'failed', code: 'duration_out_of_range' });
-            await artifacts.save(run);
+            await saveRun();
             return { committed: false, repair: true, failover: false, error: err };
           }
           await update('failed', attempt, { code: 'duration_out_of_range' });
@@ -392,7 +404,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           const err = new CliError('duration_out_of_range', feedback, { exitCode: 3, retryable: false });
           if (canRepairMore) {
             Object.assign(attempt, { state: 'failed', code: 'duration_out_of_range' });
-            await artifacts.save(run);
+            await saveRun();
             return { committed: false, repair: true, failover: false, error: err };
           }
           await update('failed', attempt, { code: 'duration_out_of_range' });
@@ -403,20 +415,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await update('completed', attempt);
       return { committed: true, run };
     };
-    const frameAudit = async () => ({
-      browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
-      chibi: Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi),
-    });
     const frameChibi = () => Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi);
     const comparePresenter = template.frameAi?.design?.presenter === 'compare';
+    // Plan and story review of a frame-ai run. The page and UI review phases run in runFrameWave.
     const commitFrameStep = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
       const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
-      const pageFile = (id) => join(artifacts.runPath(run.id), 'frame-ai', `${id}.html`);
-      const writePage = async (id, html) => {
-        await mkdir(join(artifacts.runPath(run.id), 'frame-ai'), { recursive: true, mode: 0o700 });
-        await atomicWrite(pageFile(id), html);
-        state.pages[id] = { sha256: sha256(html), attemptId: attempt.id };
-      };
       try {
         if (frameStep.kind === 'plan') {
           state.config = decodeFramePlan(text, template, {
@@ -425,7 +428,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             policy: framePolicy,
           });
           delete state.feedback.plan;
-        } else if (frameStep.kind === 'story') {
+        } else {
           try {
             const reviewed = decodeFrameStory(text, state.storyRepair?.config ?? state.config, {
               policy: framePolicy,
@@ -443,40 +446,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             state.storyError = error.message.slice(0, 500);
           }
           delete state.storyRepair;
-        } else if (frameStep.kind === 'html') {
-          const { id } = frameStep.frame;
-          const html = await decodeFrameHtml(text, template, frameStep.frame, { audit: await frameAudit() });
-          signal?.throwIfAborted();
-          await writePage(id, html);
-          delete state.feedback[id];
-        } else {
-          const fixes = await decodeFrameUiReview(text, template, state.config, {
-            audit: await frameAudit(),
-            allowedIds: frameStep.frameIds,
-          });
-          signal?.throwIfAborted();
-          for (const { id, html } of fixes) await writePage(id, html);
-          state.reviewBatches = {
-            ...(state.reviewBatches ?? {}),
-            [frameStep.batchIndex]: { fixes: fixes.length, attemptId: attempt.id },
-          };
-          state.reviewed = { fixes: Object.values(state.reviewBatches).reduce((sum, b) => sum + (b.fixes ?? 0), 0) };
         }
       } catch (error) {
         if (error.feedback && frameStep.kind === 'plan') state.feedback.plan = error.feedback;
-        // Legacy adds each rejected answer's feedback to the next prompt of the same frame.
-        if (error.feedback && frameStep.kind === 'html') {
-          state.feedback[frameStep.frame.id] = `${state.feedback[frameStep.frame.id] ?? ''}${error.feedback}`.slice(-8000);
-        }
         run.generation = { ...run.generation, frameAi: state };
         if (canRepairMore) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
-          await artifacts.save(run);
+          await saveRun();
           return { committed: false, repair: true, failover: false, error };
         }
         if (canFailoverInvalidPlan) {
           Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
-          await artifacts.save(run);
+          await saveRun();
           return { committed: false, repair: false, failover: true, error };
         }
         await update('failed', attempt, { code: 'invalid_plan' });
@@ -506,7 +487,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           const err = new CliError(failCode, durationErr, { exitCode: 3, retryable: false });
           if (canRepairMore) {
             Object.assign(attempt, { state: 'failed', code: failCode });
-            await artifacts.save(run);
+            await saveRun();
             return { committed: false, repair: true, failover: false, error: err };
           }
           await update('failed', attempt, { code: failCode });
@@ -515,38 +496,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
 
       run.generation = { ...run.generation, frameAi: state };
-      if (frameStep.kind !== 'review') {
-        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES[frameStep.kind] });
-        await update('prepared');
-        if (frameStep.kind === 'story') {
-          emitFrameProgress('frame.story.completed', 'Đã hoàn tất kịch bản Frame, chuyển sang dựng giao diện từng cảnh…');
-        }
-        return { committed: true, run };
+      Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES[frameStep.kind] });
+      await update('prepared');
+      if (frameStep.kind === 'story') {
+        emitFrameProgress('frame.story.completed', 'Đã hoàn tất kịch bản Frame, chuyển sang dựng giao diện từng cảnh…');
       }
-      if (frameStep.batchIndex + 1 < frameStep.batchCount) {
-        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.reviewBatch });
-        await update('prepared');
-        return { committed: true, run };
-      }
-      let plan;
-      try {
-        // Reviewed pages: the snapshot pages with any UI review fixes written in this step.
-        const pages = new Map(template.frameAi.pages);
-        for (const id of Object.keys(state.pages)) {
-          if (state.pages[id].attemptId === attempt.id) pages.set(id, await readBounded(pageFile(id), 4_000_000).then(String));
-        }
-        const effectiveChibi = comparePresenter
-          ? template.presentation?.chibi !== false
-          : frameChibi();
-        plan = validateTemplatePlan({ ...template, frameAi: { ...template.frameAi, pages } },
-          framePlanFromConfig(state.config, { chibi: effectiveChibi, pages, comparePresenter }), 'response');
-      } catch (error) {
-        await update('failed', attempt, { code: 'invalid_plan' });
-        return { committed: false, failover: false, error };
-      }
-      attempt.code = 'frame_review_completed';
-      run.artifacts = await artifacts.commit(run, attempt, plan);
-      await update('completed', attempt);
       return { committed: true, run };
     };
     const requestEditorialRevision = async (attempt, error) => {
@@ -556,11 +510,501 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       return { committed: false, failover: false, error: editorialError() };
     };
 
+
+    const unknownMessage = `Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`;
+
+    /**
+     * Send one attempt and settle what the Gateway did with it. The sequential stages and the
+     * frame wave share these rules and differ only in how they write the run (`persist`).
+     * Resolves to { kind: 'text', text }, to { kind: 'failover' } once the attempt failed and a
+     * fallback profile may take over, or to { kind: 'stop', error, uncertain, halt } when nothing
+     * more may be sent for it. `halt` is false only for a confirmed provider failure, which
+     * leaves the other tasks of a wave free to finish.
+     */
+    const dispatchAttempt = async ({ prompt, profile, token, attempt, canFailover, persist, jitterMs = 0 }) => {
+      const gatewayError = (code, message = `Wrapper error: ${code}`, uncertain = false) =>
+        new GatewayError(code, message, { uncertain, requestId: attempt.gatewayRunId ?? attempt.requestId });
+      const stop = (error, { uncertain = false, halt = true } = {}) => ({ kind: 'stop', error, uncertain, halt });
+      let busyRetriesUsed = 0;
+      const retryBusy = async (gatewayState) => {
+        if (busyRetriesUsed >= policy.busyRetries || signal?.aborted) return false;
+        busyRetriesUsed++;
+        await persist.note(() => {
+          ensureV2();
+          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
+          if (gatewayState) attempt.gatewayState = gatewayState;
+        });
+        await sleep(policy.busyRetryDelayMs + (jitterMs ? Math.floor(Math.random() * jitterMs) : 0), signal);
+        return true;
+      };
+      // What a Gateway record decides for this attempt; null leaves the caller to hold it as unknown.
+      const settleDecision = async (decision) => {
+        if (decision.outcome === 'completed_text') return { kind: 'text', text: decision.text };
+        if (decision.outcome === 'busy') {
+          if (await retryBusy()) return { kind: 'retry' };
+          await persist.settle('failed', { code: 'busy' });
+          return stop(gatewayError('busy', 'Gateway busy'));
+        }
+        if (decision.outcome === 'failover_eligible') {
+          if (canFailover(decision.code) && !signal?.aborted) {
+            await persist.note(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
+            return { kind: 'failover' };
+          }
+          await persist.settle('failed', { code: decision.code });
+          return stop(gatewayError(decision.code));
+        }
+        if (decision.outcome === 'terminal_stop') {
+          await persist.settle('failed', { code: decision.code });
+          return stop(gatewayError(decision.code));
+        }
+        return null;
+      };
+
+      while (true) {
+        let result;
+        try {
+          result = await gateway({
+            prompt,
+            profile,
+            token,
+            signal,
+            attemptId: attempt.id,
+            correlationId: headerCorrelationId,
+            onStarted: (gatewayRunId, accountId) => persist.note(() => {
+              recordGatewayRunId(attempt, gatewayRunId);
+              recordGatewayAccount(attempt, accountId);
+            }),
+          });
+        } catch (error) {
+          if (error?.requestId) recordGatewayRunId(attempt, error.requestId);
+          const code = error instanceof GatewayError ? error.code : 'response_lost';
+          const knownFailure = error instanceof GatewayError && !error.uncertain;
+
+          if (knownFailure && code === 'busy') {
+            if (await retryBusy('busy')) continue;
+            await persist.settle('failed', { code: 'busy' });
+            return stop(error);
+          }
+          if (knownFailure && code === 'timeout') {
+            ensureV2();
+            attempt.gatewayState = 'timeout';
+            await persist.settle('dispatch_unknown', { code: 'timeout' });
+            return stop(error, { uncertain: true });
+          }
+          if (knownFailure) {
+            if (!CONFIG_STOP_ERRORS.has(code) && canFailover(code) && !signal?.aborted) {
+              await persist.note(() => { Object.assign(attempt, { state: 'failed', code }); });
+              return { kind: 'failover' };
+            }
+            await persist.settle('failed', { code });
+            return stop(error, { halt: CONFIG_STOP_ERRORS.has(code) });
+          }
+
+          // Uncertain / lost response / client timeout -> persist dispatch_unknown first, never auto-failover.
+          await persist.settle('dispatch_unknown', { code });
+          if (signal?.aborted || profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
+            return stop(error, { uncertain: true });
+          }
+          const decision = await lookupAndEvaluate(attempt, profile, token);
+          const settled = await settleDecision(decision);
+          if (settled?.kind === 'retry') continue;
+          if (settled) return settled;
+          if (decision.outcome === 'hold_unknown' && (decision.code === 'reconcile_pending' || decision.code === 'completed_payload_missing')) {
+            await persist.settle('dispatch_unknown', { code: decision.code });
+            return stop(gatewayError(decision.code, decision.message, true), { uncertain: true });
+          }
+          await persist.note();
+          return stop(error, { uncertain: true });
+        }
+
+        if (result.replay) {
+          const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
+          const settled = await settleDecision(decision);
+          if (settled?.kind === 'retry') continue;
+          if (settled) return settled;
+          await persist.settle('dispatch_unknown', { code: decision.code });
+          return stop(gatewayError(decision.code, decision.message, true), { uncertain: true });
+        }
+        if (result.accountId) recordGatewayAccount(attempt, result.accountId);
+        return { kind: 'text', text: result.text };
+      }
+    };
+
+    const newAttempt = (profile, size, extra = {}) => {
+      const attempt = {
+        id: randomUUID(),
+        startedAt: new Date().toISOString(),
+        ...extra,
+        ...size,
+        ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
+        ...(profile.profileId ? { profileId: profile.profileId } : {}),
+        ...(profile.provider ? { provider: profile.provider } : {}),
+      };
+      if (effectiveCorrelationId || attempt.resentFromAttemptId || attempt.task) ensureV2();
+      fresh.add(attempt);
+      return attempt;
+    };
+
+    /**
+     * Phase 3 (one page per frame) and phase 4 (batched UI review) of a frame-ai run. Every
+     * attempt names its task, so an attempt whose outcome is unknown is reconciled into its own
+     * frame or batch before anything is sent again. Tasks run on up to `concurrency` workers.
+     */
+    const runFrameWave = async () => {
+      const { kind } = frameStep;
+      const frameState = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
+      const { frames } = frameState.config;
+      if (kind === 'review' && !frameState.reviewPlan) {
+        // Pinned once: a fix changes page sizes, and recomputed batches would shift under a resume.
+        frameState.reviewPlan = computeReviewBatches(frames, template.frameAi.pages);
+      }
+      const items = kind === 'html'
+        ? frames.map((frame, index) => ({ key: frame.id, task: { kind, frameId: frame.id }, frame, index }))
+        : frameState.reviewPlan.map((frameIds, batchIndex) => ({ key: String(batchIndex), task: { kind, batchIndex }, batchIndex, frameIds }));
+      const isDone = (item) => (kind === 'html'
+        ? Boolean(frameState.pages?.[item.frame.id]) : Boolean(frameState.reviewBatches?.[item.batchIndex]));
+      const itemOf = (task) => (task?.kind === kind
+        ? items.find((item) => item.key === String(kind === 'html' ? task.frameId : task.batchIndex)) : undefined);
+      const totalCount = items.length;
+      const doneCount = () => items.filter(isDone).length;
+
+      const frameAiDir = join(artifacts.runPath(run.id), 'frame-ai');
+      const pageFile = (frameId) => join(frameAiDir, `${frameId}.html`);
+      await mkdir(frameAiDir, { recursive: true, mode: 0o700 });
+
+      // Workers share run.json: every write goes through one chain.
+      let saveChain = Promise.resolve();
+      const serializeSave = (mutate) => {
+        const op = async () => {
+          mutate?.();
+          run.generation = { ...run.generation, frameAi: frameState };
+          await saveRun();
+          syncHistory(run, { releaseOnVerifiedPreEffectFailure });
+        };
+        const next = saveChain.then(op, op);
+        saveChain = next.catch(() => {});
+        return next;
+      };
+      const wavePersist = (attempt) => ({
+        note: (mutate) => serializeSave(mutate),
+        settle: (state, info) => serializeSave(() => { Object.assign(attempt, info, { state }); }),
+      });
+
+      const browserExecutable = run.video?.settings.tools?.browserBin
+        ?? await findBrowser(config.env ?? process.env).catch(() => null);
+      const auditSession = createFrameAuditSession({ browserExecutable });
+      const audit = { browserExecutable, chibi: frameChibi(), session: auditSession };
+
+      /** Validate an answer and checkpoint it under the task of `item`. */
+      const commitItemOutput = async (item, attempt, text) => {
+        try {
+          if (kind === 'html') {
+            const html = await decodeFrameHtml(text, template, item.frame, { audit });
+            signal?.throwIfAborted();
+            await atomicWrite(pageFile(item.frame.id), html);
+            const pageHash = sha256(html);
+            await serializeSave(() => {
+              frameState.pages[item.frame.id] = { sha256: pageHash, attemptId: attempt.id };
+              delete frameState.feedback[item.frame.id];
+              Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.html });
+            });
+            emitFrameProgress('frame.html', `Đã dựng ${doneCount()}/${totalCount} cảnh (${item.frame.id})…`);
+            return { done: true };
+          }
+          const fixes = await decodeFrameUiReview(text, template, frameState.config, { audit, allowedIds: item.frameIds });
+          signal?.throwIfAborted();
+          const written = [];
+          for (const { id: fixId, html } of fixes) {
+            await atomicWrite(pageFile(fixId), html);
+            written.push({ id: fixId, sha256: sha256(html) });
+          }
+          await serializeSave(() => {
+            for (const { id: fixId, sha256: hash } of written) {
+              frameState.pages[fixId] = { sha256: hash, attemptId: attempt.id };
+            }
+            frameState.reviewBatches = {
+              ...(frameState.reviewBatches ?? {}),
+              [item.batchIndex]: { fixes: fixes.length, attemptId: attempt.id },
+            };
+            frameState.reviewed = {
+              fixes: Object.values(frameState.reviewBatches).reduce((sum, b) => sum + (b.fixes ?? 0), 0),
+            };
+            Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.reviewBatch });
+          });
+          emitFrameProgress('frame.review', `Đã rà soát UI ${doneCount()}/${totalCount} đợt…`);
+          return { done: true };
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          await serializeSave(() => {
+            // Legacy adds each rejected answer's feedback to the next prompt of the same frame.
+            if (error.feedback && kind === 'html') {
+              frameState.feedback[item.frame.id] = `${frameState.feedback[item.frame.id] ?? ''}${error.feedback}`.slice(-8000);
+            }
+            Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
+          });
+          return { done: false, error };
+        }
+      };
+
+      // The narration is final once the story review passed, so voice and captions are prepared while
+      // the pages are generated. It only fills the checkpoints the render reads; a failure here is
+      // reported by the render itself.
+      const warmupAbort = new AbortController();
+      const mediaWarmup = kind === 'html' && run.video
+        ? resumeVideo(run, artifacts, config, {
+          signal: signal ? AbortSignal.any([signal, warmupAbort.signal]) : warmupAbort.signal,
+          voiceOnly: true,
+          plan: framePlanFromConfig(frameState.config),
+        }).catch(() => {})
+        : null;
+      let waveSettled = false;
+      try {
+        // 1. Attempts an earlier invocation left without a known outcome.
+        const resentIds = new Set((run.operatorDecisions ?? [])
+          .filter(({ action }) => action === 'resend_unknown').map(({ previousAttemptId }) => previousAttemptId));
+        const open = run.attempts.filter((attempt) =>
+          (attempt.state === 'dispatch_unknown' || attempt.state === 'dispatching') && !resentIds.has(attempt.id));
+        const resendFor = new Map();
+        let untaskedResend;
+        if (open.length && resendUnknown) {
+          await serializeSave(() => {
+            ensureV2();
+            run.operatorDecisions ??= [];
+            for (const attempt of open) {
+              run.operatorDecisions.push({
+                action: 'resend_unknown',
+                previousAttemptId: attempt.id,
+                at: new Date().toISOString(),
+                previousState: run.state,
+                ...(attempt.code ? { previousCode: attempt.code } : {}),
+                ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
+              });
+              const item = itemOf(attempt.task);
+              if (item) resendFor.set(item.key, attempt.id);
+              else untaskedResend = attempt.id;
+            }
+          });
+        } else if (open.length) {
+          const held = [];
+          for (const attempt of open) {
+            const item = itemOf(attempt.task);
+            const profile = candidates[findCandidateIndex(candidates, attempt)];
+            let token;
+            try {
+              token = tokenFor(profile, config.env);
+            } catch {
+              token = undefined;
+            }
+            // An attempt from before tasks were recorded cannot be matched to a frame.
+            if (!item || token === undefined) {
+              held.push({ attempt });
+              continue;
+            }
+            const decision = await lookupAndEvaluate(attempt, profile, token);
+            fresh.add(attempt);
+            if (decision.outcome === 'completed_text') {
+              if (isDone(item)) await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'superseded' }); });
+              else await commitItemOutput(item, attempt, decision.text);
+            } else if (['busy', 'failover_eligible', 'terminal_stop'].includes(decision.outcome)) {
+              await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code ?? 'busy' }); });
+            } else {
+              held.push({ attempt, decision });
+            }
+          }
+          if (held.length) {
+            await serializeSave(() => {
+              for (const { attempt, decision } of held) {
+                Object.assign(attempt, { state: 'dispatch_unknown', ...(decision?.outcome === 'hold_unknown' && decision.code ? { code: decision.code } : {}) });
+              }
+              run.state = 'dispatch_unknown';
+            });
+            emit();
+            const { attempt, decision } = held.find((entry) => entry.decision?.outcome === 'hold_unknown') ?? held[0];
+            if (decision?.outcome === 'hold_unknown') {
+              throw new GatewayError(decision.code, decision.message, {
+                uncertain: true,
+                requestId: attempt.gatewayRunId ?? attempt.requestId,
+              });
+            }
+            throw new Error(unknownMessage);
+          }
+        }
+
+        validateAnyToken(candidates, config.env);
+
+        // 2. Tasks that still have no checkpoint.
+        const pendingItems = items.filter((item) => !isDone(item));
+        if (pendingItems.length) {
+          const concurrency = pendingItems.length > 1
+            ? await resolveFrameConcurrency({ candidates, config, gateway, signal }) : 1;
+          const workerCount = Math.min(concurrency, pendingItems.length);
+          const taskRounds = repairRounds;
+
+          await serializeSave(() => { run.state = 'dispatching'; });
+          emit();
+          if (workerCount > 1) {
+            emitFrameProgress(`frame.${kind}`, kind === 'html'
+              ? `Đang dựng song song ${workerCount} cảnh (${doneCount()}/${totalCount} đã xong, còn ${pendingItems.length} cảnh)…`
+              : `Đang rà soát UI song song ${workerCount} đợt (${doneCount()}/${totalCount} đợt đã xong)…`);
+          }
+
+          let stopQueue = false;
+          let nextCursor = 0;
+          const failures = [];
+
+          const executeTask = async (item) => {
+            if (workerCount === 1) {
+              emitFrameProgress(`frame.${kind}`, kind === 'html'
+                ? `Đang dựng giao diện cảnh ${item.index + 1}/${totalCount} (${item.frame.id})…`
+                : totalCount > 1
+                  ? `Đang rà soát UI khung hình (đợt ${item.batchIndex + 1}/${totalCount})…`
+                  : 'Đang rà soát UI toàn bộ khung hình…');
+            }
+            let taskFailovers = 0;
+            let previous = resendFor.get(item.key) ?? untaskedResend;
+            untaskedResend = undefined;
+            for (let cIndex = 0; cIndex < candidates.length; cIndex++) {
+              const profile = candidates[cIndex];
+              const hasFallback = cIndex + 1 < candidates.length;
+              const canFailover = (code) => hasFallback && taskFailovers < maxFailovers && allowlist.has(code);
+              let nextCandidate = false;
+              for (let round = 0; round <= taskRounds && !nextCandidate; round++) {
+                signal?.throwIfAborted();
+                const canRepairMore = round < taskRounds;
+                const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailover('invalid_plan');
+                const { prompt, ...size } = kind === 'html'
+                  ? assembleFrameHtmlPrompt(template, item.frame, {
+                    feedback: frameState.feedback?.[item.frame.id] ?? '',
+                    chibi: frameChibi(),
+                  })
+                  : assembleFrameUiReviewPrompt(
+                    item.frameIds.map((frameId) => ({ id: frameId, html: template.frameAi.pages.get(frameId) })),
+                  );
+                const attempt = newAttempt(profile, size, {
+                  state: 'dispatching',
+                  task: item.task,
+                  ...(previous ? { resentFromAttemptId: previous } : {}),
+                });
+                previous = undefined;
+
+                let token;
+                try {
+                  token = tokenFor(profile, config.env);
+                } catch (error) {
+                  await serializeSave(() => {
+                    Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
+                    run.attempts.push(attempt);
+                  });
+                  if (canFailover('credential_missing')) {
+                    taskFailovers++;
+                    nextCandidate = true;
+                    continue;
+                  }
+                  stopQueue = true;
+                  return { ok: false, uncertain: false, error };
+                }
+                await serializeSave(() => { run.attempts.push(attempt); });
+
+                const sent = await dispatchAttempt({
+                  prompt, profile, token, attempt, canFailover, persist: wavePersist(attempt), jitterMs: 250,
+                });
+                if (sent.kind === 'failover') {
+                  taskFailovers++;
+                  nextCandidate = true;
+                  continue;
+                }
+                if (sent.kind === 'stop') {
+                  if (sent.halt) stopQueue = true;
+                  return { ok: false, uncertain: sent.uncertain, error: sent.error };
+                }
+                const out = await commitItemOutput(item, attempt, sent.text);
+                if (out.done) return { ok: true };
+                if (canRepairMore) continue;
+                if (canFailoverInvalid) {
+                  taskFailovers++;
+                  nextCandidate = true;
+                  continue;
+                }
+                return { ok: false, uncertain: false, error: out.error };
+              }
+            }
+            return { ok: false, uncertain: false, error: new Error('Frame AI task exhausted candidates') };
+          };
+
+          const workers = Array.from({ length: workerCount }, async () => {
+            while (true) {
+              if (stopQueue || signal?.aborted) return;
+              const idx = nextCursor++;
+              if (idx >= pendingItems.length) return;
+              try {
+                const res = await executeTask(pendingItems[idx]);
+                if (!res.ok) failures.push(res);
+              } catch (error) {
+                stopQueue = true;
+                failures.push({ ok: false, uncertain: false, error });
+              }
+            }
+          });
+          await Promise.all(workers);
+
+          if (failures.length > 0) {
+            const hasUncertain = failures.some((f) => f.uncertain);
+            await serializeSave(() => { run.state = hasUncertain ? 'dispatch_unknown' : 'failed'; });
+            emit();
+            throw (failures.find((f) => f.uncertain) ?? failures[0]).error;
+          }
+          signal?.throwIfAborted();
+        }
+        waveSettled = true;
+      } finally {
+        await auditSession.close();
+        await saveChain;
+        // A wave that failed reports now; it does not wait for narration nobody will render yet.
+        if (!waveSettled) warmupAbort.abort(new Error('Frame wave stopped'));
+        await mediaWarmup;
+      }
+
+      if (kind === 'html') {
+        await serializeSave(() => { run.state = 'prepared'; });
+        emit();
+        return run;
+      }
+
+      // Every UI review batch is checkpointed -> commit the plan over the reviewed pages.
+      const finalAttempt = run.attempts.findLast((attempt) => attempt.state === 'completed' && attempt.task?.kind === 'review')
+        ?? run.attempts.at(-1);
+      let plan;
+      try {
+        const pages = new Map(template.frameAi.pages);
+        for (const frameId of Object.keys(frameState.pages)) {
+          pages.set(frameId, await readBounded(pageFile(frameId), 4_000_000).then(String));
+        }
+        const effectiveChibi = comparePresenter ? template.presentation?.chibi !== false : frameChibi();
+        plan = validateTemplatePlan(
+          { ...template, frameAi: { ...template.frameAi, pages } },
+          framePlanFromConfig(frameState.config, { chibi: effectiveChibi, pages, comparePresenter }),
+          'response',
+        );
+      } catch (error) {
+        // A resume reviews the last batch again, as the sequential flow did.
+        delete frameState.reviewBatches?.[items.at(-1).batchIndex];
+        run.generation = { ...run.generation, frameAi: frameState };
+        await update('failed');
+        throw error;
+      }
+      finalAttempt.code = 'frame_review_completed';
+      run.artifacts = await artifacts.commit(run, finalAttempt, plan);
+      await update('completed', finalAttempt);
+      return run;
+    };
+
     let startIndex = 0;
     let initialRoundOverride = null;
     let failoversUsed = 0;
     let reuseAttempt = null;
     let resentFromAttemptId;
+
+    if (frameStep && (frameStep.kind === 'html' || frameStep.kind === 'review')) return runFrameWave();
 
     if (run.state === 'dispatch_unknown') {
       const lastAttempt = [...run.attempts].reverse().find((entry) => entry.state === 'dispatch_unknown') ?? run.attempts.at(-1);
@@ -598,7 +1042,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             } else if (decision.outcome === 'failover_eligible') {
               if (profileIndex + 1 < candidates.length && failoversUsed < maxFailovers) {
                 Object.assign(lastAttempt, { state: 'failed', code: decision.code });
-                await artifacts.save(run);
+                await saveRun();
                 failoversUsed++;
                 startIndex = profileIndex + 1;
               } else {
@@ -621,7 +1065,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
                 requestId: lastAttempt.gatewayRunId ?? lastAttempt.requestId,
               });
             } else {
-              await artifacts.save(run);
+              await saveRun();
               throw new Error(`Run ${id} has dispatch_unknown status. Use --resend-unknown to confirm a new attempt.`);
             }
           } else {
@@ -642,7 +1086,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
         });
         resentFromAttemptId = lastAttempt.id;
-        await artifacts.save(run);
+        await saveRun();
       }
     } else if (run.state === 'failed') {
       const lastAttempt = run.attempts.at(-1);
@@ -657,492 +1101,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
 
     validateAnyToken(candidates, config.env);
-
-    // Parallel execution for Phase 3 (frame.html) and Phase 4 (frame.review batches)
-    // when Gateway reports maxParallel > 1 (or CONTENTKIT_FRAME_CONCURRENCY > 1).
-    if (frameStep && (frameStep.kind === 'html' || frameStep.kind === 'review')) {
-      const frameState = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
-      const pendingItems = frameStep.kind === 'html'
-        ? frameState.config.frames
-          .map((frame, index) => ({ frame, index, total: frameState.config.frames.length }))
-          .filter(({ frame }) => !frameState.pages?.[frame.id])
-        : computeReviewBatches(frameState.config.frames, template.frameAi.pages)
-          .map((frameIds, batchIndex, all) => ({ batchIndex, batchCount: all.length, frameIds }))
-          .filter(({ batchIndex }) => !frameState.reviewBatches?.[batchIndex]);
-
-      if (pendingItems.length > 1) {
-        const concurrency = await resolveFrameConcurrency({ candidates, config, gateway, signal });
-        if (concurrency > 1) {
-          const browserExecutable = run.video?.settings.tools?.browserBin
-            ?? await findBrowser(config.env ?? process.env).catch(() => null);
-          const auditSession = createFrameAuditSession({ browserExecutable });
-          const auditBase = {
-            browserExecutable,
-            chibi: frameChibi(),
-            session: auditSession,
-          };
-          const frameAiDir = join(artifacts.runPath(run.id), 'frame-ai');
-          const pageFile = (frameId) => join(frameAiDir, `${frameId}.html`);
-          await mkdir(frameAiDir, { recursive: true, mode: 0o700 });
-
-          let saveChain = Promise.resolve();
-          const serializeSave = (mutate) => {
-            const op = async () => {
-              if (mutate) mutate();
-              await artifacts.save(run);
-              syncHistory(run, { releaseOnVerifiedPreEffectFailure });
-            };
-            const next = saveChain.then(op, op);
-            saveChain = next.catch(() => {});
-            return next;
-          };
-
-          const workerCount = Math.min(concurrency, pendingItems.length);
-          const totalCount = frameStep.kind === 'html'
-            ? frameState.config.frames.length
-            : pendingItems[0].batchCount;
-          let completedCount = totalCount - pendingItems.length;
-          let pendingResentId = resentFromAttemptId;
-          resentFromAttemptId = undefined;
-
-          await serializeSave(() => {
-            run.generation = { ...run.generation, frameAi: frameState };
-            run.state = 'dispatching';
-          });
-          emit();
-
-          if (frameStep.kind === 'html') {
-            emitFrameProgress(
-              'frame.html',
-              `Đang dựng song song ${workerCount} cảnh (${completedCount}/${totalCount} đã xong, còn ${pendingItems.length} cảnh)…`,
-            );
-          } else {
-            emitFrameProgress(
-              'frame.review',
-              `Đang rà soát UI song song ${workerCount} đợt (${completedCount}/${totalCount} đợt đã xong)…`,
-            );
-          }
-
-          let stopQueue = false;
-          let nextCursor = 0;
-          const failures = [];
-
-          const executeTask = async (item) => {
-            const taskRepairRounds = frameStep.kind === 'html' ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
-            let taskFailovers = 0;
-            for (let cIndex = 0; cIndex < candidates.length; cIndex++) {
-              const profile = candidates[cIndex];
-              const hasFallback = cIndex + 1 < candidates.length;
-              const canFailover = (code) => hasFallback && taskFailovers < maxFailovers && allowlist.has(code);
-              for (let round = 0; round <= taskRepairRounds; round++) {
-                signal?.throwIfAborted();
-                const canRepairMore = round < taskRepairRounds;
-                const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailover('invalid_plan');
-                const { prompt, ...size } = frameStep.kind === 'html'
-                  ? assembleFrameHtmlPrompt(template, item.frame, {
-                    feedback: frameState.feedback?.[item.frame.id] ?? '',
-                    chibi: frameChibi(),
-                  })
-                  : assembleFrameUiReviewPrompt(
-                    item.frameIds.map((frameId) => ({ id: frameId, html: template.frameAi.pages.get(frameId) })),
-                  );
-
-                const taskResentId = pendingResentId;
-                pendingResentId = undefined;
-                const attempt = {
-                  id: randomUUID(),
-                  startedAt: new Date().toISOString(),
-                  state: 'dispatching',
-                  ...size,
-                  ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
-                  ...(taskResentId ? { resentFromAttemptId: taskResentId } : {}),
-                  ...(profile.profileId ? { profileId: profile.profileId } : {}),
-                  ...(profile.provider ? { provider: profile.provider } : {}),
-                };
-                if (effectiveCorrelationId || attempt.resentFromAttemptId) ensureV2();
-
-                let token;
-                try {
-                  token = tokenFor(profile, config.env);
-                } catch (error) {
-                  await serializeSave(() => {
-                    Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
-                    run.attempts.push(attempt);
-                  });
-                  if (canFailover('credential_missing')) {
-                    taskFailovers++;
-                    break;
-                  }
-                  stopQueue = true;
-                  return { ok: false, uncertain: false, error };
-                }
-
-                await serializeSave(() => {
-                  run.attempts.push(attempt);
-                });
-
-                const commitTaskOutput = async (text) => {
-                  try {
-                    if (frameStep.kind === 'html') {
-                      const html = await decodeFrameHtml(text, template, item.frame, { audit: auditBase });
-                      signal?.throwIfAborted();
-                      await atomicWrite(pageFile(item.frame.id), html);
-                      const pageHash = sha256(html);
-                      await serializeSave(() => {
-                        frameState.pages[item.frame.id] = { sha256: pageHash, attemptId: attempt.id };
-                        delete frameState.feedback[item.frame.id];
-                        Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.html });
-                        run.generation = { ...run.generation, frameAi: frameState };
-                      });
-                      completedCount++;
-                      emitFrameProgress(
-                        'frame.html',
-                        `Đã dựng ${completedCount}/${totalCount} cảnh (${item.frame.id})…`,
-                      );
-                      return { done: true };
-                    }
-                    const fixes = await decodeFrameUiReview(text, template, frameState.config, {
-                      audit: auditBase,
-                      allowedIds: item.frameIds,
-                    });
-                    signal?.throwIfAborted();
-                    const written = [];
-                    for (const { id: fixId, html } of fixes) {
-                      await atomicWrite(pageFile(fixId), html);
-                      written.push({ id: fixId, sha256: sha256(html) });
-                    }
-                    await serializeSave(() => {
-                      for (const { id: fixId, sha256: hash } of written) {
-                        frameState.pages[fixId] = { sha256: hash, attemptId: attempt.id };
-                      }
-                      frameState.reviewBatches = {
-                        ...(frameState.reviewBatches ?? {}),
-                        [item.batchIndex]: { fixes: fixes.length, attemptId: attempt.id },
-                      };
-                      frameState.reviewed = {
-                        fixes: Object.values(frameState.reviewBatches).reduce((sum, b) => sum + (b.fixes ?? 0), 0),
-                      };
-                      Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES.reviewBatch });
-                      run.generation = { ...run.generation, frameAi: frameState };
-                    });
-                    completedCount++;
-                    emitFrameProgress(
-                      'frame.review',
-                      `Đã rà soát UI ${completedCount}/${totalCount} đợt…`,
-                    );
-                    return { done: true };
-                  } catch (error) {
-                    await serializeSave(() => {
-                      if (error.feedback && frameStep.kind === 'html') {
-                        frameState.feedback[item.frame.id] = `${frameState.feedback[item.frame.id] ?? ''}${error.feedback}`.slice(-8000);
-                      }
-                      Object.assign(attempt, { state: 'failed', code: 'invalid_plan' });
-                      run.generation = { ...run.generation, frameAi: frameState };
-                    });
-                    if (canRepairMore) return { done: false, repair: true, error };
-                    if (canFailoverInvalid) return { done: false, failover: true, error };
-                    return { done: false, error };
-                  }
-                };
-
-                let busyRetriesUsed = 0;
-                let moveNextCandidate = false;
-                let moveNextRound = false;
-                while (true) {
-                  let result;
-                  try {
-                    result = await gateway({
-                      prompt,
-                      profile,
-                      token,
-                      signal,
-                      attemptId: attempt.id,
-                      correlationId: headerCorrelationId,
-                      onStarted: async (gatewayRunId, accountId) => {
-                        await serializeSave(() => {
-                          recordGatewayRunId(attempt, gatewayRunId);
-                          recordGatewayAccount(attempt, accountId);
-                        });
-                      },
-                    });
-                  } catch (error) {
-                    if (error?.requestId) {
-                      await serializeSave(() => { recordGatewayRunId(attempt, error.requestId); });
-                    }
-                    const code = error instanceof GatewayError ? error.code : 'response_lost';
-                    const knownFailure = error instanceof GatewayError && !error.uncertain;
-
-                    if (knownFailure && code === 'busy') {
-                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                        busyRetriesUsed++;
-                        await serializeSave(() => {
-                          ensureV2();
-                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                          attempt.gatewayState = 'busy';
-                        });
-                        const jitterMs = Math.floor(Math.random() * 250);
-                        await sleep(policy.busyRetryDelayMs + jitterMs, signal);
-                        continue;
-                      }
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
-                      stopQueue = true;
-                      return { ok: false, uncertain: false, error };
-                    }
-
-                    if (knownFailure && code === 'timeout') {
-                      await serializeSave(() => {
-                        ensureV2();
-                        attempt.gatewayState = 'timeout';
-                        Object.assign(attempt, { state: 'dispatch_unknown', code: 'timeout' });
-                      });
-                      stopQueue = true;
-                      return { ok: false, uncertain: true, error };
-                    }
-
-                    if (knownFailure) {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code }); });
-                      if (!CONFIG_STOP_ERRORS.has(code) && canFailover(code) && !signal?.aborted) {
-                        taskFailovers++;
-                        moveNextCandidate = true;
-                        break;
-                      }
-                      if (CONFIG_STOP_ERRORS.has(code)) stopQueue = true;
-                      return { ok: false, uncertain: false, error };
-                    }
-
-                    // Uncertain failure -> persist dispatch_unknown first, then reconcile via lookupAttempt if available.
-                    await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code }); });
-                    if (signal?.aborted || profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
-                      stopQueue = true;
-                      return { ok: false, uncertain: true, error };
-                    }
-                    const decision = await lookupAndEvaluate(attempt, profile, token);
-                    if (decision.outcome === 'completed_text') {
-                      const out = await commitTaskOutput(decision.text);
-                      if (out.done) return { ok: true };
-                      if (out.repair) { moveNextRound = true; break; }
-                      if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
-                      return { ok: false, uncertain: false, error: out.error };
-                    }
-                    if (decision.outcome === 'busy') {
-                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                        busyRetriesUsed++;
-                        await serializeSave(() => {
-                          ensureV2();
-                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                        });
-                        await sleep(policy.busyRetryDelayMs + Math.floor(Math.random() * 250), signal);
-                        continue;
-                      }
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError('busy', 'Gateway busy', {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    if (decision.outcome === 'failover_eligible') {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
-                      if (canFailover(decision.code) && !signal?.aborted) {
-                        taskFailovers++;
-                        moveNextCandidate = true;
-                        break;
-                      }
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    if (decision.outcome === 'terminal_stop') {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    if (decision.outcome === 'hold_unknown' && (decision.code === 'reconcile_pending' || decision.code === 'completed_payload_missing')) {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code: decision.code }); });
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: true,
-                        error: new GatewayError(decision.code, decision.message, {
-                          uncertain: true,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    await serializeSave();
-                    stopQueue = true;
-                    return { ok: false, uncertain: true, error };
-                  }
-
-                  if (result.replay) {
-                    const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
-                    if (decision.outcome === 'completed_text') {
-                      const out = await commitTaskOutput(decision.text);
-                      if (out.done) return { ok: true };
-                      if (out.repair) { moveNextRound = true; break; }
-                      if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
-                      return { ok: false, uncertain: false, error: out.error };
-                    }
-                    if (decision.outcome === 'busy') {
-                      if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                        busyRetriesUsed++;
-                        await serializeSave(() => {
-                          ensureV2();
-                          attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                        });
-                        await sleep(policy.busyRetryDelayMs + Math.floor(Math.random() * 250), signal);
-                        continue;
-                      }
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: 'busy' }); });
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError('busy', 'Gateway busy', {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    if (decision.outcome === 'failover_eligible') {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
-                      if (canFailover(decision.code) && !signal?.aborted) {
-                        taskFailovers++;
-                        moveNextCandidate = true;
-                        break;
-                      }
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    if (decision.outcome === 'terminal_stop') {
-                      await serializeSave(() => { Object.assign(attempt, { state: 'failed', code: decision.code }); });
-                      stopQueue = true;
-                      return {
-                        ok: false,
-                        uncertain: false,
-                        error: new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                          uncertain: false,
-                          requestId: attempt.gatewayRunId ?? attempt.requestId,
-                        }),
-                      };
-                    }
-                    await serializeSave(() => { Object.assign(attempt, { state: 'dispatch_unknown', code: decision.code }); });
-                    stopQueue = true;
-                    return {
-                      ok: false,
-                      uncertain: true,
-                      error: new GatewayError(decision.code, decision.message, {
-                        uncertain: true,
-                        requestId: attempt.gatewayRunId ?? attempt.requestId,
-                      }),
-                    };
-                  }
-
-                  if (result.accountId) {
-                    await serializeSave(() => { recordGatewayAccount(attempt, result.accountId); });
-                  }
-                  const out = await commitTaskOutput(result.text);
-                  if (out.done) return { ok: true };
-                  if (out.repair) { moveNextRound = true; break; }
-                  if (out.failover) { taskFailovers++; moveNextCandidate = true; break; }
-                  return { ok: false, uncertain: false, error: out.error };
-                }
-
-                if (moveNextCandidate) break;
-                if (moveNextRound) continue;
-              }
-            }
-            return { ok: false, uncertain: false, error: new Error('Frame AI parallel task exhausted candidates') };
-          };
-
-          try {
-            const workers = Array.from({ length: workerCount }, async () => {
-              while (true) {
-                if (stopQueue || signal?.aborted) return;
-                const idx = nextCursor++;
-                if (idx >= pendingItems.length) return;
-                try {
-                  const res = await executeTask(pendingItems[idx]);
-                  if (!res.ok) failures.push(res);
-                } catch (error) {
-                  stopQueue = true;
-                  failures.push({ ok: false, uncertain: false, error });
-                }
-              }
-            });
-            await Promise.all(workers);
-          } finally {
-            await auditSession.close();
-          }
-
-          if (failures.length > 0) {
-            const hasUncertain = failures.some((f) => f.uncertain);
-            await serializeSave(() => {
-              run.state = hasUncertain ? 'dispatch_unknown' : 'failed';
-            });
-            emit();
-            throw failures[0].error;
-          }
-
-          if (frameStep.kind === 'html') {
-            await serializeSave(() => {
-              run.state = 'prepared';
-            });
-            emit();
-            return run;
-          }
-
-          // All parallel UI review batches succeeded -> load latest reviewed pages and commit final plan.
-          let plan;
-          const finalAttempt = run.attempts.at(-1);
-          try {
-            const pages = new Map(template.frameAi.pages);
-            for (const frameId of Object.keys(frameState.pages)) {
-              pages.set(frameId, await readBounded(pageFile(frameId), 4_000_000).then(String));
-            }
-            const effectiveChibi = comparePresenter
-              ? template.presentation?.chibi !== false
-              : frameChibi();
-            plan = validateTemplatePlan(
-              { ...template, frameAi: { ...template.frameAi, pages } },
-              framePlanFromConfig(frameState.config, { chibi: effectiveChibi, pages, comparePresenter }),
-              'response',
-            );
-          } catch (error) {
-            await update('failed');
-            throw error;
-          }
-          finalAttempt.code = 'frame_review_completed';
-          run.artifacts = await artifacts.commit(run, finalAttempt, plan);
-          await update('completed', finalAttempt);
-          return run;
-        }
-      }
-    }
 
     const firstRound = initialRoundOverride ?? (editorial ? revisionCount() : 0);
     if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();
@@ -1184,13 +1142,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (frameStep && round === roundStart) {
           if (frameStep.kind === 'plan') emitFrameProgress('frame.plan', 'Đang lập kịch bản và bố cục từng cảnh Frame…');
           else if (frameStep.kind === 'story') emitFrameProgress('frame.story', 'Đang rà soát mạch kể và thời lượng lời đọc…');
-          else if (frameStep.kind === 'html') {
-            emitFrameProgress('frame.html', `Đang dựng giao diện cảnh ${frameStep.index + 1}/${frameStep.total} (${frameStep.frame.id})…`);
-          } else if (frameStep.kind === 'review') {
-            emitFrameProgress('frame.review', frameStep.batchCount > 1
-              ? `Đang rà soát UI khung hình (đợt ${frameStep.batchIndex + 1}/${frameStep.batchCount})…`
-              : 'Đang rà soát UI toàn bộ khung hình…');
-          }
         }
         const { prompt, ...size } = frameStep?.kind === 'plan'
           ? assembleFramePlanPrompt(snapshot, template, run.generation, {
@@ -1206,11 +1157,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               guidance: combinedExtraGuidance,
               editorial,
             })
-            : frameStep?.kind === 'html'
-              ? assembleFrameHtmlPrompt(template, frameStep.frame, { feedback: frameState.feedback?.[frameStep.frame.id] ?? '', chibi: frameChibi() })
-              : frameStep?.kind === 'review'
-                ? assembleFrameUiReviewPrompt(frameStep.frameIds.map((frameId) => ({ id: frameId, html: template.frameAi.pages.get(frameId) })))
-                : tourPagePhase
+            : tourPagePhase
           ? assembleTourPagePrompt(snapshot, template, run.generation, round > 0, {
             theme: run.generation.tourTheme ?? template.manifest.tourTheme,
             chibi: Boolean(run.video?.settings?.chibiProfile),
@@ -1233,22 +1180,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           token = tokenFor(profile, config.env);
           await update('dispatching', attempt);
         } else {
-          attempt = {
-            id: randomUUID(), startedAt: new Date().toISOString(), ...size,
-            ...(effectiveCorrelationId ? { correlationId: effectiveCorrelationId } : {}),
-            ...(resentFromAttemptId ? { resentFromAttemptId } : {}),
-            ...(profile.profileId ? { profileId: profile.profileId } : {}),
-            ...(profile.provider ? { provider: profile.provider } : {}),
-          };
+          attempt = newAttempt(profile, size, resentFromAttemptId ? { resentFromAttemptId } : {});
           resentFromAttemptId = undefined;
-          if (effectiveCorrelationId || attempt.resentFromAttemptId) ensureV2();
           try {
             token = tokenFor(profile, config.env);
           } catch (error) {
             run.attempts.push(attempt);
             if (canFailoverCode('credential_missing')) {
               Object.assign(attempt, { state: 'failed', code: 'credential_missing' });
-              await artifacts.save(run);
+              await saveRun();
               failoversUsed++;
               continue;
             }
@@ -1259,189 +1199,28 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           await update('dispatching', attempt);
         }
 
-        let busyRetriesUsed = 0;
-        while (true) {
-          let result;
-          try {
-            result = await gateway({
-              prompt,
-              profile,
-              token,
-              signal,
-              attemptId: attempt.id,
-              correlationId: headerCorrelationId,
-              onStarted: async (gatewayRunId, accountId) => {
-                recordGatewayRunId(attempt, gatewayRunId);
-                recordGatewayAccount(attempt, accountId);
-                await artifacts.save(run);
-              },
-            });
-          } catch (error) {
-            if (error?.requestId) recordGatewayRunId(attempt, error.requestId);
-            const code = error instanceof GatewayError ? error.code : 'response_lost';
-            const knownFailure = error instanceof GatewayError && !error.uncertain;
-
-            if (knownFailure && code === 'busy') {
-              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                busyRetriesUsed++;
-                ensureV2();
-                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                attempt.gatewayState = 'busy';
-                await artifacts.save(run);
-                await sleep(policy.busyRetryDelayMs, signal);
-                continue;
-              }
-              await update('failed', attempt, { code: 'busy' });
-              throw error;
-            }
-
-            if (knownFailure && code === 'timeout') {
-              ensureV2();
-              attempt.gatewayState = 'timeout';
-              await update('dispatch_unknown', attempt, { code: 'timeout' });
-              throw error;
-            }
-
-            if (knownFailure) {
-              if (!CONFIG_STOP_ERRORS.has(code) && canFailoverCode(code) && !signal?.aborted) {
-                Object.assign(attempt, { state: 'failed', code });
-                await artifacts.save(run);
-                failoversUsed++;
-                continue candidateLoop;
-              }
-              await update('failed', attempt, { code });
-              throw error;
-            }
-
-            // Uncertain / lost response / client timeout -> persist dispatch_unknown first, never auto-failover.
-            await update('dispatch_unknown', attempt, { code });
-            if (signal?.aborted || profile.transport !== 'ai-cli-wrapper' || typeof gateway.lookupAttempt !== 'function') {
-              throw error;
-            }
-            const decision = await lookupAndEvaluate(attempt, profile, token);
-            if (decision.outcome === 'completed_text') {
-              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverInvalid, canRepairMore);
-              if (outcome.committed) return outcome.run;
-              if (outcome.repair) break;
-              if (outcome.failover) {
-                failoversUsed++;
-                continue candidateLoop;
-              }
-              if (round === repairRounds) throw outcome.error;
-              break;
-            }
-            if (decision.outcome === 'busy') {
-              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                busyRetriesUsed++;
-                ensureV2();
-                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                await artifacts.save(run);
-                await sleep(policy.busyRetryDelayMs, signal);
-                continue;
-              }
-              await update('failed', attempt, { code: 'busy' });
-              throw new GatewayError('busy', 'Gateway busy', {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            if (decision.outcome === 'failover_eligible') {
-              if (canFailoverCode(decision.code) && !signal?.aborted) {
-                Object.assign(attempt, { state: 'failed', code: decision.code });
-                await artifacts.save(run);
-                failoversUsed++;
-                continue candidateLoop;
-              }
-              await update('failed', attempt, { code: decision.code });
-              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            if (decision.outcome === 'terminal_stop') {
-              await update('failed', attempt, { code: decision.code });
-              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            if (decision.outcome === 'hold_unknown' && (decision.code === 'reconcile_pending' || decision.code === 'completed_payload_missing')) {
-              await update('dispatch_unknown', attempt, { code: decision.code });
-              throw new GatewayError(decision.code, decision.message, {
-                uncertain: true,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            await artifacts.save(run);
-            throw error;
-          }
-
-          if (result.replay) {
-            const decision = await evaluateGatewayRecord(result.attempt, attempt, profile, token);
-            if (decision.outcome === 'completed_text') {
-              const outcome = await commitOrFailPlan(decision.text, attempt, canFailoverInvalid, canRepairMore);
-              if (outcome.committed) return outcome.run;
-              if (outcome.repair) break;
-              if (outcome.failover) {
-                failoversUsed++;
-                continue candidateLoop;
-              }
-              if (round === repairRounds) throw outcome.error;
-              break;
-            }
-            if (decision.outcome === 'busy') {
-              if (busyRetriesUsed < policy.busyRetries && !signal?.aborted) {
-                busyRetriesUsed++;
-                ensureV2();
-                attempt.retryCount = (attempt.retryCount ?? 0) + 1;
-                await artifacts.save(run);
-                await sleep(policy.busyRetryDelayMs, signal);
-                continue;
-              }
-              await update('failed', attempt, { code: 'busy' });
-              throw new GatewayError('busy', 'Gateway busy', {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            if (decision.outcome === 'failover_eligible') {
-              if (canFailoverCode(decision.code) && !signal?.aborted) {
-                Object.assign(attempt, { state: 'failed', code: decision.code });
-                await artifacts.save(run);
-                failoversUsed++;
-                continue candidateLoop;
-              }
-              await update('failed', attempt, { code: decision.code });
-              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            if (decision.outcome === 'terminal_stop') {
-              await update('failed', attempt, { code: decision.code });
-              throw new GatewayError(decision.code, `Wrapper error: ${decision.code}`, {
-                uncertain: false,
-                requestId: attempt.gatewayRunId ?? attempt.requestId,
-              });
-            }
-            await update('dispatch_unknown', attempt, { code: decision.code });
-            throw new GatewayError(decision.code, decision.message, {
-              uncertain: true,
-              requestId: attempt.gatewayRunId ?? attempt.requestId,
-            });
-          }
-
-          recordGatewayAccount(attempt, result.accountId);
-          const outcome = await commitOrFailPlan(result.text, attempt, canFailoverInvalid, canRepairMore);
-          if (outcome.committed) return outcome.run;
-          if (outcome.repair) break;
-          if (outcome.failover) {
-            failoversUsed++;
-            continue candidateLoop;
-          }
-          if (round === repairRounds) throw outcome.error;
-          break;
+        const sent = await dispatchAttempt({
+          prompt, profile, token, attempt, canFailover: canFailoverCode, persist: {
+            note: async (mutate) => {
+              mutate?.();
+              await saveRun();
+            },
+            settle: (state, info) => update(state, attempt, info),
+          },
+        });
+        if (sent.kind === 'failover') {
+          failoversUsed++;
+          continue candidateLoop;
         }
+        if (sent.kind === 'stop') throw sent.error;
+        const outcome = await commitOrFailPlan(sent.text, attempt, canFailoverInvalid, canRepairMore);
+        if (outcome.committed) return outcome.run;
+        if (outcome.repair) continue;
+        if (outcome.failover) {
+          failoversUsed++;
+          continue candidateLoop;
+        }
+        if (round === repairRounds) throw outcome.error;
       }
     }
   }

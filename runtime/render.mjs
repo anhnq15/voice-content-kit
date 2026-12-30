@@ -49,8 +49,12 @@ if (action === 'bundle') {
       await auditPages(browser, bundleDir, inputProps);
     }
     const composition = await selectComposition({ ...options, id: inputProps.renderer.composition });
+    // Browser tabs drawing frames at once. Every composition seeks its pages by frame time, so the
+    // tabs do not share state; the default stays 1 until a host has been checked against the goldens.
+    const tabs = Number.parseInt(process.env.CONTENTKIT_RENDER_CONCURRENCY ?? '', 10);
+    const concurrency = Number.isInteger(tabs) && tabs >= 1 ? Math.min(tabs, 16) : 1;
     await renderMedia({ ...options, composition, outputLocation, cancelSignal, codec: 'h264',
-      x264Preset: 'veryfast', pixelFormat: 'yuv420p', muted: true, concurrency: 1, logLevel: 'error' });
+      x264Preset: 'veryfast', pixelFormat: 'yuv420p', muted: true, concurrency, logLevel: 'error' });
   } finally {
     process.removeListener('SIGTERM', cancel);
     await browser?.close({ silent: true });

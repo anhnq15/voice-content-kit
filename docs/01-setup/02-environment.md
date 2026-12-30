@@ -8,10 +8,11 @@ sources:
   - src/services/media/settings.mjs
   - src/adapters/process.mjs
   - src/services/host-lock.mjs
+  - runtime/render.mjs
   - runtime/setup-media.sh
   - runtime/cache-media.py
   - scripts/setup-contentkit-ubuntu.sh
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Voice Content Kit environment variables
@@ -23,6 +24,7 @@ last_verified: 2026-12-29
 | `CONTENTKIT_AI_PROFILE` | Select a declared profile and pin calls to it. | `ai.active` or `wrapper` | [Config](../../src/config/index.mjs) |
 | `CONTENTKIT_AI_BASE_URL` | Override the gateway URL of every profile in `ai.profiles`. | The profile's `baseUrl` | [Config](../../src/config/index.mjs) |
 | `CONTENTKIT_FRAME_CONCURRENCY` | Cap parallel AI calls during Frame AI `frame.html` and `frame.review` phases (`1..16`, clamped by Gateway `/v1/service/parallel` `maxParallel`). Set `1` to force sequential calls. | Auto-scaled from Gateway `maxParallel` (up to `8`; `1` if unsupported) | [Pipeline](../../src/pipeline/generate.mjs) |
+| `CONTENTKIT_RENDER_CONCURRENCY` | Number of browser tabs Remotion draws frames with (`1..16`). Check `tests/v15-visual-baseline.test.mjs` on the host with the variable set before raising it. | `1` | [Render worker](../../runtime/render.mjs) |
 | `CONTENT_AI_TOKEN`, `LEGACY_AI_TOKEN` | Example names in the YAML. The CLI reads the name chosen by `ai.profiles.*.tokenEnv` before sending. A token is required when the configured endpoint requires authentication. | No default | [Config](../../src/config/index.mjs) |
 | Name set in `source.firecrawl.tokenEnv` | Provide a separate Firecrawl token when the optional URL source is enabled. | Off when not configured | [Reader](../../src/services/source.mjs) |
 | `CONTENTKIT_YOUTUBE_API_KEY` | YouTube Data API v3 key for the `youtube-search` adapter of `trends collect`. Create the key in Google Cloud Console after enabling YouTube Data API v3. Each seed keyword costs about 101 quota units. | Unset; the adapter reports `source_not_configured` | [Signal collection](../../src/pipeline/trends-collect.mjs) |

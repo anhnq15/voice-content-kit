@@ -595,3 +595,155 @@ test('V26: partial failure in parallel frame.html preserves completed checkpoint
   const inspected = await app.inspectContent(failedRunId);
   assert.equal(inspected.plan.scenes.length, 4);
 });
+
+async function parallelWaveHarness(t, { frameIds, onHtml, onLookup }) {
+  const work = await mkdtemp(join(tmpdir(), 'contentkit-v26-wave-'));
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const configPath = join(work, 'contentkit.yaml');
+  await writeFile(configPath, stringify({
+    schemaVersion: 1,
+    ai: {
+      active: 'wrapper',
+      profiles: {
+        wrapper: {
+          transport: 'ai-cli-wrapper', baseUrl: 'http://127.0.0.1:9', workspaceId: 'content-generation',
+          provider: 'codex', agent: 'default', stream: false, tokenEnv: 'CONTENT_AI_TOKEN',
+        },
+      },
+    },
+  }));
+  const env = {
+    ...process.env,
+    CONTENT_AI_TOKEN: 'test-token',
+    CONTENTKIT_BROWSER_BIN: '',
+    [ENV_LOCK_FILE]: join(work, 'host.lock'),
+    [ENV_LOCK_STATE_DIR]: join(work, 'lock-state'),
+  };
+  const config = await loadConfig(configPath, { cwd: work, env });
+  const makeHtml = (id) => `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>body{background:#fff;color:#111}</style></head><body><h1>page-of-${id}</h1></body></html>`;
+  let runSeq = 0;
+  const app = createApp(config, {
+    fetch: async (url, req) => {
+      const href = String(url);
+      if (href.endsWith('/v1/service/parallel')) {
+        return Response.json({ schemaVersion: 1, maxParallel: 4, defaultMaxParallel: 1, overridden: true, inUse: 0 });
+      }
+      if (req.method === 'GET' && href.includes('/v1/attempts/')) {
+        return onLookup(decodeURIComponent(href.split('/v1/attempts/')[1].split('?')[0]), makeHtml);
+      }
+      const prompt = JSON.parse(req.body).prompt;
+      const runId = `gw-run-${++runSeq}`;
+      if (prompt.includes('input-to-frames')) {
+        return Response.json({
+          run_id: runId,
+          provider: 'codex',
+          text: JSON.stringify({
+            title: 'Wave Reconcile Test',
+            narrativeContractVersion: 1,
+            hookVariants: [{ id: 'question', text: 'H1' }, { id: 'result', text: 'H2' }, { id: 'contrarian', text: 'H3' }],
+            selectedHook: 'question',
+            sourceCoverage: [{ topic: 'Reconcile', frameIds }],
+            frames: frameIds.map((id, idx) => ({
+              id,
+              role: idx === 0 ? 'hook' : idx === frameIds.length - 1 ? 'takeaway' : 'body',
+              layout: 'hero',
+              motion: 'calm',
+              transition: 'cut',
+              narration: idx === frameIds.length - 1 ? `Cảnh ${idx + 1} kết thúc kiểm thử.` : `Cảnh ${idx + 1} chuẩn bị bước tiếp theo.`,
+              brief: `Bố cục cho ${id}.`,
+              ...(idx === frameIds.length - 1 ? {} : { boundaryAfter: { kind: 'flow', bridge: 'tiếp theo.' } }),
+            })),
+            tiktokMetadata: { title: 'Wave Reconcile Test', hashtags: ['dev'], description: 'Reconcile test.' },
+          }),
+        });
+      }
+      if (prompt.includes('narrative quality gate') || prompt.includes('final UI quality gate')) {
+        return Response.json({ run_id: runId, provider: 'codex', text: JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' }) });
+      }
+      const frameId = prompt.match(/Bố cục cho (f-\d+)/u)?.[1];
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return onHtml(frameId, { runId, attemptId: req.headers['X-Attempt-Id'], makeHtml });
+    },
+  });
+  const pageOf = (runId, id) => readFile(join(config.paths.runsDir, runId, 'frame-ai', `${id}.html`), 'utf8');
+  const request = {
+    template: 'frame-takram-organic',
+    language: 'vi',
+    source: { kind: 'text', value: 'Kiểm thử đối soát các attempt chưa rõ kết quả trong đợt dựng song song.' },
+  };
+  return { app, config, request, pageOf };
+}
+
+test('V26: resume reconciles every dispatch_unknown attempt of a parallel wave into its own frame', async (t) => {
+  const frameIds = ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'];
+  const lost = new Map(); // attemptId -> frameId
+  const htmlCalls = new Map();
+  let firstWave = true;
+  const { app, request, pageOf } = await parallelWaveHarness(t, {
+    frameIds,
+    onHtml: (frameId, { runId, attemptId, makeHtml }) => {
+      htmlCalls.set(frameId, (htmlCalls.get(frameId) ?? 0) + 1);
+      if (firstWave && frameId === 'f-2') {
+        return Response.json({ detail: { code: 'provider_failed', message: 'confirmed failure on f-2' } }, { status: 502 });
+      }
+      if (firstWave && (frameId === 'f-3' || frameId === 'f-5')) {
+        lost.set(attemptId, frameId);
+        throw new Error('socket hang up');
+      }
+      return Response.json({ run_id: runId, provider: 'codex', text: makeHtml(frameId) });
+    },
+    onLookup: (attemptId, makeHtml) => {
+      if (firstWave || !lost.has(attemptId)) return new Response('missing', { status: 404 });
+      return Response.json({
+        attempt_id: attemptId, workspace_id: 'content-generation', provider: 'codex', run_id: `gw-lost-${lost.get(attemptId)}`,
+        state: 'completed', outcome_confirmed: true, text: makeHtml(lost.get(attemptId)),
+      });
+    },
+  });
+
+  let runId;
+  await assert.rejects(app.generate(request), (err) => { runId = err.runId; return Boolean(runId); });
+  const held = await app.status(runId);
+  assert.equal(held.state, 'dispatch_unknown');
+  const unknown = held.attempts.filter(({ state }) => state === 'dispatch_unknown');
+  assert.deepEqual(unknown.map(({ task }) => task.frameId).sort(), ['f-3', 'f-5']);
+  assert.ok(held.attempts.every(({ finishedAt, state }) => state === 'dispatch_unknown' || typeof finishedAt === 'string'));
+
+  firstWave = false;
+  const resumed = await app.resume(runId);
+  assert.equal(resumed.state, 'completed');
+  for (const id of frameIds) assert.match(await pageOf(runId, id), new RegExp(`page-of-${id}<`, 'u'), `${id} must show its own page`);
+  assert.equal(htmlCalls.get('f-3'), 1, 'f-3 is recovered from the Gateway, not dispatched again');
+  assert.equal(htmlCalls.get('f-5'), 1, 'f-5 is recovered from the Gateway, not dispatched again');
+  assert.equal(htmlCalls.get('f-2'), 2, 'only the confirmed failure is dispatched again');
+  assert.ok(resumed.attempts.every(({ state }) => state !== 'dispatch_unknown'));
+});
+
+test('V26: a parallel wave attempt the Gateway cannot confirm holds the run until --resend-unknown', async (t) => {
+  const frameIds = ['f-1', 'f-2', 'f-3'];
+  const htmlCalls = new Map();
+  let lose = true;
+  const { app, request, pageOf } = await parallelWaveHarness(t, {
+    frameIds,
+    onHtml: (frameId, { runId, makeHtml }) => {
+      htmlCalls.set(frameId, (htmlCalls.get(frameId) ?? 0) + 1);
+      if (lose && frameId === 'f-2') throw new Error('socket hang up');
+      return Response.json({ run_id: runId, provider: 'codex', text: makeHtml(frameId) });
+    },
+    onLookup: () => new Response('missing', { status: 404 }),
+  });
+  let runId;
+  await assert.rejects(app.generate(request), (err) => { runId = err.runId; return Boolean(runId); });
+  lose = false;
+  await assert.rejects(app.resume(runId), /dispatch_unknown|resend-unknown/u);
+  assert.equal(htmlCalls.get('f-2'), 1, 'an unconfirmed attempt is not dispatched again without the operator');
+  assert.equal((await app.status(runId)).state, 'dispatch_unknown');
+
+  const resumed = await app.resume(runId, { resendUnknown: true });
+  assert.equal(resumed.state, 'completed');
+  assert.equal(htmlCalls.get('f-2'), 2);
+  assert.match(await pageOf(runId, 'f-2'), /page-of-f-2</u);
+  const resent = resumed.attempts.find(({ resentFromAttemptId }) => resentFromAttemptId);
+  assert.equal(resent.task.frameId, 'f-2');
+  assert.equal(resumed.operatorDecisions.filter(({ action }) => action === 'resend_unknown').length, 1);
+});

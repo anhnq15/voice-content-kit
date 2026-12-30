@@ -46,6 +46,17 @@
         "properties": {
           "id": { "type": "string" },
           "startedAt": { "type": "string" },
+          "finishedAt": { "type": "string" },
+          "task": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "enum": ["html", "review"] },
+              "frameId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "batchIndex": { "type": "integer", "minimum": 0 }
+            }
+          },
           "state": { "enum": ["dispatching", "dispatch_unknown", "failed", "completed"] },
           "requestId": { "type": "string" },
           "gatewayRunId": { "type": "string" },
@@ -91,6 +102,19 @@
         "settings": { "type": "object" },
         "error": { "type": "string" },
         "checkpoints": { "type": "object" },
+        "timings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["startedAt"],
+            "properties": {
+              "startedAt": { "type": "string" },
+              "finishedAt": { "type": "string" },
+              "seconds": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
         "output": { "type": "string" },
         "sha256": { "$ref": "#/definitions/hash" },
         "media": { "type": "object" },

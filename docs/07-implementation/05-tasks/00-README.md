@@ -25,5 +25,6 @@ These features are on main. Live acceptance is handled separately by the owner.
 - [V24. Unified short (2-3 min) and long (5-15 min) content modes](10-V24.md)
 - [V25. Episodic short series planning and per-episode generation](11-V25.md)
 - [V26. Frame AI 4-phase generation for the 27 Frame library templates](12-V26.md)
+- [V27. Frame wave reconciliation, per-part voice cache, and stage timings](13-V27.md) · Verified with fixtures. Long-mode chunked generation and live measurement are open.
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

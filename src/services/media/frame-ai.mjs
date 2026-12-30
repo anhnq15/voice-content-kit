@@ -469,7 +469,7 @@ export function frameAiStep(generation, { adFilter = false, pages = null } = {})
     const index = state.config.frames.findIndex(({ id }) => id === missing.id);
     return { kind: 'html', frame: missing, index, total: state.config.frames.length };
   }
-  const batches = computeReviewBatches(state.config.frames, pages);
+  const batches = state.reviewPlan ?? computeReviewBatches(state.config.frames, pages);
   const completed = state.reviewBatches ?? {};
   const nextBatchIndex = batches.findIndex((_ids, idx) => !completed[idx]);
   if (nextBatchIndex === -1) {

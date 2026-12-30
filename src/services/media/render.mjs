@@ -101,8 +101,13 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     throw new Error('Unsupported Remotion renderer or dimensions');
   }
   validateTemplatePlan(template, plan, 'render plan');
-  const measured = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
-  verifyCaptions(captions, measured, profile);
+  const measure = async () => {
+    const timeline = verifyTimeline(plan, timing, renderer.fps, await audioSamples(wav));
+    verifyCaptions(captions, timeline, profile);
+    return timeline;
+  };
+  // frame-ai pages are prepared against the timeline; every other template reports a missing asset first.
+  let measured = template.frameAi ? await measure() : null;
   const frameAi = template.frameAi
     ? await frameAiRender(plan, template, renderer, style, { timing: measured, cues: captions.cues, chibiImages })
     : null;
@@ -134,6 +139,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
       assets[id] = `kit-assets/${id}${extension}`;
     }
   }
+  measured ??= await measure();
   const planAudio = template.frameLibrary && !template.frameAi && frame
     ? frameLibrarySound(template.frameLibrary, frame.scenes, measured, plan.audio)
     : plan.audio;

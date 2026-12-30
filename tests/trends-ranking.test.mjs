@@ -391,10 +391,10 @@ test('V22-G templates that cannot take the topic guidance warn and still run', a
     return (await app.status(runId)).generation.trend.warnings;
   };
 
-  for (const [index, template] of ['frame-ai', 'html-tour-generated'].entries()) {
-    assert.deepEqual(await warnings(template, `33333333-3333-4333-8333-33333333333${index}`),
-      [{ code: 'trend_topic_unsupported_template' }], template);
-  }
+  assert.deepEqual(await warnings('html-tour-generated', '33333333-3333-4333-8333-333333333331'),
+    [{ code: 'trend_topic_unsupported_template' }]);
+  // Since V26 a frame-ai pack takes the topic guidance in its plan prompt.
+  assert.deepEqual(await warnings('frame-ai', '33333333-3333-4333-8333-333333333330'), []);
   assert.deepEqual(await warnings('editorial-vertical', '44444444-4444-4444-8444-444444444444'), []);
 });
 

@@ -21,12 +21,15 @@ sources:
   - tests/frame-library-media.mjs
   - tests/v14-template-parity.test.mjs
   - tests/v26-frame-library-ai.test.mjs
+  - tests/v27-voice-part-cache.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
 last_verified: 2026-12-30
 ---
 
 # Voice Content Kit implementation status
+
+As of 2026-12-30, local changes add [V27](05-tasks/13-V27.md) on top of the V26 parallel update: a resumed Frame AI wave now reconciles every `dispatch_unknown` attempt into its own frame (the previous code could write the recovered page of one frame into another), the Gateway dispatch rules live in one function, narration parts are cached one by one, voice and captions are prepared while pages are generated, and `run.json` records attempt and video stage timings. Verified locally with fixtures; not committed, not deployed, and not run against a real Gateway. Open: chunked generation for Long mode, a golden check for `CONTENTKIT_RENDER_CONCURRENCY` above 1, and live timing measurements on `anhnq-sv`.
 
 As of 2026-12-30, local updates extend [V26](05-tasks/12-V26.md) (baseline deployed at `8c76234`) with **parallel `frame.html` and `frame.review` execution** (`serviceParallelCapacity` querying `ai-cli-wrapper` `GET /v1/service/parallel`, auto-scaling up to `min(8, maxParallel)` or `CONTENTKIT_FRAME_CONCURRENCY`, serialized `run.json` checkpoints, shared lazy Chromium audit session `createFrameAuditSession`, and partial-wave resume) plus Short `frameNarrativePolicy` tuning (`7–9` frames at `tempo 1.3–1.5`). Verified locally: `tests/v26-frame-library-ai.test.mjs` + `v01`/`v02`/`v04`/`v23–v25`/`docs-reference` (**49/49**), `v11` `frame-ai`/`repo-frame` (**4/4**), `v05`/`v08` (**16/16**), and `npm run test:pack` (**878 files**). Parallel update not yet committed/pushed or deployed to `anhnq-sv`.
 
@@ -36,6 +39,7 @@ The first table summarizes capabilities. The "Task log" section records each tas
 
 | Milestone or capability | Status | Evidence and scope |
 |---|---|---|
+| Frame wave reconciliation, per-part voice cache, stage timings (`V27`) | Verified locally with fixtures | `npm run test:fast` 238 passed, 1 skipped; render tier (`v05`, `v10`–`v16`) 99 passed. `tests/v26-frame-library-ai.test.mjs` has two resume cases for attempts with an unknown outcome; `tests/v27-voice-part-cache.test.mjs` covers the part cache. `run/v2` gains optional `attempts[].task`, `attempts[].finishedAt`, and `video.timings`. [V27](05-tasks/13-V27.md) |
 | Frame AI 4-phase per-frame HTML for 27 library templates & parallel HTML/review (`V26`) | Verified locally (parallel update pending deploy) | Base V26 (`8c76234`) upgraded 27/28 `templates/frame-library/*` packs (keeping `frame-logo-outro` static and `frame-story-mascot` untouched) to 4-phase `frameAi` while keeping `frameLibrary` Gallery preview, golden SSIM, and legacy snapshot compatibility. Local update adds parallel `frame.html` + `frame.review` execution (`serviceParallelCapacity` via `GET /v1/service/parallel`, auto-scaled up to `min(8, maxParallel)` / `CONTENTKIT_FRAME_CONCURRENCY`, serialized `run.json` checkpoints, shared lazy Chromium session `createFrameAuditSession`, partial-wave resume) and tunes `frameNarrativePolicy` to `7–9` frames for Short/editorial videos. Verified locally: `v26` + `v01`/`v02`/`v04`/`v23–v25`/`docs-reference` (**49/49**), `v11` `frame-ai`/`repo-frame` (**4/4**), `v05`/`v08` (**16/16**), `npm run test:pack` (**878 files**). Optional follow-up: opening Chibi `ZonePresenter` on 22 Standard packs; deploy parallel update to `anhnq-sv`. [V26](05-tasks/12-V26.md) |
 | Studio `round-robin` failover & `usage_limit_exceeded` dedup release | Verified locally | `resolveAiAccountProfiles` now accepts rotated multi-target `round-robin` lists (`1..64` targets, keeping legacy single-target compatibility) so a `429 usage_limit_exceeded` or provider error fails over to backup accounts in the same run; `PRE_EFFECT_FAILURE_CODES` adds `usage_limit_exceeded`, `rate_limited`, `account_unavailable`, `disabled`, and `not_authenticated` when `releaseOnVerifiedPreEffectFailure` is enabled. Verified locally with 80/80 passing across `tests/ai-routing.test.mjs`, `tests/v02-ai-reconcile.test.mjs`, `tests/v04-dedup-history.test.mjs`, `tests/trends-analyze.test.mjs`, and `tests/docs-reference.test.mjs`. Not yet committed/pushed or deployed to `anhnq-sv`. |
 | Agent permission for generation | Verified locally | Tested workspace matching, explicit read-only policies and JSON/SSE with three fixture CLIs. npm test passed 318 cases and skipped the Linux Chromium sandbox case on macOS. No production deployment or live model calls. |

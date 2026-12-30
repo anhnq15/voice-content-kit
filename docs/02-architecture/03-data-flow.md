@@ -12,7 +12,7 @@ sources:
   - src/services/history-store.mjs
   - src/services/host-lock.mjs
   - src/services/cleanup.mjs
-last_verified: 2026-12-26
+last_verified: 2026-12-30
 ---
 
 # Source, plan, and MP4 flow
@@ -41,6 +41,7 @@ sequenceDiagram
 | Read source | Text, Markdown, file, or URL into normalized text. | A URL or file outside the allowed scope is rejected. | [SourceService](../../src/services/source.mjs) |
 | Dedup | A key made of source, template, language, and Chibi choice. | A duplicate attempt returns `skipped` and does not call the AI. | [History store](../../src/services/history-store.mjs) |
 | Call the AI | Prompt based on template and profile; JSON/SSE handling. | If the response is lost, the run moves to `dispatch_unknown` and the kit does not switch profiles. If the error is confirmed and is in `ai.failoverAllowlist`, the kit tries the next profile. | [AI adapter](../../src/adapters/ai.mjs) · [Generate](../../src/pipeline/generate.mjs) |
+| Frame AI pages and UI review | One AI call per frame, then per review batch, on up to `min(8, maxParallel)` workers. Each attempt records its `task`. | On resume every attempt with an unknown outcome is looked up and written into its own frame. If the Gateway cannot confirm one, the run waits for `resume --resend-unknown`. | [V27](../07-implementation/05-tasks/13-V27.md) · [Generate](../../src/pipeline/generate.mjs) |
 | Save the plan | `plan.json`, `script.md`, and `metadata.json`. | A wrong schema or asset reference blocks the plan commit. | [Artifact store](../../src/services/artifacts.mjs) |
 
 ## Render the video
@@ -63,7 +64,7 @@ sequenceDiagram
   Video->>Lock: Release lock
 ```
 
-The pipeline measures timing from the normalized WAV and reuses a checkpoint only while the data still matches. If a render is left unfinished, the manifest keeps the information needed to resume. When the media is valid, the MP4 is published to the output root. [Video pipeline](../../src/pipeline/video.mjs)
+The pipeline measures timing from the normalized WAV and reuses a checkpoint only while the data still matches. Each narration part is also cached on its own in `<cacheDir>/voice`, so a plan that changes one scene synthesizes only that scene. `run.json` records the time of each stage in `video.timings`. If a render is left unfinished, the manifest keeps the information needed to resume. When the media is valid, the MP4 is published to the output root. [Video pipeline](../../src/pipeline/video.mjs)
 
 ## Clean up after handoff
 

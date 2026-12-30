@@ -56,7 +56,14 @@ async function loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, check
   if (reference && await hashFile(reference, signal) !== settings.reference.hash) {
     throw new Error('Run reference snapshot hash mismatch');
   }
-  const voiceKey = keyFor([1, await hashFile(batchHelper, signal), ffmpegHash, profile, fps,
+  const helperHash = await hashFile(batchHelper, signal);
+  // One narration part: everything that shapes its samples, without the plan around it.
+  const partCache = {
+    dir: join(cacheDir, 'voice'),
+    key: (text) => keyFor(['part', 1, helperHash, ffmpegHash, profile, settings.reference?.hash ?? null,
+      settings.voiceRevision ?? null, text]),
+  };
+  const voiceKey = keyFor([1, helperHash, ffmpegHash, profile, fps,
     settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration]),
     ...(settings.voiceRevision ? [settings.voiceRevision] : [])]);
   const voiceFiles = ['audio.wav', 'timing.json'];
@@ -64,7 +71,7 @@ async function loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, check
     const cached = await checkpoint(join(cacheDir, 'voice'), 'voice', voiceKey, voiceFiles,
       (stageDir) => withCapacity(cacheDir, 'vieneu', async () => {
         await checkFFmpeg();
-        await buildVoice({ plan, fps, profile, tools, reference, work: stageDir, env, signal });
+        await buildVoice({ plan, fps, profile, tools, reference, work: stageDir, env, signal, partCache });
       }, signal), signal);
     await Promise.all(voiceFiles.map((file) => copyFile(join(cached.dir, file), join(work, file))));
   }, signal);
@@ -116,7 +123,7 @@ export async function resumeVideo(
   run,
   artifacts,
   config,
-  { signal, onVideoStage, onBeforeCommit, onAfterCommit, voiceOnly = false, _hostLockHeld = false } = {},
+  { signal, onVideoStage, onBeforeCommit, onAfterCommit, voiceOnly = false, plan: draftPlan, _hostLockHeld = false } = {},
 ) {
   const execute = async (activeSignal) => {
     const video = run.video;
@@ -124,9 +131,24 @@ export async function resumeVideo(
     const { tools, cacheDir } = settings;
     const env = mediaEnv(config, run.ai);
     const dir = artifacts.runPath(run.id);
+    // Wall-clock time of each stage, kept on the run so slow stages can be found afterwards.
+    const timings = { ...(video.timings ?? {}) };
+    let timed;
     const stage = async (state) => {
       activeSignal?.throwIfAborted();
+      const now = new Date();
+      if (timed) {
+        timings[timed] = {
+          ...timings[timed],
+          finishedAt: now.toISOString(),
+          seconds: Math.max(0, (now - new Date(timings[timed].startedAt)) / 1000),
+        };
+      }
+      timed = state === 'completed' ? undefined : state;
+      if (timed) timings[timed] = { startedAt: now.toISOString() };
       if (!voiceOnly) {
+        if (run.schemaVersion === 1) run.schemaVersion = 2;
+        video.timings = timings;
         video.state = state;
         await artifacts.save(run);
       }
@@ -136,7 +158,8 @@ export async function resumeVideo(
     const { template, source } = await artifacts.snapshots(run);
     assertTrendingSource(source, template, true);
     try {
-      const plan = validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
+      // `draftPlan` prepares voice and captions for narration that is final before the plan is committed.
+      const plan = draftPlan ?? validateTemplatePlan(template, await readJson(join(dir, 'generation', 'plan.json')), 'render plan');
       if (template.frameLibrary && !template.frameAi && usesTrendingEditorial(source, template) && plan.scenes.some(({ layout }) => !layout)) {
         throw new CliError('trending_needs_review', 'Lượt dựng cũ chưa có kịch bản Trending cho mẫu Frame này. Hãy tạo lượt dựng mới.', {
           exitCode: 3,

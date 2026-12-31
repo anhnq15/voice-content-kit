@@ -166,6 +166,18 @@ export function captionStyleFor(scene, defaults = {}) {
 }
 
 /**
+ * Where the caption goes, in 1080x1920 design pixels: a fixed bottom edge (compare-a-b with Chibi), then
+ * the presenter zone right of Chibi, then a fixed top edge below the page content (captionTop).
+ */
+export function captionPlacement(captions, { zone, captionBottom, captionTop } = {}) {
+  if (captionBottom) return { ...captions, bottomPx: captionBottom, maxLines: 2 };
+  if (zone) {
+    return { ...captions, left: zone.caption.x, width: zone.caption.width, topPx: zone.band.y + 24, maxLines: zone.caption.maxLines };
+  }
+  return { ...captions, ...(captionTop !== undefined && { topPx: captionTop }), maxLines: 2 };
+}
+
+/**
  * Derive BGM ducking intervals (ms) directly from the measured narration timeline.
  * Narration is always the primary timing track.
  */

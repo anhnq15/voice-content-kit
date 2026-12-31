@@ -67,4 +67,6 @@ The pass threshold is still SSIM 0.90 for each image. Three packs carry `knownDi
 - `frame-play-mode`, all three frames: the pack's background and A-roll layers write their timelines into `window.__timelines` before this variable is created, so on the legacy page these two layers throw an error and stay frozen. The kit creates `window.__timelines` first, like the Hyperframes runtime, so both layers run as designed.
 - `vfx-text-cursor`, frame 38: the kit types the text gradually at the `speed_cps` the template declares, while the legacy page shows the whole sentence from the start. At the 25% mark the kit is still typing.
 
+The `frame/mattpocock-skills` set also carries it on frames 75 and 602: the kit starts the caption at y 1576, below the page content, while legacy ends it at y 1560.
+
 When recapturing, the script keeps the `knownDifference` fields already recorded in `golden.json`.

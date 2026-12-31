@@ -28,6 +28,8 @@ All renderers (Slide, HTML Tour, Frame, and the Frame library) share one convent
 | `chibi` | x 24–264, y 1550–1910, size 240×360 | Where Chibi stands, in the bottom left corner. |
 | `caption` | x 290–1040, width 750, at most 2 lines | Captions move to the right of Chibi when Chibi is on. |
 
+On Frame AI pages without Chibi the caption is centered with its top edge at y 1576 (`FRAME_CAPTION_TOP`), just below the 360 px safe area where page content ends. The compare A/B packs and `frame-ads-chibi` with Chibi put the caption's bottom edge at y 1815. A centered ads Chibi may still have its shoes behind the caption.
+
 Pages and slides are not shrunk to make room for Chibi. The content generation step knows that Chibi is on, so the prompt asks the AI to leave the bottom band empty and to give an `id` to elements that can be pointed at. Chibi's arrow runs from the hand to a point inside the measured box of that element. When the element is not visible, meaning it is hidden, fully transparent, smaller than a few pixels, or outside the frame, Chibi takes the `neutral` pose and no arrow is drawn.
 
 ### Layout check in Chromium

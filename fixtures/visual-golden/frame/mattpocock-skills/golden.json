@@ -24,7 +24,8 @@
     {
       "frame": 75,
       "file": "frame-000075.png",
-      "note": "middle of scene 1 repo-intro (repo)"
+      "note": "middle of scene 1 repo-intro (repo)",
+      "knownDifference": "The kit starts the caption at y 1576, below the page content; legacy ends it at y 1560, where it covers the last card of a full page. Outside the caption the frame is unchanged."
     },
     {
       "frame": 152,
@@ -44,7 +45,8 @@
     {
       "frame": 602,
       "file": "frame-000602.png",
-      "note": "transition installation-options -> install-claude"
+      "note": "transition installation-options -> install-claude",
+      "knownDifference": "The kit starts the caption at y 1576, below the page content; legacy ends it at y 1560, where it covers the last card of a full page. Outside the caption the frame is unchanged."
     },
     {
       "frame": 675,

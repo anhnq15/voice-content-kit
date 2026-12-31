@@ -23,7 +23,7 @@ import { load } from 'cheerio';
 import { auditPage } from '../../../runtime/layout-audit.mjs';
 import { frameCaptionDefaults, frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
 import { containsForbiddenChibiAdContent, containsForbiddenChibiAdHtml } from './chibi-ad-content.mjs';
-import { describeViolations, PRESENTER_ZONE } from './presenter-zone.mjs';
+import { describeViolations, FRAME_CAPTION_TOP, PRESENTER_ZONE } from './presenter-zone.mjs';
 import { mergeFrameConfig, resolveOutroRule } from './frame-pack.mjs';
 import { auditCompareABLayout, auditSplitPanelReadability } from './frame-layout-audit.mjs';
 import { bundledBeVietnamProCss, compileTailwindUtilities } from './tour-design.mjs';
@@ -1533,7 +1533,10 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
   const outro = card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
   const bgmEnabled = Boolean(pack.audio?.bgm?.enabled && pack.audio?.bgm?.assetId && template.assets?.[pack.audio.bgm.assetId]);
   const bgm = bgmEnabled ? { ...pack.audio.bgm } : null;
-  const captionBottom = design.presenter === 'compare' && presentationChibi ? 105 : undefined;
+  // Packs that draw their own presenter (compare, ads) put the caption at the bottom edge, clear of its body.
+  // Everywhere else it starts below the content, unless Chibi stands in the presenter zone.
+  const captionBottom = design.presenter && presentationChibi ? 105 : undefined;
+  const captionTop = captionBottom === undefined ? FRAME_CAPTION_TOP : undefined;
   return {
     scenes: plan.scenes,
     files,
@@ -1542,6 +1545,7 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
       branding,
       captions: frameCaptionDefaults(plan.captions, pack.captions),
       ...(captionBottom !== undefined && { captionBottom }),
+      ...(captionTop !== undefined && { captionTop }),
       transition: pack.transition,
       ...(pack.palette && { palette: pack.palette }),
       ...(pack.chibiLayout && { chibiLayout: pack.chibiLayout }),

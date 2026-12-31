@@ -150,3 +150,7 @@ The `video-vi` project on `anhnq-sv` uses VieNeu `3.9.2` for `narration` and `ad
 ## Tour tiles in one column · 2026-12-31
 
 A `html-tour-generated` run on `anhnq-sv` failed at render with `layout_violation` because the page prompt allowed rows and 2×2 grids while the renderer frames a single 1080 px column. The page prompts of `html-tour-generated` and `repo-tour` now ask for one vertical column, and the Tour page step reports `tile-outside-page` so the AI repairs the page before the voice and render steps. The fix has not been deployed to `anhnq-sv`.
+
+## Frame caption below the page content · 2026-12-31
+
+Frame AI pages may hold content down to y 1560, but the caption ended at y 1560 and covered the last card. Without Chibi the caption now starts at y 1576. `frame-ads-chibi` with Chibi now ends the caption at y 1815, like compare A/B; other layouts with Chibi are unchanged. Stills of real `frame-takram-organic` and `frame-ads-chibi` runs were checked; the caption has not been checked under the TikTok or Reels interface. Not deployed to `anhnq-sv`.

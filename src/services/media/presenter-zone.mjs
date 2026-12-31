@@ -19,6 +19,12 @@ export const PRESENTER_ZONE = freeze({
   caption: { x: 290, width: 750, maxLines: 2 },
 });
 
+/**
+ * Top edge of the caption on Frame AI pages without a presenter. Their prompt keeps
+ * content above y=1560 (the 360px bottom safe zone), so the caption starts just below it.
+ */
+export const FRAME_CAPTION_TOP = 1576;
+
 export const LAYOUT_VIOLATION_REASONS = Object.freeze(['overlaps-presenter-band', 'outside-viewport', 'hidden', 'too-small', 'tile-outside-page']);
 
 /** True when `box` ({ x, y, width, height }) reaches into the presenter band. */

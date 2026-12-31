@@ -11,6 +11,7 @@ import '@fontsource/be-vietnam-pro/800.css';
 import { karaokeCaption } from './repo-caption.mjs';
 import {
   brandingPosition,
+  captionPlacement,
   captionStyleFor,
   chibiLayoutGeometry,
   frameAt,
@@ -538,12 +539,11 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const scripted = Boolean(frameConfig?.scripted);
   const hasChibi = Boolean(renderer?.chibi) && (!scripted || scenes.some(({ chibi }) => chibi));
   const zonePresenter = Boolean(hasChibi && scripted && presenterZone);
-  const captionBottom = library?.captionBottom ?? frameConfig?.captionBottom;
-  const captionOpts = captionBottom
-    ? { ...captions, bottomPx: captionBottom, maxLines: 2 }
-    : zonePresenter ? { ...captions, left: presenterZone.caption.x, width: presenterZone.caption.width,
-      topPx: presenterZone.band.y + 24, maxLines: presenterZone.caption.maxLines }
-      : { ...captions, maxLines: 2 };
+  const captionOpts = captionPlacement(captions, {
+    zone: zonePresenter ? presenterZone : null,
+    captionBottom: library?.captionBottom ?? frameConfig?.captionBottom,
+    captionTop: frameConfig?.captionTop,
+  });
   const karaoke = captions.enabled
     ? karaokeCaption(cues, cue, sample, {
         maxWords: zonePresenter ? 6 : 8,

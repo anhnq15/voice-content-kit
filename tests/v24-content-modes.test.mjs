@@ -325,3 +325,76 @@ test('V24-video-options: ai-profiles / videoSettingsSchema advertises contentMod
   assert.equal(schema.properties.maxEpisodes.minimum, 2);
   assert.equal(schema.properties.maxEpisodes.maximum, 10);
 });
+
+test('V24-G: adFilter frame template (frame-ads-chibi) in explicit short mode enforces early TTS duration repair right after plan phase', async (t) => {
+  const { config } = await setupVoiceProject(t);
+  let planCalls = 0;
+  let htmlCalls = 0;
+  let htmlCallsBeforePlanPassed = 0;
+  let sawBudgetOverride = false;
+  let sawDurationFeedback = false;
+
+  const makeAdFramePlan = (secPerScene) => JSON.stringify({
+    title: 'Phân tích sự cố bảo mật',
+    musicMood: 'news',
+    hookVariants: [{ id: 'result', text: 'Sự cố bảo mật lớn' }],
+    frames: [
+      {
+        id: 'intro', role: 'hook', layout: 'hero', motion: 'punch', transition: 'cut',
+        brief: 'Mở đầu sự cố bảo mật',
+        narration: `[SEC=${secPerScene}] Phân tích nguyên nhân sự cố xâm nhập hệ thống doanh nghiệp.`,
+      },
+      {
+        id: 'impact', role: 'body', layout: 'metric', motion: 'rise', transition: 'fade',
+        brief: 'Thiệt hại và tác động chính',
+        narration: `[SEC=${secPerScene}] Thiệt hại tài chính và bài học quản trị quyền truy cập.`,
+      },
+      {
+        id: 'takeaway', role: 'takeaway', layout: 'summary', motion: 'fade', transition: 'fade',
+        brief: 'Khuyến nghị phòng thủ',
+        narration: `[SEC=${secPerScene}] Kiểm soát chặt quyền truy cập và kịch bản ứng cứu sự cố.`,
+      },
+    ],
+    sourceCoverage: [{ claim: 'Sự cố bảo mật', frameIds: ['intro', 'impact', 'takeaway'] }],
+  });
+
+  const makeSimpleHtml = (label) => `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;position:relative;width:1080px;height:1920px;overflow:hidden;background:#111;color:#fff;font-family:sans-serif}.title{position:absolute;left:120px;top:300px;width:840px;font-size:48px;line-height:1.3}.p{position:absolute;left:240px;top:760px;width:240px;height:240px;object-fit:contain}</style></head><body><div class="title">${label}</div><img class="p" id="presenter-fashion" src="assets/presenter-fashion.png" alt=""><img class="p" id="presenter-beauty" src="assets/presenter-beauty.png" alt=""><img class="p" id="presenter-tech" src="assets/presenter-tech.png" alt=""></body></html>`;
+
+  const app = createApp(config, {
+    fetch: async (url, init) => {
+      if (String(url).endsWith('/v1/service/parallel')) {
+        return Response.json({ max_parallel: 1 }, { status: 200 });
+      }
+      const body = JSON.parse(init.body);
+      if (body.prompt.includes('final UI quality gate')) {
+        return Response.json({ run_id: 'gw-ad-review', provider: 'antigravity', text: JSON.stringify({ status: 'pass', fixes: [], summary: 'ok' }) });
+      }
+      if (body.prompt.includes('## PLANNING STATS')) {
+        planCalls++;
+        if (body.prompt.includes('NARRATIVE BUDGET OVERRIDE')) sawBudgetOverride = true;
+        if (body.prompt.includes('[SỬA THỜI LƯỢNG BẢN TRƯỚC]')) sawDurationFeedback = true;
+        const sec = planCalls === 1 ? 15 : 65; // at tempo 1.3: 1st plan ~35s (too short), 2nd plan ~150s (within 120-180s)
+        return Response.json({ run_id: `gw-ad-plan-${planCalls}`, provider: 'antigravity', text: makeAdFramePlan(sec) });
+      }
+      htmlCalls++;
+      if (planCalls < 2) htmlCallsBeforePlanPassed++;
+      return Response.json({ run_id: `gw-ad-html-${htmlCalls}`, provider: 'antigravity', text: makeSimpleHtml(`frame-${htmlCalls}`) });
+    },
+  });
+
+  const run = await app.run({
+    source: { kind: 'file', value: 'inputs/article.txt' },
+    template: 'frame-ads-chibi',
+    language: 'vi',
+  }, {
+    videoSettings: { contentMode: 'short', tempo: 1.3 },
+    voiceOnly: true,
+  });
+
+  assert.equal(run.state, 'voice_prepared');
+  assert.equal(planCalls, 2, 'must repair short plan immediately after plan phase');
+  assert.equal(htmlCallsBeforePlanPassed, 0, 'must never dispatch frame.html before early duration check passes');
+  assert.equal(sawBudgetOverride, true, 'frame-ads-chibi in explicit short mode must receive 150s narrative budget override');
+  assert.equal(sawDurationFeedback, true, 'second plan attempt must receive measured duration repair feedback');
+  assert.equal(htmlCalls, 3);
+});

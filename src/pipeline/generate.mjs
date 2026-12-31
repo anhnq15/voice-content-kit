@@ -464,9 +464,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         return { committed: false, repair: false, failover: false, error };
       }
 
-      // Early TTS duration check right after story review (outside narrative fallback catch!)
-      // so out-of-range duration is repaired before spending 8-10 AI calls generating frame HTML.
-      if (frameStep.kind === 'story' && run.video && (enforceShortDuration || isSeriesEpisode || editorial)) {
+      // Early TTS duration check right after the final narrative phase (story review, or plan when
+      // adFilter skips story) so out-of-range duration is repaired before spending 8-10 AI calls on frame HTML.
+      const isFinalFrameNarrativeStep = frameStep.kind === 'story'
+        || (frameStep.kind === 'plan' && Boolean(template.frameAi?.adFilter));
+      if (isFinalFrameNarrativeStep && run.video && (enforceShortDuration || isSeriesEpisode || editorial)) {
         const previewPlan = framePlanFromConfig(state.config);
         const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, previewPlan, signal);
         let durationErr = null;
@@ -481,8 +483,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           durationErr = shortDurationFeedback(seconds, outroSeconds, planWordCount(previewPlan));
         }
         if (durationErr) {
-          delete state.story;
-          state.storyRepair = { config: state.config, error: durationErr };
+          if (frameStep.kind === 'plan') {
+            delete state.config;
+            state.feedback.plan = `\n\n[SỬA THỜI LƯỢNG BẢN TRƯỚC]\n${durationErr}\nHãy viết lại toàn bộ JSON kế hoạch với số frame và độ dài lời đọc đạt đúng khung thời lượng yêu cầu.\n`;
+          } else {
+            delete state.story;
+            state.storyRepair = { config: state.config, error: durationErr };
+          }
           run.generation = { ...run.generation, frameAi: state, durationFeedback: durationErr };
           const err = new CliError(failCode, durationErr, { exitCode: 3, retryable: false });
           if (canRepairMore) {
@@ -493,6 +500,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           await update('failed', attempt, { code: failCode });
           return { committed: false, repair: false, failover: false, error: err };
         }
+        delete run.generation.durationFeedback;
       }
 
       run.generation = { ...run.generation, frameAi: state };

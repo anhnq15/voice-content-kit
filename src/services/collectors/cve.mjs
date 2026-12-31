@@ -55,6 +55,23 @@ const EXPLOIT_FIELD_KEYS = new Set([
 const EXPLOIT_URL_RE = /(?:exploit-db\.com|packetstormsecurity\.com|0day\.today|\/(?:poc|pocs|exploit|exploits|payload|payloads|shellcode)(?:[/?#.-]|$))/i;
 const REMEDIATION_TAG_RE = /\b(?:patch|mitigation|remediation|vendor advisory|advisory|fix|release notes|workaround|security update|third party advisory)\b/i;
 const REMEDIATION_LINK_HINT_RE = /\b(?:patch|mitigation|remediation|advisory|advisories|security[- ]?update|fix|upgrade|workaround|bulletin|kb\d+|release[- ]?notes)\b/i;
+const UNTAGGED_NVD_NON_REMEDIATION_HOST_RE = /(?:^|\.)(?:gist\.github\.com|pastebin\.com|vuldb\.com|docs\.google\.com|drive\.google\.com|exploit-db\.com|packetstormsecurity\.com|0day\.today|wpscan\.com)$/i;
+const UNTAGGED_NVD_REMEDIATION_URL_RE = /(?:\/(?:commit|commits)\/[0-9a-f]{7,}|\/pull\/\d+|\/merge_requests\/\d+|\/releases(?:\/|$)|\/security\/advisories\/|\/advisories?\/|\/errata\/|\/security[-_]?notices?\/|debian-security-announce|\/lists\/oss-security\/|\.(?:changelog|patch)(?:[?#]|$)|\b(?:changelog|release[-_ ]?notes|security[-_ ]?update|security[-_ ]?advisory|patch|mitigation|remediation|workaround|bulletin|kb\d+)\b)/i;
+
+function isUntaggedNvdRemediationUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  if (isExploitUrl(rawUrl)) return false;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+  const host = parsed.hostname.toLowerCase();
+  if (UNTAGGED_NVD_NON_REMEDIATION_HOST_RE.test(host)) return false;
+  return UNTAGGED_NVD_REMEDIATION_URL_RE.test(`${parsed.pathname}${parsed.search}`);
+}
 
 const EXPLOIT_SECTION_RE = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:proof\s+of\s+concept|poc|exploit(?:\s+(?:code|steps|payload|script|command|demo|example))?|steps\s+to\s+reproduce|reproduction\s+steps|attack\s+(?:steps|payload|command|request|vector\s+payload)|weaponized\s+payload)\s*[:\-]?[\s\S]*?(?=\n\s*\n|$)/gi;
 const EXPLOIT_LINE_RE = /(?:^|\s)(?:curl\s+-[a-zA-Z]|wget\s+https?:\/\/.*\|\s*(?:sh|bash)|python3?\s+-c\s+|nc\s+-e\s+|bash\s+-i\s+|\/dev\/tcp\/|msfconsole|sqlmap|(?:GET|POST|PUT|DELETE)\s+\/\S*\s+HTTP\/1\.[01]|<script\b[^>]*>alert\(|'\s*OR\s+'1'='1|;\s*DROP\s+TABLE\b)/i;
@@ -246,7 +263,8 @@ function parseNvdEntries(data, fetched) {
         sanitizedExploitContent = true;
         continue;
       }
-      const isRemediation = tags.some((t) => REMEDIATION_TAG_RE.test(t));
+      const isRemediation = tags.some((t) => REMEDIATION_TAG_RE.test(t))
+        || (tags.length === 0 && isUntaggedNvdRemediationUrl(refUrl));
       if (isRemediation) {
         collectSafeUrl(refUrl, remediationUrls);
         collectSafeUrl(refUrl, advisoryUrls);

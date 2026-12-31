@@ -50,6 +50,19 @@ test('V26: frameNarrativePolicy scales dynamically with tempo, contentMode, edit
 
   const ad = frameNarrativePolicy({ adFilter: true });
   assert.equal(ad.adFilter, true);
+  assert.equal(ad.targetSeconds, 45);
+  assert.equal(ad.customized, false);
+
+  const adShort13 = frameNarrativePolicy({ adFilter: true, contentMode: 'short', explicitContentMode: 'short', tempo: 1.3 });
+  assert.equal(adShort13.adFilter, true, 'explicit short mode keeps adFilter enabled');
+  assert.equal(adShort13.customized, true, 'explicit short mode overrides 45s ad default');
+  assert.equal(adShort13.targetSeconds, 150);
+  assert.ok(adShort13.narrationWordBudget >= 550);
+  assert.ok(adShort13.suggestedMinFrames >= 7);
+
+  const adLong = frameNarrativePolicy({ adFilter: true, contentMode: 'long', targetMinutes: 6, tempo: 1.2 });
+  assert.equal(adLong.adFilter, true);
+  assert.equal(adLong.targetSeconds, 360);
 
   // Verify validateFrameNarrativeContract uses the dynamic policy instead of hardcoded 390 / 42
   const sampleFrames = Array.from({ length: 10 }, (_, idx) => {

@@ -899,3 +899,115 @@ test('V09 extra: fetchArticles uses V03 HTTP reader + RSS fallback, CVE RSS/Atom
   assert.equal(cveGen2Env.data.holdingRunId, cveGen1Env.data.runId);
   assert.equal(gw.getCalls(), 1);
 });
+
+test('V09 extra: untagged NVD remediation URLs mark fresh CVEs ready while keeping PoC/submit-only CVEs in needs_review, and tech24 if_needed enriches short RSS teasers', async (t) => {
+  const gw = await createMockGateway(t, async ({ res }) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ run_id: 'must-not-be-called', provider: 'codex', text: JSON.stringify(fixturePlan) }));
+  });
+  const proj = await createTempProject(t, { baseUrl: gw.baseUrl });
+
+  const freshNvdJson = JSON.stringify({
+    vulnerabilities: [
+      {
+        cve: {
+          id: 'CVE-2026-160199',
+          vulnStatus: 'Received',
+          published: '2026-12-13T08:00:00.000',
+          descriptions: [{ lang: 'en', value: 'Boundary check bug in Terminal Parser before 3.7.11 allows unexpected escape sequence handling.' }],
+          references: [
+            { url: 'https://github.com/vendor/terminal/commit/254b69486c8a84869b6ce165700996e5709519f3' },
+            { url: 'https://terminal.example.test/downloads/stable/v3_7_11.changelog' },
+          ],
+        },
+      },
+      {
+        cve: {
+          id: 'CVE-2026-162035',
+          vulnStatus: 'Deferred',
+          published: '2026-12-13T09:00:00.000',
+          descriptions: [{ lang: 'en', value: 'Unverified report in Example Widget without any vendor patch or advisory URL yet.' }],
+          references: [
+            { url: 'https://vuldb.com/submit/1134497' },
+            { url: 'https://gist.github.com/researcher/623c2ca6aa49132f6fbc02c2566c5665' },
+            { url: 'https://exploit-db.com/exploits/99999' },
+          ],
+        },
+      },
+    ],
+  });
+
+  const longRssBody = 'Ars Technica full RSS summary that already exceeds six hundred characters of detailed context so the collector does not issue an unnecessary extra HTTP fetch. '.repeat(5);
+  const bbcArticleHtml = '<main><article><h1>Woolworths cyber-attack cost</h1><p>'
+    + 'Australian retail giant Woolworths revealed A$1bn ($647m) in losses after a cyber-attack forced it to shut down online operations across Woolworths and Big W during peak holiday trading. '.repeat(4)
+    + '</p></article></main>';
+  const mixedTechRss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Mixed Tech Feed</title>
+    <item>
+      <title>Short Teaser Story</title>
+      <link>https://bbc.example.test/news/articles/cm933gg8dwl2o</link>
+      <pubDate>Sun, 13 Dec 2026 11:00:00 GMT</pubDate>
+      <description><![CDATA[<p>The retailer shut down its website earlier this month after hackers gained access to its systems.</p>]]></description>
+    </item>
+    <item>
+      <title>Long RSS Story</title>
+      <link>https://ars.example.test/news/long-story</link>
+      <pubDate>Sun, 13 Dec 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>${longRssBody}</p>]]></description>
+    </item>
+  </channel>
+</rss>`;
+
+  let longArticleFetches = 0;
+  const fixture = await createLocalFixtureServer(t, {
+    'nvd.example.test/fresh.json': { statusCode: 200, headers: { 'content-type': 'application/json' }, body: freshNvdJson },
+    'mixed.example.test/rss.xml': { statusCode: 200, headers: { 'content-type': 'application/rss+xml' }, body: mixedTechRss },
+    'bbc.example.test/news/articles/cm933gg8dwl2o': { statusCode: 200, headers: { 'content-type': 'text/html' }, body: bbcArticleHtml },
+    'ars.example.test/news/long-story': () => {
+      longArticleFetches++;
+      return { statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<main><p>Should not be fetched.</p></main>' };
+    },
+  });
+
+  const app = createApp(proj.config, {
+    source: { lookupFn: publicLookup, request: fixture.request },
+  });
+
+  // 1. Fresh untagged NVD CVE with commit/changelog URLs is ready; submit/gist/exploit-only CVE stays needs_review.
+  const cveRes = await app.collect({
+    kind: 'collector',
+    collector: 'cve',
+    referenceTimeUtc: '2026-12-13T12:00:00.000Z',
+    windowHours: 24,
+    feeds: [{ id: 'nvd-fresh', publisher: 'NVD', url: 'https://nvd.example.test/fresh.json' }],
+  });
+  const fixedCve = cveRes.items.find((i) => i.sourceKey === 'CVE-2026-160199');
+  const unverifiedCve = cveRes.items.find((i) => i.sourceKey === 'CVE-2026-162035');
+  assert.equal(fixedCve.state, 'ready');
+  assert.ok(fixedCve.provenance.remediationUrls.includes('https://github.com/vendor/terminal/commit/254b69486c8a84869b6ce165700996e5709519f3'));
+  assert.ok(fixedCve.provenance.remediationUrls.includes('https://terminal.example.test/downloads/stable/v3_7_11.changelog'));
+  assert.equal(unverifiedCve.state, 'needs_review');
+  assert.equal(unverifiedCve.provenance.reasonCode, 'missing_remediation_url');
+  assert.equal(unverifiedCve.provenance.sanitizedExploitContent, true);
+  assert.deepEqual(unverifiedCve.provenance.remediationUrls, []);
+
+  // 2. tech24 with fetchArticles: 'if_needed' fetches full HTTP article for ~97-char BBC teaser, skips fetch for >= 600-char RSS item.
+  const techRes = await app.collect({
+    kind: 'collector',
+    collector: 'tech24',
+    referenceTimeUtc: '2026-12-13T12:00:00.000Z',
+    windowHours: 24,
+    feeds: [{ id: 'mixed', url: 'https://mixed.example.test/rss.xml', fetchArticles: 'if_needed' }],
+  });
+  const bbcItem = techRes.items.find((i) => i.sourceKey.includes('cm933gg8dwl2o'));
+  const arsItem = techRes.items.find((i) => i.sourceKey.includes('long-story'));
+  assert.equal(bbcItem.state, 'ready');
+  assert.equal(bbcItem.reader, 'http');
+  assert.ok(bbcItem.textBytes > 600, `expected enriched article > 600 bytes, got ${bbcItem.textBytes}`);
+  assert.equal(arsItem.state, 'ready');
+  assert.equal(arsItem.reader, 'rss');
+  assert.equal(longArticleFetches, 0, 'long RSS snippet should not trigger redundant HTTP article fetch');
+  assert.equal(gw.getCalls(), 0);
+});

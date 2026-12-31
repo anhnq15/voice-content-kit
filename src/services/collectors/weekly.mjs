@@ -1,6 +1,7 @@
 import { CliError } from '../cli-v1.mjs';
 import { normalizeSourceText } from '../source.mjs';
 import {
+  MIN_ENRICHED_SNIPPET_CHARS,
   MIN_READABLE_CHARS,
   buildExcerpt,
   compareCandidates,
@@ -343,7 +344,7 @@ export async function collectWeekly(input, ctx) {
     let fallbackReason = null;
 
     const shouldReadArticle = item._fetchArticles === true
-      || (item._fetchArticles === 'if_needed' && bodyText.length < MIN_READABLE_CHARS);
+      || (item._fetchArticles === 'if_needed' && bodyText.length < MIN_ENRICHED_SNIPPET_CHARS);
     if (shouldReadArticle && typeof ctx.readArticle === 'function') {
       const articleResult = await ctx.readArticle(item.canonicalUrl, {
         rssItem: {

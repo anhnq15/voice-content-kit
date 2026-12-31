@@ -10,6 +10,7 @@ import { checkTemplateCapability } from '../template.mjs';
 import { isStale, loadTrend, scoreItem } from '../trends/scoring.mjs';
 
 export const MIN_READABLE_CHARS = 80;
+export const MIN_ENRICHED_SNIPPET_CHARS = 600;
 export const MAX_SNAPSHOT_TEXT_BYTES = 2_000_000;
 
 export function parseUtcIso(value, fieldName) {

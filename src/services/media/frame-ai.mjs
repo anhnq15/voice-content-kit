@@ -72,7 +72,12 @@ export function frameNarrativePolicy({
   adFilter = false,
 } = {}) {
   const safeTempo = Number.isFinite(tempo) && tempo > 0 ? tempo : 1.0;
-  if (adFilter) {
+  const isAdFilter = Boolean(adFilter);
+  const hasExplicitDurationMode = contentMode === 'long'
+    || (contentMode === 'short_series' && Boolean(seriesCtx))
+    || editorial
+    || explicitContentMode === 'short';
+  if (isAdFilter && !hasExplicitDurationMode) {
     return {
       adFilter: true,
       customized: false,
@@ -93,7 +98,7 @@ export function frameNarrativePolicy({
     const suggestedMinFrames = Math.max(10, Math.min(45, Math.ceil(targetWords / 72)));
     const suggestedMaxFrames = Math.min(60, suggestedMinFrames + 8);
     return {
-      adFilter: false,
+      adFilter: isAdFilter,
       customized: true,
       targetSeconds,
       targetWords,
@@ -115,7 +120,7 @@ export function frameNarrativePolicy({
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
     const suggestedMinFrames = Math.max(6, Math.min(9, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
-      adFilter: false,
+      adFilter: isAdFilter,
       customized: true,
       targetSeconds,
       targetWords,
@@ -136,7 +141,7 @@ export function frameNarrativePolicy({
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
     const suggestedMinFrames = Math.max(7, Math.min(10, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
-      adFilter: false,
+      adFilter: isAdFilter,
       customized: true,
       targetSeconds,
       targetWords,
@@ -157,8 +162,8 @@ export function frameNarrativePolicy({
     const narrationWordBudget = Math.max(FRAME_NARRATION_WORD_BUDGET, Math.round(targetWords * 1.18));
     const suggestedMinFrames = Math.max(6, Math.min(9, Math.ceil(targetWords / Math.max(50, roleLimits.body * 0.9))));
     return {
-      adFilter: false,
-      customized: narrationWordBudget !== FRAME_NARRATION_WORD_BUDGET || roleLimits.body !== FRAME_ROLE_WORD_LIMITS.body,
+      adFilter: isAdFilter,
+      customized: isAdFilter || narrationWordBudget !== FRAME_NARRATION_WORD_BUDGET || roleLimits.body !== FRAME_ROLE_WORD_LIMITS.body,
       targetSeconds,
       targetWords,
       narrationWordBudget,

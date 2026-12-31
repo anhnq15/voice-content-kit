@@ -24,10 +24,16 @@ sources:
   - tests/v27-voice-part-cache.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Voice Content Kit implementation status
+
+As of 2026-12-31 (`c83ae32`, deployed to `anhnq-sv` in `studio-cef8b2c-c83ae32-20261231T085414`):
+- `frameNarrativePolicy` (`src/services/media/frame-ai.mjs`) now respects explicit `contentMode` (`short` 120–180s, `long`, `short_series`, `editorial`) even when `adFilter: true` (retaining the 45s default only when no explicit duration mode is set) and `generate.mjs` runs early TTS duration validation right after the `plan` phase for `adFilter` templates so out-of-range drafts repair before `frame.html`/render.
+- `cve.mjs` detects untagged safe remediation URLs (commit/PR/release/changelog/advisory, excluding exploit/PoC/gist/submit hosts) for fresh NVD API v2 CVEs published within 24h before NVD assigns reference tags.
+- `tech24.mjs` and `weekly.mjs` raise the `fetchArticles: 'if_needed'` enrichment threshold to `MIN_ENRICHED_SNIPPET_CHARS = 600` (keeping `MIN_READABLE_CHARS = 80` for readiness) so short RSS teasers (e.g., BBC Technology) fetch full article text while long RSS feeds skip redundant HTTP fetches.
+- Verified locally (`v01`, `v02`, `v04`, `v09`, `v23`, `v24`, `v25`, `v26`, `docs-reference` **60/60** pass including `V24-G`, `npm run test:pack` **878 files**) and live on `anhnq-sv` (`tech24` BBC `cm933gg8dwl2o`: `reader=http`, `textBytes=3117`; `cve` NVD 24h: ready items detected with patch commit URLs while unverified CVEs remain `needs_review`).
 
 As of 2026-12-30, local changes add [V27](05-tasks/13-V27.md) on top of the V26 parallel update: a resumed Frame AI wave now reconciles every `dispatch_unknown` attempt into its own frame (the previous code could write the recovered page of one frame into another), the Gateway dispatch rules live in one function, narration parts are cached one by one, voice and captions are prepared while pages are generated, and `run.json` records attempt and video stage timings. Verified locally with fixtures; on `main`, not deployed, and not run against a real Gateway. Open: chunked generation for Long mode, a golden check for `CONTENTKIT_RENDER_CONCURRENCY` above 1, and live timing measurements on `anhnq-sv`.
 
@@ -136,3 +142,7 @@ Added the set of open source policies (MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_O
 - **Branch protection on `main`:** cannot yet be enabled through the API while the repo is still `PRIVATE` on a GitHub Free account (GitHub returns HTTP 403 and requires switching to `PUBLIC` or upgrading to GitHub Pro). It will be applied as soon as the repo owner switches to `PUBLIC`.
 
 On 2026-12-27, CI was split into two tiers: `test:fast` always runs, and `test:render` (`v05`, `v10`–`v16`) runs only when `src/`, `runtime/`, `templates/`, `tests/`, `fixtures/`, dependencies, or the workflow change. `npm test` still runs the full suite. The render tier now runs one job per file, and `v14` is split over three jobs, and the legacy golden frame tests in `v10`, `v11`, and `v14` are skipped when `CI` is set.
+
+## Ubuntu VieNeu runtime · 2026-12-31
+
+The `video-vi` project on `anhnq-sv` uses VieNeu `3.9.2` for `narration` and `ads-default`, both pinned to Phạm Tuyên. The same-voice test reduced peak RSS from 2.37 GiB to 0.90 GiB. The candidate produced a 48 kHz mono WAV with segment captions, and both live profiles passed the voice checks. A post-cutover WAV test used the production cache. The gateway check failed before and after the cutover, so the full gateway-to-render flow remains unverified. The previous runtime and config are available for [rollback](../04-operations/05-upgrade-vieneu.md#roll-back).

@@ -111,3 +111,5 @@ time contentkit run --config "$project/contentkit.yaml" \
 ```
 
 To use your own content, put a Markdown file in `inputs/` and change the path in `--file`. The MP4 is in `projects/video-vi/exports`. Listen to the audio track and record the render time before you commit to long-term operation.
+
+For an existing installation, use the [VieNeu runtime upgrade and rollback runbook](../04-operations/05-upgrade-vieneu.md).

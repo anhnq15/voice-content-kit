@@ -20,6 +20,8 @@ Make implementation changes in this repo. Use the projects in the table for read
 
 If the source checkout is located elsewhere, find the actual path on the machine before running commands. The runtime configuration file provides the gateway URL, data paths, and media tools. Do not write tokens or personal machine paths into default configuration.
 
+For VieNeu runtime checks, upgrades, or rollback on the Ubuntu render host, use the [VieNeu operations runbook](docs/04-operations/05-upgrade-vieneu.md).
+
 ## Plan, docs, and verification discipline
 
 - **After finishing an item, update the plan and docs right away, before reporting it done (without being reminded):** after each task, feature batch, or operations/infrastructure item, update all of the following together: the progress table in the related plan (`docs/08-reviews/*`, `docs/07-implementation/05-tasks/*`, and the shared plan at [`../content-studio-ui/docs/07-implementation/03-task-plan.md`](../content-studio-ui/docs/07-implementation/03-task-plan.md) when the task includes changes to that repo), the implementation status ([`docs/07-implementation/02-status.md`](docs/07-implementation/02-status.md)), and the affected specification/setup docs (`docs/06-specs/*`, `docs/01-setup/*`, `docs/04-operations/*`), and also record any optional items not yet done.

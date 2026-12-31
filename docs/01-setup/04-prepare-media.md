@@ -38,7 +38,7 @@ Before rendering images, Voice Kit measures the timeline from the processed WAV 
 
 | Capability | Tools and reference versions |
 |---|---|
-| Vietnamese CPU voice | Python 3.12.11, VieNeu 3.2.3, ONNX Runtime 1.24.4, Turbo model, and MOSS codec at the [revisions in the package](../../runtime/media_pins.py). |
+| Vietnamese CPU voice | The installer baseline uses Python 3.12.11, VieNeu 3.2.3, ONNX Runtime 1.24.4, and the pinned Turbo model and MOSS codec. [Model and codec revisions](../../runtime/media_pins.py) · [Ubuntu runtime upgrades](../04-operations/05-upgrade-vieneu.md) |
 | Render Slide | FFmpeg/FFprobe 8.1.1 and Chrome Headless Shell 154.0.8037.57 are the macOS arm64 reference versions. The npm lockfile pins Remotion 4.0.548 and the Be Vietnam Pro 5.2.8 font. [FFmpeg](https://ffmpeg.org/download.html) · [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) |
 | Caption | `segment` and `disabled` use the WAV timeline. `word` adds Whisper.cpp 1.9.1 and the `ggml-small.bin` model. [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.1) · [Model pinned by revision](https://huggingface.co/ggerganov/whisper.cpp/blob/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-small.bin) |
 

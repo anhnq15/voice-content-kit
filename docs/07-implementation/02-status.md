@@ -146,3 +146,7 @@ On 2026-12-27, CI was split into two tiers: `test:fast` always runs, and `test:r
 ## Ubuntu VieNeu runtime · 2026-12-31
 
 The `video-vi` project on `anhnq-sv` uses VieNeu `3.9.2` for `narration` and `ads-default`, both pinned to Phạm Tuyên. The same-voice test reduced peak RSS from 2.37 GiB to 0.90 GiB. The candidate produced a 48 kHz mono WAV with segment captions, and both live profiles passed the voice checks. A post-cutover WAV test used the production cache. The gateway check failed before and after the cutover, so the full gateway-to-render flow remains unverified. The previous runtime and config are available for [rollback](../04-operations/05-upgrade-vieneu.md#roll-back).
+
+## Tour tiles in one column · 2026-12-31
+
+A `html-tour-generated` run on `anhnq-sv` failed at render with `layout_violation` because the page prompt allowed rows and 2×2 grids while the renderer frames a single 1080 px column. The page prompts of `html-tour-generated` and `repo-tour` now ask for one vertical column, and the Tour page step reports `tile-outside-page` so the AI repairs the page before the voice and render steps. The fix has not been deployed to `anhnq-sv`.

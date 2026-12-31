@@ -476,6 +476,28 @@ test('A tile whose text runs past the tile fails the Chromium layout audit and i
   assert.match(p.prompts[1], /long-result: outside-viewport \("Kết quả hiển thị ngay sau khi chạy lệnh"\)/u);
 });
 
+test('Tiles laid side by side fail the page audit and are repaired before the voice step', { timeout: 300_000 }, async (t) => {
+  const sideBySide = tourPage
+    .replace('<section id="code"', '<article class="grid grid-cols-[1080px_1080px] gap-0 w-fit"><section id="code"')
+    .replace('Kết quả hiển thị ngay</section>', 'Kết quả hiển thị ngay</section></article>');
+  const p = await project(t, [{ html: sideBySide }, { html: tourPage }, tourPlan]);
+  const target = await p.pack('html-tour-generated', { width: 360, height: 640 });
+  const { code, output, stderr } = await p.cliRun(['run', '--template-path', target, '--text', 'Hướng dẫn cài đặt công cụ.']);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(p.calls(), 3, 'one rejected page, one repaired page, one camera phase');
+  assert.match(p.prompts[1], /\[CORRECTION — previous attempt failed\]/u);
+  assert.match(p.prompts[1], /result: tile-outside-page \("[^"]*x=1080[^"]*one vertical column/u);
+  assert.doesNotMatch(p.prompts[1], /(?:intro|code): tile-outside-page/u);
+});
+
+test('Tour page prompts ask for one vertical column of tiles, the only layout the renderer frames', async () => {
+  for (const id of ['html-tour-generated', 'repo-tour']) {
+    const prompt = await readFile(new URL(`../templates/${id}/page-prompt.md`, import.meta.url), 'utf8');
+    assert.doesNotMatch(prompt, /2×2|horizontal (?:row|scene)|scene flex flex-row|scene grid|grid-cols-\[1080px/iu, id);
+    assert.match(prompt, /one vertical column/iu, id);
+  }
+});
+
 const repoFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
 async function repoTourProject(t, responses) {
   const p = await project(t, responses);

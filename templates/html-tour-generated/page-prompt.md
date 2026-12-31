@@ -84,13 +84,10 @@ Think of it like:
 3. **No SVG. No Mermaid. No JS interactivity.** Static page.
 4. **Root wrapper:** `<main id="all-scenes" class="flex flex-col
    items-start gap-0 mx-auto">`. Scenes stack vertically with NO gap
-   between them; main has no fixed width so horizontal scenes can
-   extend past 1080.
+   between them, so the whole page is one vertical column 1080px wide.
 5. **Scenes:** each major topic gets `<article class="scene"
-   id="scene-NAME">` with `gap-0` between tiles inside. Internal
-   layout VARIES per scene (see Scene Layout Variety below) — vertical
-   column, horizontal row, or 2×2 grid. Vary across scenes so the
-   camera doesn't always pan in the same direction.
+   id="scene-NAME">` with `gap-0` between tiles inside. Every
+   scene stacks its tiles top to bottom (see Scene Layout below).
 6. **Tiles:** each `<section id="tile-N" data-scene="NAME">` is one
    narration unit. N is sequential across the whole page (1, 2, 3…),
    `data-scene` matches the enclosing scene id (the NAME part).
@@ -191,63 +188,24 @@ within the ~950px safe width, otherwise the unit wraps to a broken two-line
 </section>
 ```
 
-## Scene Layout Variety
+## Scene Layout
 
-The camera animates between tiles based on where they sit in the
-iframe DOM. If every scene is a vertical column, the camera only ever
-pans DOWN — monotonous. Vary scene-internal layouts so the camera
-also pans RIGHT, makes diagonal moves, and zooms out for wide shots.
-
-**Pick ONE layout per scene, alternating across scenes.** Don't put
-two horizontal scenes back-to-back; the visual rhythm comes from
-alternation.
-
-### Layout 1 — Vertical column (default)
+The whole page is **one vertical column**, 1080px wide. The renderer
+frames exactly that column, so a tile placed beside another one is
+outside the video and the page is rejected.
 
 ```html
 <article class="scene flex flex-col gap-0" id="scene-intro">
-  <!-- 3 tiles stacked top→down -->
+  <!-- tiles stacked top→down -->
 </article>
 ```
 
-Camera pans DOWN between tiles. Use for intro / outro / single-stat
-sequences.
+Use this wrapper for every scene, including ranked lists, comparisons and
+groups of four. Never place tiles side by side with a row or a grid, and
+never add a gap or margin between tiles. Rows and grids are fine INSIDE a
+tile. Get visual rhythm from mixing tile types, not from tile positions.
 
-### Layout 2 — Horizontal row
-
-```html
-<article class="scene flex flex-row gap-4 w-fit" id="scene-repos">
-  <!-- 3 tiles side-by-side (scene becomes ~3300px wide) -->
-</article>
-```
-
-Camera pans RIGHT between tiles. Use for ranked lists ("top 3
-repos"), comparisons, or chronological steps.
-
-### Layout 3 — Grid 2×2
-
-```html
-<article class="scene grid grid-cols-[1080px_1080px] gap-0 w-fit" id="scene-features">
-  <!-- 4 tiles in a 2×2 square -->
-</article>
-```
-
-Camera makes diagonal moves between tiles. Use for "4 features",
-"4 benefits", etc. Requires exactly 4 tiles in the scene.
-
-**Critical — fixed-px columns, not `grid-cols-2`.** Tiles are
-`w-[1080px]`. `grid-cols-2` would create two `1fr` tracks that share
-the parent's available width — which depends on viewport — and the
-tiles overflow each track, causing them to OVERLAP. The bbox of
-tile #2 then lands halfway across tile #1, and the camera ends up
-showing half-and-half. Always use the explicit
-`grid-cols-[1080px_1080px]` (and `gap-0`) so each tile sits in its
-own 1080-wide track regardless of viewport.
-
-**Constraint:** the AI tour-mapper still goes through tiles in DOM
-order, so DOM order must match the intended narration order. For a
-grid, DOM order is left-to-right, top-to-bottom: tile-1 (top-left),
-tile-2 (top-right), tile-3 (bottom-left), tile-4 (bottom-right).
+DOM order must match the intended narration order.
 
 ## What goes in each tile
 

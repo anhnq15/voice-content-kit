@@ -32,7 +32,7 @@ Pages and slides are not shrunk to make room for Chibi. The content generation s
 
 ### Layout check in Chromium
 
-Before rendering, the kit opens the page in Chromium, waits for fonts to finish loading, then measures every element with an `id` and every element that contains text (`runtime/layout-audit.mjs`). Each violation has one of these four reasons:
+Before rendering, the kit opens the page in Chromium, waits for fonts to finish loading, then measures every element with an `id` and every element that contains text (`runtime/layout-audit.mjs`). Each violation has one of these reasons:
 
 | Reason | Meaning | Fix |
 |---|---|---|
@@ -40,8 +40,9 @@ Before rendering, the kit opens the page in Chromium, waits for fonts to finish 
 | `outside-viewport` | The element extends past the edge of the tile or frame. | Shrink or wrap the element so it fits within 1080×1920. |
 | `hidden` | The element has `display: none`, `visibility: hidden`, zero opacity, or zero size. | Fix it only when the element is a target of Chibi or the camera. |
 | `too-small` | The element is smaller than 12 px in one dimension. | Increase the font size or remove the element. |
+| `tile-outside-page` | A generated Tour tile sits beside another tile instead of below it, so it is outside the 1080 px page column that the renderer frames. Checked only in the Tour page generation step. | Stack every tile in one vertical column, with no row, grid or gap between tiles. |
 
-In the page generation step of HTML Tour and Frame AI, `overlaps-presenter-band` and `outside-viewport` violations block the page. The kit sends the violation list back to the AI to fix. If the page still has violations, the generation run stops with error code `layout_violation` (exit code 4), and `details.violations` lists each element in the form `id: lý do ("chữ")` (`id: reason ("text")`). When you hit this error, start a new generation run, or shorten the source and run again.
+In the page generation step of HTML Tour and Frame AI, `overlaps-presenter-band` and `outside-viewport` violations block the page. HTML Tour also blocks on `tile-outside-page`. The kit sends the violation list back to the AI to fix. If the page still has violations, the generation run stops with error code `layout_violation` (exit code 4), and `details.violations` lists each element in the form `id: lý do ("chữ")` (`id: reason ("text")`). When you hit this error, start a new generation run, or shorten the source and run again.
 
 In the render step, the kit measures the page again. If the page still reaches into the presenter band, the render command stops with an error message that starts with `layout_violation:`, followed by the page name and the element `id`, for example `layout_violation: Frame content reaches into the presenter band: repo-intro/band-note`. No video is exported with Chibi covering content.
 

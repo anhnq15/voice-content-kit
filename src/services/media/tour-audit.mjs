@@ -12,8 +12,28 @@ import { layoutViolationError } from './presenter-zone.mjs';
 const BLOCKING = new Set(['outside-viewport', 'overlaps-presenter-band']);
 
 /**
- * Audit every tile of a prepared page. Resolves with the blocking violations,
- * each tagged with its tile ID.
+ * Tiles the renderer cannot frame. The render viewport is one 1080 px column
+ * (tourViewportFor), so a tile beside another one lies outside it even when its
+ * own content is fine. auditTourPage in runtime/render.mjs stops on the same boxes.
+ */
+async function tilesOutsidePage(page, tiles, viewport) {
+  const boxes = await page.evaluate((ids) => ids.map((id) => {
+    const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+    return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+  }), tiles.map(({ id }) => id));
+  return tiles.flatMap(({ id }, index) => {
+    const box = boxes[index];
+    if (box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + 0.01 && box.y + box.height <= viewport.height + 0.01) return [];
+    return [{
+      id, tile: id, reason: 'tile-outside-page', box,
+      text: `tile is at x=${Math.round(box.x)}, y=${Math.round(box.y)}, outside the ${viewport.width}x${viewport.height} page; stack every tile in one vertical column with no gaps, no rows and no grids`,
+    }];
+  });
+}
+
+/**
+ * Audit every tile of a prepared page: its place on the page, then its content.
+ * Resolves with the blocking violations, each tagged with its tile ID.
  */
 export async function auditTourTiles(html, tiles, viewport, { browserExecutable, chibi = false }) {
   const { openBrowser } = await import('@remotion/renderer');
@@ -27,7 +47,7 @@ export async function auditTourTiles(html, tiles, viewport, { browserExecutable,
     });
     await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
     await page.goto({ url: pathToFileURL(file).href, timeout: 20000 });
-    const violations = [];
+    const violations = await tilesOutsidePage(page, tiles, viewport);
     for (const { id } of tiles) {
       const result = await auditPage(page, { chibi, root: `#${id}`, width: 1080, height: 1920 });
       for (const violation of result.violations) {

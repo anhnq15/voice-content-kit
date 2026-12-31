@@ -19,7 +19,7 @@ export const PRESENTER_ZONE = freeze({
   caption: { x: 290, width: 750, maxLines: 2 },
 });
 
-export const LAYOUT_VIOLATION_REASONS = Object.freeze(['overlaps-presenter-band', 'outside-viewport', 'hidden', 'too-small']);
+export const LAYOUT_VIOLATION_REASONS = Object.freeze(['overlaps-presenter-band', 'outside-viewport', 'hidden', 'too-small', 'tile-outside-page']);
 
 /** True when `box` ({ x, y, width, height }) reaches into the presenter band. */
 export function overlapsPresenterBand(box, zone = PRESENTER_ZONE) {

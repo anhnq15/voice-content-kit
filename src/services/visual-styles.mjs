@@ -14,7 +14,7 @@ export const STYLE_ID = /^(?!auto$)[a-z][a-z0-9-]{1,39}$/u;
 const MAX_BYTES = 64_000;
 
 /**
- * How a template uses a style: 'slide', 'tour', or null when it draws its own look and ignores the setting.
+ * How a template uses a style: 'slide', 'paper', 'tour', or null when it draws its own look and ignores the setting.
  * A generated Tour uses one when its page prompt leaves the background and the palette to the style.
  */
 export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePrompt) {
@@ -22,7 +22,8 @@ export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePr
     const markers = stylePromptMarkers(pagePrompt);
     if (markers.has('pageBackground') && markers.has('palette')) return 'tour';
   }
-  return renderer?.composition === 'editorial-slides' && slideStyle !== 'mixed-a' ? 'slide' : null;
+  if (renderer?.composition !== 'editorial-slides') return null;
+  return slideStyle === 'mixed-a' ? 'paper' : 'slide';
 }
 
 /**

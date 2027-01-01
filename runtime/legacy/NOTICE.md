@@ -61,8 +61,11 @@ Changes from the legacy files:
   unchanged. `slide/theme.ts` computes `COLORS`, `GLASS_STYLE`, `TITLE_GRADIENT` and the entrance
   functions inside `useTheme()`; `slideAccent` is gone, because every slide theme had the same accent.
   These files read the theme: `NarrationCaption.tsx`, all files of `shared/`, `HtmlTour/RepoLabelOverlay.tsx`,
-  `slide/index.tsx`, `slide/AmbientBackground.tsx`, `slide/templates/*`, and the files of `slide/slides/`
-  except `EditorialScenes.tsx`, `PaperEvidence.tsx`, `PaperScenes.tsx`, `Stickman.tsx` and `Terminal.tsx`.
+  `slide/index.tsx`, `slide/AmbientBackground.tsx`, `slide/templates/*`, and the files of `slide/slides/`.
+  Five of them, `EditorialScenes.tsx`, `PaperEvidence.tsx`, `PaperScenes.tsx`, `Stickman.tsx` and
+  `Terminal.tsx`, read the paper colors (`overrides.paper`) through `usePaper()` in `slide/paperTheme.ts`,
+  which replaces the constants `PAPER` and `paperCanvas`. Their shapes, positions and timing are the
+  legacy ones. `data-motion` marks the figure, the typed command and the active phrase for the render probe.
   The Tour overlays `HtmlTour/CameraStage.tsx`, `CursorOverlay.tsx`, `AnnotationInk.tsx` and `RepoLabelOverlay.tsx`
   read the tokens with `useVisualStyle()`; the CSS that `CameraStage.tsx` injects is a function of them and
   gives the legacy text for `classic`.

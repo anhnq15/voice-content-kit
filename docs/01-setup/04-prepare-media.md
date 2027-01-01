@@ -391,7 +391,7 @@ contentkit run --config ./contentkit.yaml --template html-tour-generated \
 
 ## Visual style
 
-Dark Slide templates can draw with another visual style. List the styles, then send the ID as `styleId`:
+Slide templates can draw with another visual style. List the styles, then send the ID as `styleId`:
 
 ```sh
 contentkit styles list --config ./contentkit.yaml --json

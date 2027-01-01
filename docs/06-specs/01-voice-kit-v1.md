@@ -328,7 +328,7 @@ A visual style is one file of colors, fonts, shapes and motion. When `ai-profile
 
 `run`, `generate`, `render --plan` and `render --run-id` read `styleId`; `prepare-voice` ignores it. A missing value means `classic`. An unknown ID returns `visual_style_not_found` (exit code 2) before the source is fetched and before the request ID is reserved. `details` has `styleId` and `available`. `auto` belongs to Studio, so the kit refuses it too.
 
-`styleSurface` is `slide` for the dark Slide templates, `tour` for `html-tour-generated` and `repo-tour`, and `null` for every other template. A template with `null` accepts a valid `styleId` and ignores it, and its video equals one without the setting.
+`styleSurface` is `slide` for the dark Slide templates, `paper` for `slide-mixed-a`, `tour` for `html-tour-generated` and `repo-tour`, and `null` for every other template. A template with `null` accepts a valid `styleId` and ignores it, and its video equals one without the setting.
 
 `run`, `generate`, `render`, `resume` and `status` return these fields only when a `styleId` was sent:
 

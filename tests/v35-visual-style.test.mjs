@@ -76,6 +76,7 @@ test('V35-C: classic holds the values of the components before there were styles
       },
       confetti: ['#F59E0B', '#EF4444', '#10B981', '#0EA5E9', '#A855F7', '#FBBF24', '#FFFFFF'],
       tour: { focus: ['#22d3ee', '#60a5fa', '#a78bfa'], star: '#ffd166', pulse: '#ffc850', vignette: 0.55, shutter: '#000000' },
+      paper: tokens.overrides.paper, // V36-C in tests/v36-paper-style.test.mjs
     },
   });
   assert.deepEqual(expandVisualStyle(tokens), tokens, 'expanding twice changes nothing');
@@ -435,7 +436,6 @@ test('V35-H: explicit classic equals no setting', { timeout: 600_000 }, async (t
 test('V35-I: a template without a style surface accepts the setting and ignores it', { timeout: 1_800_000 }, async (t) => {
   const p = await project(t, { sizes: null });
   const plans = {
-    'slide-mixed-a': slidePlan(bullets),
     'ads-vertical': await json(join(templatesDir, 'ads-vertical/examples/plan.json')),
     'frame-swiss-grid': framePlan,
   };
@@ -601,9 +601,9 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   const surfaces = templates.output.data.templates.map(({ id, styleSurface }) => [id, styleSurface]);
   assert.deepEqual(surfaces.filter(([, surface]) => surface), [
     ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['html-tour-generated', 'tour'], ['repo-card', 'slide'],
-    ['repo-tour', 'tour'], ['slide-algorithm', 'slide'],
+    ['repo-tour', 'tour'], ['slide-algorithm', 'slide'], ['slide-mixed-a', 'paper'],
   ]);
-  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 35);
+  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 34);
 
   await t.test('V35-Q: the Studio fixtures match', async (sub) => {
     const [list, run] = await Promise.all(['styles-list.json', 'run.styled.json']

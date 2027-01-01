@@ -277,9 +277,9 @@ export function contentDurationGuidance({ phase, budget, tempo, sourceType, feed
 }
 
 /** Feedback of a duration repair. `facts` are the facts of the source that no point cites yet. */
-export function contentDurationFeedback({ kind, speechSeconds, points, maxPoints, words, tempo, facts = [] }) {
+export function contentDurationFeedback({ kind, speechSeconds, points, maxPoints, words, tempo, outroSeconds = 0, facts = [] }) {
   const target = speechTarget(points);
-  const { min, max } = speechBand(points);
+  const { min, max } = speechBand(points, outroSeconds);
   const short = speechSeconds < target;
   const suggested = kind === 'measured' ? Math.round(words * target / Math.max(1, speechSeconds)) : speechWords(target, tempo);
   const unused = Math.max(0, maxPoints - points);

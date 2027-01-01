@@ -1,0 +1,26 @@
+{
+  "error": {
+    "code": 429,
+    "message": "Quota exceeded for a quota metric.",
+    "errors": [
+      {
+        "message": "Quota exceeded for a quota metric.",
+        "domain": "global",
+        "reason": "rateLimitExceeded"
+      }
+    ],
+    "status": "RESOURCE_EXHAUSTED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "RATE_LIMIT_EXCEEDED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012",
+          "quota_limit": "SearchesPerDayPerProject"
+        }
+      }
+    ]
+  }
+}

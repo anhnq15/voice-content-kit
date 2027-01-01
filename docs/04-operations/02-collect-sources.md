@@ -7,7 +7,7 @@ sources:
   - src/services/source.mjs
   - src/services/collectors
   - src/services/history-store.mjs
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Collect sources
@@ -33,6 +33,31 @@ contentkit run --config ./contentkit.yaml --template my-editorial \
 ```
 
 When `state` is `needs_review`, the source lacks content and the kit does not send it to AI. The reason is in `provenance.reasonCode`; for example, `insufficient_rss_snippet` means the RSS summary is too short. Choose another source, or save the article as a Markdown file and use `--file`.
+
+Each item also has a `profile`, which says what the source is good for:
+
+- `profile.kinds` lists 1 to 4 kinds, the best fit first: `repo-intro`, `repo-howto`, `repo-compare`, `compare`, `news-brief`, `news-data`, `news-explainer`, `cve-alert`, `cve-digest`, or `weekly-digest`.
+- `profile.signals` holds the values behind them, such as the number of facts, words, and figures, whether the text has install and run commands, and the CVSS score.
+
+The kit computes the profile with fixed rules, without AI. To see which templates suit the snapshot, rank the ones you consider:
+
+```sh
+contentkit templates recommend --config ./contentkit.yaml --snapshot-id SNAPSHOT_ID \
+  --candidates slide-mixed-a@1.0.0,frame-data-chart-nyt@1.0.0,repo-card@1.1.0 --json
+```
+
+`data.recommended` is the first choice, and `data.rejected` gives the reason for each template that cannot show the source. Add `--recent` with the templates of your last videos, newest first, to avoid using the same one again. [All flags and fields](../06-specs/01-voice-kit-v1.md#v30--content-profile-and-template-recommendation)
+
+### Hold back sources with too few facts
+
+For videos made with `durationPolicy: content`, add `--duration-policy content`:
+
+```sh
+contentkit collect --config ./contentkit.yaml --url https://example.com/ \
+  --duration-policy content --json
+```
+
+Each item then has `contentUnits`, the number of facts in the full text. An item with fewer than 3 facts gets the state `needs_review` with the reason `insufficient_content`. With `github-trending` such a repo does not count toward `--limit`, so the next one is tried. With `tech24` and `cve` it still uses a place. `--duration-policy fixed` is the same as no flag. When you repeat a `--request-id`, repeat the same flag, or the command returns `conflict`.
 
 ## GitHub Trending
 

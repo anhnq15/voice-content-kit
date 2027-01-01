@@ -150,7 +150,7 @@
         },
         "targetSeconds": {
           "type": "integer",
-          "minimum": 60,
+          "minimum": 45,
           "maximum": 180
         }
       }

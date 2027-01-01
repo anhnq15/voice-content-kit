@@ -7,9 +7,11 @@ sources:
   - src/config/index.mjs
   - src/adapters/ai.mjs
   - src/pipeline/generate.mjs
+  - src/pipeline/content-flow.mjs
+  - src/services/content-duration.mjs
   - src/services/host-lock.mjs
   - src/contracts/config.v1.schema.json
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Voice Content Kit limits
@@ -31,8 +33,29 @@ When the AI returns a plan that does not match the schema, or a page with the wr
 
 | Content type | Minimum repair attempts |
 |---|---|
-| Templates with `promptFormat: legacy-slides`, including `my-editorial` created by `init` | 1 |
-| The page generation step of an AI-written HTML Tour | 1 |
+| Templates with `promptFormat: legacy-slides`, including `my-editorial` created by `init` | 2 |
+| The page generation step of an AI-written HTML Tour | 2 |
+| Explicit `contentMode: short`, a series episode, or `durationPolicy: content`, counted per step and per provider | 2 |
 | AI Frame, counted separately for planning, story review, and HTML generation | 2 |
 | GitHub Trending source | 2 |
 | Other types | 0 |
+
+## Video length
+
+| Video | `durationPolicy: fixed`, or no switch | `durationPolicy: content` |
+|---|---|---|
+| Explicit `contentMode: short` | 120 to 180 seconds | 45 to 180 seconds |
+| GitHub Trending | 150 to under 180 seconds | 45 to 180 seconds |
+| Series episode | 120 to 180 seconds; the last one 60 to 180 | 45 to 180 seconds |
+| Ad packs and templates with fixed pages | As the rows above | At most 180 seconds |
+| `contentMode: long` | At most 1,800 seconds | Not available |
+
+With `content`, the narration of a plan with `n` points should last `12 + 13 × n` seconds. A video is on target between 75% and 125% of that value. A plan has 3 to 10 points, and never more than the facts of the source, the scenes of the template minus 2, or 6 for a topic. [Rules](../../src/services/content-duration.mjs)
+
+Duration repairs with `content` are counted for the whole run, apart from the content repairs above, and a resume does not reset them:
+
+| Repair | Limit |
+|---|---|
+| After an estimate from the word count, without TTS | 1 |
+| After an estimate or a measurement together | 2 |
+| AI Frame going back from the story review to the plan | 1 |

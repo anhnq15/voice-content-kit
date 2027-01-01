@@ -3,6 +3,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 import { validate } from '../contracts/index.mjs';
 import { readBounded } from '../services/files.mjs';
+import { ENV_LOCK_TOKEN } from '../services/host-lock.mjs';
 
 export const defaultProfile = {
   transport: 'ai-cli-wrapper',
@@ -48,7 +49,34 @@ export function gatewayBase(value) {
   return url.href.replace(/\/$/, '');
 }
 
-export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd(), env = process.env } = {}) {
+function copyEnv(env) {
+  const copy = { ...env };
+  // `process.env` ignores case on Windows but a plain copy does not, and the variable is usually named `Path` there.
+  if (process.platform === 'win32' && !Object.hasOwn(copy, 'PATH') && env.PATH !== undefined) {
+    for (const name of Object.keys(copy)) if (name.toUpperCase() === 'PATH') delete copy[name];
+    copy.PATH = env.PATH;
+  }
+  return copy;
+}
+
+/** Names of the variables that hold a secret of this config. No child process may receive them. */
+export function secretEnvNames(config) {
+  const profiles = [
+    config.ai, ...Object.values(config.aiProfiles ?? {}), ...(config.aiRouting?.candidates ?? []),
+    config.source?.firecrawl,
+  ];
+  return [...new Set([
+    'CONTENTKIT_YOUTUBE_API_KEY', ENV_LOCK_TOKEN, ...profiles.map((profile) => profile?.tokenEnv).filter(Boolean),
+  ])];
+}
+
+/** Remove those variables from `target`, which children without an explicit `env` inherit. `config.env` keeps them. */
+export function detachSecretEnv(config, target = process.env) {
+  for (const name of secretEnvNames(config)) delete target[name];
+}
+
+export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd(), env: sourceEnv = process.env } = {}) {
+  const env = copyEnv(sourceEnv);
   const configPath = resolve(cwd, path);
   const text = (await readBounded(await realpath(configPath), 128_000)).toString('utf8');
   const raw = validate('config/v1', parse(text, { maxAliasCount: 0 }), configPath);

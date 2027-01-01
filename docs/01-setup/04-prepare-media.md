@@ -21,7 +21,7 @@ sources:
   - templates/html-tour-chibi/template.yaml
   - src/services/media/render.mjs
   - src/services/media/frame-library.mjs
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Prepare media and render video
@@ -328,6 +328,14 @@ In the Frame library, only the 5 Compare A/B packs and `frame-ads-chibi` allow C
 
 Run `contentkit templates list --details --json` to see IDs, versions, source types, and Chibi options. Slide has three writing styles with the IDs `editorial-vertical`, `slide-mixed-a`, and `slide-algorithm`. For GitHub Trending sources, Voice Kit checks the repo name, the commands in the README, and an MP4 duration of at least 150 and under 180 seconds.
 
+To let `templates recommend` pick a custom pack for fitting content, add `bestFor` to its `template.yaml`:
+
+```yaml
+bestFor: [news-data, weekly-digest]
+```
+
+The field is optional and takes 1 to 10 unique values: `repo-intro`, `repo-howto`, `repo-compare`, `compare`, `news-brief`, `news-data`, `news-explainer`, `cve-alert`, `cve-digest`, and `weekly-digest`. Their order has no meaning. A pack without `bestFor` is still ranked, but below every pack that fits. An older kit rejects a pack that has this field, so remove it before you roll back. `templates list --details` shows the values of every template, or `[]`. [What each kind means](../04-operations/02-collect-sources.md#read-a-source)
+
 Each new Slide run rotates the opening layout in the order `repo-card`, `big-stat`, `terminal`, like `gen-config.mjs` of the original Voice UI. This layout is the shell of the whole video: frame, typography, accent color, and opening slide. Voice Kit counts the existing runs with the same template ID in history, picks the layout from that count, then records it in the run's `generation.slideHero` and the plan's `hero` field, so resume and re-render keep the same layout. Videos from GitHub Trending sources always use `repo-card`. A plan that already has `hero`, such as a config imported from the original, keeps its value.
 
 The `slide-mixed-a` template additionally accepts a mixed content style through `--video-settings`. The `mixedProfile` field accepts `auto` (choose based on the source, the default), `algorithm` (explain an algorithm), `cli` (guide to a tool or CLI), and `news` (tech news or report). The three values other than `auto` add exactly the instruction text from the original `src/voice/mixed-profile.mjs` to the prompt, after the Mixed A style prompt, and are recorded in the run's `generation.mixedProfile`. If another template receives a `mixedProfile` other than `auto`, the command stops with `invalid_arguments` before calling the AI. Studio shows the **Kiểu nội dung hỗn hợp** (Mixed content style) field when the operator selects the Mixed A Slide template.
@@ -336,6 +344,17 @@ The `slide-mixed-a` template additionally accepts a mixed content style through 
 contentkit run --config ./contentkit.yaml --template slide-mixed-a \
   --text 'Cách cài và kiểm tra một công cụ dòng lệnh' --video-settings '{"mixedProfile":"cli"}' --json
 ```
+
+### Let the length follow the source
+
+By default a Short lasts 120 to 180 seconds, whatever its source holds. Set `durationPolicy` to `content` to make the length follow the number of facts in the source, from 45 to 180 seconds:
+
+```sh
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --file ./inputs/bai.md --video-settings '{"durationPolicy":"content"}' --json
+```
+
+The script then lists its points with a quote from the source for each, and the kit checks every quote. A source with fewer than 3 facts returns `source_needs_review` before the kit calls AI. The result has `data.durationPolicy` with the number of facts and points, the target and measured lengths, and `outcome`. `accepted_off_target` means that the video is inside 45 to 180 seconds but not close to its target. The setting works with `short` and `short_series`, also in `generate --video-settings`. It is not available with `long`. Ad packs and templates with fixed pages keep their own length, up to 180 seconds.
 
 The Frame gallery shows a poster and motion from the pack itself. The **Chọn xoay vòng** (Pick in rotation) button selects one specific template in the group being shown. Studio saves `ID@VERSION` when you create a video or save a schedule, and reuses that choice at run time. To get a standalone preview page, run `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
 

@@ -26,6 +26,8 @@ import {
   type TransitionInfo,
   type Viewport,
 } from "./focus-math";
+import { useVisualStyle, type VisualStyle } from "../slide/visual-style";
+import { alpha, rgbOf } from "../../visual-style.mjs";
 
 const OUTPUT: Viewport = { w: 1080, h: 1920 };
 
@@ -49,7 +51,16 @@ const OUTPUT: Viewport = { w: 1080, h: 1920 };
 //
 // Everything is `transform-origin: 0 0` so motion is parallel to the
 // camera's own origin — no rotational drift between layers.
-const INJECT_CSS = `
+//
+// Kit port: the colors come from the visual style; `classic` gives the legacy
+// text. The mask and card over photos and the .fx-glow ring stay fixed, because
+// generated pages use none of them.
+const injectCss = ({ tokens, lit, shade }: VisualStyle): string => {
+  const { mark, tour: { focus, star, pulse } } = tokens.overrides;
+  const [first, second, last] = focus;
+  // The opacity of a light that swells with --pulse.
+  const swell = (opacity: string) => (tokens.emphasis === "flat" ? "0" : `calc(${opacity})`);
+  return `
 /* Hide the iframe's native scrollbar — at scale it shows up as a
    vertical line. */
 html, body { scrollbar-width: none; -ms-overflow-style: none; }
@@ -268,14 +279,14 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
   display: inline-block;
   white-space: nowrap;
   padding-bottom: 14px;
-  background-image: linear-gradient(90deg, #22d3ee 0%, #60a5fa 48%, #a78bfa 100%);
+  background-image: linear-gradient(90deg, ${first} 0%, ${second} 48%, ${last} 100%);
   background-repeat: no-repeat;
   background-position: left bottom;
   background-size: 100% 7px;
-  text-shadow: 0 0 26px rgba(34, 211, 238, 0.42),
-    0 0 54px rgba(167, 139, 250, 0.22);
-  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.48))
-    drop-shadow(0 0 18px rgba(167, 139, 250, 0.25));
+  text-shadow: 0 0 26px ${lit(alpha(first, 0.42))},
+    0 0 54px ${lit(alpha(last, 0.22))};
+  filter: drop-shadow(0 0 10px ${lit(alpha(first, 0.48))})
+    drop-shadow(0 0 18px ${lit(alpha(last, 0.25))});
   transition: none !important;
   animation: none !important;
 }
@@ -295,8 +306,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 }
 [data-tour-tile][data-line-focus] [data-line].line-focus {
   opacity: 1;
-  background-color: rgba(251, 191, 36, 0.14);
-  border-left: 4px solid #FBBF24;
+  background-color: ${alpha(mark, 0.14)};
+  border-left: 4px solid ${mark};
   padding-left: 6px;
   margin-left: -10px;
 }
@@ -322,7 +333,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
   --pulse: 0;
   box-shadow: 0 0 calc(20px + 60px * var(--pulse))
     calc(8px + 16px * var(--pulse))
-    rgba(255, 200, 80, calc(0.10 + 0.30 * var(--pulse)));
+    rgba(${rgbOf(pulse)}, ${swell("0.10 + 0.30 * var(--pulse)")});
 }
 
 /* Optional opt-in inside the tile: any element marked .stars-count
@@ -333,14 +344,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
   display: inline-block;
   transform: scale(calc(1 + 0.10 * var(--pulse, 0)));
   transform-origin: center center;
-  color: #ffd166;
+  color: ${star};
   text-shadow:
-    0 0 calc(8px + 32px * var(--pulse, 0)) rgba(255, 209, 102, calc(0.4 + 0.5 * var(--pulse, 0))),
-    0 0 4px rgba(0, 0, 0, 0.6);
+    0 0 calc(8px + 32px * var(--pulse, 0)) rgba(${rgbOf(star)}, ${swell("0.4 + 0.5 * var(--pulse, 0)")}),
+    0 0 4px ${shade(0.6)};
   transition: none !important;
   animation: none !important;
 }
 `;
+};
 
 // Per-tile DOM lookup cache. Built ONCE on iframe load so per-frame
 // updates never call querySelector again — that was the biggest
@@ -509,6 +521,7 @@ const PageStage: React.FC<{
   // though passing a frame prop is mathematically equivalent. Cheap
   // since useCurrentFrame is just a context read.
   const globalFrame = useCurrentFrame();
+  const visualStyle = useVisualStyle();
   const segments = pageRun.segments;
   const iframeViewport = pageRun.viewport;
 
@@ -539,7 +552,7 @@ const PageStage: React.FC<{
       // so the Tailwind browser runtime and the ds.css link legacy injected
       // here are not needed. The rest of the injection is unchanged.
       const style = doc.createElement("style");
-      style.textContent = INJECT_CSS;
+      style.textContent = injectCss(visualStyle);
       doc.head.appendChild(style);
       doc.body.setAttribute("data-theme", theme);
     }
@@ -550,7 +563,7 @@ const PageStage: React.FC<{
     // <head> <script>. Each PageStage holds its own delayRender, so the
     // multi-page case still stalls only until the SLOWEST page is ready.
     setTimeout(() => continueRender(handle), 1500);
-  }, [handle, theme]);
+  }, [handle, theme, visualStyle]);
 
   const t = useMemo(
     () =>
@@ -766,6 +779,7 @@ export const CameraStage: React.FC<{
   theme = "repo",
 }) => {
   const frame = useCurrentFrame();
+  const { vignette, shutter } = useVisualStyle().tokens.overrides.tour;
 
   const runs = useMemo(
     () => groupByPage(segments, htmlPage, iframeViewport),
@@ -820,7 +834,7 @@ export const CameraStage: React.FC<{
       <AbsoluteFill
         style={{
           background:
-            "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%)",
+            `radial-gradient(ellipse at center, transparent 55%, ${alpha("#000000", vignette)} 100%)`,
           pointerEvents: "none",
           zIndex: 5,
         }}
@@ -829,7 +843,7 @@ export const CameraStage: React.FC<{
       {shutterOpacity > 0 ? (
         <AbsoluteFill
           style={{
-            backgroundColor: "#000",
+            backgroundColor: shutter,
             opacity: shutterOpacity,
             pointerEvents: "none",
             zIndex: 6,

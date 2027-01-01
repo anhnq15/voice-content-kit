@@ -6,7 +6,10 @@ import { legacySlidesToPlan } from './legacy-slides.mjs';
 import { generatedTourPage, tourHeadline, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
+import { normalizeTourColors } from './media/tour-colors.mjs';
+import { stylePagePrompt } from './media/tour-style-prompt.mjs';
 import { sourceWindow } from './source-window.mjs';
+import { sha256 } from './files.mjs';
 import { CONTENT_MIN_TILES, HEADLINE_MAX_WORDS } from './content-duration.mjs';
 import { countWords } from './content-units.mjs';
 import { contentModePromptGuidance } from './content-modes.mjs';
@@ -326,16 +329,16 @@ function repositoryData(source) {
  * Page phase of a generated Tour: the legacy page prompt (script-to-html.md)
  * followed by the TARGET LANG / TARGET THEME directives, the presenter band
  * when Chibi is on and, on a repair round, the validation error. `guidance` holds
- * the writing rules that depend on the source.
+ * the writing rules that depend on the source, `style` the tokens of a visual style other than `classic`.
  */
 export function assembleTourPagePrompt(
   source,
   template,
   config,
   repairing,
-  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '', guidance = '' } = {},
+  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '', guidance = '', style = null } = {},
 ) {
-  const base = (template.pagePrompt ?? template.prompt).trim();
+  const base = (template.pagePrompt ? stylePagePrompt(template.pagePrompt, style) : template.prompt).trim();
   const modeDirective = seriesGuidance || (contentMode === 'long' || config.explicitContentMode === 'short'
     ? contentModePromptGuidance({ contentMode, targetMinutes, tempo, phase: 'tour-page' })
     : '');
@@ -366,14 +369,19 @@ export function assembleTourPagePrompt(
  * Validate the page answer. With `audit` ({ browserExecutable, chibi }) every
  * tile is also measured in Chromium; text past the tile edge, or into the
  * presenter band while Chibi is on, raises layout_violation for a repair round.
+ * Resolves to { html, colorFixes }. With `style` (the tokens of a visual style other than `classic`) the page
+ * loses its fixed colors first, so the page that is checked is the page that is stored and drawn.
  */
-export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short', content = false } = {}) {
+export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short', content = false, style = null } = {}) {
   // The legacy page prompt answers with the raw document; the kit envelope is { html }.
   const raw = /^\s*(?:```(?:html)?\s*)?<!doctype html/iu.test(text)
     ? text.trim().replace(/^```(?:html)?\s*/iu, '').replace(/```\s*$/u, '').trim() : null;
   const payload = raw ? { html: raw } : parsePlanText(text);
   if (!payload || Object.keys(payload).length !== 1) throw new Error('Tour page response must contain only html');
-  const page = await generatedTourPage(payload.html, {
+  const cleaned = style ? normalizeTourColors(payload.html) : null;
+  const html = cleaned?.html ?? payload.html;
+  const page = await generatedTourPage(html, {
+    ...(style && { tokens: style }),
     theme: theme ?? template.manifest.tourTheme,
     contentMode,
     ...(template.manifest.repoMode && { repo: repo ?? {} }),
@@ -389,5 +397,10 @@ export async function decodeTourPage(text, template, { theme, audit, repo, conte
     }
   }
   if (audit?.browserExecutable) await assertTourLayout(page, audit);
-  return payload.html;
+  return { html, ...(cleaned && { colorFixes: cleaned.fixes }) };
+}
+
+/** What `run.generation` keeps of a decoded page. `tourColorFixes` counts the colors the cleanup replaced. */
+export function tourPageRecord({ html, colorFixes }, attempt) {
+  return { tourPage: { html, sha256: sha256(html), attemptId: attempt.id }, ...(colorFixes && { tourColorFixes: colorFixes }) };
 }

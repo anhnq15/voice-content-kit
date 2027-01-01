@@ -22,7 +22,9 @@
 /* public/ds.css — AIDEV dark-tech design kit.
    Hand-owned contract shared by HtmlTour (linked from generated HTML) and
    mirrored by src/SlideVideo/theme.ts. FOREGROUND ONLY — must never set a
-   page/body background (the existing dark backgrounds are kept). */
+   page/body background (the existing dark backgrounds are kept).
+   A visual style other than classic sets the variables again in a later
+   <style> (src/services/media/tour-design.mjs), which also paints the page. */
 
 :root {
   --ds-accent: #FF7A2F;
@@ -44,11 +46,39 @@
   --ds-panel-edge: rgba(255, 255, 255, 0.08);
   --ds-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --ds-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ds-tile: rgba(255, 255, 255, 0.04);
+  --ds-tile-edge: rgba(255, 255, 255, 0.10);
+  /* The terminal theme and the .ds-term window. */
+  --ds-title-flat: #E8EDF5;
+  --ds-terminal-edge: rgba(45, 212, 191, 0.35);
+  --ds-term-bg: #0b1117;
+  --ds-term-edge: #30363d;
+  --ds-term-bar: #161b22;
+  --ds-term-text: #f0f6fc;
+  --ds-term-dim: #8b949e;
+  --ds-term-prompt: #7ee787;
+  --ds-term-tool: #d2a8ff;
+  --ds-term-ok: #3fb950;
+  --ds-term-ai: #e3b341;
+  --ds-term-info: #79c0ff;
 }
 
 body, p {
   color: var(--ds-ink);
 }
+
+/* Color helpers of pages in another visual style. They stand before the
+   components, so a component keeps its own color. Edges set a color only:
+   the width comes from the page. */
+.ds-ink, .ds-body { color: var(--ds-ink); }
+.ds-dim { color: var(--ds-dim); }
+.ds-ok { color: var(--ds-ok); }
+.ds-fail { color: var(--ds-fail); }
+.ds-accent-text { color: var(--ds-accent-text); }
+.ds-tile { background: var(--ds-tile); }
+.ds-tile-edge { border-color: var(--ds-tile-edge); }
+.ds-accent-edge { border-color: var(--ds-accent-edge); }
+.ds-tile--accent { background: var(--ds-accent-tint); border-color: var(--ds-accent-edge); }
 
 .ds-eyebrow {
   display: inline-flex; align-items: center; gap: .5em;
@@ -63,7 +93,7 @@ body, p {
 }
 
 .ds-title {
-  font-family: var(--ds-font); font-weight: 900; letter-spacing: -.02em;
+  font-family: var(--ds-font-heading, var(--ds-font)); font-weight: 900; letter-spacing: -.02em;
   line-height: 1.15;
   background: var(--ds-title-grad);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -95,7 +125,7 @@ body, p {
    separate smaller element. balance + normal overflow-wrap kills the
    "3 thán / g" orphan wrap. */
 .ds-stat {
-  font-family: var(--ds-font); font-weight: 900; line-height: 1;
+  font-family: var(--ds-font-heading, var(--ds-font)); font-weight: 900; line-height: 1;
   color: var(--ds-accent); letter-spacing: -.02em;
   white-space: nowrap; text-wrap: nowrap;
   overflow-wrap: normal; word-break: keep-all;
@@ -152,12 +182,12 @@ body, p {
   background: none;
   -webkit-background-clip: border-box;
   background-clip: border-box;
-  color: #E8EDF5;
+  color: var(--ds-title-flat);
   letter-spacing: 0;
 }
 [data-theme="terminal"] .ds-eyebrow,
 [data-theme="terminal"] .ds-badge {
-  border-color: rgba(45, 212, 191, 0.35);
+  border-color: var(--ds-terminal-edge);
 }
 
 /* ─── Terminal demo tile ───────────────────────────────────────────
@@ -165,8 +195,8 @@ body, p {
    container inside the tile; put .reveal on .ds-term__scr so
    lines stagger in as the narration progresses.                    */
 .ds-term {
-  background: #0b1117;
-  border: 1px solid #30363d;
+  background: var(--ds-term-bg);
+  border: 1px solid var(--ds-term-edge);
   border-radius: 1.25rem;
   overflow: hidden;
   font-family: var(--ds-mono);
@@ -174,8 +204,8 @@ body, p {
   flex-direction: column;
 }
 .ds-term__bar {
-  background: #161b22;
-  border-bottom: 1px solid #30363d;
+  background: var(--ds-term-bar);
+  border-bottom: 1px solid var(--ds-term-edge);
   padding: 0.75rem 1.5rem;
   display: flex;
   align-items: center;
@@ -191,7 +221,7 @@ body, p {
 }
 .ds-term__path {
   margin-left: 0.5rem;
-  color: #8b949e;
+  color: var(--ds-term-dim);
   font-size: 1.5rem;
   letter-spacing: -0.01em;
 }
@@ -202,15 +232,15 @@ body, p {
   font-size: 1.85rem;
   line-height: 1.65;
 }
-.ds-term__line { color: #f0f6fc; margin: 0; }
-.ds-term__line--cmd { color: #f0f6fc; font-weight: 700; }
-.ds-term__ps1 { color: #7ee787; }
-.ds-term__line--dim { color: #8b949e; }
-.ds-term__line--tool { color: #d2a8ff; }
-.ds-term__line--ok { color: #3fb950; }
-.ds-term__line--ai { color: #e3b341; }
+.ds-term__line { color: var(--ds-term-text); margin: 0; }
+.ds-term__line--cmd { color: var(--ds-term-text); font-weight: 700; }
+.ds-term__ps1 { color: var(--ds-term-prompt); }
+.ds-term__line--dim { color: var(--ds-term-dim); }
+.ds-term__line--tool { color: var(--ds-term-tool); }
+.ds-term__line--ok { color: var(--ds-term-ok); }
+.ds-term__line--ai { color: var(--ds-term-ai); }
 .ds-term__line--err { color: var(--ds-fail); }
-.ds-term__line--info { color: #79c0ff; }
+.ds-term__line--info { color: var(--ds-term-info); }
 
 /* ─── Flow demo tile ───────────────────────────────────────────────
    Step-based flow visualization. Place .ds-flow-step elements as

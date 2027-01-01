@@ -13,6 +13,7 @@ import { brandSupport } from './media/brand-profile.mjs';
 import { assertDeclaredOverlayLayout, overlayDetails } from './media/overlay-layout.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
+import { unknownPromptMarkers } from './media/tour-style-prompt.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
 import { slideTargetIds } from './slide-targets.mjs';
 
@@ -260,6 +261,10 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     if (!manifest.tourTheme) throw new Error(`${path}/${key} requires tourTheme`);
     tourPrompts[key] = await add(manifest[key], 128_000);
     if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
+  }
+  const unknownMarkers = unknownPromptMarkers(tourPrompts.pagePrompt ?? '');
+  if (unknownMarkers.length) {
+    throw new Error(`${path}/${manifest.pagePrompt} has an unknown style marker: ${unknownMarkers.map((name) => `{{style:${name}}}`).join(', ')}`);
   }
   // Slide templates in the legacy prompt format may add a style override (legacy stickman-to-slides.md).
   if (manifest.stylePrompt) {

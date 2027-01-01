@@ -6,7 +6,10 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { load } from 'cheerio';
+import postcss from 'postcss';
 import { compile } from 'tailwindcss';
+import { alpha, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
+import { styleFontCss } from '../style-fonts.mjs';
 
 const require = createRequire(import.meta.url);
 const DS_CSS = new URL('../../../runtime/tour-design/ds.css', import.meta.url);
@@ -105,13 +108,90 @@ export async function compileTourCss(html) {
   return `${await dsCss()}\n${compiler.build(classCandidates(html))}\n${await kitFontCss()}`;
 }
 
-/** Add the compiled design CSS to the page head and select the ds.css theme on <html>. */
-export async function injectTourDesign(html, theme) {
+/** The corners of the boxes in ds.css with the radius of a style. Circles (50%) stay round. */
+async function scaledCorners(r) {
+  const rules = [];
+  postcss.parse(await readFile(DS_CSS, 'utf8')).walkDecls('border-radius', ({ parent, value }) => {
+    if (!value.includes('%')) rules.push(`${parent.selector} { border-radius: ${value.replace(/[\d.]+/gu, (size) => r(Number(size)))}; }`);
+  });
+  return rules;
+}
+
+/**
+ * CSS of a visual style for a Tour page: every --ds-* variable of ds.css, the page background, the shapes
+ * and the fonts. `classic` has none, so ds.css and the page decide everything there.
+ */
+export async function styleTourCss(tokens) {
+  const { colors, code, fonts, shape, emphasis, overrides: { title, tour } } = tokens;
+  const { r } = styleHelpers(tokens);
+  const gradient = (angle, ...stops) => `linear-gradient(${angle}, ${stops.join(', ')})`;
+  const stack = (family) => `"${family}", ui-sans-serif, system-ui, sans-serif`;
+  const variables = {
+    accent: colors.accent,
+    'accent-rgb': rgbOf(colors.accent),
+    'accent-grad': gradient('135deg', `${colors.accent} 0%`, `${colors.accentEnd} 100%`),
+    'accent-tint': alpha(colors.accent, 0.10),
+    'accent-edge': alpha(colors.accent, 0.35),
+    accent2: colors.accent2,
+    'accent2-text': tour.accent2Text,
+    'accent2-tint': alpha(colors.accent2, 0.10),
+    'accent2-edge': alpha(colors.accent2, 0.35),
+    'accent-text': tour.accentText,
+    'accent-text-dim': tour.accentText,
+    'title-grad': gradient('180deg', `${title.slide[0]} 0%`, `${title.slide[1]} 55%`, `${title.slide[2]} 100%`),
+    ink: tour.ink,
+    dim: tour.dim,
+    ok: colors.ok,
+    fail: colors.fail,
+    panel: tour.panel,
+    'panel-edge': tour.panelEdge,
+    font: stack(fonts.body),
+    'font-heading': stack(fonts.heading),
+    mono: `${fonts.mono === 'system' ? '' : `"${fonts.mono}", `}ui-monospace, SFMono-Regular, Menlo, monospace`,
+    tile: tour.tile,
+    'tile-edge': tour.tileEdge,
+    'title-flat': tour.ink,
+    'terminal-edge': alpha(colors.accent, 0.35),
+    'term-bg': code.background,
+    'term-edge': colors.line,
+    'term-bar': code.bar,
+    'term-text': code.text,
+    'term-dim': code.comment,
+    'term-prompt': code.keyword,
+    'term-tool': code.keyword,
+    'term-ok': code.string,
+    'term-ai': code.number,
+    'term-info': code.punctuation,
+  };
+  const body = (theme = '') => ['html', 'body'].map((tag) => `${tag}[data-theme${theme}]`).join(', ');
+  return [
+    await styleFontCss(tokens),
+    // CameraStage puts the theme on <body> too, and [data-theme="terminal"] sets variables there.
+    `${body()} { ${Object.entries(variables).map(([name, value]) => `--ds-${name}: ${value};`).join(' ')} }`,
+    `${body('="terminal"')} { --ds-font: var(--ds-mono); --ds-font-heading: var(--ds-mono); }`,
+    `html, body { background: radial-gradient(ellipse at top, ${tour.page[0]} 0%, ${tour.page[1]} 60%); }`,
+    ...(shape.radius === 1 ? [] : await scaledCorners(r)),
+    // A mark without its own fill is black. In the layer of Tailwind's reset, so a class of the page wins.
+    '@layer base { svg:not([fill]) { fill: currentColor; } }',
+    ...(emphasis === 'flat' ? ['.ds-eyebrow::before { box-shadow: none; }', 'body[data-theme] .ds-stat { filter: none; }'] : []),
+  ].join('\n');
+}
+
+/**
+ * Add the compiled design CSS to the page head and select the ds.css theme on <html>.
+ * `tokens` are those of a visual style other than `classic`.
+ */
+export async function injectTourDesign(html, theme, { tokens } = {}) {
   if (!TOUR_THEMES.includes(theme)) throw new Error(`Unknown Tour theme: ${theme}`);
   const css = await compileTourCss(html);
   const $ = load(html);
   $('html').attr('data-theme', theme);
   // Appended last, as the legacy CameraStage did, so ds.css wins over the page's own styles.
   $('head').append($('<style></style>').text(css));
+  if (tokens) {
+    // The audit opens the page without CameraStage, which sets the theme on <body> in the video.
+    $('body').attr('data-theme', theme);
+    $('head').append($('<style></style>').text(await styleTourCss(tokens)));
+  }
   return $.html();
 }

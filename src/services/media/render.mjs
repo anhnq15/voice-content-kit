@@ -31,6 +31,7 @@ const presenterSources = [new URL('../../../runtime/presenter.jsx', import.meta.
 const slideSources = [new URL('../../../runtime/slide-flow.jsx', import.meta.url), timelineSource, ...presenterSources];
 const legacyDir = new URL('../../../runtime/legacy/', import.meta.url);
 const tourSources = [new URL('../../../runtime/tour-camera.mjs', import.meta.url), new URL('./tour-pack.mjs', import.meta.url),
+  new URL('../../../runtime/tour-design/ds.css', import.meta.url), new URL('./tour-design.mjs', import.meta.url), new URL('./tour-colors.mjs', import.meta.url),
   new URL('../../../runtime/legacy-tour.jsx', import.meta.url), timelineSource, ...presenterSources];
 
 /** Every file of the ported legacy presentation layer, in a stable order. */

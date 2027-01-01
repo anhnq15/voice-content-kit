@@ -7,6 +7,8 @@ import {
 } from "remotion";
 import type { HtmlTourConfig } from "../schema.tour";
 import type { SlideWindow } from "../slide/timing";
+import { useVisualStyle } from "../slide/visual-style";
+import { alpha } from "../../visual-style.mjs";
 
 // ────────────────────────────────────────────────────────────────────
 // CursorOverlay — renders a small cursor sprite that moves from
@@ -37,6 +39,8 @@ export const CursorOverlay: React.FC<{
 }> = ({ segments, windows, iframeViewport, output, padding }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { tokens, lit, shade } = useVisualStyle();
+  const { mark } = tokens.overrides;
 
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
@@ -118,10 +122,10 @@ export const CursorOverlay: React.FC<{
                   width: 120,
                   height: 120,
                   borderRadius: "50%",
-                  border: "4px solid #FBBF24",
+                  border: `4px solid ${mark}`,
                   transform: `scale(${0.4 + ripple * 1.4})`,
                   opacity: 1 - ripple,
-                  boxShadow: "0 0 24px rgba(251, 191, 36, 0.6)",
+                  boxShadow: `0 0 24px ${lit(alpha(mark, 0.6))}`,
                 }}
               />
             ) : null}
@@ -138,7 +142,7 @@ export const CursorOverlay: React.FC<{
                 top: screenY,
                 transform: `translate(-3px, -3px) scale(${settleScale})`,
                 filter:
-                  "drop-shadow(0 4px 8px rgba(0,0,0,0.55)) drop-shadow(0 0 4px rgba(251, 191, 36, 0.55))",
+                  `drop-shadow(0 4px 8px ${shade(0.55)}) drop-shadow(0 0 4px ${lit(alpha(mark, 0.55))})`,
               }}
             >
               <path

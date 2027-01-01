@@ -6,14 +6,22 @@ import { contrastProblems, DEFAULT_STYLE_ID, expandVisualStyle, opaque } from '.
 import { validate } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { atomicWrite, readBounded, sha256 } from './files.mjs';
+import { stylePromptMarkers } from './media/tour-style-prompt.mjs';
 import { fontProblems } from './style-fonts.mjs';
 
 export const builtInStyles = fileURLToPath(new URL('../../runtime/styles/', import.meta.url));
 const STYLE_ID = /^(?!auto$)[a-z][a-z0-9-]{1,39}$/u;
 const MAX_BYTES = 64_000;
 
-/** How a template uses a style: 'slide', or null when it draws its own look and ignores the setting. */
-export function templateStyleSurface({ renderer, slideStyle }) {
+/**
+ * How a template uses a style: 'slide', 'tour', or null when it draws its own look and ignores the setting.
+ * A generated Tour uses one when its page prompt leaves the background and the palette to the style.
+ */
+export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePrompt) {
+  if (tourTheme && pagePrompt) {
+    const markers = stylePromptMarkers(pagePrompt);
+    if (markers.has('pageBackground') && markers.has('palette')) return 'tour';
+  }
   return renderer?.composition === 'editorial-slides' && slideStyle !== 'mixed-a' ? 'slide' : null;
 }
 

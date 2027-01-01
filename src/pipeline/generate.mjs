@@ -9,7 +9,7 @@ import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/fi
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { canPurgeContent } from '../services/artifacts.mjs';
-import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage, tourPageRecord } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
 import {
@@ -247,7 +247,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await update('dispatch_unknown', run.attempts.at(-1), { code: 'interrupted' });
     }
 
-    const { source: snapshot, template } = await artifacts.snapshots(run);
+    const { source: snapshot, template, visualStyle } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
     // frame-ai: plan, story review, one HTML page per frame, then batched UI review that commits the plan.
@@ -365,14 +365,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan, canRepairMore);
       let plan;
       let count;
-      let html;
+      let tourPage;
       try {
         if (tourPagePhase) {
-          html = await decodeTourPage(text, template, {
+          tourPage = await decodeTourPage(text, template, {
             theme: run.generation.tourTheme,
             contentMode,
             repo: snapshot.provenance?.repo,
             audit: await pageAudit(),
+            style: visualStyle?.tokens,
           });
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
@@ -405,7 +406,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
       if (tourPagePhase) {
         signal?.throwIfAborted();
-        run.generation = { ...run.generation, tourPage: { html, sha256: sha256(html), attemptId: attempt.id } };
+        run.generation = { ...run.generation, ...tourPageRecord(tourPage, attempt) };
         Object.assign(attempt, { state: 'completed', code: 'tour_page_completed' });
         await update('prepared');
         return { committed: true, run };
@@ -566,7 +567,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
     const contentFlow = followsContent && ['plan', 'story', undefined].includes(frameStep?.kind) ? createContentFlow({
       run, artifacts, template, snapshot, signal, editorial, series: isSeriesEpisode ? seriesCtx : null, tempo, repairRounds,
-      frameStep, tourPagePhase, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
+      frameStep, tourPagePhase, visualStyle, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
       estimateOutro: await estimateOutro(),
       measure: (plan) => measureTrendingVideo(run, artifacts, config, template, plan, signal),
     }) : null;
@@ -1238,6 +1239,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             tempo,
             seriesGuidance: tourSeriesGuidance,
             guidance: ruleGuidance,
+            style: visualStyle?.tokens,
           })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
         const { prompt, window: _window, sections: _sections, ...plainSize } = assembled;

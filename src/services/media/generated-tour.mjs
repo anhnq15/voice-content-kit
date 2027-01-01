@@ -58,7 +58,8 @@ function assertRepositoryIntro($, repo) {
   }
 }
 
-export async function generatedTourPage(html, { theme, repo, contentMode = 'short' } = {}) {
+/** `tokens` are those of the visual style of the run, missing for `classic`. */
+export async function generatedTourPage(html, { theme, repo, contentMode = 'short', tokens } = {}) {
   const isLong = contentMode === 'long';
   const maxAllowedTiles = isLong ? maxTiles * LONG_MAX_TOUR_PAGES : maxTiles;
   const maxAllowedBytes = isLong ? maxPageBytes * LONG_MAX_TOUR_PAGES : maxPageBytes;
@@ -97,7 +98,7 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
   const tiles = [];
 
   if (!isLong || rawTileElements.length <= maxTiles) {
-    const designed = await injectTourDesign(source.html(), theme);
+    const designed = await injectTourDesign(source.html(), theme, { tokens });
     const baked = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(designed)]]));
     const pageHtml = baked.get(tourPageId);
     pages.set(tourPageId, pageHtml);
@@ -133,7 +134,7 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
     }
     const pageId = tourPageIdFor(pageIdx);
     const filename = `${pageId}.html`;
-    const designed = await injectTourDesign(pageHtmlSource, theme);
+    const designed = await injectTourDesign(pageHtmlSource, theme, { tokens });
     const baked = prepareTourPack({ [pageId]: filename }, new Map([[filename, Buffer.from(designed)]]));
     const bakedHtml = baked.get(pageId);
     pages.set(pageId, bakedHtml);
@@ -194,8 +195,8 @@ export const findUnsafeAtomicStatRow = (html) => {
   return null;
 };
 
-export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme, contentMode = 'short' } = {}) {
-  const { pages, pageViewports, targets, tiles, viewport } = await generatedTourPage(html, { theme, contentMode });
+export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme, contentMode = 'short', tokens } = {}) {
+  const { pages, pageViewports, targets, tiles, viewport } = await generatedTourPage(html, { theme, contentMode, tokens });
   return {
     ...template,
     tourTheme: theme,

@@ -85,6 +85,13 @@
       },
       "popover": "rgba(15, 23, 42, 0.92)"
     },
-    "confetti": ["#F59E0B", "#EF4444", "#10B981", "#0EA5E9", "#A855F7", "#FBBF24", "#FFFFFF"]
+    "confetti": ["#F59E0B", "#EF4444", "#10B981", "#0EA5E9", "#A855F7", "#FBBF24", "#FFFFFF"],
+    "tour": {
+      "focus": ["#22d3ee", "#60a5fa", "#a78bfa"],
+      "star": "#ffd166",
+      "pulse": "#ffc850",
+      "vignette": 0.55,
+      "shutter": "#000000"
+    }
   }
 }

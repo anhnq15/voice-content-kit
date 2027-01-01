@@ -26,6 +26,9 @@ export function alpha(color, a) {
   return `rgba(${channels(color).slice(0, 3).join(', ')}, ${Number(a.toFixed(4))})`;
 }
 
+/** 'r, g, b' of a color, for an opacity that CSS computes. */
+export const rgbOf = (color) => channels(color).slice(0, 3).join(', ');
+
 /** Hex of a translucent color on a background. */
 export function opaque(color, background) {
   const [front, back] = [channels(color), channels(background)];
@@ -72,6 +75,22 @@ function overrideDefaults({ id, mode, colors, code }) {
   };
 }
 
+/**
+ * What `overrides.tour` holds when a style does not set it, from a style whose other overrides are filled in.
+ * `classic` has no page values: its page keeps the colors of runtime/tour-design/ds.css and of the page prompt.
+ */
+function tourDefaults({ id, mode, colors, overrides: { tint, backdrop } }) {
+  const { background, text, muted, accent, accentEnd, accent2, line } = colors;
+  const fill = alpha(tint, 0.04);
+  return {
+    ...(id !== DEFAULT_STYLE_ID && {
+      page: [backdrop.glow, background], ink: text, dim: muted, accentText: accent, accent2Text: accent2,
+      panel: fill, panelEdge: line, tile: fill, tileEdge: line,
+    }),
+    focus: [accent, accentEnd, accent2], star: accent, pulse: accent, vignette: mode === 'light' ? 0 : 0.55, shutter: background,
+  };
+}
+
 /** Fill every optional key of a style file. The result is plain JSON of the same shape as the file. */
 export function expandVisualStyle(file) {
   const { colors, code, overrides = {} } = file;
@@ -82,11 +101,11 @@ export function expandVisualStyle(file) {
   };
   const defaults = overrideDefaults(style);
   const isGroup = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-  return structuredClone({
-    ...style,
-    overrides: Object.fromEntries(Object.entries({ ...defaults, ...overrides })
-      .map(([key, value]) => [key, isGroup(value) ? { ...defaults[key], ...value } : value])),
-  });
+  const { tour, ...rest } = overrides;
+  const filled = { ...style, overrides: Object.fromEntries(Object.entries({ ...defaults, ...rest })
+    .map(([key, value]) => [key, isGroup(value) ? { ...defaults[key], ...value } : value])) };
+  filled.overrides.tour = { ...tourDefaults(filled), ...tour };
+  return structuredClone(filled);
 }
 
 // ------------------------------------------------------------- contrast ----
@@ -107,13 +126,28 @@ function contrastPairs({ colors, chart, code }) {
   ];
 }
 
+/** Text of a generated Tour on its page and on a tile of it. */
+function tourPairs({ colors, overrides: { tour } }) {
+  const tiles = tour.page.map((ground) => opaque(tour.tile, ground));
+  return [
+    ...['ink', 'dim'].map((key) => ({ path: `overrides.tour.${key}`, color: tour[key], on: [...tour.page, ...tiles], minimum: 4.5 })),
+    ...['accentText', 'accent2Text'].map((key) => ({ path: `overrides.tour.${key}`, color: tour[key], on: tiles, minimum: 3 })),
+    ...['ok', 'fail'].map((key) => ({ path: `colors.${key}`, color: colors[key], on: tiles, minimum: 3 })),
+  ];
+}
+
 /** One `contrast` problem per color that is too close to a background, with its lowest ratio. */
 export function contrastProblems(file) {
-  return contrastPairs(expandVisualStyle(file)).flatMap(({ path, color, on, minimum }) => {
+  const tokens = expandVisualStyle(file);
+  const tooClose = (pairs) => pairs.flatMap(({ path, color, on, minimum }) => {
     const lowest = Math.min(...on.map((background) => contrast(color, background)));
     // Rounded down, so a value just under the limit is not reported as equal to it.
-    return lowest >= minimum ? [] : [{ path, reason: 'contrast', actual: Math.floor(lowest * 100) / 100, expected: minimum }];
+    return lowest >= minimum ? [] : [{ color, problem: { path, reason: 'contrast', actual: Math.floor(lowest * 100) / 100, expected: minimum } }];
   });
+  const core = tooClose(contrastPairs(tokens));
+  // A Tour color taken from a core color that already failed is the same problem.
+  const reported = new Set(core.map(({ color }) => color));
+  return [...core, ...tooClose(tourPairs(tokens)).filter(({ color }) => !reported.has(color))].map(({ problem }) => problem);
 }
 
 // -------------------------------------------------------------- helpers ----

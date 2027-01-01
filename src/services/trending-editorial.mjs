@@ -63,10 +63,18 @@ export function howtoGuidance(sourceText) {
   ].join('\n');
 }
 
+const MAX_CODE_LINE = 120; // `lines` of a code scene in slide-plan.v1
+
+/** Whether a code scene can show an install command of the README. One continued over several lines is shown line by line. */
+export function hasShowableInstall(sourceText) {
+  const documented = documentedCode(sourceText);
+  return classifyCommands(sourceText).install.some((line) => line.length <= MAX_CODE_LINE || !documented.has(line));
+}
+
 function howtoPrompt(length, sourceText) {
   const documented = documentedCode(sourceText);
   const { install, run } = classifyCommands(sourceText);
-  const usable = (commands) => commands.filter((line) => line.length <= 120 && documented.has(line)).slice(0, 4);
+  const usable = (commands) => commands.filter((line) => line.length <= MAX_CODE_LINE && documented.has(line)).slice(0, 4);
   return [
     `Dựng bài hướng dẫn cài đặt và chạy thử repo${length ? ` ${length}` : ''}, mở đầu bằng đúng tên repository.`,
     `${HOWTO_STEPS} Phải có cảnh workflow cho thấy các bước và cơ chế hoạt động.`,

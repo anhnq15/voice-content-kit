@@ -135,7 +135,7 @@ A visual style is `runtime/styles/<id>/visual-style.json`: colors, chart and cod
 |---|---|
 | `runtime/visual-style.mjs` | `expandVisualStyle` fills the optional keys. `styleHelpers` applies radius, border width, shadow and glow. Also color functions and contrast pairs. Used by Node and the bundle. |
 | `src/services/visual-styles.mjs` | Lists, loads and checks styles (`styleProblems`), pins one in a run and reads it back. `templateStyleSurface` says how a template uses a style. |
-| `runtime/legacy/slide/visual-style.tsx` | The React context. Without the props `styleTokens` and `styleFonts` it holds `classic`, so Tour and Frame overlays keep their look. |
+| `runtime/legacy/slide/visual-style.tsx` | The React context. Without the props `styleTokens` and `styleFonts` it holds `classic`, so `html-tour-chibi` and the Frame overlays keep their look. |
 | `useTheme()` in `runtime/legacy/slide/theme.ts` | Colors, card style, fonts and entrance functions for the components. |
 
 Text needs a contrast of at least 4.5 and accents, status, code and chart colors at least 3. `styleProblems` checks this for every style except `classic`. A test runs it for each built-in style.
@@ -145,6 +145,22 @@ Text needs a contrast of at least 4.5 and accents, status, code and chart colors
 **Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal.
 
 **Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900) and JetBrains Mono (400, 700). Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts).
+
+### Styles of a generated HTML Tour
+
+The AI writes the whole page of `html-tour-generated` and `repo-tour`, so a style reaches it in three steps. `html-tour-chibi` shows a page written by hand and ignores styles.
+
+1. **Prompt.** `tour-style-prompt.mjs` fills the `{{style:NAME}}` markers of `page-prompt.md`. `classic` gets its fixed colors, as always. Other styles get `--ds-*` variables, `ds-*` classes and the mode of the page, and never a color value.
+2. **Cleanup.** `normalizeTourColors` in `tour-colors.mjs` replaces Tailwind color classes with `ds-*` classes and removes color literals from CSS, `style` and SVG attributes. It runs before the layout audit, needs no AI call and cannot reject a page. The cleaned page is the one that is checked, stored and drawn. A `classic` page is not touched.
+3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file.
+
+In `classic` the page paints its own background, as the prompt tells it to, and `ds.css` is the only source of its colors. In every other style the kit paints the background and the page must not set one.
+
+The themes `repo`, `stat` and `terminal` still choose which components the AI prefers. In another style all three use its fonts and colors; `stat` keeps its glow only with `emphasis: glow`, and `terminal` keeps monospace text and the flat title in the color of the text.
+
+The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
+
+`overrides.tour` of a style file holds the page colors (`page`, `ink`, `dim`, `accentText`, `accent2Text`, `panel`, `panelEdge`, `tile`, `tileEdge`) and the colors of the camera (`focus`, `star`, `pulse`, `vignette`, `shutter`). `classic` sets only the camera. The cut between tiles passes through `shutter`, which is the background by default, so a light page does not flash black. The mask and card over photos, the `fx-glow` ring and the arrow of the cursor have fixed colors.
 
 The render key has the hash of the style file and of its fonts, only for a style other than `classic`.
 

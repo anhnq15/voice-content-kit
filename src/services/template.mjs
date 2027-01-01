@@ -13,6 +13,7 @@ import { brandSupport } from './media/brand-profile.mjs';
 import { assertDeclaredOverlayLayout, overlayDetails } from './media/overlay-layout.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
+import { unknownPromptMarkers } from './media/tour-style-prompt.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
 import { slideTargetIds } from './slide-targets.mjs';
 import { templateStyleSurface } from './visual-styles.mjs';
@@ -261,6 +262,10 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     if (!manifest.tourTheme) throw new Error(`${path}/${key} requires tourTheme`);
     tourPrompts[key] = await add(manifest[key], 128_000);
     if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
+  }
+  const unknownMarkers = unknownPromptMarkers(tourPrompts.pagePrompt ?? '');
+  if (unknownMarkers.length) {
+    throw new Error(`${path}/${manifest.pagePrompt} has an unknown style marker: ${unknownMarkers.map((name) => `{{style:${name}}}`).join(', ')}`);
   }
   // Slide templates in the legacy prompt format may add a style override (legacy stickman-to-slides.md).
   if (manifest.stylePrompt) {
@@ -606,6 +611,9 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
+      // As in listedOverlayLayout: a pack whose prompt cannot be read has no style surface, and the list still works.
+      const pagePrompt = entry.manifest.pagePrompt && await localPackPath(path, entry.manifest.pagePrompt)
+        .then((file) => readBounded(file, 128_000)).then(String).catch(() => undefined);
       const overlayLayout = await listedOverlayLayout(path, entry.manifest, pack, presentation.modes, config);
       entries.set(key, { id, version, inputs, languages, bestFor, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
@@ -613,7 +621,7 @@ export async function listTemplates(config, { details = false } = {}) {
         ...(libraryMeta && { framePreview: true }),
         ...(overlayLayout && { overlayLayout }),
         ...(renderer && { brand: brandSupport(entry.manifest) }),
-        styleSurface: templateStyleSurface(entry.manifest),
+        styleSurface: templateStyleSurface(entry.manifest, pagePrompt),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }

@@ -55,6 +55,14 @@ async function styleFaces({ id, fonts }) {
 /** Hashes of the font files, for the render key. */
 export const styleFontHashes = async (tokens) => (await styleFaces(tokens)).map(({ face }) => face.sha256);
 
+/** @font-face rules of a style with the files inside, for a page that loads nothing. */
+export async function styleFontCss(tokens) {
+  const faces = await Promise.all((await styleFaces(tokens)).map(async ({ file, face }) =>
+    `@font-face { font-family: "${face.family}"; font-style: normal; font-weight: ${face.weight}; font-display: block; `
+    + `src: url("data:font/woff2;base64,${(await readFile(file)).toString('base64')}") format("woff2"); unicode-range: ${face.unicodeRange}; }`));
+  return faces.join('\n');
+}
+
 /** Copy the fonts of a style to `<dir>/kit-fonts/`. Resolves to the faces the composition loads before its first frame. */
 export async function stageStyleFonts(tokens, dir) {
   const faces = await styleFaces(tokens);

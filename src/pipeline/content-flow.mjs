@@ -12,8 +12,7 @@ import { comparePlanViolations, isComparison, sourceGuidance } from '../services
 import { contentFacts, contentSourceType, countContentUnits, matchEvidence, normalizeEvidence } from '../services/content-units.mjs';
 import { brandedPlan } from '../services/media/brand-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
-import { sha256 } from '../services/files.mjs';
-import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage, tourPageRecord } from '../services/generation.mjs';
 import {
   assembleFramePlanPrompt, assembleFrameStoryPrompt, decodeFramePlan, decodeFrameStory, FRAME_AI_CODES,
   frameHeadline, frameNarrativePolicy, framePlanFromConfig, validateFrameNarrativeContract,
@@ -28,7 +27,7 @@ import { trendingPrompt, validateTrendingPlan } from '../services/trending-edito
  * the same step, { failover }, or { error }.
  */
 export function createContentFlow({
-  run, artifacts, template, snapshot, signal, editorial, series, tempo, repairRounds, frameStep, tourPagePhase,
+  run, artifacts, template, snapshot, signal, editorial, series, tempo, repairRounds, frameStep, tourPagePhase, visualStyle,
   comparePresenter, saveRun, update, estimateOutro = 0, measure, pageAudit, onStory,
 }) {
   const record = run.generation.durationPolicy;
@@ -66,6 +65,7 @@ export function createContentFlow({
         violations: tourPageFeedback?.violations,
         error: tourPageFeedback?.message,
         seriesGuidance: guidance,
+        style: visualStyle?.tokens,
       });
     }
     if (phase === 'frame-plan') {
@@ -189,7 +189,10 @@ export function createContentFlow({
     if (!best) {
       record.feedback = reason;
       // A resume writes the page again too: other tiles are what changes the length of a Tour.
-      if (template.manifest.tourTheme) delete run.generation.tourPage;
+      if (template.manifest.tourTheme) {
+        delete run.generation.tourPage;
+        delete run.generation.tourColorFixes;
+      }
       return fail(attempt, 'duration_out_of_range', new CliError('duration_out_of_range',
         `Không có bản nào dài từ ${CONTENT_MIN_SECONDS} đến ${CONTENT_MAX_SECONDS} giây sau khi đã sửa. ${reason}`, { exitCode: 3, retryable: false }));
     }
@@ -203,7 +206,10 @@ export function createContentFlow({
       onStory?.();
       return { committed: true, run };
     }
-    if (best.tourPage) run.generation = { ...run.generation, tourPage: best.tourPage };
+    if (best.tourPage) {
+      const { tourPage, tourColorFixes } = best;
+      run.generation = { ...run.generation, tourPage, ...(tourColorFixes && { tourColorFixes }) };
+    }
     return commit(attempt, best.plan, { code: 'duration_best_kept' });
   }
 
@@ -230,10 +236,10 @@ export function createContentFlow({
   // ------------------------------------------------------ slides and tours ----
 
   async function settlePage(text, attempt, options) {
-    let html;
+    let page;
     try {
-      html = await decodeTourPage(text, template, {
-        theme: run.generation.tourTheme, repo: snapshot.provenance?.repo, audit: await pageAudit(), content: true,
+      page = await decodeTourPage(text, template, {
+        theme: run.generation.tourTheme, repo: snapshot.provenance?.repo, audit: await pageAudit(), content: true, style: visualStyle?.tokens,
       });
     } catch (error) {
       run.generation = { ...run.generation, tourPageFeedback: {
@@ -242,7 +248,7 @@ export function createContentFlow({
       return reject(attempt, error, options);
     }
     signal?.throwIfAborted();
-    run.generation = { ...run.generation, tourPage: { html, sha256: sha256(html), attemptId: attempt.id } };
+    run.generation = { ...run.generation, ...tourPageRecord(page, attempt) };
     delete run.generation.tourPageFeedback;
     Object.assign(attempt, { state: 'completed', code: 'tour_page_completed' });
     await update('prepared');
@@ -284,7 +290,7 @@ export function createContentFlow({
       const feedback = feedbackFor(kind, plan, seconds, outroSeconds);
       if (generatedTour) {
         // A longer or shorter Tour needs other tiles, so the page is written again.
-        const { tourPage, tourPageFeedback, ...generation } = run.generation;
+        const { tourPage, tourColorFixes, tourPageFeedback, ...generation } = run.generation;
         run.generation = generation;
       }
       return repairDuration(attempt, kind, feedback, { sameStep: !generatedTour });
@@ -303,7 +309,8 @@ export function createContentFlow({
       settleRecord(summary, 'on_target', measured);
       return commit(attempt, plan);
     }
-    keepBest(plan, summary, measured, run.generation.tourPage && { tourPage: run.generation.tourPage });
+    const { tourPage, tourColorFixes } = run.generation;
+    keepBest(plan, summary, measured, tourPage && { tourPage, ...(tourColorFixes && { tourColorFixes }) });
     if (canRepairDuration()) return repair('measured', speech, measured.outroSeconds);
     return finishWithBest(attempt, feedbackFor('measured', plan, speech, measured.outroSeconds));
   }

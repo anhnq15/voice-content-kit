@@ -224,7 +224,37 @@
           "maxItems": 7,
           "items": { "$ref": "#/definitions/hex" }
         },
-        "presenter": { "$ref": "#/definitions/hex" }
+        "presenter": { "$ref": "#/definitions/hex" },
+        "tour": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/definitions/hex" }
+            },
+            "ink": { "$ref": "#/definitions/hex" },
+            "dim": { "$ref": "#/definitions/hex" },
+            "accentText": { "$ref": "#/definitions/hex" },
+            "accent2Text": { "$ref": "#/definitions/hex" },
+            "panel": { "$ref": "#/definitions/color" },
+            "panelEdge": { "$ref": "#/definitions/color" },
+            "tile": { "$ref": "#/definitions/color" },
+            "tileEdge": { "$ref": "#/definitions/color" },
+            "focus": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/definitions/hex" }
+            },
+            "star": { "$ref": "#/definitions/hex" },
+            "pulse": { "$ref": "#/definitions/hex" },
+            "vignette": { "type": "number", "minimum": 0, "maximum": 1 },
+            "shutter": { "$ref": "#/definitions/hex" }
+          }
+        }
       }
     }
   },

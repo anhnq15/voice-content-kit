@@ -6,14 +6,22 @@ import { contrastProblems, DEFAULT_STYLE_ID, expandVisualStyle, opaque } from '.
 import { validate } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { atomicWrite, readBounded, sha256 } from './files.mjs';
+import { stylePromptMarkers } from './media/tour-style-prompt.mjs';
 import { fontProblems } from './style-fonts.mjs';
 
 export const builtInStyles = fileURLToPath(new URL('../../runtime/styles/', import.meta.url));
 const STYLE_ID = /^(?!auto$)[a-z][a-z0-9-]{1,39}$/u;
 const MAX_BYTES = 64_000;
 
-/** How a template uses a style: 'slide', or null when it draws its own look and ignores the setting. */
-export function templateStyleSurface({ renderer, slideStyle }) {
+/**
+ * How a template uses a style: 'slide', 'tour', or null when it draws its own look and ignores the setting.
+ * A generated Tour uses one when its page prompt leaves the background and the palette to the style.
+ */
+export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePrompt) {
+  if (tourTheme && pagePrompt) {
+    const markers = stylePromptMarkers(pagePrompt);
+    if (markers.has('pageBackground') && markers.has('palette')) return 'tour';
+  }
   return renderer?.composition === 'editorial-slides' && slideStyle !== 'mixed-a' ? 'slide' : null;
 }
 
@@ -76,14 +84,31 @@ export async function listVisualStyles({ stylesDir = builtInStyles } = {}) {
   }));
 }
 
+/** Tours of the kit that ignored styles before their page prompts had markers. */
+const STYLED_TOURS = new Set(['html-tour-generated', 'repo-tour']);
+
+/** The page of a generated Tour was written and cleaned for one style, so a render cannot change it. */
+function assertTourStyle({ styleId, styleIgnored }, { id, surface }, requested) {
+  const pinned = styleId ?? DEFAULT_STYLE_ID;
+  // A page prompt without markers ignores styles. Only a kit Tour that already ignored one refuses another.
+  if (surface === null && !(styleIgnored && styleIgnored !== requested && STYLED_TOURS.has(id))) return;
+  if (requested === pinned) return;
+  throw new CliError('visual_style_conflict', `The page of this Tour was written for the visual style ${pinned}. Start a new run to use ${requested}`, {
+    exitCode: 3, retryable: false, details: { pinned, requested },
+  });
+}
+
 /**
  * The style a command asks for, or undefined without the setting. An unknown ID is refused, also for a
  * template that ignores styles. `pinned` is `run.generation` of an existing run: its own ID keeps the
  * pinned copy, which a later kit may have edited or removed.
  */
-export async function requestedStyle(manifest, styleId, { stylesDir, pinned } = {}) {
+export async function requestedStyle({ manifest, pagePrompt }, styleId, { stylesDir, pinned } = {}) {
   if (styleId === undefined || (pinned?.styleHash && pinned.styleId === styleId)) return undefined;
-  return { ...await loadVisualStyle(styleId, { stylesDir }), applied: templateStyleSurface(manifest) !== null };
+  const style = await loadVisualStyle(styleId, { stylesDir });
+  const surface = templateStyleSurface(manifest, pagePrompt);
+  if (pinned?.tourPage) assertTourStyle(pinned, { id: manifest.id, surface }, styleId);
+  return { ...style, applied: surface !== null };
 }
 
 const pinnedName = (hash) => `style-${hash}.json`;

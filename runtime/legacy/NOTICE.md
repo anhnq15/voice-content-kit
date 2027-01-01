@@ -63,6 +63,9 @@ Changes from the legacy files:
   These files read the theme: `NarrationCaption.tsx`, all files of `shared/`, `HtmlTour/RepoLabelOverlay.tsx`,
   `slide/index.tsx`, `slide/AmbientBackground.tsx`, `slide/templates/*`, and the files of `slide/slides/`
   except `EditorialScenes.tsx`, `PaperEvidence.tsx`, `PaperScenes.tsx`, `Stickman.tsx` and `Terminal.tsx`.
+  The Tour overlays `HtmlTour/CameraStage.tsx`, `CursorOverlay.tsx`, `AnnotationInk.tsx` and `RepoLabelOverlay.tsx`
+  read the tokens with `useVisualStyle()`; the CSS that `CameraStage.tsx` injects is a function of them and
+  gives the legacy text for `classic`.
   Text on the accent uses `onAccent`, and the heading over a photo in `ImageSlide.tsx` is always white.
 - `SlideTemplate` lost the fields `titleStyle`, `bodyStyle`, `accent` and `accentRgb`, which nothing read.
 - A run with `--brand-profile` or `--outro` passes its resolved brand. `EndCardCTA`

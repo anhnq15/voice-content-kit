@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Trang có màu viết cứng</title>
+  <style>
+    :root { --brand: #ff8800; }
+    html, body { margin: 0; background: radial-gradient(ellipse at top, #1C1917 0%, #0B0F1A 60%); }
+    section { background-color: var(--ds-panel); }
+    .note { color: #cbd5e1; border-radius: 12px; padding: 24px; }
+    .box { border: 2px solid rgba(255, 255, 255, 0.2); background: hsl(220 30% 12%); box-shadow: 0 0 40px orange; }
+    .ours { color: var(--ds-accent); border-color: currentColor; }
+  </style>
+</head>
+<body class="bg-black text-gray-200 antialiased m-0">
+  <main id="all-scenes" class="flex flex-col items-start gap-0 mx-auto">
+    <article class="scene flex flex-col gap-0" id="scene-intro">
+      <section id="tile-1" data-scene="intro" class="aspect-[9/16] w-[1080px] rounded-none bg-orange-500/[0.08] border border-orange-500/20 flex flex-col justify-center items-start gap-8 px-16 pt-16 pb-96">
+        <svg viewBox="0 0 24 24" width="96" height="96" fill="#ffffff"><path d="M12 1C5 1 1 6 1 12z" stroke="white" fill="none"></path></svg>
+        <span class="ds-eyebrow text-3xl text-amber-400">Mở đầu</span>
+        <h1 id="title" class="ds-title text-white text-8xl">Một trang có màu riêng</h1>
+        <div id="white" class="text-4xl text-white">Chữ trắng trên nền tối</div>
+        <div id="inline" class="text-4xl" style="color:#bfe9e1;letter-spacing:0.01em">Màu viết trong thuộc tính</div>
+      </section>
+      <section id="tile-2" data-scene="intro" class="aspect-[9/16] w-[1080px] rounded-none bg-white/[0.04] border border-white/10 flex flex-col justify-center items-start gap-8 px-16 pt-16 pb-96">
+        <h2 class="text-7xl text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-600">Chữ chuyển màu</h2>
+        <div class="text-4xl text-slate-500">Chữ phụ màu xám</div>
+        <div class="text-4xl text-emerald-400">Kết quả tốt</div>
+        <div class="text-4xl text-rose-400">Kết quả xấu</div>
+        <div class="text-4xl text-sky-300 shadow-lg shadow-sky-500/50 hover:text-red-400">Chữ xanh</div>
+        <div class="note text-4xl">Ghi chú có lớp riêng</div>
+        <div class="box ours text-4xl">Khung có lớp riêng</div>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

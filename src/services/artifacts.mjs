@@ -6,6 +6,7 @@ import { scriptFor } from './generation.mjs';
 import { resolveTemplate, selectPresentation } from './template.mjs';
 import { atomicWrite, json, readBounded, sha256 } from './files.mjs';
 import { attachGeneratedTour } from './media/generated-tour.mjs';
+import { styleTourCss } from './media/tour-design.mjs';
 import { withRunLock } from './lock.mjs';
 import { readPinnedStyle } from './visual-styles.mjs';
 
@@ -112,10 +113,10 @@ export function createArtifactService(root, { stylesDir } = {}) {
       if (run.state === 'cleaned' && error.code === 'visual_style_missing') return null;
       throw error;
     });
-    return { ...await contentSnapshots(run), visualStyle };
+    return { ...await contentSnapshots(run, visualStyle?.tokens), visualStyle };
   }
 
-  async function contentSnapshots(run) {
+  async function contentSnapshots(run, tokens) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
     const pack = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });
@@ -127,7 +128,11 @@ export function createArtifactService(root, { stylesDir } = {}) {
     if (template.frameAi) return { source, template: await attachFramePages(run, template, framePages ?? {}) };
     if (framePages) throw new Error('Run generated Frame pages need a frame-ai template snapshot');
     const page = run.generation.tourPage;
-    if (!page) return { source, template };
+    if (!page) {
+      // A font that cannot be read stops the run here, before the AI writes a page for it.
+      if (template.manifest.tourTheme && tokens) await styleTourCss(tokens);
+      return { source, template };
+    }
     const attempt = run.attempts.find(({ id, code, state }) =>
       id === page.attemptId && code === 'tour_page_completed' && state === 'completed');
     if (!template.manifest.tourTheme || !attempt || typeof page.html !== 'string' || sha256(page.html) !== page.sha256) {
@@ -138,6 +143,7 @@ export function createArtifactService(root, { stylesDir } = {}) {
       template: await attachGeneratedTour(template, page.html, {
         theme: run.generation.tourTheme,
         contentMode: run.generation.contentMode ?? 'short',
+        tokens,
       }),
     };
   }

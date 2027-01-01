@@ -7,6 +7,8 @@ import {
 } from "remotion";
 import type { HtmlTourConfig } from "../schema.tour";
 import type { SlideWindow } from "../slide/timing";
+import { useVisualStyle } from "../slide/visual-style";
+import { alpha } from "../../visual-style.mjs";
 
 // ────────────────────────────────────────────────────────────────────
 // AnnotationInk — a hand-drawn SVG mark (circle or arrow) drawn over
@@ -21,10 +23,10 @@ import type { SlideWindow } from "../slide/timing";
 // + translate, exactly the same transform CameraStage uses to
 // position the iframe.
 //
-// Ink colour is amber so it reads against most page palettes.
+// Ink colour is `mark` of the visual style: amber in `classic`, which reads
+// against most page palettes.
 // ────────────────────────────────────────────────────────────────────
 
-const INK_COLOR = "#FBBF24"; // amber, reads against light + dark pages
 const INK_WIDTH = 6;
 
 type Annotation = NonNullable<HtmlTourConfig["segments"][number]["annotation"]>;
@@ -112,6 +114,9 @@ const AnnotationGlyph: React.FC<{
   height: number;
   progress: number;
 }> = ({ kind, x, y, width, height, progress }) => {
+  const { tokens, lit } = useVisualStyle();
+  const ink = tokens.overrides.mark;
+  const glow = `drop-shadow(0 0 12px ${lit(alpha(ink, 0.75))})`;
   if (kind === "circle") {
     const rx = width / 2;
     const ry = height / 2;
@@ -133,14 +138,14 @@ const AnnotationGlyph: React.FC<{
       >
         <path
           d={path}
-          stroke={INK_COLOR}
+          stroke={ink}
           strokeWidth={INK_WIDTH}
           fill="none"
           strokeLinecap="round"
           strokeDasharray={perim}
           strokeDashoffset={perim * (1 - progress)}
           style={{
-            filter: "drop-shadow(0 0 12px rgba(251, 191, 36, 0.75))",
+            filter: glow,
           }}
         />
       </svg>
@@ -180,20 +185,20 @@ const AnnotationGlyph: React.FC<{
     >
       <path
         d={path}
-        stroke={INK_COLOR}
+        stroke={ink}
         strokeWidth={INK_WIDTH}
         fill="none"
         strokeLinecap="round"
         strokeDasharray={chord}
         strokeDashoffset={chord * (1 - progress)}
         style={{
-          filter: "drop-shadow(0 0 12px rgba(251, 191, 36, 0.75))",
+          filter: glow,
         }}
       />
       {progress > 0.85 ? (
         <g
           opacity={(progress - 0.85) / 0.15}
-          stroke={INK_COLOR}
+          stroke={ink}
           strokeWidth={INK_WIDTH}
           strokeLinecap="round"
           fill="none"

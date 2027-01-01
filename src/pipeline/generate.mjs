@@ -9,7 +9,7 @@ import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/fi
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { canPurgeContent } from '../services/artifacts.mjs';
-import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage, tourPageRecord } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
 import {
@@ -248,7 +248,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
       await update('dispatch_unknown', run.attempts.at(-1), { code: 'interrupted' });
     }
 
-    const { source: snapshot, template } = await artifacts.snapshots(run);
+    const { source: snapshot, template, visualStyle } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
     // frame-ai: plan, story review, one HTML page per frame, then batched UI review that commits the plan.
@@ -366,14 +366,15 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
       if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan, canRepairMore);
       let plan;
       let count;
-      let html;
+      let tourPage;
       try {
         if (tourPagePhase) {
-          html = await decodeTourPage(text, template, {
+          tourPage = await decodeTourPage(text, template, {
             theme: run.generation.tourTheme,
             contentMode,
             repo: snapshot.provenance?.repo,
             audit: await pageAudit(),
+            style: visualStyle?.tokens,
           });
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
@@ -406,7 +407,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
       }
       if (tourPagePhase) {
         signal?.throwIfAborted();
-        run.generation = { ...run.generation, tourPage: { html, sha256: sha256(html), attemptId: attempt.id } };
+        run.generation = { ...run.generation, ...tourPageRecord(tourPage, attempt) };
         Object.assign(attempt, { state: 'completed', code: 'tour_page_completed' });
         await update('prepared');
         return { committed: true, run };
@@ -567,7 +568,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     };
     const contentFlow = followsContent && ['plan', 'story', undefined].includes(frameStep?.kind) ? createContentFlow({
       run, artifacts, template, snapshot, signal, editorial, series: isSeriesEpisode ? seriesCtx : null, tempo, repairRounds,
-      frameStep, tourPagePhase, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
+      frameStep, tourPagePhase, visualStyle, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
       estimateOutro: await estimateOutro(),
       measure: (plan) => measureTrendingVideo(run, artifacts, config, template, plan, signal),
     }) : null;
@@ -1239,6 +1240,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
             tempo,
             seriesGuidance: tourSeriesGuidance,
             guidance: ruleGuidance,
+            style: visualStyle?.tokens,
           })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
         const { prompt, window: _window, sections: _sections, ...plainSize } = assembled;
@@ -1569,7 +1571,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     // An unknown style is refused before the source is fetched. A draft made from a run brings that run's style.
-    const visualStyle = options.visualStyle ?? await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
+    const visualStyle = options.visualStyle ?? await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
@@ -1806,7 +1808,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
         if (!options.voiceOnly) assertPinnedBrand(run.generation.brand, await requestedBrand(config, options));
         // Without the setting the run keeps its style; preparing a voice ignores it.
         const visualStyle = options.voiceOnly ? undefined
-          : await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
+          : await requestedStyle(template, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
         const media = await preflight(config, template, {
           ...options,
           brand: run.generation.brand,
@@ -1884,7 +1886,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     if (styleId === undefined) return;
     const run = runId && await artifacts.load(runId);
     const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
-    await requestedStyle(template.manifest, styleId, { stylesDir, pinned: run?.generation });
+    await requestedStyle(template, styleId, { stylesDir, pinned: run?.generation });
   }
 
   /** Read and check the brand of a command before its request ID is reserved. With `runId` it must be the run's own. */
@@ -1897,7 +1899,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
-    const visualStyle = await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
+    const visualStyle = await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
     const imported = template.frameAi && Array.isArray(input?.frames) ? await importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };

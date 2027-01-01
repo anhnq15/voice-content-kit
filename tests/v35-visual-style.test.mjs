@@ -330,9 +330,11 @@ function textContrast({ colors, layers }) {
 // ------------------------------------------------------------ comparison ----
 
 test('V35-A: the 11 clips use valid plans', async () => {
-  assert.deepEqual(Object.keys(clips.clips), ['slide-a', 'slide-b', 'slide-c', 'slide-repo', 'slide-stat', 'slide-terminal', 'slide-flow',
+  // V36-B checks the paper clips.
+  const own = Object.entries(clips.clips).filter(([name]) => !name.startsWith('paper-'));
+  assert.deepEqual(own.map(([name]) => name), ['slide-a', 'slide-b', 'slide-c', 'slide-repo', 'slide-stat', 'slide-terminal', 'slide-flow',
     'tour-repo', 'tour-stat', 'tour-terminal', 'frame-intro']);
-  for (const [name, { kind, template }] of Object.entries(clips.clips)) {
+  for (const [name, { kind, template }] of own) {
     if (kind === 'slide') assert.ok(validateTemplatePlan(await resolveTemplate(join(templatesDir, template)), clipPlan(name), name));
   }
 });

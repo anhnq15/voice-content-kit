@@ -42,7 +42,7 @@ export class ImportError extends Error {
   }
 }
 
-const exists = (path) => lstat(path).then(() => true, (error) => { if (error.code === 'ENOENT') return false; throw error; });
+const exists = (path) => lstat(path).then(() => true, (error) => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false; throw error; });
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
 
 /** The absolute path, when no folder above it is a Git work tree. Links in the part that exists are followed. */

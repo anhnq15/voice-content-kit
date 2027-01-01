@@ -22,14 +22,25 @@ const spaced = (text) => ` ${(text.normalize('NFC').match(WORD) ?? []).join(' ')
 /** Lower-case words; diacritics are kept so "mã" never matches "ma". */
 const words = (text) => spaced(text).toLowerCase();
 
-/** A test for "this text holds the keyword as whole words". */
-function mentions(keyword) {
-  const read = ACRONYM.test(keyword.normalize('NFC').trim()) ? spaced : words;
+/**
+ * A test for "this text holds the keyword as whole words". With `names`, a single word that starts with a capital
+ * letter matches only a word that does too, so the company "Sift" is not the verb "sift"; the other letters ignore
+ * case, so "NVIDIA" is "Nvidia". Acronyms of 2 or 3 letters keep their own stricter rule.
+ */
+function mentions(keyword, { names = false } = {}) {
+  const acronym = ACRONYM.test(keyword.normalize('NFC').trim());
+  const read = acronym ? spaced : words;
   const needle = read(keyword);
+  if (names && !acronym && /^ \p{Lu}\S* $/u.test(spaced(keyword))) {
+    return (text) => spaced(text).split(' ').some((word) => /^\p{Lu}/u.test(word) && word.toLowerCase() === needle.trim());
+  }
   return (text) => needle.trim() !== '' && read(text).includes(needle);
 }
 
-/** Whether an override item points at this topic: by key, or by keyword inside its group. */
+/**
+ * Whether an override item points at this topic: by key, or by keyword inside its group. An operator types a keyword in
+ * any case, so the rule for names does not apply here.
+ */
 export function matches(item, group, topic) {
   if (item.topicKey) return topic.topicKey === item.topicKey;
   return group === item.topicGroup && [topic.label, ...topic.keywords].some(mentions(item.keyword));
@@ -41,7 +52,7 @@ export function matches(item, group, topic) {
  */
 export function scoreItem({ title, summary }, report, overrides) {
   const texts = [title ?? '', summary ?? ''];
-  const found = (keyword) => texts.some(mentions(keyword));
+  const found = (keyword) => texts.some(mentions(keyword, { names: true }));
   const rule = (action, group, topic) => overrides.items.some((item) => item.action === action && matches(item, group, topic));
   const hits = report.groups.flatMap(({ topicGroup, topics }) => topics.map((topic) => ({ topicGroup, topic })))
     .filter(({ topicGroup, topic }) => !(overrides && rule('block', topicGroup, topic)))

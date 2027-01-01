@@ -178,7 +178,7 @@ contentkit collect --config ./contentkit.yaml --collector trend-topic \
   --workflow-scope studio-source-only --duration-policy content --json
 ```
 
-Name a topic such as `ai/open-model`, or use `auto`. With `auto`, pinned topics come first, then the higher score. The first topic with enough readable links is returned.
+Name a topic such as `ai/open-model`, or use `auto`. With `auto`, pinned topics come first, then the higher score. The first topic with enough readable links is returned. `--topic-group security,ai,tech` ranks several groups together by score; without the flag, all groups count.
 
 - **Links.** Video sites, social networks, and pages with exploits are skipped. A link that cannot be read only drops itself. `provenance.links` shows which links were used and why the others were not. A topic needs at least 2 articles from 2 hosts.
 - **`--only-new`.** A topic that got a video in this scope in the last 30 days is skipped. `--recent-days` takes 0 to 90, and 0 turns the rule off.

@@ -4,14 +4,15 @@ import { CliError } from '../cli-v1.mjs';
 import { formatDigest } from '../digest.mjs';
 import { normalizeWorkflowScope } from '../history-store.mjs';
 import { canonicalizeUrl } from '../source.mjs';
+import { parseTopicGroups, TOPIC_GROUPS } from '../trends/channel.mjs';
 import { isStale, loadTrend, trendProvenance } from '../trends/scoring.mjs';
 import { buildExcerpt, makeSnapshot, resolveReferenceClock, safeCanonicalItemUrl } from './common.mjs';
 import { cveDigestItem, cveUrl, extractCveIds, isExploitUrl, mergeCveEntries, parseNvdEntries, reviewCve, sanitizeDefensiveText } from './cve.mjs';
 import { readNvd } from './nvd.mjs';
 
 export const TREND_TOPIC_KEY_PREFIX = 'trend-topic:';
-/** Both as in trend-report.v1.schema.json. */
-export const TOPIC_GROUPS = Object.freeze(['tech', 'ai', 'chips', 'security', 'github', 'science', 'life']);
+export { TOPIC_GROUPS };
+/** As in trend-report.v1.schema.json. */
 const TOPIC_KEY = new RegExp(`^(?:${TOPIC_GROUPS.join('|')})/[a-z0-9-]+$`, 'u');
 const MAX_TOPIC_KEY_CHARS = 128;
 const MAX_EXCLUDED = 50;
@@ -24,6 +25,7 @@ const MAX_RECENT_DAYS = 90;
 const MAX_ARTICLES = 6;
 const MAX_LINKS_PER_HOST = 2;
 const MAX_TOPICS_READ = 5;
+const MAX_TOPICS_READ_GROUPS = 10; // with several groups named, which share one ranking
 const MIN_ARTICLE_CHARS = 400;
 const READING_MS = 180_000; // for all topics, waits included
 const DAY_MS = 86_400_000;
@@ -66,9 +68,7 @@ export function normalizeTrendTopicInput(input) {
   if (!auto && (topicGroup !== undefined || excludeTopics !== undefined)) {
     throw invalid('--topic-group and --exclude-topics require --trend-topic auto');
   }
-  if (topicGroup !== undefined && !TOPIC_GROUPS.includes(topicGroup)) {
-    throw invalid(`--topic-group must be one of: ${TOPIC_GROUPS.join(', ')}`);
-  }
+  const topicGroups = topicGroup === undefined ? undefined : parseTopicGroups(topicGroup);
   if (input.recentDays !== undefined && !input.onlyNew) throw invalid('--recent-days requires --only-new');
   const clock = resolveReferenceClock(input);
   return {
@@ -76,7 +76,8 @@ export function normalizeTrendTopicInput(input) {
     collector: 'trend-topic',
     trendTopic,
     trendReport: input.trendReport ?? 'latest',
-    ...(topicGroup !== undefined && { topicGroup }),
+    // One group keeps the payload it always had, so a request ID from before still matches.
+    ...(topicGroups && { topicGroup: topicGroups.join(',') }),
     ...(excludeTopics !== undefined && { excludeTopics: parseExcluded(excludeTopics) }),
     ...(clock.explicit && { referenceTimeUtc: clock.iso }),
     ...(input.onlyNew && {
@@ -332,10 +333,12 @@ export async function collectTrendTopic(rawInput, ctx) {
   }
 
   const excluded = new Set(input.excludeTopics);
+  const maxRead = input.topicGroup?.includes(',') ? MAX_TOPICS_READ_GROUPS : MAX_TOPICS_READ;
+  const groups = new Set(input.topicGroup?.split(',') ?? TOPIC_GROUPS);
   /** Reasons of the topics that had enough links and were passed over. */
   const passedOver = new Set();
   let topicsRead = 0;
-  for (const entry of topics.filter(({ topicGroup }) => !input.topicGroup || topicGroup === input.topicGroup).sort(compareTopics)) {
+  for (const entry of topics.filter(({ topicGroup }) => groups.has(topicGroup)).sort(compareTopics)) {
     const enoughLinks = entry.usable.length >= MIN_ARTICLES;
     const reason = excluded.has(entry.topic.topicKey) ? 'excluded' : isUsed(entry) ? 'already_used' : enoughLinks ? null : 'insufficient_links';
     if (reason) {
@@ -343,7 +346,7 @@ export async function collectTrendTopic(rawInput, ctx) {
       if (enoughLinks) passedOver.add(reason);
       continue;
     }
-    if (topicsRead === MAX_TOPICS_READ || reading.signal.aborted) break;
+    if (topicsRead === maxRead || reading.signal.aborted) break;
     topicsRead += 1;
     const snapshot = await collectTopic(entry);
     ctx.check?.(snapshot);

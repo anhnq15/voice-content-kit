@@ -23,7 +23,7 @@ contentkit trends collect --config ./research.yaml --trends-config ./trends.json
    When `data.warnings` has a `youtube_*` code, check the key with `contentkit trends check-signal --config ./research.yaml --source youtube-search --json`. Fix the cause, then collect again with a new `--request-id`. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
    When `data.warnings` has a `dataforseo_*` code, read the [warning table](../02-architecture/03-data-flow.md#collect-trend-signals). To add the paid source, set the two credential variables and put `dataforseo` in the adapter list of `--trends-config`.
 
-   After updating the kit to a version with `dataforseo`, every user must run `contentkit trends install-skill` again, also users who do not enable the source: the files of the `trend-research` skill changed, and `trends analyze --research-workspace` returns `trend_research_workspace_not_ready` until they do.
+   Run `contentkit trends install-skill` again after every update of the kit that changes the `trend-research` skill. Until then, `trends analyze --research-workspace` returns `trend_research_workspace_not_ready` and calls no AI. `contentkit trends check-skill` shows whether the copies are current.
 
 2. Analyze that bundle.
 
@@ -31,6 +31,8 @@ contentkit trends collect --config ./research.yaml --trends-config ./trends.json
 contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
   --previous-report latest --research-workspace ./trend-research --json --request-id analyze-2026-12-26
 ```
+
+`--topic-group security,ai,tech,chips,github` names the groups of the channel, and `--audience="TEXT"` describes its viewers in at most 300 characters. The agent keeps only topics of these groups and scores Content fit for these viewers. The kit then removes topics of other groups from the answer, except pinned ones, and adds them to `droppedOffNiche`. Without `--topic-group`, all seven groups are kept. Without `--audience`, the prompt says "Kênh tiếng Việt cho lập trình viên và người làm công nghệ" (a Vietnamese channel for programmers and people who work in technology).
 
 `--research-workspace` checks the evidence bundle and the skill in the workspace before calling the Gateway. Optional flags `--research-mode <preferred|required|evidence_only>` and `--timeout-seconds <120..1800>` override the config defaults for a single run (`evidence_only` skips web search and calls the Gateway in `read_only` mode without a downgrade warning). To check whether the installed skill copies match the current kit before running, use `contentkit trends check-skill --workspace ./trend-research --json`. The command can wait up to `--timeout-seconds` (or the profile's `timeoutSeconds`).
 

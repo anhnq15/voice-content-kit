@@ -7,6 +7,7 @@ import { CliError, generateRequestId } from '../services/cli-v1.mjs';
 import { guidanceText, selectGuidance, TOPIC_STAGES } from '../services/guidance.mjs';
 import { json, sha256 } from '../services/files.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
+import { parseAudience, parseTopicGroups } from '../services/trends/channel.mjs';
 import { readEvidence } from '../services/trends/evidence-store.mjs';
 import { readInput } from '../services/trends/input.mjs';
 import { buildPrompt, outputSchema } from '../services/trends/prompt.mjs';
@@ -205,9 +206,17 @@ function assertPinsFit(items, previous) {
   }
 }
 
-/** Block, pin and confidence rules. A block wins over a pin. */
-function applyRules(report, items, previous) {
+/** Block, pin, channel group and confidence rules. A block wins over a pin; a pin stays whatever its group is. */
+function applyRules(report, items, previous, topicGroups) {
   const pins = items.filter((item) => item.action === 'pin');
+  if (topicGroups) {
+    for (const group of report.groups.filter((item) => !topicGroups.includes(item.topicGroup))) {
+      const kept = group.topics.filter((topic) => pins.some((item) => matches(item, group.topicGroup, topic)));
+      report.droppedOffNiche += group.topics.length - kept.length;
+      group.topics = kept;
+    }
+    report.groups = report.groups.filter((group) => group.topics.length || topicGroups.includes(group.topicGroup));
+  }
   for (const group of report.groups) {
     group.topics = group.topics.filter((topic) => !blockedBy(items, group.topicGroup, topic));
     for (const topic of group.topics) {
@@ -276,6 +285,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
   if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 120 || timeoutSeconds > 1800)) {
     throw new CliError('invalid_arguments', '--timeout-seconds must be an integer between 120 and 1800', { exitCode: 2 });
   }
+  const topicGroups = options.topicGroup === undefined ? undefined : parseTopicGroups(options.topicGroup);
+  const audience = options.audience === undefined ? undefined : parseAudience(options.audience);
   const effectiveResearchMode = researchMode ?? config.trends.research;
   const guidance = options.guidance ? guidanceText(options.guidance.byStage, TOPIC_STAGES) : '';
   const guidanceWarnings = options.guidance && selectGuidance(options.guidance.byStage, TOPIC_STAGES).truncated
@@ -295,6 +306,8 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       ...(aiAccountPolicy && { aiAccountPolicy }),
       ...(researchMode !== undefined && { researchMode }),
       ...(timeoutSeconds !== undefined && { timeoutSeconds }),
+      ...(topicGroups && { topicGroups }),
+      ...(audience && { audience }),
     },
     correlationId,
     signal,
@@ -370,7 +383,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       const text = await dispatch(gateway, {
         profile, token, signal, attemptId, policy, reconcile, allowlist, recovery,
         correlationId: HEADER_ID.test(correlationId ?? '') ? correlationId : undefined,
-        prompt: buildPrompt({ evidenceId, research: policy === 'research', items, previous, guidance }),
+        prompt: buildPrompt({ evidenceId, research: policy === 'research', items, previous, guidance, topicGroups, audience }),
         outputSchema: outputSchema(),
       });
       const now = options.now ?? new Date();
@@ -387,7 +400,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
             ...(policy === 'read_only' && effectiveResearchMode !== 'evidence_only' ? [{ code: DOWNGRADED }] : []),
             ...guidanceWarnings,
           ],
-        }), items, previous);
+        }), items, previous, topicGroups);
       } catch (error) {
         if (error instanceof CliError) throw error;
         throw reportInvalid(error);

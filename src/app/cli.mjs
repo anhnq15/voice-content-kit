@@ -65,14 +65,15 @@ const help = `contentkit <command>
           [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH] [--duration-policy fixed|content]
           [--json] [--request-id ID] [--correlation-id ID]
   collect --collector trend-topic --trend-topic KEY|auto [--config PATH] [--trend-report ID|latest]
-          [--topic-group GROUP] [--exclude-topics KEY[,KEY...]] [--duration-policy fixed|content] [--now ISO]
+          [--topic-group GROUP[,GROUP...]] [--exclude-topics KEY[,KEY...]] [--duration-policy fixed|content] [--now ISO]
           [--only-new --template ID --workflow-scope SCOPE [--recent-days N]]
           [--json] [--request-id ID] [--correlation-id ID]
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
   trends check-signal --source youtube-search [--config PATH] [--json] [--request-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
-          [--ai-account-policy JSON] [--research-workspace PATH] [--guidance PATH] [--json] [--request-id ID] [--correlation-id ID]
+          [--ai-account-policy JSON] [--research-workspace PATH] [--guidance PATH]
+          [--topic-group GROUP[,GROUP...]] [--audience TEXT] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
@@ -498,7 +499,7 @@ async function main([command, ...args], ctx) {
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
         'research-workspace': string, 'research-mode': string, 'timeout-seconds': string, guidance: string,
-        ...v1TrackedOptions,
+        'topic-group': string, audience: string, ...v1TrackedOptions,
       },
       show: { id: string, latest: boolean, ...v1CommonOptions },
       list: { limit: string, ...v1CommonOptions },
@@ -553,6 +554,8 @@ async function main([command, ...args], ctx) {
         researchWorkspace: values['research-workspace'],
         researchMode: values['research-mode'],
         timeoutSeconds,
+        topicGroup: values['topic-group'],
+        audience: values.audience,
         aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
         guidance: values.guidance === undefined ? undefined : await loadGuidance(resolve(values.guidance)),
       });
@@ -768,6 +771,7 @@ async function main([command, ...args], ctx) {
     supportsGithubCompare: true,
     supportsRepoHowto: true,
     supportsTrendTopicSeries: true,
+    supportsTrendTopicGroups: true,
     supportsOverlayLayout: true,
     supportsBrandProfile: true,
     supportsVisualStyles: true,

@@ -7,13 +7,17 @@ import { mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { load } from 'cheerio';
 import ipaddr from 'ipaddr.js';
-import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
+import { ERROR_BODY_LIMIT, deadline, readCapped, readResponse, systemClock, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
+import { MIN_POINTS } from './content-duration.mjs';
+import { contentProfile } from './content-profile.mjs';
+import { contentSourceType, countContentUnits } from './content-units.mjs';
 import { chromiumError, readInChromium } from './chromium-reader.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
 import { matchRssItem, parseFeedXml } from './rss.mjs';
 import { runNewsCollector } from './collectors/news-collectors.mjs';
+import { collectGitHubCompare } from './collectors/github-compare.mjs';
 import { collectGitHubTrending } from './collectors/github-trending.mjs';
 
 const INPUT_LIMIT = 240_000;
@@ -193,18 +197,27 @@ function createChromiumResourceLoader(page, { settings, lookupFn, request, budge
   };
 }
 
-async function readPage(input, { lookupFn, request, signal, budget, maxRedirects = 4 }) {
+async function readPage(input, { lookupFn, request, signal, budget, maxRedirects = 4, errorBody = false }) {
   let current = input;
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     const { url, address } = await publicAddress(current, lookupFn, signal);
     const response = await request(url, address, signal);
     try {
       const status = response.statusCode;
-      if (REDIRECTS.has(status) && response.headers.location) {
+      // With `errorBody`, a redirect over the limit is an answer like any other non-2xx one.
+      if (REDIRECTS.has(status) && response.headers.location && !(errorBody && redirects === maxRedirects)) {
         current = new URL(response.headers.location, url).href;
         continue;
       }
       if (status < 200 || status >= 300) {
+        if (errorBody) {
+          return {
+            finalUrl: url.href,
+            type: (response.headers['content-type'] ?? '').split(';')[0].toLowerCase(),
+            status,
+            body: await readCapped(response, ERROR_BODY_LIMIT),
+          };
+        }
         const error = new Error(`Source HTTP ${status}`);
         error.statusCode = status;
         throw error;
@@ -226,11 +239,18 @@ async function readPage(input, { lookupFn, request, signal, budget, maxRedirects
   throw new Error('Source exceeds four redirects');
 }
 
-/** `fetch`-shaped view of the public page reader, for callers that only need the body. */
+/**
+ * `fetch`-shaped view of the public page reader, for callers that only need the body.
+ * Per call, `errorBody: true` resolves a non-2xx answer with its status and capped body instead of rejecting.
+ */
 export function createPublicFetch({ lookupFn = lookup, request = pinnedRequest, timeoutMs = 15_000 } = {}) {
-  return async (input, { signal } = {}) => {
-    const page = await readPage(input, { lookupFn, request, signal: deadline(signal, timeoutMs) });
-    const response = new Response(page.body, { headers: { 'content-type': page.type || 'text/plain' } });
+  return async (input, { signal, maxRedirects = 4, errorBody = false } = {}) => {
+    const page = await readPage(input, {
+      lookupFn, request, signal: deadline(signal, timeoutMs), maxRedirects, errorBody,
+    });
+    const status = page.status ?? 200;
+    // 304 is the only non-2xx status that must not have a body.
+    const response = new Response(status === 304 ? null : page.body, { status, headers: { 'content-type': page.type || 'text/plain' } });
     Object.defineProperty(response, 'url', { value: page.finalUrl });
     return response;
   };
@@ -403,6 +423,8 @@ async function writeVerifiedSnapshot(snapshotsDir, snapshot) {
   if (snapshot.sha256 !== expectedHash || snapshot.sourceHash !== expectedHash) {
     throw new Error('Snapshot hash verification failed before write');
   }
+  // Outside provenance, so it never enters a prompt. The caller formats this same object as its result item.
+  snapshot.profile = contentProfile(snapshot);
   await mkdir(snapshotsDir, { recursive: true, mode: 0o700 });
   const finalPath = join(snapshotsDir, `${snapshot.snapshotId}.json`);
   const tempPath = join(snapshotsDir, `.${snapshot.snapshotId}.${randomUUID()}.tmp`);
@@ -483,10 +505,25 @@ export function formatSnapshotItem(snapshot) {
     sourceHash: snapshot.sourceHash ?? snapshot.sha256,
     textBytes: snapshot.textBytes ?? Buffer.byteLength(snapshot.text ?? '', 'utf8'),
     state: snapshot.state ?? 'ready',
+    ...(snapshot.contentUnits !== undefined && { contentUnits: snapshot.contentUnits }),
+    ...(snapshot.profile !== undefined && { profile: snapshot.profile }),
     fetchedAt: snapshot.fetchedAt ?? snapshot.provenance?.fetchedAt,
     reader: snapshot.reader ?? snapshot.provenance?.reader ?? snapshot.kind,
     provenance: snapshot.provenance,
   };
+}
+
+/**
+ * `collect --duration-policy content`: note how many facts the full text holds, and hold back a source with
+ * too few for a video. An earlier reason for review stays.
+ */
+function applyContentUnits(snapshot) {
+  snapshot.contentUnits = countContentUnits({ sourceType: contentSourceType(snapshot), text: snapshot.text });
+  if (snapshot.state === 'ready' && snapshot.contentUnits !== null && snapshot.contentUnits < MIN_POINTS) {
+    snapshot.state = 'needs_review';
+    snapshot.provenance.reasonCode = 'insufficient_content';
+  }
+  return snapshot;
 }
 
 function formatRssText(item) {
@@ -505,33 +542,51 @@ function buildExcerpt(text) {
 
 export function createSourceService(config, dependencies = {}) {
   const {
-    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved,
+    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved, recentRuns,
+    clock = systemClock,
   } = dependencies;
   const snapshotsDir = join(dirname(config.paths.runsDir), 'snapshots');
   let active = 0;
   const recent = [];
+  let released = Promise.withResolvers();
 
-  async function withUrlBudget(fn) {
-    if (active >= 4) throw new Error('Source reader has four active requests');
-    const now = performance.now();
+  const windowDelay = () => {
+    const now = clock.now();
     while (recent.length && recent[0] <= now - URL_WINDOW_MS) recent.shift();
-    if (recent.length >= URL_WINDOW_REQUESTS) throw new Error('Source reader exceeded 20 URL requests per 10 seconds');
-    recent.push(now);
+    return recent.length >= URL_WINDOW_REQUESTS ? recent[0] + URL_WINDOW_MS - now : 0;
+  };
+
+  /**
+   * A collector sets `wait` and sleeps until a place is free; only `signal` can end the wait. Any other
+   * caller gets an error when the budget is used up.
+   */
+  async function withUrlBudget(fn, { wait = false, signal } = {}) {
+    for (let delay = windowDelay(); wait && (active >= 4 || delay > 0); delay = windowDelay()) {
+      signal?.throwIfAborted();
+      if (active >= 4) await (signal ? untilAborted(released.promise, signal) : released.promise);
+      else await clock.sleep(Math.ceil(delay), signal);
+    }
+    signal?.throwIfAborted();
+    if (active >= 4) throw new Error('Source reader has four active requests');
+    if (windowDelay() > 0) throw new Error('Source reader exceeded 20 URL requests per 10 seconds');
+    recent.push(clock.now());
     active++;
     try {
       return await fn();
     } finally {
       active--;
+      released.resolve();
+      released = Promise.withResolvers();
     }
   }
 
-  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true } = {}) {
+  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true, check, inBudget = withUrlBudget } = {}) {
     signal?.throwIfAborted();
     const fetchedAt = new Date().toISOString();
     const chromium = config.source?.chromium;
-    const sharedSignal = chromium?.enabled ? deadline(signal, timeoutMs) : null;
+    const sharedSignal = chromium?.enabled ? clock.deadline(signal, timeoutMs) : null;
     const budget = sharedSignal ? createReadBudget(chromium.maxBytes ?? PAGE_LIMIT) : undefined;
-    const readSignal = () => sharedSignal ?? deadline(signal, timeoutMs);
+    const readSignal = () => sharedSignal ?? clock.deadline(signal, timeoutMs);
     const { url } = await publicAddress(rawUrl, lookupFn, readSignal());
     const originalUrl = canonicalizeUrl(url);
     const attempts = [];
@@ -544,12 +599,12 @@ export function createSourceService(config, dependencies = {}) {
     let discoveredFeedUrl = null;
     let scriptPage = null;
 
-    await withUrlBudget(async () => {
+    await inBudget(async () => {
       // 1. Legacy Firecrawl priority if explicitly enabled in config.
       if (isFirecrawlEnabled(config)) {
         const token = tokenFor(config.source.firecrawl, config.env);
         try {
-          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, budget, signal: sharedSignal ?? deadline(signal, 33_000) });
+          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, budget, signal: sharedSignal ?? clock.deadline(signal, 33_000) });
           attempts.push({ reader: 'firecrawl', ok: true });
           article = fc;
           reader = 'firecrawl';
@@ -768,11 +823,12 @@ export function createSourceService(config, dependencies = {}) {
 
     signal?.throwIfAborted();
     if (!persist) return snapshot;
+    check?.(snapshot);
     await writeVerifiedSnapshot(snapshotsDir, snapshot);
     return formatSnapshotItem(snapshot);
   }
 
-  async function collectRssFeedItems(parsed, { feedUrl = null, feedFile = null, signal } = {}) {
+  async function collectRssFeedItems(parsed, { feedUrl = null, feedFile = null, signal, check } = {}) {
     const items = [];
     for (const entry of parsed.items) {
       signal?.throwIfAborted();
@@ -781,6 +837,7 @@ export function createSourceService(config, dependencies = {}) {
           url: entry.link,
           rssItem: { ...entry, ...(feedUrl ? { feedUrl } : {}), ...(feedFile ? { feedFile } : {}) },
           signal,
+          check,
         });
         items.push(collected);
       } else {
@@ -815,6 +872,7 @@ export function createSourceService(config, dependencies = {}) {
           },
           text,
         };
+        check?.(snapshot);
         await writeVerifiedSnapshot(snapshotsDir, snapshot);
         items.push(formatSnapshotItem(snapshot));
       }
@@ -823,7 +881,7 @@ export function createSourceService(config, dependencies = {}) {
   }
 
   // Read only direct HTTP content. Never launch Chromium, AI or third-party readers during preview.
-  async function previewSource(input, { signal, select = false } = {}) {
+  async function previewSource(input, { signal, select = false, check } = {}) {
     const { kind, value, limit = 10, research, sourceRef, itemId, expectedDigest } = input;
     const invalid = () => { throw new CliError('invalid_arguments', 'Invalid source preview request', { exitCode: 2 }); };
     if (!select && research && !kind && !sourceRef) {
@@ -885,6 +943,7 @@ export function createSourceService(config, dependencies = {}) {
             ...(feed && { feedUrl: page.finalUrl }), fallbackReason: null, reasonCode: null,
             citations: [{ url: finalUrl || page.finalUrl, role: article ? 'article' : 'feed', excerpt: buildExcerpt(text) }] },
         };
+        check?.(snapshot);
         await writeVerifiedSnapshot(snapshotsDir, snapshot);
         return { items: [formatSnapshotItem(snapshot)] };
       }
@@ -898,11 +957,12 @@ export function createSourceService(config, dependencies = {}) {
     }
   }
 
-  async function collect(input, { signal, onEvent } = {}) {
+  async function collect(input, { signal, onEvent, durationPolicy } = {}) {
     signal?.throwIfAborted();
+    const check = durationPolicy === 'content' ? applyContentUnits : undefined;
     onEvent?.('collect.started');
     if (input.itemId !== undefined || input.expectedDigest !== undefined) {
-      const result = await previewSource(input, { signal, select: true });
+      const result = await previewSource(input, { signal, select: true, check });
       onEvent?.('collect.completed');
       return result;
     }
@@ -941,6 +1001,7 @@ export function createSourceService(config, dependencies = {}) {
         },
         text,
       };
+      check?.(snapshot);
       await writeVerifiedSnapshot(snapshotsDir, snapshot);
       result = { items: [formatSnapshotItem(snapshot)] };
     } else if (input.kind === 'url') {
@@ -949,6 +1010,7 @@ export function createSourceService(config, dependencies = {}) {
         rssItem: input.rssItem ?? null,
         rssFeed: input.rssFeed ?? null,
         signal,
+        check,
       });
       result = { items: [item] };
     } else if (input.kind === 'rss-url') {
@@ -961,6 +1023,7 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectRssFeedItems(parsed, {
         feedUrl: canonicalizeUrl(page.finalUrl),
         signal,
+        check,
       });
     } else if (input.kind === 'rss-file') {
       const { candidate, content } = await readLocalInputFile(config, input.value, ['.xml', '.rss', '.atom'], 'RSS file');
@@ -968,26 +1031,36 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectRssFeedItems(parsed, {
         feedFile: basename(candidate),
         signal,
+        check,
       });
     } else if (input.kind === 'collector') {
       result = await runNewsCollector(input, {
         config,
         snapshotsDir,
         isReserved,
+        recentRuns,
         signal,
-        fetchPage: (url, opts = {}) => withUrlBudget(() => readPage(url, {
-          lookupFn,
-          request,
-          signal: deadline(opts.signal ?? signal, opts.timeoutMs ?? timeoutMs),
-        })),
+        clock,
+        check,
+        // `onStart` tells when the wait is over and the request starts.
+        fetchPage: (url, opts = {}) => withUrlBudget(() => {
+          opts.onStart?.();
+          return readPage(url, {
+            lookupFn,
+            request,
+            signal: clock.deadline(opts.signal ?? signal, opts.timeoutMs ?? timeoutMs),
+          });
+        }, { wait: true, signal: opts.signal ?? signal }),
         readArticle: async (url, opts = {}) => {
-          const snap = await collectUrlItem({
+          // The article takes its place first, so the wait does not use up its reading time.
+          const snap = await withUrlBudget(() => collectUrlItem({
             url,
             rssItem: opts.rssItem ?? null,
             rssFeed: opts.rssFeed ?? null,
             signal: opts.signal ?? signal,
             persist: false,
-          });
+            inBudget: (read) => read(),
+          }), { wait: true, signal: opts.signal ?? signal });
           return {
             text: snap.text,
             title: snap.provenance?.title ?? '',
@@ -1000,20 +1073,24 @@ export function createSourceService(config, dependencies = {}) {
           };
         },
         readLocalFile: (fileValue, allowedExts, label) => readLocalInputFile(config, fileValue, allowedExts, label),
-        writeSnapshot: (snapshot) => writeVerifiedSnapshot(snapshotsDir, snapshot),
+        // The collectors write a finished item before they list it, so both show the checked state.
+        writeSnapshot: (snapshot) => writeVerifiedSnapshot(snapshotsDir, check ? check(snapshot) : snapshot),
         formatSnapshotItem,
         classifyHttpError,
       });
-    } else if (input.kind === 'github-trending') {
-      result = await collectGitHubTrending(input, {
+    } else if (input.kind === 'github-trending' || input.kind === 'github-compare') {
+      const collectFromGitHub = input.kind === 'github-compare' ? collectGitHubCompare : collectGitHubTrending;
+      result = await collectFromGitHub(input, {
         config,
         snapshotsDir,
         isReserved,
+        recentRuns,
+        now: clock.wall,
         readPageSafe: (targetUrl, reqSignal) => withUrlBudget(() => readPage(targetUrl, {
           lookupFn,
           request,
-          signal: deadline(reqSignal, timeoutMs),
-        })),
+          signal: clock.deadline(reqSignal, timeoutMs),
+        }), { wait: true, signal: reqSignal }),
         extractHtml,
         classifyHttpError,
         canonicalizeUrl,
@@ -1022,6 +1099,7 @@ export function createSourceService(config, dependencies = {}) {
         buildExcerpt,
         pageLimit: PAGE_LIMIT,
         minReadableChars: MIN_READABLE_CHARS,
+        check,
         signal,
         onEvent,
       });

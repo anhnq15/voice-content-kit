@@ -56,6 +56,31 @@ Changes from the legacy files:
     layer (Chibi of the presenter zone, `runtime/presenter.jsx`) and
     `captionBox` moves the caption right of the presenter
     (`PRESENTER_ZONE.caption`).
+- The colors, fonts, shapes and entrances of the slides and the shared overlays come from a visual style
+  (`runtime/styles/`, `slide/visual-style.tsx`). `classic` holds the legacy values, so the picture is
+  unchanged. `slide/theme.ts` computes `COLORS`, `GLASS_STYLE`, `TITLE_GRADIENT` and the entrance
+  functions inside `useTheme()`; `slideAccent` is gone, because every slide theme had the same accent.
+  These files read the theme: `NarrationCaption.tsx`, all files of `shared/`, `HtmlTour/RepoLabelOverlay.tsx`,
+  `slide/index.tsx`, `slide/AmbientBackground.tsx`, `slide/templates/*`, and the files of `slide/slides/`.
+  Five of them, `EditorialScenes.tsx`, `PaperEvidence.tsx`, `PaperScenes.tsx`, `Stickman.tsx` and
+  `Terminal.tsx`, read the paper colors (`overrides.paper`) through `usePaper()` in `slide/paperTheme.ts`,
+  which replaces the constants `PAPER` and `paperCanvas`. Their shapes, positions and timing are the
+  legacy ones. `data-motion` marks the figure, the typed command and the active phrase for the render probe.
+  The Tour overlays `HtmlTour/CameraStage.tsx`, `CursorOverlay.tsx`, `AnnotationInk.tsx` and `RepoLabelOverlay.tsx`
+  read the tokens with `useVisualStyle()`; the CSS that `CameraStage.tsx` injects is a function of them and
+  gives the legacy text for `classic`.
+  In a style other than `classic`, a hero title of one color is drawn without a gradient, whose box cut the
+  tails of letters in some fonts, and the cards of `slides/Quiz.tsx` keep the shadow of the other cards.
+  Text on the accent uses `onAccent`, and the heading over a photo in `ImageSlide.tsx` is always white.
+- On the paper sheet, `Quiz.tsx`, `Timeline.tsx` and `Logos.tsx` draw with the paper colors and cards
+  (`PaperSurface` in `slide/visual-style.tsx`). Legacy drew their headings in white on the white sheet.
+- `SlideTemplate` lost the fields `titleStyle`, `bodyStyle`, `accent` and `accentRgb`, which nothing read.
+- A run with `--brand-profile` or `--outro` passes its resolved brand. `EndCardCTA`
+  is drawn only in runs without these flags, in `slide/index.tsx` and in
+  `runtime/legacy-tour.jsx`. In a branded Slide run the clip also starts without the
+  cross-fade and the flash, and the logo is drawn above all slides (legacy: `zIndex`
+  15, below the sixth slide and later ones) and ends with the narration.
+  `slide/AvatarOverlay.tsx` takes an optional `position` for it.
 - Elements the presenter may point at carry a `data-slide-el` attribute (no
   style change): `heading` in `slides/Bullets.tsx`, `slides/Workflow.tsx`,
   `slides/Code.tsx`, `slides/ImageSlide.tsx` and the three hero templates;

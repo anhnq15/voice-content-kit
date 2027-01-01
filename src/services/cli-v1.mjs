@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { GatewayError } from '../adapters/ai.mjs';
 import { validate } from '../contracts/index.mjs';
+import { styleReport } from './visual-styles.mjs';
 
 export const REQUEST_ID_RE = /^\S{1,128}$/;
 const ERROR_CODE_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -60,8 +61,37 @@ export function collectSecretsFromConfig(config) {
     secrets.push(config.env[firecrawlEnv]);
   }
   const youtubeKey = config.env.CONTENTKIT_YOUTUBE_API_KEY;
-  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) secrets.push(youtubeKey);
+  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) {
+    // The key travels in a query string, so an error text can hold its encoded form.
+    secrets.push(encodeURIComponent(youtubeKey), youtubeKey);
+  }
+  const { CONTENTKIT_DATAFORSEO_LOGIN: login, CONTENTKIT_DATAFORSEO_PASSWORD: password } = config.env;
+  if (login && password) secrets.push(Buffer.from(`${login}:${password}`).toString('base64'));
+  secrets.push(...[login, password].filter((value) => typeof value === 'string' && value.length >= 4));
   return [...new Set(secrets)];
+}
+
+function redactCredentials(text) {
+  return text
+    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
+    .replace(/\bAuthorization\s*[:=]\s*[^\r\n,;]+/gi, 'Authorization: [REDACTED]')
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+    // `key` as a query parameter, plain or percent-encoded; `sourceKey=` and `topic_key=` are kept.
+    .replace(/(?<=^|[\s"'`(?&]|%3[Ff]|%26)key(?:=|%3[Dd])[^&\s"'`<>)]+/g, 'key=[REDACTED]');
+}
+
+/** Redact every string inside error details; structure, numbers and ordinary paths stay as they are. */
+function redactDetails(value, secrets) {
+  if (typeof value === 'string') {
+    const text = secrets.reduce((result, secret) => (
+      typeof secret === 'string' && secret.length >= 4 ? result.split(secret).join('[REDACTED]') : result), value);
+    return redactCredentials(text);
+  }
+  if (Array.isArray(value)) return value.map((item) => redactDetails(item, secrets));
+  if (value && typeof value === 'object' && typeof value.toJSON !== 'function') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactDetails(item, secrets)]));
+  }
+  return value;
 }
 
 export function sanitizeMessage(raw, { secrets = [], sensitiveValues = [], sensitivePaths = [] } = {}) {
@@ -80,10 +110,7 @@ export function sanitizeMessage(raw, { secrets = [], sensitiveValues = [], sensi
   }
 
   // Redact bearer tokens, authorization headers, URL credentials, and sensitive profile paths.
-  text = text
-    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
-    .replace(/\bAuthorization\s*[:=]\s*[^\r\n,;]+/gi, 'Authorization: [REDACTED]')
-    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+  text = redactCredentials(text)
     .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\\Users\\[^\\\s]+)(?:[/\\](?:\.ssh|\.aws|\.gnupg|\.config|Library\/Application Support|AppData|cookies|profiles?)[^\s"']*)/gi, '[REDACTED_PATH]')
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
     .trim();
@@ -110,7 +137,7 @@ export function classifyError(error, redactionContext = {}) {
       code: normalizeErrorCode(error.code, 'execution_error'),
       message,
       retryable: Boolean(error.retryable),
-      ...(error.details ? { details: error.details } : {}),
+      ...(error.details ? { details: redactDetails(error.details, redactionContext.secrets ?? []) } : {}),
     };
   }
 
@@ -285,14 +312,40 @@ export function formatRunStatusData(run, record = null) {
   const commandRequestId = run?.commandRequestId ?? record?.requestId;
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
+  const overlay = run?.video?.settings?.overlayReport;
+  const warnings = [
+    ...(run?.generation?.trend?.warnings ?? []),
+    ...(run?.generation?.guidance?.warnings ?? []),
+    ...(overlay && !overlay.caption ? overlay.warnings.map((code) => ({ code })) : []),
+  ];
   const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
+  // The source window, the kept plan and the repair feedback stay inside the run.
+  const { window: _window, best: _best, feedback: _feedback, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
+
+  const pinnedBrand = run?.generation?.brand;
+  const drawn = run?.video?.settings?.brandReport;
+  // A logo and an outro are named only when a video shows them.
+  const brand = pinnedBrand && {
+    hash: pinnedBrand.hash,
+    ...(pinnedBrand.label !== undefined && { label: pinnedBrand.label }),
+    ...drawn,
+    warnings: [...new Set([...pinnedBrand.warnings, ...(drawn?.warnings ?? [])])],
+  };
 
   return {
     runId,
     state,
     snapshotReady: Boolean(run),
     ...(run?.presentation && { presentation: run.presentation }),
-    ...(run?.generation?.trend?.warnings.length && { warnings: run.generation.trend.warnings }),
+    ...(durationPolicy.policy && { durationPolicy }),
+    ...(run?.generation?.guidance && {
+      guidanceDigest: run.generation.guidance.digest, guidanceIds: run.generation.guidance.ids,
+    }),
+    ...(warnings.length && { warnings }),
+    // Only a run with a custom position: everything else is drawn at the defaults.
+    ...(overlay?.caption && { overlayLayout: overlay }),
+    ...(brand && { brand }),
+    ...styleReport(run?.generation),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

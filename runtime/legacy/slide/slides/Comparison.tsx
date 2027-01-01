@@ -1,16 +1,7 @@
 import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import type { ComparisonData, SlideTheme } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  popIn,
-  pulseRing,
-  slideAccent,
-} from "../theme";
+import type { ComparisonData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, pulseRing, useTheme } from "../theme";
 
 const Row: React.FC<{
   title: string;
@@ -19,14 +10,16 @@ const Row: React.FC<{
   delay: number;
   frame: number;
   fps: number;
-}> = ({ title, points, accent, delay, frame, fps }) => (
+}> = ({ title, points, accent, delay, frame, fps }) => {
+  const { COLORS, GLASS_STYLE, r, border, fadeUp } = useTheme();
+  return (
   <div
     style={{
       ...fadeUp(frame, fps, delay),
       ...GLASS_STYLE,
       width: "100%",
-      borderLeft: `12px solid ${accent}`,
-      borderRadius: 32,
+      borderLeft: `${border(12)}px solid ${accent}`,
+      borderRadius: r(32),
       padding: "36px 44px",
       display: "flex",
       flexDirection: "column",
@@ -68,20 +61,20 @@ const Row: React.FC<{
       ))}
     </div>
   </div>
-);
+  );
+};
 
 export const Comparison: React.FC<{
   data: ComparisonData;
-  theme?: SlideTheme;
-}> = ({ data, theme }) => {
+}> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps = 30 } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, headingFont, bodyFont, border, tint, glow, fadeUp, popIn } = useTheme();
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 60,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -90,6 +83,7 @@ export const Comparison: React.FC<{
       <div
         style={{
           ...fadeUp(frame, fps, 0),
+          fontFamily: headingFont,
           color: COLORS.text,
           fontWeight: 900,
           fontSize: 76,
@@ -114,7 +108,7 @@ export const Comparison: React.FC<{
         <Row
           title={data.left.title}
           points={data.left.points}
-          accent={accent.accent}
+          accent={COLORS.accent}
           delay={0.3}
           frame={frame}
           fps={fps}
@@ -124,8 +118,8 @@ export const Comparison: React.FC<{
           style={{
             ...popIn(frame, fps, 0.5),
             zIndex: 10,
-            background: accent.accentGradient,
-            color: COLORS.text,
+            background: COLORS.accentGradient,
+            color: COLORS.onAccent,
             width: 100,
             height: 100,
             borderRadius: "50%",
@@ -134,8 +128,8 @@ export const Comparison: React.FC<{
             justifyContent: "center",
             fontSize: 44,
             fontWeight: 900,
-            boxShadow: `0 0 40px rgba(${accent.accentRgb}, 0.6)`,
-            border: "4px solid rgba(255,255,255,0.2)",
+            boxShadow: `0 0 40px ${glow(0.6)}`,
+            border: `${border(4)}px solid ${tint(0.2)}`,
             margin: "-40px 0", // Overlap the cards for a cohesive look
             position: "relative",
             transformOrigin: "center center",
@@ -151,7 +145,7 @@ export const Comparison: React.FC<{
               position: "absolute",
               inset: -8,
               borderRadius: "50%",
-              border: `3px solid ${accent.accent}`,
+              border: `${border(3)}px solid ${COLORS.accent}`,
               pointerEvents: "none",
             }}
           />

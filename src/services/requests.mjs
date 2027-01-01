@@ -56,12 +56,13 @@ export function createRequestIndex(runsDir) {
     return record;
   }
 
-  function assertCompatible(existing, command, digest) {
+  function assertCompatible(existing, command, digest, guided) {
     if (existing.command !== command || existing.payloadDigest !== digest) {
-      throw new CliError('conflict', 'Request ID is already bound to a different command or payload', {
-        exitCode: 3,
-        retryable: false,
-      });
+      const message = 'Request ID is already bound to a different command or payload';
+      // A call with --guidance reports the conflict under the name its contract uses; other calls keep theirs.
+      // The record says so too, so a repeat that leaves the flag out gets the same name.
+      if (guided || existing.guided) throw new CliError('request_conflict', message, { exitCode: 3, retryable: false });
+      throw new CliError('conflict', message, { exitCode: 3, retryable: false });
     }
   }
 
@@ -75,17 +76,18 @@ export function createRequestIndex(runsDir) {
     onReserved,
   }, work) {
     const digest = computePayloadDigest(command, payload);
+    const guided = payload?.guidanceDigest !== undefined;
 
     // Fast-path conflict check before waiting on another process's lock.
     const precheck = await lookup(requestId);
-    if (precheck) assertCompatible(precheck, command, digest);
+    if (precheck) assertCompatible(precheck, command, digest, guided);
 
     await mkdir(dir, { recursive: true, mode: 0o700 });
     return withRunLock(lockPath(requestId), async () => {
       let record = await lookup(requestId);
       let reused = false;
       if (record) {
-        assertCompatible(record, command, digest);
+        assertCompatible(record, command, digest, guided);
         reused = true;
       } else {
         const now = NOW();
@@ -94,6 +96,7 @@ export function createRequestIndex(runsDir) {
           requestId,
           command,
           payloadDigest: digest,
+          ...(guided && { guided: true }),
           runId: fixedRunId ?? randomUUID(),
           ...(correlationId ? { correlationId } : {}),
           state: 'reserved',

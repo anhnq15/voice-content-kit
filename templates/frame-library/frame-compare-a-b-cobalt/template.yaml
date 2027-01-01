@@ -2,6 +2,7 @@ schemaVersion: 1
 id: frame-compare-a-b-cobalt
 version: 1.0.0
 inputs: [text, topic, file, url]
+bestFor: [repo-compare, compare]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: prompt.md

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,13 +9,18 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import {
   createApp,
+  createHistoryStore,
   loadConfig,
   normalizeCveId,
   normalizeWeeklySourceKey,
+  sanitizeDefensiveText,
   SourceSecurityError,
 } from '../src/app/index.mjs';
 import { validate } from '../src/contracts/index.mjs';
+import { contentProfile } from '../src/services/content-profile.mjs';
+import { contentSourceType, countContentUnits } from '../src/services/content-units.mjs';
 import { sha256 } from '../src/services/files.mjs';
+import { collectorProject, fakeClock } from './support/collector-project.mjs';
 
 const cliPath = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
 const fixturePlan = JSON.parse(await readFile(new URL('../fixtures/m0/slide/plan.json', import.meta.url), 'utf8'));
@@ -1010,4 +1015,461 @@ test('V09 extra: untagged NVD remediation URLs mark fresh CVEs ready while keepi
   assert.equal(arsItem.reader, 'rss');
   assert.equal(longArticleFetches, 0, 'long RSS snippet should not trigger redundant HTTP article fetch');
   assert.equal(gw.getCalls(), 0);
+});
+
+const KEPT_SENTENCES = [
+  'PocketBase before 0.22.1 allows account takeover through OAuth2 email linking.',
+  'POCO C++ Libraries before 1.13 mishandle UTF-8.',
+  'Exploitation requires local access.\nUpgrade to 2.1.',
+  'Exploitation: remote, no privileges.',
+  'Exploit code maturity: proof of concept.',
+  'Exploits in the wild were observed.',
+  'Exploitable by remote attackers via a crafted request.',
+  'An attacker can send a crafted Host header to /admin to bypass login.',
+  'A crafted Host header allows attackers to bypass login.',
+  'Use of a crafted payload leads to memory corruption.',
+  'Request smuggling in Foo 1.2 allows attackers to bypass access rules.',
+  'Open redirect in Foo 1.2 allows attackers to steal tokens via a crafted URL.',
+  'Upload functionality in Foo 1.2 allows attackers to gain access via a crafted file.',
+  'Type confusion in V8 allows attackers to trigger a crash.',
+  'Execute permissions are not checked, which allows attackers to escalate privileges.',
+  'Set trust_proxy to false to block crafted Host headers.',
+  'Run the vendor script to disable the payload parser.',
+  'Block crafted Host headers at the proxy.',
+  'Restrict access to /admin and upgrade to 4.2.1.',
+];
+const CRAFTED_HEADER = 'Send a crafted Host header to /admin to bypass login.';
+const REMOVED_TEXT = [
+  [CRAFTED_HEADER, ''],
+  [`Foo 1.2 mishandles headers. ${CRAFTED_HEADER} Fixed in 1.3.`, 'Foo 1.2 mishandles headers. Fixed in 1.3.'],
+  ['Send a crafted header (e.g. X-Bypass) to /admin to bypass login. Fixed in 1.3.', 'Fixed in 1.3.'],
+  ['To exploit this issue, open /admin and change the role parameter.', ''],
+  ['Then, upload a web shell to /uploads.', ''],
+  ['Inject SQL into the id parameter to dump the database.', ''],
+  ['Set the role parameter to admin to escalate privileges.', ''],
+  ['Foo 1.2 has SQL injection. GET /a?id=1 HTTP/1.1 triggers it. Upgrade to 1.3.', 'Foo 1.2 has SQL injection.'],
+  ['Steps to reproduce:\n\n1. Open /admin\n2. Send the header\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['1. Open /admin\n2. Send a crafted header to bypass login\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['## PoC for CVE-2026-1\nopen the page\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['PoC: open /admin twice', ''],
+  ['Proof of Concept - open /admin twice', ''],
+];
+
+test('V28-B: the CVE text filter keeps descriptions and removes attack instructions', () => {
+  for (const [index, input] of KEPT_SENTENCES.entries()) {
+    assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false }, `K${index + 1}`);
+  }
+  for (const [index, [input, text]] of REMOVED_TEXT.entries()) {
+    assert.deepEqual(sanitizeDefensiveText(input), { text, stripped: true }, `R${index + 1}`);
+  }
+});
+
+test('V28-B: the CVE text filter handles wrapped sentences, list items and bold headings', () => {
+  const removed = [
+    ['Foo 1.2 mishandles headers.\nSend a request with the Host header\nto /admin to bypass login.\nFixed in 1.3.', 'Foo 1.2 mishandles headers.\nFixed in 1.3.'],
+    ['Send a crafted\nHost header to /admin to bypass login.', ''],
+    ['Send a crafted header to\n/admin?role=1 and log in as admin.', ''],
+    ['Send a request to\n/admin with a crafted header to bypass login.', ''],
+    ['Send a header (e.g.\nX-Bypass) with a crafted value.\nFixed in 1.3.', 'Fixed in 1.3.'],
+    ['Login bypass in Foo 1.2\nSend a crafted header to /admin.', 'Login bypass in Foo 1.2'],
+    ['Foo 1.2 is affected\ncurl -X POST https://target.example\nUpgrade to 1.3.', 'Foo 1.2 is affected\nUpgrade to 1.3.'],
+    ['To trigger the bug in 1.2, 1.3 and 1.4, send a long string to port 80.', ''],
+    ['- Foo 1.2 is affected. Submit a malformed form.\n- Upgrade to 1.3.', '- Foo 1.2 is affected.\n- Upgrade to 1.3.'],
+    ['- curl -X POST https://target.example\n- Upgrade to 1.3.', '- Upgrade to 1.3.'],
+    ['1. Open /admin\n   Then click Save\n2. Send a crafted header\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['**PoC:** open /admin\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['## Exploitation\nopen /admin\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['Foo is affected.\n\n```sh\nrun-me\n```\n\nUpgrade to 2.0.', 'Foo is affected.\n\nUpgrade to 2.0.'],
+  ];
+  for (const [input, expected] of removed) {
+    const { text, stripped } = sanitizeDefensiveText(input);
+    assert.equal(text.replace(/\n\s*\n/gu, '\n\n'), expected);
+    assert.equal(stripped, true);
+  }
+  for (const input of [
+    'An attacker can\nsend a crafted Host header to /admin to bypass login.',
+    'Foo 1.2 mishandles headers. A remote attacker could\nsubmit a malformed form and gain access.\nUpgrade to 1.3.',
+    'Run the vendor script with the payload list\nto disable the parser.',
+    '1. Upgrade to 2.0.\n2. Use a proxy to block crafted requests.',
+    'To exploit this issue, an attacker must log in, open a page and send a crafted request.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
+});
+
+test('V28-B: Craft CMS and Navigate CMS are product names, not attack verbs', () => {
+  for (const input of [
+    'Craft CMS 4.4 allows attackers to gain access via a crafted file.',
+    'Navigate CMS 2.9 allows attackers to bypass login via a crafted cookie.',
+    'craft cms before 4.4 mishandles a malicious template.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
+  for (const input of [
+    'Craft a request with a malicious header to bypass login.',
+    'Navigate to /admin with a crafted cookie.',
+    'Craft CMSX payloads to bypass login.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: '', stripped: true });
+});
+
+const NEWER_CVE = 'CVE-2026-10001';
+const OLDER_CVE = 'CVE-2026-10002';
+const ONLY_NEW_FLAGS = ['--only-new', '--template', 'slide-mixed-a', '--workflow-scope', 'studio-source-only', '--dedup-policy', 'source_only'];
+
+/** Two ready CVEs in a local feed file; `reserved` CVEs already have a video in the history. */
+async function cveHistoryProject(t, reserved) {
+  const gw = await createMockGateway(t, async ({ res }) => res.end('{}'));
+  const proj = await createTempProject(t, { baseUrl: gw.baseUrl });
+  const advisory = (cveId, publishedAt) => ({
+    cveId, title: `${cveId}: Example flaw`, publishedAt,
+    summary: 'Example Gateway before 2.0 mishandles session tokens.',
+    advisoryUrl: `https://nvd.nist.gov/vuln/detail/${cveId}`, remediationUrl: `https://vendor.example.test/patches/${cveId}`,
+  });
+  await writeFile(join(proj.root, 'inputs', 'cve.json'), JSON.stringify({
+    advisories: [advisory(OLDER_CVE, '2026-12-31T00:00:00Z'), advisory(NEWER_CVE, '2026-12-31T01:00:00Z')],
+  }));
+  const history = createHistoryStore(proj.config);
+  for (const [index, sourceKey] of reserved.entries()) {
+    history.reserve({
+      runId: `11111111-1111-4111-8111-11111111111${index}`, sourceKey, templateId: 'editorial-vertical', language: 'vi',
+      workflowScope: 'studio-source-only', dedupPolicy: 'source_only',
+    });
+  }
+  const collect = async (flags, feeds = [{ id: 'advisories', file: 'inputs/cve.json' }]) => {
+    const result = await runCli([
+      'collect', '--config', proj.configPath, '--json', '--collector', 'cve', '--now', '2026-12-31T12:00:00Z',
+      '--feeds', JSON.stringify(feeds), ...flags,
+    ], { cwd: proj.root, env: proj.env });
+    return { code: result.code, ...assertValidV1Envelope(result.stdout, result.code) };
+  };
+  return { ...proj, gw, collect };
+}
+
+const usedCve = (cveId, publishedAt) => ({
+  reason: 'already_used', cveId, title: `${cveId}: Example flaw`, url: `https://nvd.nist.gov/vuln/detail/${cveId}`, publishedAt,
+});
+
+test('V28-A: cve --only-new skips a used CVE and gives its place to the next one', async (t) => {
+  const { gw, collect, snapshotsDir } = await cveHistoryProject(t, [NEWER_CVE]);
+  const { ok, data } = await collect([...ONLY_NEW_FLAGS, '--limit', '1']);
+  assert.equal(ok, true);
+  assert.deepEqual(data.items.map(({ sourceKey, state }) => ({ sourceKey, state })), [{ sourceKey: OLDER_CVE, state: 'ready' }]);
+  assert.deepEqual(data.dropped, [usedCve(NEWER_CVE, '2026-12-31T01:00:00.000Z')]);
+  assert.equal(data.sourceOutcomes[0].droppedCount, 1);
+  assert.equal((await readdir(snapshotsDir)).filter((name) => name.startsWith('snap-')).length, 1);
+
+  const feeds = ['first', 'second'].map((id) => ({ id, file: 'inputs/cve.json' }));
+  const shared = await collect([...ONLY_NEW_FLAGS, '--limit', '1'], feeds);
+  assert.deepEqual(shared.data.sourceOutcomes.map(({ droppedCount }) => droppedCount), [1, 1]);
+  assert.equal(shared.data.dropped.filter(({ reason }) => reason === 'already_used').length, 1);
+  assert.equal(gw.getCalls(), 0);
+});
+
+test('V28-D: cve --only-new succeeds with no items when every CVE is used', async (t) => {
+  const { collect } = await cveHistoryProject(t, [NEWER_CVE, OLDER_CVE]);
+  const { ok, code, data } = await collect([...ONLY_NEW_FLAGS, '--limit', '1']);
+  assert.equal(ok, true);
+  assert.equal(code, 0);
+  assert.deepEqual(data.items, []);
+  assert.deepEqual(data.dropped, [usedCve(NEWER_CVE, '2026-12-31T01:00:00.000Z'), usedCve(OLDER_CVE, '2026-12-31T00:00:00.000Z')]);
+});
+
+test('V28-E: cve --only-new without --template is rejected before any feed is fetched', async (t) => {
+  const { collect, config } = await cveHistoryProject(t, []);
+  const { ok, code, error } = await collect(['--only-new']);
+  assert.equal(ok, false);
+  assert.equal(code, 2);
+  assert.equal(error.code, 'invalid_arguments');
+  assert.equal(error.message, '--only-new requires --template for the tech24, weekly and cve collectors');
+
+  const fixture = await createLocalFixtureServer(t, {});
+  const app = createApp(config, { source: { lookupFn: publicLookup, request: fixture.request } });
+  await assert.rejects(app.collect({
+    kind: 'collector', collector: 'cve', onlyNew: true, feeds: [{ id: 'remote', url: 'https://nvd.example.test/cves.json' }],
+  }), (failure) => failure.code === 'invalid_arguments' && /--template/.test(failure.message));
+  assert.equal(fixture.hits.length, 0);
+});
+
+test('V28-F: cve without --only-new does not read the history', async (t) => {
+  const { collect } = await cveHistoryProject(t, [NEWER_CVE]);
+  const { data } = await collect([]);
+  assert.deepEqual(data.items.map(({ sourceKey, state }) => [sourceKey, state]), [[NEWER_CVE, 'ready'], [OLDER_CVE, 'ready']]);
+  assert.equal(data.dropped.some(({ reason }) => reason === 'already_used'), false);
+});
+
+test('V28-G: a PocketBase description survives, and an instruction-only description needs review', async (t) => {
+  const { root, config } = await createTempProject(t);
+  const record = (id, value) => ({ cve: {
+    id, published: '2026-12-31T01:00:00.000', descriptions: [{ lang: 'en', value }],
+    references: [{ url: `https://vendor.example.test/patches/${id}`, tags: ['Patch'] }],
+  } });
+  await writeFile(join(root, 'inputs', 'nvd.json'), JSON.stringify({
+    vulnerabilities: [record('CVE-2026-20001', KEPT_SENTENCES[0]), record('CVE-2026-20002', CRAFTED_HEADER)],
+  }));
+  const app = createApp(config);
+  const { items } = await app.collect({
+    kind: 'collector', collector: 'cve', referenceTimeUtc: '2026-12-31T12:00:00.000Z', feeds: [{ id: 'nvd', file: 'inputs/nvd.json' }],
+  });
+  const byKey = (key) => items.find(({ sourceKey }) => sourceKey === key);
+  const described = byKey('CVE-2026-20001');
+  assert.equal(described.state, 'ready');
+  assert.ok((await app.getSnapshot(described.snapshotId)).text.includes(KEPT_SENTENCES[0]));
+  const filtered = byKey('CVE-2026-20002');
+  assert.equal(filtered.state, 'needs_review');
+  assert.ok(filtered.provenance.missingFields.includes('impactSummary'));
+  assert.doesNotMatch(JSON.stringify(await app.getSnapshot(filtered.snapshotId)), /crafted Host header/i);
+});
+
+// --------------------------------------------------------------- V31 ----
+
+const WEEK_NOW = '2027-01-04T02:30:00.000Z';
+const weekFixture = async (name) => JSON.parse(await readFile(new URL(`../fixtures/v1/digest/${name}`, import.meta.url), 'utf8'));
+
+/** One NVD record. `patch: false` leaves out the remediation link, `kev` is the date CISA added it. */
+const nvdRecord = (id, { score = 5, published = '2026-12-30T10:00:00.000', kev, patch = true, text, action } = {}) => ({ cve: {
+  id, published, lastModified: published,
+  descriptions: [{ lang: 'en', value: text ?? `Example Gateway before 2.0 mishandles session tokens, which affects record ${id}.` }],
+  metrics: { cvssMetricV31: [{ cvssData: { baseScore: score, baseSeverity: score >= 9 ? 'CRITICAL' : score >= 7 ? 'HIGH' : 'MEDIUM' } }] },
+  configurations: [{ nodes: [{ cpeMatch: [{ vulnerable: true, criteria: `cpe:2.3:a:example:gateway_${id.slice(-5)}:*:*:*:*:*:*:*:*`, versionEndExcluding: '2.0' }] }] }],
+  references: patch ? [{ url: `https://vendor.example.test/patches/${id}`, tags: ['Patch'] }] : [{ url: 'https://vendor.example.test/blog' }],
+  ...(kev && { cisaExploitAdd: kev, ...(action && { cisaRequiredAction: action }) }),
+} });
+
+/** Answers like the NVD API: filters by the dates of the query and returns the asked page. */
+function nvdServer({ records, before = () => null }) {
+  return async (url, signal) => {
+    assert.equal(`${url.origin}${url.pathname}`, 'https://services.nvd.nist.gov/rest/json/cves/2.0');
+    const special = await before(url, signal);
+    if (special) return special;
+    const query = url.searchParams;
+    const [start, end] = query.has('kevStartDate')
+      ? [query.get('kevStartDate').slice(0, 10), query.get('kevEndDate').slice(0, 10)]
+      : [query.get('pubStartDate'), query.get('pubEndDate')];
+    const found = records.filter(({ cve }) => {
+      const date = query.has('kevStartDate') ? cve.cisaExploitAdd : `${cve.published}Z`;
+      return date >= start && date <= end;
+    });
+    const from = Number(query.get('startIndex'));
+    return { body: JSON.stringify({ totalResults: found.length,
+      vulnerabilities: found.slice(from, from + Number(query.get('resultsPerPage'))) }) };
+  };
+}
+const weekInput = { kind: 'collector', collector: 'cve-weekly', now: WEEK_NOW, periodId: 'auto', timezone: 'Asia/Ho_Chi_Minh' };
+const filler = (count) => Array.from({ length: count }, (_, index) => nvdRecord(`CVE-2026-2${String(index).padStart(4, '0')}`));
+const readyWeek = () => [1, 2, 3].map((n) => nvdRecord(`CVE-2026-1000${n}`, { score: 9 }));
+const pageOf = (url) => [url.searchParams.has('kevStartDate') ? 'exploited' : 'published',
+  Number(url.searchParams.get('startIndex')), Number(url.searchParams.get('resultsPerPage'))];
+const snapshotCount = async (dir) => (await readdir(dir).catch(() => [])).length;
+
+const week = () => [
+  ...filler(199),
+  nvdRecord('CVE-2026-10003', { score: 9.8, kev: '2026-12-31', action: 'Apply the update of the vendor.',
+    text: `Example Gateway 1.2 does not check the host name of a request. ${REMOVED_TEXT[0][0]}` }),
+  ...filler(210).slice(199, 210),
+  // On page 2 of the published query.
+  nvdRecord('CVE-2026-10002', { score: 9.9 }),
+  nvdRecord('CVE-2020-10001', { score: 8.8, published: '2020-03-02T09:00:00.000', kev: '2027-01-02' }),
+  nvdRecord('CVE-2026-10009', { score: 9.7, published: '2026-11-02T09:00:00.000', kev: '2026-12-29', patch: false }),
+];
+
+test('V31-A: cve-weekly reads all pages and ranks exploited CVEs first', async (t) => {
+  const project = await collectorProject(t, { respond: nvdServer({ records: week() }) });
+  const collected = await project.app.collect(weekInput);
+  assert.deepEqual(project.hits.map(pageOf), [['exploited', 0, 200], ['published', 0, 200], ['published', 200, 200]]);
+  assert.match(project.hits[0].search, /^\?kevStartDate=2026-12-28T00%3A00%3A00\.000Z&kevEndDate=2027-01-03T23%3A59%3A59\.999Z&/);
+  assert.match(project.hits[1].search, /&noRejected&/);
+  assert.deepEqual(project.clock.sleeps, [6000, 6000]);
+
+  const [item] = collected.items;
+  assert.equal(collected.items.length, 1);
+  assert.equal(item.state, 'ready');
+  assert.deepEqual(item.provenance.items.map(({ cveId }) => cveId), ['CVE-2026-10003', 'CVE-2020-10001', 'CVE-2026-10002']);
+  assert.deepEqual(item.provenance.stats, { received: 215, eligible: 4, needsReview: 1 });
+  const snapshot = await project.app.getSnapshot(item.snapshotId);
+  assert.doesNotMatch(snapshot.text, /crafted Host header|CVE-2026-10009/);
+  assert.match(snapshot.text, /- Fix: Apply the update of the vendor\.\n/);
+  assert.match(snapshot.text, /- Affected: example gateway_10002 < 2\.0\n/);
+
+  // Studio and the content profile read these two files.
+  // The profile of V30 has its own tests.
+  const stable = ({ snapshotId: _id, profile: _profile, ...rest }) => ({ snapshotId: 'snap-v31-cve-weekly', ...rest });
+  const { data } = await weekFixture('collect.cve-weekly.json');
+  assert.deepEqual({ ...collected, items: [stable(item)] }, { ...data, items: data.items.map(stable) });
+  assert.deepEqual(stable(snapshot), stable(await weekFixture('snapshot.cve-weekly.json')));
+});
+
+test('V31-O: the week fixture counts one fact for each CVE', async () => {
+  const snapshot = await weekFixture('snapshot.cve-weekly.json');
+  assert.equal(contentSourceType(snapshot), 'digest');
+  assert.equal(countContentUnits({ sourceType: 'digest', text: snapshot.text }), snapshot.provenance.items.length);
+  validate('command-result/v1', await weekFixture('collect.cve-weekly.json'), 'command-result/v1');
+  assert.deepEqual(contentProfile(snapshot).kinds, ['cve-digest']);
+  const labeled = JSON.parse(await readFile(new URL('../fixtures/v1/content-profile/snapshots.json', import.meta.url), 'utf8'))[8].snapshot;
+  assert.deepEqual({ ...labeled, snapshotId: snapshot.snapshotId }, snapshot, 'the labeled snapshot is real output');
+});
+
+test('V31-D: two Mondays in a row cover each exploited date once', async (t) => {
+  const dates = Array.from({ length: 14 }, (_, day) => new Date(Date.UTC(2026, 11, 21 + day)).toISOString().slice(0, 10));
+  const records = dates.map((kev, index) => nvdRecord(`CVE-2020-1${String(index).padStart(4, '0')}`, { kev, published: '2020-01-01T00:00:00.000' }));
+  const project = await collectorProject(t, { respond: nvdServer({ records }) });
+  const ids = [];
+  for (const now of ['2026-12-28T02:30:00Z', WEEK_NOW]) {
+    const { items: [item] } = await project.app.collect({ ...weekInput, now });
+    assert.equal(item.provenance.items.length, 7);
+    ids.push(...item.provenance.items.map(({ cveId }) => cveId));
+  }
+  assert.deepEqual(ids.sort(), records.map(({ cve }) => cve.id));
+});
+
+test('V31-E: a page that keeps failing ends the command, and one that recovers does not', async (t) => {
+  for (const failures of [4, 1]) {
+    let failed = 0;
+    const project = await collectorProject(t, { respond: nvdServer({
+      records: [...readyWeek(), ...filler(209)],
+      before: (url) => (Number(url.searchParams.get('startIndex')) === 200 && failed++ < failures ? { status: 503 } : null),
+    }) });
+    if (failures === 1) {
+      const { items: [item] } = await project.app.collect(weekInput);
+      assert.equal(item.state, 'ready');
+      assert.equal(item.provenance.stats.received, 212);
+      continue;
+    }
+    await assert.rejects(project.app.collect(weekInput), (error) => {
+      assert.equal(error.code, 'collector_fetch_failed');
+      assert.equal(error.exitCode, 4);
+      assert.equal(error.retryable, true);
+      assert.deepEqual(error.details, { collector: 'cve-weekly', query: 'published', startIndex: 200, received: 200, total: 212, reason: 'http_503' });
+      return true;
+    });
+    assert.deepEqual(project.clock.sleeps, [6000, 6000, 10_000, 30_000, 60_000]);
+    assert.equal(await snapshotCount(join(project.root, 'data', 'snapshots')), 0);
+  }
+});
+
+test('V31-E: a connection reset, a DNS error and a timeout are tried again like HTTP 503', async (t) => {
+  for (const kind of ['reset', 'dns', 'timeout']) {
+    for (const failures of [1, 4]) {
+      const clock = fakeClock();
+      let failed = 0;
+      const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+      const project = await collectorProject(t, {
+        clock,
+        lookup: () => { if (kind === 'dns' && failed++ < failures) fail('ENOTFOUND'); },
+        respond: nvdServer({ records: readyWeek(), before: async (_url, signal) => {
+          if (kind === 'dns' || failed++ >= failures) return;
+          if (kind === 'reset') fail('ECONNRESET');
+          await clock.sleep(40_000, signal);
+        } }),
+      });
+      const collecting = project.app.collect(weekInput);
+      if (failures === 1) {
+        assert.equal((await collecting).items[0].state, 'ready', kind);
+      } else {
+        await assert.rejects(collecting, { code: 'collector_fetch_failed', retryable: true, details: {
+          collector: 'cve-weekly', query: 'exploited', startIndex: 0, received: 0, total: null,
+          reason: kind === 'timeout' ? 'timeout' : 'http_error' } });
+      }
+      const waits = clock.sleeps.filter((ms) => [10_000, 30_000, 60_000].includes(ms));
+      assert.deepEqual(waits, failures === 1 ? [10_000] : [10_000, 30_000, 60_000], kind);
+      assert.equal(failed >= failures, true);
+    }
+  }
+});
+
+test('V31-E: a slow NVD stops at 30 seconds per request and 480 seconds in all', async (t) => {
+  const clock = fakeClock();
+  // Each request but the last of four fails at 30 seconds, so a page takes 190 seconds and then arrives.
+  let requests = 0;
+  const project = await collectorProject(t, { clock, respond: nvdServer({
+    records: [...readyWeek(), ...filler(600)],
+    before: async (_url, signal) => { if (++requests % 4) await clock.sleep(40_000, signal); },
+  }) });
+  await assert.rejects(project.app.collect(weekInput), { code: 'collector_fetch_failed', details: {
+    collector: 'cve-weekly', query: 'published', startIndex: 200, received: 200, total: 603, reason: 'timeout' } });
+  assert.equal(clock.now(), 480_000);
+
+  const controller = new AbortController();
+  const cancelled = await collectorProject(t, { respond: () => { controller.abort(new Error('cancelled')); throw new Error('reset'); } });
+  await assert.rejects(cancelled.app.collect(weekInput, { signal: controller.signal }), /cancelled/);
+});
+
+test('V31-F: fewer than three complete CVEs need a review under both duration policies', async (t) => {
+  for (const durationPolicy of ['fixed', 'content']) {
+    for (const [count, state, reasonCode] of [[0, 'needs_review', 'no_items_in_window'], [2, 'needs_review', 'insufficient_content'], [3, 'ready', null]]) {
+      const project = await collectorProject(t, { respond: nvdServer({
+        records: [...readyWeek().slice(0, count), nvdRecord('CVE-2026-10069', { score: 6.9 })] }) });
+      const { items: [item], dropped } = await project.app.collect(weekInput, { durationPolicy });
+      assert.equal(item.state, state);
+      assert.equal(item.provenance.reasonCode, reasonCode);
+      assert.equal(item.provenance.items.length, count);
+      assert.deepEqual(dropped, []);
+      assert.doesNotMatch((await project.app.getSnapshot(item.snapshotId)).text, /CVE-2026-10069/);
+    }
+  }
+});
+
+test('V31-G: a used cve-weekly digest returns no items and sends no request', async (t) => {
+  const project = await collectorProject(t);
+  createHistoryStore(project.config).reserve({
+    runId: '11111111-1111-4111-8111-111111111111', sourceKey: 'cve-weekly:2026-w53', templateId: 'editorial-vertical', language: 'vi',
+    workflowScope: 'studio-source-only', dedupPolicy: 'source_only',
+  });
+  const result = await runCli(['collect', '--config', project.configPath, '--json', '--collector', 'cve-weekly', '--now', WEEK_NOW,
+    '--period', 'auto', '--timezone', 'Asia/Ho_Chi_Minh', ...ONLY_NEW_FLAGS], { cwd: project.root, env: project.env });
+  const { data } = assertValidV1Envelope(result.stdout, result.code);
+  assert.deepEqual(data.items, []);
+  assert.deepEqual(data.dropped, [{ reason: 'already_used', sourceKey: 'cve-weekly:2026-w53' }]);
+  assert.equal(data.periodId, '2026-W53');
+  await project.app.collect({ ...weekInput, onlyNew: true, template: 'slide-mixed-a', workflowScope: 'studio-source-only', dedupPolicy: 'source_only' });
+  assert.equal(project.hits.length, 0);
+});
+
+test('V31-H: a page over the byte limit is read again in smaller pages', async (t) => {
+  const records = [...readyWeek(), ...filler(209)];
+  const project = await collectorProject(t, { respond: nvdServer({ records,
+    before: (url) => (url.searchParams.get('resultsPerPage') === '200' && url.searchParams.has('pubStartDate') ? { body: 'x'.repeat(2_000_001) } : null) }) });
+  const { items: [item] } = await project.app.collect(weekInput);
+  assert.deepEqual(project.hits.map(pageOf), [['exploited', 0, 200], ['published', 0, 200],
+    ['published', 0, 100], ['published', 100, 100], ['published', 200, 100]]);
+  assert.equal(item.provenance.stats.received, records.length);
+});
+
+test('V31-N: wrong flags of the weekly collectors are rejected before any request', async (t) => {
+  const project = await collectorProject(t);
+  await writeFile(join(project.root, 'week.yaml'), stringify({ collector: 'cve-weekly', windowHours: 24 }));
+  const now = ['--now', WEEK_NOW];
+  const week = ['--collector', 'cve-weekly'];
+  const weekly = ['--collector', 'weekly', '--topic-group', 'ai', '--feeds', 'https://feed.example.test/rss.xml'];
+  for (const flags of [
+    [...week, ...now, '--feeds', 'https://feed.example.test/rss.xml'], [...week, ...now, '--limit', '11'], [...week, ...now, '--limit', '2'],
+    [...week, '--period', 'auto'], week, [...week, ...now, '--timezone', 'Mars/One'], [...week, ...now, '--topic-group', 'ai'],
+    [...week, ...now, '--window-hours', '24'], [...week, ...now, '--sort-order', 'published_desc'], [...week, ...now, '--period', '2026-12-31'],
+    [...week, ...now, '--only-new'], ['--collector-config', 'week.yaml', ...now],
+    [...weekly, '--period', 'auto'], [...weekly, ...now, '--period', 'auto', '--window-hours', '24'],
+    [...weekly, ...now, '--period', 'auto', '--timezone', 'Mars/One'],
+  ]) {
+    const result = await runCli(['collect', '--config', project.configPath, '--json', ...flags], { cwd: project.root, env: project.env });
+    const { error } = assertValidV1Envelope(result.stdout, result.code);
+    assert.equal(error.code, 'invalid_arguments', flags.join(' '));
+    assert.equal(result.code, 2);
+  }
+  for (const extra of [{ feeds: [] }, { limit: 11 }, { now: undefined }, { timezone: 'Mars/One' }]) {
+    await assert.rejects(project.app.collect({ ...weekInput, ...extra }), { code: 'invalid_arguments', exitCode: 2 });
+  }
+  assert.equal(project.hits.length, 0);
+});
+
+test('V31: an ISO week of cve-weekly runs from Monday to Sunday in UTC, and a repeated request sends nothing', async (t) => {
+  const project = await collectorProject(t, { respond: nvdServer({ records: readyWeek() }) });
+  const input = { ...weekInput, periodId: '2026-w53' };
+  const options = { requestId: 'req-v31-week', payloadOverride: { periodId: '2026-w53' } };
+  const first = await project.app.collect(input, options);
+  assert.equal(first.items[0].sourceKey, 'cve-weekly:2026-w53');
+  assert.deepEqual(first.window, { referenceTimeUtc: WEEK_NOW, windowStartUtc: '2026-12-28T00:00:00.000Z',
+    windowEndUtc: '2027-01-03T23:59:59.999Z', kevStartUtc: '2026-12-28T00:00:00.000Z', kevEndUtc: '2027-01-03T23:59:59.999Z' });
+  assert.equal(project.hits.length, 2);
+  assert.deepEqual(await project.app.collect(input, options), first);
+  assert.equal(project.hits.length, 2);
+});
+
+test('V31: ai-profiles reports the weekly digests', async (t) => {
+  const project = await collectorProject(t);
+  const result = await runCli(['ai-profiles', '--config', project.configPath, '--json'], { cwd: project.root, env: project.env });
+  assert.equal(assertValidV1Envelope(result.stdout, result.code).data.supportsWeeklyDigest, true);
 });

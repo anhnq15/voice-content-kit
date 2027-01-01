@@ -5,6 +5,7 @@ version: 1.0.0
 slideStyle: mixed-a
 githubTrendingEditorial: true
 inputs: [topic, text, file, url]
+bestFor: [repo-howto, news-data, cve-alert, cve-digest, weekly-digest]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md

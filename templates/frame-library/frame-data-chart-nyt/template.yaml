@@ -2,6 +2,7 @@ schemaVersion: 1
 id: frame-data-chart-nyt
 version: 1.0.0
 inputs: [text, topic, file, url]
+bestFor: [news-data, cve-digest, weekly-digest]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: prompt.md

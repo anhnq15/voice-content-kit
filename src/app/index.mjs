@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { createGateway } from '../adapters/ai.mjs';
-import { loadConfig } from '../config/index.mjs';
+import { detachSecretEnv, loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createSeriesPlanner } from '../pipeline/series-plan.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
@@ -24,13 +24,17 @@ import {
   normalizeWindows,
   parseGitHubTrendingHtml,
 } from '../services/collectors/github-trending.mjs';
+import { normalizeGitHubCompareInput } from '../services/collectors/github-compare.mjs';
+import { fitCollectionMeta } from '../services/collectors/common.mjs';
 import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
 import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
+import { recommendTemplates } from '../services/template-recommend.mjs';
+import { listVisualStyles } from '../services/visual-styles.mjs';
 import { doctor } from './doctor.mjs';
 
-export { loadConfig, resolveTemplate };
+export { detachSecretEnv, loadConfig, resolveTemplate };
 export { readLegacyContent } from '../adapters/legacy/contents.mjs';
 export { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 export { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
@@ -99,6 +103,9 @@ function normalizeCollectPayload(input, config) {
   if (input?.kind === 'github-trending') {
     return { kind: 'github-trending', ...normalizeGitHubTrendingInput(input, config) };
   }
+  if (input?.kind === 'github-compare') {
+    return { kind: 'github-compare', ...normalizeGitHubCompareInput(input, config) };
+  }
   if (input?.kind === 'file' || input?.kind === 'rss-file') {
     return { kind: input.kind, value: resolve(config.cwd, input.value) };
   }
@@ -106,11 +113,13 @@ function normalizeCollectPayload(input, config) {
     ...(input?.itemId && { itemId: input.itemId, expectedDigest: input.expectedDigest }) };
 }
 
+/** `dependencies.stylesDir` replaces the folder of the built-in visual styles in tests. */
 export function createApp(config, dependencies = {}) {
-  const artifacts = createArtifactService(config.paths.runsDir);
+  const { stylesDir } = dependencies;
+  const artifacts = createArtifactService(config.paths.runsDir, { stylesDir });
   const requests = createRequestIndex(config.paths.runsDir);
   const history = createHistoryStore(config);
-  const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved });
+  const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved, recentRuns: history.recentRuns });
   const cleanupService = createCleanupService(config, { artifacts, history });
   const gateway = createGateway(dependencies.fetch);
   const pipeline = createPipeline(config, {
@@ -118,14 +127,18 @@ export function createApp(config, dependencies = {}) {
     source,
     gateway,
     history,
+    stylesDir,
   });
   const series = createSeriesPlanner(config, { source, gateway, requests });
   async function collect(input, options = {}) {
-    const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
+    const { requestId, correlationId, payloadOverride, signal, onEvent, durationPolicy } = options;
     if (!requestId) {
-      return source.collect(input, { signal, onEvent });
+      return source.collect(input, { signal, onEvent, durationPolicy });
     }
-    const payload = payloadOverride ?? normalizeCollectPayload(input, config);
+    const payload = {
+      ...(payloadOverride ?? normalizeCollectPayload(input, config)),
+      ...(durationPolicy === 'content' && { durationPolicy }),
+    };
     return requests.withRequest({
       requestId,
       command: 'collect',
@@ -154,13 +167,16 @@ export function createApp(config, dependencies = {}) {
           };
         }
       }
-      const result = await source.collect(input, { signal, onEvent });
-      const { items, ...collectionMeta } = result;
+      const result = await source.collect(input, { signal, onEvent, durationPolicy });
+      const { items, ...fullMeta } = result;
+      const snapshotIds = items.map((item) => item.snapshotId);
+      // The answer holds the same cut lists as the record, so a repeated request returns equal data.
+      const collectionMeta = fitCollectionMeta({ ...record, snapshotIds, state: 'completed' }, fullMeta);
       await updateState('completed', {
-        snapshotIds: items.map((item) => item.snapshotId),
+        snapshotIds,
         ...(Object.keys(collectionMeta).length ? { collectionMeta } : {}),
       });
-      return result;
+      return { ...collectionMeta, items };
     });
   }
 
@@ -180,6 +196,8 @@ export function createApp(config, dependencies = {}) {
     requests,
     history,
     listTemplates: (options) => listTemplates(config, options),
+    listStyles: () => listVisualStyles({ stylesDir }),
+    recommendTemplates: (input) => recommendTemplates(config, source, input, { stylesDir }),
     doctor: () => doctor(config, dependencies.fetch),
   };
 }

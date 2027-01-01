@@ -34,6 +34,7 @@ for (const [key, file] of [
   ['ai-account-policy/v1', './ai-account-policy.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
   ['video-settings/v1', './video-settings.v1.schema.json'],
+  ['visual-style/v1', './visual-style.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],
   ['request/v1', './request.v1.schema.json'],
   ['event/v1', './event.v1.schema.json'],
@@ -56,6 +57,7 @@ for (const [key, file] of [
   ['trend-report/v1', './trend-report.v1.schema.json'],
   ['topic-performance/v1', './topic-performance.v1.schema.json'],
   ['series-plan/v1', './series-plan.v1.schema.json'],
+  ['editorial-guidance/v1', './editorial-guidance.v1.schema.json'],
 ]) {
   const schema = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
   schemas.set(key, schema);
@@ -70,7 +72,7 @@ export function validate(name, value, location = name) {
       const property = params.missingProperty ?? params.additionalProperty;
       return `${location}${instancePath}${property ? '/' + property : ''} ${message}`;
     });
-    throw new Error(errors.join('; '));
+    throw Object.assign(new Error(errors.join('; ')), { issues: check.errors });
   }
   return value;
 }
@@ -107,7 +109,28 @@ function pruneLegacyDefinitions(definitions) {
   return definitions;
 }
 
-export function promptSchema(name, { chibi = false, presenter = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
+/**
+ * `contentPoints`, `pointIds` and the Tour and Frame `role` are asked for only when the length of the
+ * video follows its source. Every other prompt keeps the schema it had without them.
+ */
+function applyContentFields(prompt, name, content) {
+  const scene = prompt.properties.scenes?.items.properties;
+  if (!prompt.properties.contentPoints || !scene) return;
+  const slide = schemas.get('slide-plan/v1').properties;
+  if (content) {
+    prompt.properties.contentPoints = structuredClone(slide.contentPoints);
+    prompt.required.push('contentPoints');
+    scene.pointIds = structuredClone(slide.scenes.items.properties.pointIds);
+    scene.role = structuredClone(slide.scenes.items.properties.role);
+    prompt.properties.scenes.items.required.push('role');
+  } else {
+    delete prompt.properties.contentPoints;
+    delete scene.pointIds;
+    if (name !== 'slide-plan/v1') delete scene.role;
+  }
+}
+
+export function promptSchema(name, { chibi = false, presenter = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false, content = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
@@ -121,6 +144,7 @@ export function promptSchema(name, { chibi = false, presenter = false, frameLibr
     // The hero skin, caption switch and browser intro come from the template and the source.
     for (const key of ['hero', 'captions', 'browserIntro']) delete prompt.properties[key];
     pruneLegacySlideFields(prompt);
+    applyContentFields(prompt, name, content);
     // The presenter cue of a scene exists only when the template draws Chibi.
     if (!presenter) delete prompt.properties.scenes.items.properties.chibi;
     const definitions = new Set(['id', 'text', 'shortText', ...kinds, ...(chibi ? ['flow'] : [])]);
@@ -136,6 +160,7 @@ export function promptSchema(name, { chibi = false, presenter = false, frameLibr
   const definitions = ['id', 'shortText', 'text'];
   if (name === 'content/v1') definitions.push('title', 'bullets', 'image');
   const prompt = structuredClone(schema);
+  applyContentFields(prompt, name, content);
   if (name === 'tour-plan/v1' && !chibi) {
     delete prompt.properties.scenes.items.properties.chibi;
     if (!generatedTour) delete prompt.definitions.box;

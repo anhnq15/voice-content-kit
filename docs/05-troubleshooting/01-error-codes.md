@@ -54,6 +54,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
 | `invalid_arguments` | 2 | Wrong, missing, or conflicting arguments. | Read `error.message` to find the argument to fix. |
+| `invalid_argument` | 2 | The `--guidance` file is missing, is not JSON, or does not pass `editorial-guidance.v1`, for example a text over 300 characters. Nothing was sent to the AI. | Fix the field named in `error.message`. |
 | `invalid_json` | 2 | A JSON file or argument has a syntax error. | Fix the JSON. |
 | `invalid_ai_account_policy` | 2 | The `--ai-account-policy` value has the wrong format. | Compare with the account selection section in the [Gateway guide](../01-setup/03-configure-gateway.md#choose-an-account-within-a-provider). |
 | `invalid_plan` | 2 | An Ads plan chose a display style the pack does not allow. When the AI generates a bad plan, this code is in the run's attempt. | Choose a style the pack has, or regenerate the content. |
@@ -71,6 +72,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
 | `trend_no_signals` | 4 | No `trends collect` adapter returned a signal. | Read `error.details.warnings` to see how each source failed, fix it, and rerun. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals) |
+| `signal_check_failed` | 4 | `trends check-signal` got no answer it can interpret, so nothing is known about the key. `error.details.cause` is `network` (no answer), `http` (HTTP 5xx), or `unexpected_response`. | Run the command again later. Do not replace the key because of this error. For `unexpected_response`, compare `error.details.httpStatus` with the [YouTube error list](https://developers.google.com/youtube/v3/docs/core_errors). |
 | `trend_evidence_not_found` | 3 | `trends analyze` cannot find `data/trends/<evidenceId>/evidence.json`. | Check `--evidence-id` and `--config`, or rerun `trends collect`. |
 | `trend_report_invalid` | 4 | The agent's answer is not exactly one valid JSON object, or the evidence cannot be traced. | Read `error.message`. Check that the evidence bundle is in `<workspace>/evidence/` and the skill is not outdated, then rerun. |
 | `trend_research_not_allowed` | 3 | The profile's workspace has not enabled `allow_research`. | Set `allow_research = true` for that workspace on the Gateway and restart it. |
@@ -79,14 +81,18 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 
 `trends analyze` can also return `reconcile_pending` when the outcome of the run on the Gateway is unclear, including when querying the attempt again also fails. Call again with the same `--request-id`. With `timeout` and `dispatch_unknown`, calling again with the same `--request-id` does not open a new run, so check the Gateway and then use a different `--request-id`. `completed_payload_missing` means the Gateway did not keep the answer, and the next call runs it again. The `research_downgraded` warning in a report means the agent ran without a web search tool. The `report_text_truncated` warning means Voice Kit cut down text from the agent that was too long.
 
-`collect` and `run` return 4 warnings in `data.warnings`, and the command does not fail because of them.
+`collect` and `run` return 6 warnings in `data.warnings`, and the command does not fail because of them.
 
 | Warning | Meaning | Resolution |
 |---|---|---|
-| trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
+| guidance_unsupported_template | `--guidance` on a template with a generated Tour page. The narration step takes the guidance; the page step does not. The run still continues. | Use a Slide template when the guidance must reach every step. |
+| guidance_truncated | The texts of the items for this command add up to more than 1,200 characters. The items after the first one that does not fit were left out. | Send fewer items, newest first. |
+| trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. `--collector trend-topic` still uses a named topic; with `auto` it returns no topic and gives this code as `reason`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
 | trend_report_unreadable | `collect` hit a corrupt report file, named in `source`, and skipped that file. The `run`, `trends show`, `trends list`, and `analyze` commands only print a warning to stderr. | Delete or restore the file in `data/trends/reports/`. |
 | trend_topic_not_found | `--trend-topic` is not in the report, so `run` ran without trend guidance. | Get the correct `topicKey` with `contentkit trends show --latest`. |
 | trend_topic_unsupported_template | The template is Frame AI or auto-generated Tour, so the trend guidance cannot reach every step. The run still continues. | Use a Slide template when the script needs to follow the keywords. |
+| github_rate_limited | GitHub refused an API request of `github-compare` with HTTP 403 or 429. The other repositories used stored facts of at most 7 days; those without facts could not be in a pair. | Wait an hour, then collect again. |
+| github_repo_unavailable | The GitHub API gave no facts for the repository in `sourceKey`. | Nothing when the result has a pair. Otherwise, collect again later. |
 
 ## Sources
 
@@ -96,13 +102,18 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | `source_blocked` | 4 | `preview-source` or item selection hit a URL that is not allowed. | Choose another public source. |
 | `source_unavailable` | 4 | The selected source cannot be read. | Retry later or choose another source. |
 | `source_changed` | 4 | The content changed after the preview. | Rerun `preview-source` and select the item again. |
-| `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. | Choose another repo. |
+| `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. With `durationPolicy: content`, the source, or the part of it that fits the prompt, has fewer than 3 facts; `details` then holds `reasonCode: insufficient_content`, `sourceType`, and `units`. | Choose another repo or a longer source, or use `durationPolicy: fixed`. |
 | `trending_needs_review` | 3 | The script or duration of the GitHub Trending video still fails after the repair attempts. | Review the script and voice speed, or start a new run. |
-| `duration_out_of_range` | 3 | The measured narration/video duration for `short` mode is outside 120–180 seconds after repair attempts. | Adjust the narration length, voice tempo, or switch `contentMode` to `long` or `short_series`. |
-| `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode or `maxEpisodes` outside `short_series` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
+| `duration_out_of_range` | 3 | The measured narration/video duration for `short` mode is outside its range after the repair attempts: 120–180 seconds, or 45–180 seconds with `durationPolicy: content`. | Adjust the narration length, voice tempo, or switch `contentMode` to `long` or `short_series`. |
+| `overlay_layout_invalid` | 2 | `overlayLayout` in `--video-settings`, or the value of `templates check-layout`, has a wrong shape, or its caption or logo position cannot be used with the template. | For a wrong shape, fix the field in `details.field`. Otherwise read `details.violations`, then move the element with `templates check-layout`. [Position checks](../02-architecture/05-video-layout.md#caption-and-logo-position-of-frame-templates) |
+| `brand_profile_invalid` | 2 | A file of `--brand-profile`, `--outro` or `brand check` cannot be used. `details.problems` lists every problem with `file`, `reason`, and the actual and expected value. | Fix each problem, then run `contentkit brand check` again. [File limits](../01-setup/04-prepare-media.md#channel-logo-label-hashtags-and-end-video) |
+| `brand_profile_conflict` | 3 | `render --run-id` was given another brand than the run has pinned, or a brand for a run without one. `details` has the `pinned` and `requested` hash. | Leave the flags out to keep the brand of the run, or create a new run. |
+| `visual_style_not_found` | 2 | `videoSettings.styleId` names a style the kit does not have. `auto` belongs to Studio and is not a style. `details` has `styleId` and the `available` IDs. | Choose an ID from `contentkit styles list`, or leave the setting out. |
+| `visual_style_conflict` | 3 | `render --run-id` was given another `styleId` than the page of a generated HTML Tour was written for. `details` has `pinned` and `requested`; a run without a style has `classic` pinned. | Leave the setting out to keep the style of the run, or start a new run for another style. |
+| `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode `maxEpisodes` outside `short_series` mode, or `durationPolicy: content` with `long` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
 | `series_not_found` | 3 | No stored `series-plan/v1` exists for the given `--series-id`. | Run `contentkit series plan` first or check the `seriesId`. |
 | `series_plan_invalid` | 4 | AI series plan failed `series-plan/v1` schema or episode ordering invariants after repair rounds. | Retry `contentkit series plan` or lower `--max-episodes`. |
-| `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load. | Rerun when the network is stable. |
+| `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load, or `cve-weekly` could not read all pages of NVD. | Rerun when the network is stable. For NVD, see `details.reason` and `details.startIndex`. |
 | `snapshot_not_found` | 3 | No snapshot with the given ID. | Get `snapshotId` again from the `collect` result. |
 | `snapshot_corrupt` | 3 | The snapshot is corrupt or its hash is wrong. | Rerun `collect`. |
 | `snapshot_needs_review` | 3 | The snapshot lacks content, so it is not sent to the AI. | See `details.reasonCode`, then choose a source with enough content. |
@@ -127,16 +138,16 @@ When the Gateway returns an HTTP error without its own code, the code has the fo
 
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `not_found` | 3 | The named run, request, or file does not exist. | Check the ID and path. |
+| `not_found` | 3 | The named run, request, or file does not exist. With `collect --collector trend-topic`, the trend report or the topic in it does not exist. | Check the ID and path. For a topic, list the keys with `contentkit trends show --latest`. |
 | `run_active` | 3 | Another process is handling this run. | Wait for that process to finish. |
-| `conflict` | 3 | `--request-id` was already used for a different command or content. | Use a new request ID. |
+| `conflict` | 3 | `--request-id` was already used for a different command or content. A call with `--guidance`, or a request ID bound by such a call, returns `request_conflict` instead. | Use a new request ID. |
 | `unsupported_schema_version` | 3 | The history DB was created by a newer kit version. | Use the newer kit version. Do not edit the DB by hand. |
 | `content_unavailable` | 3 | The run has no plan yet or the content has been deleted. | Run `resume`, or create a new run if the content was deleted. |
 | `content_action_unsupported` | 3 | The operation is available only for Slide. | Use a Slide template. |
 | `voice_unavailable` | 3 | No WAV matches `--voice-key`. | Rerun `prepare-voice`. |
 | `profile_unavailable` | 4 | The Studio profile is missing a voice or AI route, or the version does not exist. | Run `validate-profile` to see the failing field. |
 | `revision_conflict` | 4 | The profile has been saved at a newer version. | Reload the profile, then save again. |
-| `request_conflict` | 4 | The request ID was already used to save a different profile. | Use a new request ID. |
+| `request_conflict` | 3 or 4 | Exit 3: a call with `--guidance` reused a request ID with another file, command or content, or a call reused the request ID of a call with `--guidance` while leaving the flag out or changing the command or content. Exit 4: the request ID was already used to save a different profile. | Use a new request ID. |
 | `profile_capacity` | 4 | The profile file exceeds 4 MB. | Archive the old file and contact the kit owner. |
 
 ## Render lock

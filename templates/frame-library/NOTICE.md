@@ -80,6 +80,10 @@ The MIT license texts of both sources ship next to this notice:
 
 create-video-from-md translated their on-screen copy to Vietnamese.
 
+Three visual styles of the kit take colors, fonts and shapes from the CSS of these
+packs: `runtime/styles/poster` from `frame-bold-poster`, `runtime/styles/electric`
+from `frame-electric-studio` and `runtime/styles/organic` from `frame-takram-organic`.
+
 ## create-video-from-md templates
 
 These were authored in create-video-from-md itself (commits `978c783`,

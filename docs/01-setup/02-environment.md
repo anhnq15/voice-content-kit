@@ -12,7 +12,7 @@ sources:
   - runtime/setup-media.sh
   - runtime/cache-media.py
   - scripts/setup-contentkit-ubuntu.sh
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # Voice Content Kit environment variables
@@ -27,10 +27,13 @@ last_verified: 2026-12-30
 | `CONTENTKIT_RENDER_CONCURRENCY` | Host default for the number of browser tabs Remotion draws frames with (`1..16`, capped at the CPU count). It only affects the render step on this machine and has nothing to do with the Gateway. A caller overrides it per run with `renderConcurrency` in `--video-settings`. | `1` | [Render worker](../../runtime/render.mjs) |
 | `CONTENT_AI_TOKEN`, `LEGACY_AI_TOKEN` | Example names in the YAML. The CLI reads the name chosen by `ai.profiles.*.tokenEnv` before sending. A token is required when the configured endpoint requires authentication. | No default | [Config](../../src/config/index.mjs) |
 | Name set in `source.firecrawl.tokenEnv` | Provide a separate Firecrawl token when the optional URL source is enabled. | Off when not configured | [Reader](../../src/services/source.mjs) |
-| `CONTENTKIT_YOUTUBE_API_KEY` | YouTube Data API v3 key for the `youtube-search` adapter of `trends collect`. Create the key in Google Cloud Console after enabling YouTube Data API v3. Each seed keyword costs about 101 quota units. | Unset; the adapter reports `source_not_configured` | [Signal collection](../../src/pipeline/trends-collect.mjs) |
+| `CONTENTKIT_YOUTUBE_API_KEY` | YouTube Data API v3 key for the `youtube-search` adapter of `trends collect` and for `trends check-signal`. Create the key in Google Cloud Console after enabling YouTube Data API v3. Each seed keyword takes one of the 100 daily `search.list` calls and at most one of the 10,000 daily units shared by the other methods. | Unset; the adapter reports `source_not_configured` | [Signal collection](../../src/pipeline/trends-collect.mjs) |
+| `CONTENTKIT_DATAFORSEO_LOGIN`, `CONTENTKIT_DATAFORSEO_PASSWORD` | API login and API password of a DataForSEO account for the `dataforseo` adapter of `trends collect`. The API password is on the [API access page](https://app.dataforseo.com/api-access) and differs from the account password. Both travel only in the `Authorization` header. Limits and prices are in the [config reference](08-config-reference.md#dataforseo). | Unset; the adapter reports `source_not_configured` | [Adapter](../../src/services/trends/signals/dataforseo.mjs) |
 | `HF_HOME` | Absolute path to the model cache. Use the same value when preparing media and when rendering. | Decided by the cache/model tooling; the Ubuntu setup config sets a project-specific one | [Media preparation script](../../runtime/setup-media.sh) |
 | `HF_HUB_CACHE` | Not used with the kit. The media preparation script stops if this variable is set, so run `unset HF_HUB_CACHE` first. | Unset | [Media preparation script](../../runtime/setup-media.sh) |
 | `NODE_EXTRA_CA_CERTS` | Path to the internal CA PEM for the Node process when calling a TLS gateway. | Follows the Node environment | [TLS guide](03-configure-gateway.md#gateway-over-tls) |
+
+The CLI removes `CONTENTKIT_YOUTUBE_API_KEY`, the two `CONTENTKIT_DATAFORSEO_*` variables, `CONTENT_STUDIO_LOCK_TOKEN`, and every variable named by a `tokenEnv` in the config from its own environment right after it loads the config. No child process, such as Chromium, FFmpeg, or a lock holder, receives them. Other secrets in the environment are not known to the kit and are still inherited. A program that imports the kit gets the same protection by calling `detachSecretEnv(config)` after `loadConfig`; `config.env` keeps the values.
 
 ## State directories
 

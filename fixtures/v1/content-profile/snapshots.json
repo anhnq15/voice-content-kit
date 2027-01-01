@@ -1,0 +1,855 @@
+[
+  {
+    "name": "repo-library-no-commands",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-library",
+      "sourceKey": "github:acme/layout",
+      "kind": "url",
+      "collector": "github-trending",
+      "state": "ready",
+      "sourceHash": "523de686efbe24fd2d3173209e079bae1f90fb9b24d5dec22bdf8ee2585e4284",
+      "sha256": "523de686efbe24fd2d3173209e079bae1f90fb9b24d5dec22bdf8ee2585e4284",
+      "textBytes": 868,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "github-readme",
+      "provenance": {
+        "collector": "github-trending",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "github-readme",
+        "repoUrl": "https://github.com/acme/layout",
+        "repo": {
+          "owner": "acme",
+          "repo": "layout",
+          "displayName": "acme/layout",
+          "url": "https://github.com/acme/layout",
+          "language": "JavaScript",
+          "stars": 420,
+          "description": "Example repository."
+        }
+      },
+      "text": "# Layout\n\nLayout is a small library that places boxes on a page.\n\n## How it works\n\nEvery box asks its parent for space and keeps the answer until the page changes.\n\nEarly feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet. The older version stays available for anyone who prefers it.\n\nSupport pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. Developers can follow the discussion on the public forum. The design keeps the familiar layout and moves rarely used options into one menu.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes."
+    },
+    "kinds": [
+      "repo-intro"
+    ]
+  },
+  {
+    "name": "repo-npm-install-and-cli",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-cli",
+      "sourceKey": "github:acme/foo",
+      "kind": "url",
+      "collector": "github-trending",
+      "state": "ready",
+      "sourceHash": "6a7aca3fd36525e96be767d8765feb7fd7f32885456f8d2ffef784a810f80e4f",
+      "sha256": "6a7aca3fd36525e96be767d8765feb7fd7f32885456f8d2ffef784a810f80e4f",
+      "textBytes": 895,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "github-readme",
+      "provenance": {
+        "collector": "github-trending",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "github-readme",
+        "repoUrl": "https://github.com/acme/foo",
+        "repo": {
+          "owner": "acme",
+          "repo": "foo",
+          "displayName": "acme/foo",
+          "url": "https://github.com/acme/foo",
+          "language": "JavaScript",
+          "stars": 420,
+          "description": "Example repository."
+        }
+      },
+      "text": "# Foo\n\nFoo creates a project folder from one template.\n\n## Quick start\n\n```sh\nnpm install -g foo\nfoo init\n```\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Developers can follow the discussion on the public forum. The design keeps the familiar layout and moves rarely used options into one menu.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. Readers who skip the update will keep every feature they have now."
+    },
+    "kinds": [
+      "repo-intro",
+      "repo-howto"
+    ]
+  },
+  {
+    "name": "repo-npx-only",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-npx",
+      "sourceKey": "github:acme/foo-start",
+      "kind": "url",
+      "collector": "github-trending",
+      "state": "ready",
+      "sourceHash": "4df45402b1ba8a4af262f69abb06fc8e18d8c72931ff2fccaf26fcb8b4b63fe5",
+      "sha256": "4df45402b1ba8a4af262f69abb06fc8e18d8c72931ff2fccaf26fcb8b4b63fe5",
+      "textBytes": 142,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "github-readme",
+      "provenance": {
+        "collector": "github-trending",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "github-readme",
+        "repoUrl": "https://github.com/acme/foo-start",
+        "repo": {
+          "owner": "acme",
+          "repo": "foo-start",
+          "displayName": "acme/foo-start",
+          "url": "https://github.com/acme/foo-start",
+          "language": "JavaScript",
+          "stars": 420,
+          "description": "Example repository."
+        }
+      },
+      "text": "# Foo Start\n\nFoo Start prepares a project folder without a permanent install.\n\nRun `npx foo init` in an empty folder and answer the questions."
+    },
+    "kinds": [
+      "repo-intro",
+      "repo-howto"
+    ]
+  },
+  {
+    "name": "repo-install-without-run",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-pip",
+      "sourceKey": "github:acme/foo-py",
+      "kind": "url",
+      "collector": "github-trending",
+      "state": "ready",
+      "sourceHash": "de2a622a485c8e373cc2e6b97cc44b149ae830739c60ffe0f99ed668838c9c52",
+      "sha256": "de2a622a485c8e373cc2e6b97cc44b149ae830739c60ffe0f99ed668838c9c52",
+      "textBytes": 158,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "github-readme",
+      "provenance": {
+        "collector": "github-trending",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "github-readme",
+        "repoUrl": "https://github.com/acme/foo-py",
+        "repo": {
+          "owner": "acme",
+          "repo": "foo-py",
+          "displayName": "acme/foo-py",
+          "url": "https://github.com/acme/foo-py",
+          "language": "JavaScript",
+          "stars": 420,
+          "description": "Example repository."
+        }
+      },
+      "text": "# Foo for Python\n\nFoo reads tables and returns plain rows.\n\n## Install\n\n```\npip install foo\n```\n\n## Use\n\n```python\nimport foo\nrows = foo.read(\"table.csv\")\n```"
+    },
+    "kinds": [
+      "repo-intro"
+    ]
+  },
+  {
+    "name": "repo-description-only",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-description",
+      "sourceKey": "github:acme/tiny",
+      "kind": "url",
+      "collector": "github-trending",
+      "state": "ready",
+      "sourceHash": "074ef165e40719971029ee42022ede958f39019df225314c56bd68ce505fc980",
+      "sha256": "074ef165e40719971029ee42022ede958f39019df225314c56bd68ce505fc980",
+      "textBytes": 78,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "github-description",
+      "provenance": {
+        "collector": "github-trending",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "github-description",
+        "repoUrl": "https://github.com/acme/tiny",
+        "repo": {
+          "owner": "acme",
+          "repo": "tiny",
+          "displayName": "acme/tiny",
+          "url": "https://github.com/acme/tiny",
+          "language": "JavaScript",
+          "stars": 420,
+          "description": "Example repository."
+        }
+      },
+      "text": "Tiny is a command line helper that renames photos by the date they were taken."
+    },
+    "kinds": [
+      "repo-intro"
+    ]
+  },
+  {
+    "name": "repo-pair",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-repo-pair",
+      "sourceKey": "github-compare:acme/foo+beta/bar",
+      "kind": "text",
+      "state": "ready",
+      "sourceHash": "da9b745d378d8a2722e32bff23465428fbe63876d6e9f5813457c6a0fd597998",
+      "sha256": "da9b745d378d8a2722e32bff23465428fbe63876d6e9f5813457c6a0fd597998",
+      "textBytes": 3715,
+      "fetchedAt": "2026-12-31T03:00:00.000Z",
+      "reader": "github-readme",
+      "provenance": {
+        "fetchedAt": "2026-12-31T03:00:00.000Z",
+        "reader": "github-readme",
+        "readerMode": "github-readme",
+        "collector": "github-compare",
+        "title": "acme/foo and beta/bar",
+        "sharedTopics": [
+          "ocr",
+          "pdf-parser"
+        ],
+        "pairScore": 25,
+        "pairReason": "shared_topic",
+        "contrasts": [
+          "newcomer"
+        ],
+        "repos": [
+          {
+            "owner": "acme",
+            "repo": "foo",
+            "displayName": "acme/foo",
+            "url": "https://github.com/acme/foo",
+            "language": "Python",
+            "stars": 12345,
+            "forks": 812,
+            "starsGained": 1251,
+            "starsWindow": "weekly",
+            "description": "Reads scanned PDF files.",
+            "topics": [
+              "python",
+              "pdf-parser",
+              "ocr"
+            ],
+            "license": "MIT",
+            "createdAt": "2026-09-02T03:00:00Z",
+            "pushedAt": "2026-12-30T03:00:00Z",
+            "readmeUrl": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md"
+          },
+          {
+            "owner": "beta",
+            "repo": "bar",
+            "displayName": "beta/bar",
+            "url": "https://github.com/beta/bar",
+            "language": "Python",
+            "stars": 30000,
+            "forks": 2100,
+            "starsGained": 430,
+            "starsWindow": "weekly",
+            "description": "Turns documents into text.",
+            "topics": [
+              "ocr",
+              "pdf-parser"
+            ],
+            "license": "MIT",
+            "createdAt": "2023-03-02T03:00:00Z",
+            "pushedAt": "2026-12-30T03:00:00Z",
+            "readmeUrl": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md"
+          }
+        ],
+        "citations": [
+          {
+            "url": "https://github.com/acme/foo",
+            "role": "repo",
+            "title": "acme/foo",
+            "excerpt": "Reads scanned PDF files."
+          },
+          {
+            "url": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md",
+            "role": "readme",
+            "excerpt": "# foo\n\nfoo reads scanned files and writes clean text for the whole team. foointro1 foointro2 foointro3 foointro4 foointro5 foointro6 foointro7 foointro8 foointro9 foointro10 foointro11 foointro12 foointro13 foointro14 foointro15 foointro16 foointro17 foointro18 foointro19 fooi..."
+          },
+          {
+            "url": "https://github.com/beta/bar",
+            "role": "repo",
+            "title": "beta/bar",
+            "excerpt": "Turns documents into text."
+          },
+          {
+            "url": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md",
+            "role": "readme",
+            "excerpt": "# bar\n\nbar reads scanned files and writes clean text for the whole team. barintro1 barintro2 barintro3 barintro4 barintro5 barintro6 barintro7 barintro8 barintro9 barintro10 barintro11 barintro12 barintro13 barintro14 barintro15 barintro16 barintro17 barintro18 barintro19 bari..."
+          },
+          {
+            "url": "https://github.com/trending?since=weekly",
+            "role": "trending-feed",
+            "window": "weekly"
+          },
+          {
+            "url": "https://github.com/trending?since=daily",
+            "role": "trending-feed",
+            "window": "daily"
+          }
+        ],
+        "windows": [
+          {
+            "window": "weekly",
+            "since": "weekly",
+            "language": null,
+            "url": "https://github.com/trending?since=weekly",
+            "finalUrl": "https://github.com/trending?since=weekly",
+            "fetchedAt": "2026-12-31T03:00:00.000Z",
+            "status": "ok",
+            "candidatesFound": 2,
+            "newCandidatesAdded": 2,
+            "duplicatesSkipped": 0
+          },
+          {
+            "window": "daily",
+            "since": "daily",
+            "language": null,
+            "url": "https://github.com/trending?since=daily",
+            "finalUrl": "https://github.com/trending?since=daily",
+            "fetchedAt": "2026-12-31T03:00:00.000Z",
+            "status": "ok",
+            "candidatesFound": 0,
+            "newCandidatesAdded": 0,
+            "duplicatesSkipped": 0
+          }
+        ],
+        "warnings": [],
+        "fallbackReason": null,
+        "reasonCode": null
+      },
+      "text": "# Repository comparison: acme/foo and beta/bar\nShared topics: ocr, pdf-parser\nContrast: acme/foo is 120 days old and beta/bar is 1,400 days old; acme/foo gained 1,251 stars this week and beta/bar gained 430.\n\n=== REPOSITORY A: acme/foo ===\nDescription: Reads scanned PDF files.\nLanguage: Python\nStars: 12,345 (+1,251 this week)\nForks: 812\nLicense: MIT\nCreated (UTC): 2026-09-02T03:00:00Z\nLast push (UTC): 2026-12-30T03:00:00Z\n\n# foo\n\nfoo reads scanned files and writes clean text for the whole team. foointro1 foointro2 foointro3 foointro4 foointro5 foointro6 foointro7 foointro8 foointro9 foointro10 foointro11 foointro12 foointro13 foointro14 foointro15 foointro16 foointro17 foointro18 foointro19 foointro20 foointro21 foointro22 foointro23 foointro24 foointro25 foointro26 foointro27 foointro28 foointro29 foointro30 foointro31 foointro32 foointro33 foointro34 foointro35 foointro36 foointro37 foointro38 foointro39 foointro40.\n\n## Install\n\n```sh\nnpm install -g foo\nfoo init\n```\n\n## How it works\n\nfoo splits every page into blocks and sorts them by position. foostep1 foostep2 foostep3 foostep4 foostep5 foostep6 foostep7 foostep8 foostep9 foostep10 foostep11 foostep12 foostep13 foostep14 foostep15 foostep16 foostep17 foostep18 foostep19 foostep20 foostep21 foostep22 foostep23 foostep24 foostep25 foostep26 foostep27 foostep28 foostep29 foostep30 foostep31 foostep32 foostep33 foostep34 foostep35 foostep36 foostep37 foostep38 foostep39 foostep40.\n\n## Limits\n\nfoo needs at least eight gigabytes of memory for large files. foolimit1 foolimit2 foolimit3 foolimit4 foolimit5 foolimit6 foolimit7 foolimit8 foolimit9 foolimit10 foolimit11 foolimit12 foolimit13 foolimit14 foolimit15 foolimit16 foolimit17 foolimit18 foolimit19 foolimit20 foolimit21 foolimit22 foolimit23 foolimit24 foolimit25 foolimit26 foolimit27 foolimit28 foolimit29 foolimit30 foolimit31 foolimit32 foolimit33 foolimit34 foolimit35 foolimit36 foolimit37 foolimit38 foolimit39 foolimit40.\n\n=== REPOSITORY B: beta/bar ===\nDescription: Turns documents into text.\nLanguage: Python\nStars: 30,000 (+430 this week)\nForks: 2,100\nLicense: MIT\nCreated (UTC): 2023-03-02T03:00:00Z\nLast push (UTC): 2026-12-30T03:00:00Z\n\n# bar\n\nbar reads scanned files and writes clean text for the whole team. barintro1 barintro2 barintro3 barintro4 barintro5 barintro6 barintro7 barintro8 barintro9 barintro10 barintro11 barintro12 barintro13 barintro14 barintro15 barintro16 barintro17 barintro18 barintro19 barintro20 barintro21 barintro22 barintro23 barintro24 barintro25 barintro26 barintro27 barintro28 barintro29 barintro30 barintro31 barintro32 barintro33 barintro34 barintro35 barintro36 barintro37 barintro38 barintro39 barintro40.\n\n## Install\n\n```sh\nnpm install -g bar\nbar init\n```\n\n## How it works\n\nbar splits every page into blocks and sorts them by position. barstep1 barstep2 barstep3 barstep4 barstep5 barstep6 barstep7 barstep8 barstep9 barstep10 barstep11 barstep12 barstep13 barstep14 barstep15 barstep16 barstep17 barstep18 barstep19 barstep20 barstep21 barstep22 barstep23 barstep24 barstep25 barstep26 barstep27 barstep28 barstep29 barstep30 barstep31 barstep32 barstep33 barstep34 barstep35 barstep36 barstep37 barstep38 barstep39 barstep40.\n\n## Limits\n\nbar needs at least eight gigabytes of memory for large files. barlimit1 barlimit2 barlimit3 barlimit4 barlimit5 barlimit6 barlimit7 barlimit8 barlimit9 barlimit10 barlimit11 barlimit12 barlimit13 barlimit14 barlimit15 barlimit16 barlimit17 barlimit18 barlimit19 barlimit20 barlimit21 barlimit22 barlimit23 barlimit24 barlimit25 barlimit26 barlimit27 barlimit28 barlimit29 barlimit30 barlimit31 barlimit32 barlimit33 barlimit34 barlimit35 barlimit36 barlimit37 barlimit38 barlimit39 barlimit40.",
+      "collector": "github-compare"
+    },
+    "kinds": [
+      "repo-compare"
+    ]
+  },
+  {
+    "name": "cve-critical-kev",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-cve",
+      "sourceKey": "CVE-2026-1234",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "a58559b9ca3f101d2a966d2ccdafd266299e5967a3adbe9e94532dd8c29b04dd",
+      "sha256": "a58559b9ca3f101d2a966d2ccdafd266299e5967a3adbe9e94532dd8c29b04dd",
+      "textBytes": 609,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "cve",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "cveId": "CVE-2026-1234",
+        "title": "CVE-2026-1234: Example Gateway",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "severity": "CRITICAL",
+        "cvssScore": 9.8,
+        "knownExploited": true
+      },
+      "text": "# CVE Advisory: CVE-2026-1234\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSeverity: CRITICAL / CVSS 9.8\nKnown Exploited (CISA KEV): confirmed\n\n## Impact Summary\nExample Gateway does not check the session of a management request. A remote attacker without an account can change its settings.\n\n## Affected Products & Versions\n- Example Gateway < 4.2.1\n- Example Gateway Cloud < 4.3.0\n\n## Defensive Guidance & Remediation\nInstall the fixed version and limit access to management pages.\n- Remediation: https://vendor.example.com/advisory/1234\n\n## Verified Advisory Sources\n- https://vendor.example.com/advisory/1234"
+    },
+    "kinds": [
+      "cve-alert"
+    ]
+  },
+  {
+    "name": "cve-without-cvss",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-cve-no-score",
+      "sourceKey": "CVE-2026-2345",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "48bd288feabce30517727713b5febfec7448c9d51829fbedee097559c4f1e0bf",
+      "sha256": "48bd288feabce30517727713b5febfec7448c9d51829fbedee097559c4f1e0bf",
+      "textBytes": 376,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "cve",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "cveId": "CVE-2026-2345",
+        "title": "CVE-2026-2345: Example Gateway",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "severity": null,
+        "cvssScore": null,
+        "knownExploited": false
+      },
+      "text": "# CVE Advisory: CVE-2026-2345\nPublished (UTC): 2026-12-30T08:00:00.000Z\n\n## Impact Summary\nExample Notes shows private titles to guests of a shared folder.\n\n## Affected Products & Versions\n- Example Notes < 2.0\n\n## Defensive Guidance & Remediation\n- Remediation: https://vendor.example.com/advisory/2345\n\n## Verified Advisory Sources\n- https://vendor.example.com/advisory/2345"
+    },
+    "kinds": [
+      "cve-alert"
+    ]
+  },
+  {
+    "name": "cve-weekly",
+    "snapshot": {
+      "snapshotId": "snap-v30-cve-weekly",
+      "schemaVersion": 1,
+      "sourceKey": "cve-weekly:2026-w53",
+      "kind": "text",
+      "state": "ready",
+      "sourceHash": "dccef818b1f365dc035e464599d06f50df8836164f72fb27c6aac63930df60e9",
+      "sha256": "dccef818b1f365dc035e464599d06f50df8836164f72fb27c6aac63930df60e9",
+      "textBytes": 1479,
+      "fetchedAt": "2027-01-04T02:30:00.000Z",
+      "reader": "json",
+      "provenance": {
+        "fetchedAt": "2027-01-04T02:30:00.000Z",
+        "reader": "json",
+        "readerMode": "json",
+        "collector": "cve-weekly",
+        "periodId": "2026-W53",
+        "referenceTimeUtc": "2027-01-04T02:30:00.000Z",
+        "windowStartUtc": "2026-12-28T02:30:00.000Z",
+        "windowEndUtc": "2027-01-04T02:30:00.000Z",
+        "kevStartUtc": "2026-12-28T00:00:00.000Z",
+        "kevEndUtc": "2027-01-03T23:59:59.999Z",
+        "originalUrl": null,
+        "finalUrl": null,
+        "items": [
+          {
+            "cveId": "CVE-2026-10003",
+            "title": "CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2026-10003",
+            "severity": "CRITICAL",
+            "cvssScore": 9.8,
+            "knownExploited": "2026-12-31"
+          },
+          {
+            "cveId": "CVE-2020-10001",
+            "title": "CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.",
+            "publishedAt": "2020-03-02T09:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2020-10001",
+            "severity": "HIGH",
+            "cvssScore": 8.8,
+            "knownExploited": "2027-01-02"
+          },
+          {
+            "cveId": "CVE-2026-10002",
+            "title": "CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2026-10002",
+            "severity": "CRITICAL",
+            "cvssScore": 9.9,
+            "knownExploited": null
+          }
+        ],
+        "citations": [
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10003",
+            "role": "advisory",
+            "title": "CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway 1.2 does not check the host name of a request."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2026-10003",
+            "role": "remediation"
+          },
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-10001",
+            "role": "advisory",
+            "title": "CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.",
+            "publishedAt": "2020-03-02T09:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2020-10001",
+            "role": "remediation"
+          },
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10002",
+            "role": "advisory",
+            "title": "CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2026-10002",
+            "role": "remediation"
+          }
+        ],
+        "defensiveOnly": true,
+        "leadSourceKeys": [
+          "CVE-2026-10003",
+          "CVE-2020-10001",
+          "CVE-2026-10002"
+        ],
+        "stats": {
+          "received": 215,
+          "eligible": 4,
+          "needsReview": 1
+        },
+        "dropped": [
+          {
+            "reason": "needs_review",
+            "cveId": "CVE-2026-10009",
+            "missingFields": [
+              "remediationUrl"
+            ]
+          }
+        ],
+        "droppedCounts": {
+          "needs_review": 1
+        },
+        "fallbackReason": null,
+        "reasonCode": null
+      },
+      "text": "# Weekly CVE Recap: 2026-W53\nWindow (UTC): 2026-12-28T02:30:00.000Z to 2027-01-04T02:30:00.000Z\nNewly Exploited (UTC): 2026-12-28 to 2027-01-03\nReference Time (UTC): 2027-01-04T02:30:00.000Z\n\n## Selected Items (3)\n1. CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.\n   - Published (UTC): 2026-12-30T10:00:00.000Z\n   - Severity: CRITICAL / CVSS 9.8\n   - Known Exploited (CISA KEV): 2026-12-31\n   - Affected: example gateway_10003 < 2.0\n   - Fix: Apply the update of the vendor.\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2026-10003\n   - Summary: Example Gateway 1.2 does not check the host name of a request.\n\n2. CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.\n   - Published (UTC): 2020-03-02T09:00:00.000Z\n   - Severity: HIGH / CVSS 8.8\n   - Known Exploited (CISA KEV): 2027-01-02\n   - Affected: example gateway_10001 < 2.0\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2020-10001\n   - Summary: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.\n\n3. CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.\n   - Published (UTC): 2026-12-30T10:00:00.000Z\n   - Severity: CRITICAL / CVSS 9.9\n   - Affected: example gateway_10002 < 2.0\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2026-10002\n   - Summary: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002."
+    },
+    "kinds": [
+      "cve-digest"
+    ]
+  },
+  {
+    "name": "weekly-ai",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-weekly-ai",
+      "sourceKey": "weekly:2026-W53:weekly-ai",
+      "kind": "text",
+      "state": "ready",
+      "sourceHash": "094aa7baf2e28b7eabcf8defd2fbd8361ab5b56b1545d1743f9d5080a7eb5862",
+      "sha256": "094aa7baf2e28b7eabcf8defd2fbd8361ab5b56b1545d1743f9d5080a7eb5862",
+      "textBytes": 1562,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "rss",
+      "provenance": {
+        "collector": "weekly",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "rss",
+        "periodId": "2026-W53",
+        "topicGroup": "ai",
+        "items": [
+          {
+            "title": "A small lab opens its speech model",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w1"
+          },
+          {
+            "title": "Editors try a new review tool",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w2"
+          },
+          {
+            "title": "A robot learns to fold shirts",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w3"
+          },
+          {
+            "title": "A city tests smart crossings",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w4"
+          },
+          {
+            "title": "A browser adds local translation",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w5"
+          },
+          {
+            "title": "Students build a cheap sensor",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w6"
+          }
+        ]
+      },
+      "text": "# Weekly Recap: 2026-W53 (ai)\nWindow (UTC): 2026-12-22T00:00:00.000Z to 2026-12-29T00:00:00.000Z\nReference Time (UTC): 2026-12-30T08:00:00.000Z\n\n## Selected Items (6)\n1. A small lab opens its speech model\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w1\n   - Summary: The team tested the new build with a small group of readers before the release.\n\n2. Editors try a new review tool\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w2\n   - Summary: Early feedback was mostly positive, although several testers asked for clearer settings.\n\n3. A robot learns to fold shirts\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w3\n   - Summary: A spokesperson said the rollout will start slowly and reach more regions later.\n\n4. A city tests smart crossings\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w4\n   - Summary: Nobody outside the company has confirmed the schedule yet.\n\n5. A browser adds local translation\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w5\n   - Summary: The older version stays available for anyone who prefers it.\n\n6. Students build a cheap sensor\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w6\n   - Summary: Support pages already describe the change in plain language."
+    },
+    "kinds": [
+      "weekly-digest"
+    ]
+  },
+  {
+    "name": "weekly-one-item",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-weekly-one",
+      "sourceKey": "weekly:2026-W53:weekly-one",
+      "kind": "text",
+      "state": "ready",
+      "sourceHash": "a436c3934fea79fb3bc3595bae39b32a9b6d023e5bc2562bec19c24be374169e",
+      "sha256": "a436c3934fea79fb3bc3595bae39b32a9b6d023e5bc2562bec19c24be374169e",
+      "textBytes": 410,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "rss",
+      "provenance": {
+        "collector": "weekly",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "rss",
+        "periodId": "2026-W53",
+        "topicGroup": "ai",
+        "items": [
+          {
+            "title": "A small lab opens its speech model",
+            "publishedAt": "2026-12-30T08:00:00.000Z",
+            "finalUrl": "https://news.example.com/w1"
+          }
+        ]
+      },
+      "text": "# Weekly Recap: 2026-W53 (ai)\nWindow (UTC): 2026-12-22T00:00:00.000Z to 2026-12-29T00:00:00.000Z\nReference Time (UTC): 2026-12-30T08:00:00.000Z\n\n## Selected Items (1)\n1. A small lab opens its speech model\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Source: Example Daily\n   - URL: https://news.example.com/w1\n   - Summary: The team tested the new build with a small group of readers before the release."
+    },
+    "kinds": [
+      "weekly-digest"
+    ]
+  },
+  {
+    "name": "news-short-no-figures",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-news-short",
+      "sourceKey": "https://news.example.com/news-short",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "a2e41ba14fc2879f8b3287b427bb40450325fb91dd9499eb2d29158ef576fbde",
+      "sha256": "a2e41ba14fc2879f8b3287b427bb40450325fb91dd9499eb2d29158ef576fbde",
+      "textBytes": 253,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Example Maps returns to the store",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/news-short"
+      },
+      "text": "Example Maps returns to the store\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/news-short\n\nThe app came back on December 30, 2026 after a pause since November. Example Labs fixed a sign-in problem first."
+    },
+    "kinds": [
+      "news-brief"
+    ]
+  },
+  {
+    "name": "news-five-figures",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-news-figures",
+      "sourceKey": "https://news.example.com/news-figures",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "86b6ca6753e62a7d6123647f256aeacaa708fc992a7a84ed5199bd85456d40fd",
+      "sha256": "86b6ca6753e62a7d6123647f256aeacaa708fc992a7a84ed5199bd85456d40fd",
+      "textBytes": 1340,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Example Chips reports a record quarter",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/news-figures"
+      },
+      "text": "Example Chips reports a record quarter\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/news-figures\n\nRevenue rose 34% to $57 billion in the third quarter of 2026. Data center sales reached $51.2 billion.\n\nThe company shipped 6 million units and expects a margin of 65% next quarter.\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. Developers can follow the discussion on the public forum.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. The announcement did not mention any change to the price. Readers who skip the update will keep every feature they have now.\n\nThe company also promised a written summary of all known problems. Work on the next release has already started. Local groups welcomed the decision and asked for more documentation."
+    },
+    "kinds": [
+      "news-data"
+    ]
+  },
+  {
+    "name": "news-short-three-figures",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-news-short-figures",
+      "sourceKey": "https://news.example.com/news-short-figures",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "78c9e91c6d9719b1ab350575beb0647091c42f8dc44eeb4d3e3cfeb8f61a5f48",
+      "sha256": "78c9e91c6d9719b1ab350575beb0647091c42f8dc44eeb4d3e3cfeb8f61a5f48",
+      "textBytes": 199,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Example Music raises its price",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/news-short-figures"
+      },
+      "text": "Example Music raises its price\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/news-short-figures\n\nThe plan costs $19.99, up 12%, for 300 million users."
+    },
+    "kinds": [
+      "news-data",
+      "news-brief"
+    ]
+  },
+  {
+    "name": "news-versions-and-years",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-news-versions",
+      "sourceKey": "https://news.example.com/news-versions",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "8702bfc10826e7943b7e50a4b3d1060e3a82ab9385171a241be2d987c3c6dc65",
+      "sha256": "8702bfc10826e7943b7e50a4b3d1060e3a82ab9385171a241be2d987c3c6dc65",
+      "textBytes": 1110,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Node.js 26.1.0 fixes a memory leak",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/news-versions"
+      },
+      "text": "Node.js 26.1.0 fixes a memory leak\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/news-versions\n\nNode.js 26.1.0 arrived on 2026-12-30 and closes CVE-2026-4567. The bug existed since 2025.\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. Developers can follow the discussion on the public forum.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. The announcement did not mention any change to the price. Readers who skip the update will keep every feature they have now.\n\nWork on the next release has already started."
+    },
+    "kinds": [
+      "news-brief"
+    ]
+  },
+  {
+    "name": "explainer-title-en",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-explainer-en",
+      "sourceKey": "https://news.example.com/explainer-en",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "f3a73006fe059ee903e287d3b14e5b0e5d5865d89c23f9963531e5bbce776b76",
+      "sha256": "f3a73006fe059ee903e287d3b14e5b0e5d5865d89c23f9963531e5bbce776b76",
+      "textBytes": 1337,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "How passkeys replace passwords",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/explainer-en"
+      },
+      "text": "How passkeys replace passwords\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/explainer-en\n\nA passkey keeps one secret on the phone and gives the website only a public key.\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. Developers can follow the discussion on the public forum.\n\nThe design keeps the familiar layout and moves rarely used options into one menu. Some partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. The announcement did not mention any change to the price.\n\nReaders who skip the update will keep every feature they have now. Work on the next release has already started. Local groups welcomed the decision and asked for more documentation. Each region can choose its own starting date.\n\nAn archive of earlier notes remains online."
+    },
+    "kinds": [
+      "news-explainer"
+    ]
+  },
+  {
+    "name": "explainer-title-vi-with-figures",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-explainer-vi",
+      "sourceKey": "https://news.example.com/explainer-vi",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "2bbb25c7e7f9f8fb403b7ba133df04cb6e2f5547b77ede2ec3aa952811970144",
+      "sha256": "2bbb25c7e7f9f8fb403b7ba133df04cb6e2f5547b77ede2ec3aa952811970144",
+      "textBytes": 1003,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Vì sao pin xe điện chai nhanh khi sạc đầy",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/explainer-vi"
+      },
+      "text": "Vì sao pin xe điện chai nhanh khi sạc đầy\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/explainer-vi\n\nPin bền nhất khi giữ mức sạc từ 20% đến 80%. Sạc đầy mỗi ngày làm pin chai nhanh gấp 2 lần.\n\nNgười dùng lâu năm sẽ thấy giao diện quen thuộc và ít thay đổi. Các chuyên gia khuyên nên đọc kỹ hướng dẫn trước khi dùng hằng ngày. Hãng chưa công bố lịch bán chính thức tại từng khu vực. Bản thử nghiệm cho thấy máy chạy ổn định trong điều kiện bình thường.\n\nMột số cửa hàng đã nhận đăng ký tư vấn từ tuần trước. Bài viết sẽ được cập nhật khi có thêm thông tin. Thói quen sử dụng của mỗi người sẽ cho kết quả khác nhau. Nhiệt độ trong xe cũng ảnh hưởng đến kết quả sau thời gian dài.\n\nNhà sản xuất khuyên chủ xe theo dõi thông báo trên màn hình."
+    },
+    "kinds": [
+      "news-explainer",
+      "news-data"
+    ]
+  },
+  {
+    "name": "explainer-from-body",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-explainer-body",
+      "sourceKey": "https://news.example.com/explainer-body",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "b6acf7a26e54b366ea86fc1358f0797025d37eac81cb0509334ac976ddfee75f",
+      "sha256": "b6acf7a26e54b366ea86fc1358f0797025d37eac81cb0509334ac976ddfee75f",
+      "textBytes": 2099,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Example Search changes its ranking",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/explainer-body"
+      },
+      "text": "Example Search changes its ranking\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/explainer-body\n\nThe system works by comparing a page with the questions people ask. Short pages lose places because they answer only one question.\n\nEditors can no longer buy a better position, which means small sites compete on content. As a result, many teams now rewrite old pages.\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. The design keeps the familiar layout and moves rarely used options into one menu.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. The announcement did not mention any change to the price. Readers who skip the update will keep every feature they have now.\n\nThe company also promised a written summary of all known problems. Work on the next release has already started. Local groups welcomed the decision and asked for more documentation. Each region can choose its own starting date.\n\nThe project lead thanked volunteers for their patience during the long test. Questions about privacy will be answered in a separate post. Most of the work happened behind the scenes over the winter. Teachers and students are among the first people invited to try it.\n\nThe editors will update this page when more details arrive. The help center now groups its articles by task instead of by product. Volunteers translated the first pages and keep checking the wording. Writers who tried the draft described it as calm and easy to read.\n\nThe office in the north will host an open day for curious visitors."
+    },
+    "kinds": [
+      "news-explainer"
+    ]
+  },
+  {
+    "name": "compare-two-products",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-compare-en",
+      "sourceKey": "https://news.example.com/compare-en",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "dc62326374e86272c13fec0c1bcbb16af53cd734f1517af32f777cc25e598793",
+      "sha256": "dc62326374e86272c13fec0c1bcbb16af53cd734f1517af32f777cc25e598793",
+      "textBytes": 1010,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "Claude Code vs Codex CLI: which one fits your team",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/compare-en"
+      },
+      "text": "Claude Code vs Codex CLI: which one fits your team\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/compare-en\n\nBoth tools work in a terminal and edit files in a project.\n\nThe team tested the new build with a small group of readers before the release. Early feedback was mostly positive, although several testers asked for clearer settings. A spokesperson said the rollout will start slowly and reach more regions later. Nobody outside the company has confirmed the schedule yet.\n\nThe older version stays available for anyone who prefers it. Support pages already describe the change in plain language. Independent reviewers plan to publish their own tests next month. The design keeps the familiar layout and moves rarely used options into one menu.\n\nSome partners will receive access first and report problems directly to the engineers. A longer guide is expected after the first round of fixes. Readers who skip the update will keep every feature they have now."
+    },
+    "kinds": [
+      "compare"
+    ]
+  },
+  {
+    "name": "compare-vi-with-figures",
+    "snapshot": {
+      "schemaVersion": 1,
+      "snapshotId": "snap-v30-compare-vi",
+      "sourceKey": "https://news.example.com/compare-vi",
+      "kind": "url",
+      "state": "ready",
+      "sourceHash": "a4f9a52daaed744c02249080661fae127c262cfe871952d922600145080bec3d",
+      "sha256": "a4f9a52daaed744c02249080661fae127c262cfe871952d922600145080bec3d",
+      "textBytes": 1022,
+      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "reader": "http",
+      "provenance": {
+        "collector": "tech24",
+        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "reader": "http",
+        "title": "So sánh iPhone 18 và Galaxy S27",
+        "publishedAt": "2026-12-30T08:00:00.000Z",
+        "publisher": "Example Daily",
+        "finalUrl": "https://news.example.com/compare-vi"
+      },
+      "text": "So sánh iPhone 18 và Galaxy S27\n\nPublished (UTC): 2026-12-30T08:00:00.000Z\nSource: Example Daily\nURL: https://news.example.com/compare-vi\n\niPhone 18 có giá 24.990.000 đồng, còn Galaxy S27 có giá 22.990.000 đồng. Galaxy S27 dùng pin 5.000 mAh.\n\nNhóm phát triển đã thử sản phẩm với một số bạn đọc trước khi phát hành. Phản hồi ban đầu khá tích cực, dù vài người muốn phần cài đặt rõ ràng hơn. Người dùng lâu năm sẽ thấy giao diện quen thuộc và ít thay đổi. Các chuyên gia khuyên nên đọc kỹ hướng dẫn trước khi dùng hằng ngày.\n\nHãng chưa công bố lịch bán chính thức tại từng khu vực. Bản thử nghiệm cho thấy máy chạy ổn định trong điều kiện bình thường. Một số cửa hàng đã nhận đăng ký tư vấn từ tuần trước. Bài viết sẽ được cập nhật khi có thêm thông tin.\n\nThói quen sử dụng của mỗi người sẽ cho kết quả khác nhau."
+    },
+    "kinds": [
+      "compare",
+      "news-data"
+    ]
+  }
+]

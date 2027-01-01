@@ -8,11 +8,15 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
-import { frameAiDesign, validateFrameAiPlan } from './media/frame-ai.mjs';
+import { frameAiDesign, framePresenter, validateFrameAiPlan } from './media/frame-ai.mjs';
+import { brandSupport } from './media/brand-profile.mjs';
+import { assertDeclaredOverlayLayout, overlayDetails } from './media/overlay-layout.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
+import { unknownPromptMarkers } from './media/tour-style-prompt.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
 import { slideTargetIds } from './slide-targets.mjs';
+import { templateStyleSurface } from './visual-styles.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -259,6 +263,10 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     tourPrompts[key] = await add(manifest[key], 128_000);
     if (!tourPrompts[key].trim()) throw new Error(`${path}/${manifest[key]} is empty`);
   }
+  const unknownMarkers = unknownPromptMarkers(tourPrompts.pagePrompt ?? '');
+  if (unknownMarkers.length) {
+    throw new Error(`${path}/${manifest.pagePrompt} has an unknown style marker: ${unknownMarkers.map((name) => `{{style:${name}}}`).join(', ')}`);
+  }
   // Slide templates in the legacy prompt format may add a style override (legacy stickman-to-slides.md).
   if (manifest.stylePrompt) {
     tourPrompts.stylePrompt = await add(manifest.stylePrompt, 128_000);
@@ -379,6 +387,12 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     ...(adsPack && { adsPack }),
     ...(frameAi && { frameAi }),
   };
+  if (manifest.renderer?.composition === 'frame') {
+    assertDeclaredOverlayLayout({
+      manifest, presenter: frameAi?.design.presenter ?? frameLibrary?.presenter,
+      config: framePack?.config ?? mergeFrameConfig([manifest.renderer.frame]),
+    }, path);
+  }
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
     try {
@@ -488,16 +502,18 @@ function layoutTexts(layout) {
 }
 
 /**
- * The per-slide rules of the legacy slide prompts: 6–12 slides, headings of at
- * most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
+ * The per-slide rules of the legacy slide prompts: `minSlides` to 12 slides, headings
+ * of at most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
  * slides of one type, `punch` on at most a third of the slides, and a number
  * kept on one line with its unit. Returns one Vietnamese line per broken rule.
  */
-export function slideContentViolations(plan) {
+export function slideContentViolations(plan, { minSlides = 4 } = {}) {
   const { scenes } = plan;
   const issues = [];
   const at = (index) => `cảnh ${index + 1} (${scenes[index].id})`;
-  if (scenes.length < 6 || scenes.length > 12) issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ 6 đến 12 slide.`);
+  if (scenes.length < minSlides || scenes.length > 12) {
+    issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ ${minSlides} đến 12 slide.`);
+  }
   for (const [index, { layout }] of scenes.entries()) {
     if (layout.heading && words(layout.heading) > 9) {
       issues.push(`${at(index)}: tiêu đề "${layout.heading}" có ${words(layout.heading)} từ. Luật: tiêu đề tối đa 9 từ.`);
@@ -539,6 +555,24 @@ function presentationModes(manifest, library) {
   return { modes: optional ? [false, true] : [enabled], default: defaultChibi };
 }
 
+async function listedOverlayLayout(path, manifest, pack, modes, { paths }) {
+  if (manifest.renderer?.composition !== 'frame') return undefined;
+  let presenter = pack?.presenter;
+  let config = mergeFrameConfig([manifest.renderer.frame]);
+  // A pack that lacks a file it needs cannot be used, so it gets no positions; the list itself still works.
+  if (declaredFrameDeps(manifest).length) {
+    const template = await resolveTemplate(path, { templateRoots: paths.templateDirs }).catch(() => null);
+    if (!template) return undefined;
+    config = template.framePack.config;
+  } else if (manifest.frameAi && !pack) {
+    const meta = await localPackPath(path, `${manifest.frameAi.design}/template.json`)
+      .then((file) => readBounded(file, 128_000)).then(JSON.parse).catch(() => null);
+    if (!meta) return undefined;
+    presenter = framePresenter(meta);
+  }
+  return overlayDetails({ manifest, presenter, config, modes });
+}
+
 export async function listTemplates(config, { details = false } = {}) {
   const entries = new Map();
   const roots = new Set();
@@ -569,7 +603,7 @@ export async function listTemplates(config, { details = false } = {}) {
         entries.set(key, { id, version, path });
         continue;
       }
-      const { inputs, languages, renderer, frameLibrary, title, slideStyle, tourTheme } = entry.manifest;
+      const { inputs, languages, renderer, frameLibrary, title, slideStyle, tourTheme, bestFor = [] } = entry.manifest;
       const pack = frameLibrary
         ? JSON.parse(await readBounded(await localPackPath(path, `${frameLibrary}/pack.json`), 128_000)) : null;
       if (pack) pack.presentation = framePresentation(pack, id);
@@ -577,10 +611,17 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
-      entries.set(key, { id, version, inputs, languages, composition: renderer?.composition ?? null, chibi: presentation,
+      // As in listedOverlayLayout: a pack whose prompt cannot be read has no style surface, and the list still works.
+      const pagePrompt = entry.manifest.pagePrompt && await localPackPath(path, entry.manifest.pagePrompt)
+        .then((file) => readBounded(file, 128_000)).then(String).catch(() => undefined);
+      const overlayLayout = await listedOverlayLayout(path, entry.manifest, pack, presentation.modes, config);
+      entries.set(key, { id, version, inputs, languages, bestFor, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
         ...(pack && { frameLibraryGroup: pack.presenter ?? 'standard' }),
         ...(libraryMeta && { framePreview: true }),
+        ...(overlayLayout && { overlayLayout }),
+        ...(renderer && { brand: brandSupport(entry.manifest) }),
+        styleSurface: templateStyleSurface(entry.manifest, pagePrompt),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }
@@ -636,12 +677,13 @@ export function assertTemplateCapability(template, config, { requireVideo = fals
   return template;
 }
 
-export async function checkTemplateCapability(templateSpec, config, { requireVideo = false, presentation } = {}) {
+export async function checkTemplateCapability(templateSpec, config, { requireVideo = false, presentation, onTemplate } = {}) {
   if (!templateSpec || typeof templateSpec !== 'string') {
     return { available: false, reason: 'template_not_specified', template: null, renderer: null };
   }
   try {
     const template = await selectTemplate({ template: templateSpec, presentation }, config);
+    onTemplate?.(template);
     assertTemplateCapability(template, config, { requireVideo });
     const reservationPresentation = dedupPresentation(template, true);
     return {

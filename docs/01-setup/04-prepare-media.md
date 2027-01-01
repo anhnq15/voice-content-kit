@@ -21,7 +21,7 @@ sources:
   - templates/html-tour-chibi/template.yaml
   - src/services/media/render.mjs
   - src/services/media/frame-library.mjs
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Prepare media and render video
@@ -92,6 +92,18 @@ captions: {mode: segment, language: vi}
 When you create a Slide in Content Studio, go to **Thông số dựng video → Phụ đề** (Video render settings → Captions) and choose **Bật theo lời đọc** (On, following the narration), **Canh từng từ bằng Whisper** (Align word by word with Whisper), or **Tắt** (Off). With the CLI, use `--hide-captions` or `--show-captions` on `run` and `render`. To change captions on an existing Slide, use `contentkit render --run-id RUN_ID --rerender --hide-captions`, or `--show-captions` to turn them back on.
 
 Set `tools.browserBin` to the path of the installed executable. For offline rendering, use the plan from a generated run or an example inside the template. Remotion serves the bundle to the browser over loopback. Keep loopback connections open when you cut external network access.
+
+### Choose the browser
+
+Chrome Headless Shell is the recommended browser. Full Chrome, including Chrome for Testing, also works. Its real window stays at 756×556 whatever the video size is, and it can capture a frame before the layers below that window are painted. Captions and logos near the bottom edge then disappear on some frames, more often with several render tabs. The kit therefore opens the browser with a window larger than the video (`windowFlags` in `runtime/render.mjs`).
+
+The fault and the fix were measured on macOS arm64 with Chrome 159 and Chrome for Testing 161. After you install or upgrade a full Chrome on a render host, check it from a source checkout of the kit. The test needs FFmpeg and takes about 30 seconds.
+
+```sh
+RENDER_WINDOW_BROWSER=/usr/local/bin/chromium node --test tests/render-window.test.mjs
+```
+
+A failure lists the frames that lost the caption or the logo. In that case set `tools.browserBin` to a `chrome-headless-shell`.
 
 ```sh
 contentkit render --config ./my-content/contentkit.yaml \
@@ -328,6 +340,14 @@ In the Frame library, only the 5 Compare A/B packs and `frame-ads-chibi` allow C
 
 Run `contentkit templates list --details --json` to see IDs, versions, source types, and Chibi options. Slide has three writing styles with the IDs `editorial-vertical`, `slide-mixed-a`, and `slide-algorithm`. For GitHub Trending sources, Voice Kit checks the repo name, the commands in the README, and an MP4 duration of at least 150 and under 180 seconds.
 
+To let `templates recommend` pick a custom pack for fitting content, add `bestFor` to its `template.yaml`:
+
+```yaml
+bestFor: [news-data, weekly-digest]
+```
+
+The field is optional and takes 1 to 10 unique values: `repo-intro`, `repo-howto`, `repo-compare`, `compare`, `news-brief`, `news-data`, `news-explainer`, `cve-alert`, `cve-digest`, and `weekly-digest`. Their order has no meaning. A pack without `bestFor` is still ranked, but below every pack that fits. An older kit rejects a pack that has this field, so remove it before you roll back. `templates list --details` shows the values of every template, or `[]`. [What each kind means](../04-operations/02-collect-sources.md#read-a-source)
+
 Each new Slide run rotates the opening layout in the order `repo-card`, `big-stat`, `terminal`, like `gen-config.mjs` of the original Voice UI. This layout is the shell of the whole video: frame, typography, accent color, and opening slide. Voice Kit counts the existing runs with the same template ID in history, picks the layout from that count, then records it in the run's `generation.slideHero` and the plan's `hero` field, so resume and re-render keep the same layout. Videos from GitHub Trending sources always use `repo-card`. A plan that already has `hero`, such as a config imported from the original, keeps its value.
 
 The `slide-mixed-a` template additionally accepts a mixed content style through `--video-settings`. The `mixedProfile` field accepts `auto` (choose based on the source, the default), `algorithm` (explain an algorithm), `cli` (guide to a tool or CLI), and `news` (tech news or report). The three values other than `auto` add exactly the instruction text from the original `src/voice/mixed-profile.mjs` to the prompt, after the Mixed A style prompt, and are recorded in the run's `generation.mixedProfile`. If another template receives a `mixedProfile` other than `auto`, the command stops with `invalid_arguments` before calling the AI. Studio shows the **Kiểu nội dung hỗn hợp** (Mixed content style) field when the operator selects the Mixed A Slide template.
@@ -337,7 +357,30 @@ contentkit run --config ./contentkit.yaml --template slide-mixed-a \
   --text 'Cách cài và kiểm tra một công cụ dòng lệnh' --video-settings '{"mixedProfile":"cli"}' --json
 ```
 
+### Let the length follow the source
+
+By default a Short lasts 120 to 180 seconds, whatever its source holds. Set `durationPolicy` to `content` to make the length follow the number of facts in the source, from 45 to 180 seconds:
+
+```sh
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --file ./inputs/bai.md --video-settings '{"durationPolicy":"content"}' --json
+```
+
+The script then lists its points with a quote from the source for each, and the kit checks every quote. A source with fewer than 3 facts returns `source_needs_review` before the kit calls AI. The result has `data.durationPolicy` with the number of facts and points, the target and measured lengths, and `outcome`. `accepted_off_target` means that the video is inside 45 to 180 seconds but not close to its target. The setting works with `short` and `short_series`, also in `generate --video-settings`. It is not available with `long`. Ad packs and templates with fixed pages keep their own length, up to 180 seconds.
+
 The Frame gallery shows a poster and motion from the pack itself. The **Chọn xoay vòng** (Pick in rotation) button selects one specific template in the group being shown. Studio saves `ID@VERSION` when you create a video or save a schedule, and reuses that choice at run time. To get a standalone preview page, run `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
+
+Frame templates accept another caption or logo place for one run. Coordinates are pixels of the 1080×1920 frame. Check the place first, then send the same value as `overlayLayout`:
+
+```sh
+contentkit templates check-layout --config ./contentkit.yaml --template frame-swiss-grid \
+  --overlay-layout '{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}' --json
+contentkit run --config ./contentkit.yaml --template frame-swiss-grid \
+  --topic 'Cách đọc một biểu đồ' \
+  --video-settings '{"overlayLayout":{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}}' --json
+```
+
+`render --run-id` keeps the place of the run. Send a new value to move it, or `{"overlayLayout":{}}` to go back to the template's default.
 
 The `html-tour-generated` template accepts a topic, text, Markdown, or URL. Voice Kit generates static HTML following the pack's `tourTheme`, checks local resources, then asks for a camera plan that references the saved `data-tour-focus` regions. Chromium measures the focus regions in the snapshot. `resume` reuses the saved page if the camera phase needs to run again.
 
@@ -345,6 +388,47 @@ The `html-tour-generated` template accepts a topic, text, Markdown, or URL. Voic
 contentkit run --config ./contentkit.yaml --template html-tour-generated \
   --topic 'Cách kiểm tra kết quả của một phép tính' --json
 ```
+
+## Visual style
+
+Slide templates and the generated HTML Tours can draw with another visual style. List the styles, then send the ID as `styleId`:
+
+```sh
+contentkit styles list --config ./contentkit.yaml --json
+contentkit run --config ./contentkit.yaml --template editorial-vertical \
+  --topic 'Cách đọc một biểu đồ' --video-settings '{"styleId":"swiss"}' --json
+```
+
+`classic` is the default look. The others with a light page are `swiss`, `poster`, `electric`, `organic`, `plum-serif`, `mint-pop` and `signal-orange`, and those with a dark page are `night-coral`, `phosphor` and `copper-serif`. `styles list` returns preview pictures of each style. `templates recommend` suggests one that fits a collected source. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. On a Slide, send another ID to replace it, or `classic` to go back to the default. A generated HTML Tour needs a new run for another style.
+
+## Channel logo, label, hashtags and end video
+
+A brand profile is a directory with `brand.json` and its files. One profile works with every template:
+
+```json
+{ "schemaVersion": 1, "label": "@anhnq41", "hashtags": ["devnguoilao", "anhnq41"],
+  "logo": "logo.webp", "outro": "outro.mp4", "background": "background.jpg" }
+```
+
+Each field except `schemaVersion` is optional, and at least one is needed. A missing field keeps what the template has. `null`, `""` or `[]` means "none". The file names are fixed:
+
+| File | Accepted |
+|---|---|
+| `logo.png`, `logo.webp` | Static image up to 2,000,000 bytes, sides 256–4096 px. Use a square: the logo is cut to a circle. |
+| `background.jpg`, `.png`, `.webp` | Up to 2,000,000 bytes, sides 540–4096 px. Only dark Slide templates show it. |
+| `outro.mp4` | Up to 8,000,000 bytes, 9:16, H.264 `yuv420p`, 540–2160 px wide, 1–10 seconds, 10–120 fps, no rotation metadata, at most one AAC or MP3 audio stream. |
+
+Check the profile, then use it:
+
+```sh
+contentkit brand check --config ./contentkit.yaml --profile ./brand --json
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --topic 'Cách đọc một biểu đồ' --brand-profile ./brand --json
+```
+
+`--outro ./other.mp4` replaces the end video for one run, with or without a profile, and `--outro none` leaves it out. The end video counts toward the length of the video, so a long one leaves less time for the narration.
+
+The kit copies the files into the run. `resume` and `render --run-id` keep that brand, and `render --run-id` with another one returns `brand_profile_conflict`. When you change a file, give it a new path if you also reuse request IDs: a request remembers paths, not contents.
 
 ## Optional background music
 

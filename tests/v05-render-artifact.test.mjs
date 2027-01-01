@@ -509,6 +509,12 @@ test('V05-A01: Slide 720x1280 @ 24 fps with VieNeu reference profile verifies ff
   const [fpsNum, fpsDen] = vStream.avg_frame_rate.split('/').map(Number);
   assert.ok(Math.abs(fpsNum / fpsDen - 24) < 0.01);
 
+  // V42-A: the sidecar tells the video length and the narration of every scene.
+  const probedSeconds = Number(vStream.duration ?? probed.format.duration);
+  assert.ok(Math.abs(publishMeta.durationSeconds - probedSeconds) <= 0.5,
+    `V42-A duration ${publishMeta.durationSeconds} vs ffprobe ${probedSeconds}`);
+  assert.deepEqual(publishMeta.narration, v1Plan.scenes.map((scene) => scene.narration), 'V42-A narration');
+
   // Independent SHA-256 and artifactId formula verification.
   const mp4Bytes = await readFile(videoPath);
   const metaBytes = await readFile(publishMetaPath);
@@ -1004,6 +1010,48 @@ test('V05-A05: same MP4 with 1 updated business metadata field produces a new ar
     allCommitted.map((item) => item.manifest.artifactId).sort(),
     [oldArtifactId, newArtifactId].sort(),
   );
+});
+
+test('V43-A V43-E V43-F: run with --guidance writes the digest and the IDs into publish-meta', async (t) => {
+  const prompts = [];
+  const gw = await createMockGateway(t, (body) => { prompts.push(body.prompt); return JSON.stringify(v1Plan); });
+  const proj = await createV05Project(t, { baseUrl: gw.baseUrl, defaultProfile: 'ads-default' });
+  const items = [
+    { guidanceId: 'eg_open', stage: 'script', text: 'Câu đầu nêu thẳng kết quả.' },
+    { guidanceId: 'eg_topic', stage: 'topic_selection', text: 'Ưu tiên chủ đề có số đo.' },
+    { guidanceId: 'eg_close', stage: 'script', text: 'Câu kết là một câu hỏi.' },
+  ];
+  const file = join(proj.root, 'guidance.json');
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 3, items }));
+  const digest = sha256Buffer(await readFile(file));
+  const send = () => runCli([
+    'run', '--config', proj.configPath, '--json', '--request-id', 'req-v43-f',
+    '--template-path', v1SlideDir, '--text', 'Nội dung nghiệm thu chỉ dẫn biên tập.',
+    '--voice-profile', 'ads-default', '--guidance', file,
+  ], { cwd: proj.root, env: proj.env });
+
+  const res = await send();
+  const { data } = assertValidV1Envelope(res.stdout, res.code);
+  assert.equal(data.state, 'rendered', res.stdout);
+  assert.ok(prompts[0].includes(items[0].text) && prompts[0].includes(items[2].text), 'V43-A script items');
+  assert.ok(!prompts[0].includes(items[1].text), 'V43-A topic_selection item');
+  assert.deepEqual([data.guidanceDigest, data.guidanceIds], [digest, ['eg_open', 'eg_close']]);
+  const { publishMeta } = await validatePublishedArtifact({ manifestPath: data.manifestPath, exportRoot: proj.exportRoot });
+  assert.deepEqual([publishMeta.guidanceDigest, publishMeta.guidanceIds], [digest, ['eg_open', 'eg_close']], 'V43-F');
+
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 4, items: items.slice(0, 1) }));
+  const other = await send();
+  assert.deepEqual([other.code, assertValidV1Envelope(other.stdout, other.code).error.code], [3, 'request_conflict'], 'V43-E');
+  assert.equal(prompts.length, 1);
+});
+
+test('V42-B: a publish-meta written before durationSeconds and narration still passes the schema', () => {
+  const old = { schemaVersion: 1, title: 'Bản tin', description: 'Mô tả', hashtags: ['#AI'] };
+  validate('publish-meta/v1', old);
+  validate('publish-meta/v1', { ...old, durationSeconds: 61.5, narration: ['Cảnh một.'] });
+  for (const bad of [{ durationSeconds: 0 }, { durationSeconds: '61' }, { narration: [''] }, { narration: 'Cảnh một.' }]) {
+    assert.throws(() => validate('publish-meta/v1', { ...old, ...bad }), JSON.stringify(bad));
+  }
 });
 
 test('V05 extra: S03 stale boot / recycled PID recovery never signals unrelated PIDs and artifactId formula rejects malformed hashes', async (t) => {

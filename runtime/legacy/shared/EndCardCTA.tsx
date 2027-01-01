@@ -6,8 +6,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { fontFamily, symbolFamily } from "../slide/fonts";
-import { COLORS } from "../slide/theme";
+import { symbolFamily } from "../slide/fonts";
+import { useTheme } from "../slide/theme";
 
 // ────────────────────────────────────────────────────────────────────
 // EndCardCTA — overlay text that appears in the last ~1.5s of the
@@ -27,6 +27,7 @@ export const EndCardCTA: React.FC<{
 }> = ({ handle = "@anhnq41", totalFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { COLORS, bodyFont, r, shade, halo } = useTheme();
 
   // Show in the last 60% of the end-card.
   const startFrame = Math.round(totalFrames * 0.4);
@@ -62,12 +63,12 @@ export const EndCardCTA: React.FC<{
         style={{
           opacity,
           transform: `translateY(${liftY}px)`,
-          fontFamily,
+          fontFamily: bodyFont,
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           gap: 24,
-          textShadow: "0 4px 24px rgba(0,0,0,0.7)",
+          textShadow: `0 4px 24px ${shade(0.7)}`,
         }}
       >
         <div
@@ -76,16 +77,16 @@ export const EndCardCTA: React.FC<{
             alignItems: "center",
             gap: 18,
             padding: "20px 38px",
-            borderRadius: 999,
+            borderRadius: r(999),
             background: COLORS.accentGradient,
-            color: COLORS.text,
+            color: COLORS.onAccent,
             fontWeight: 900,
             fontSize: 52,
             letterSpacing: "0.5px",
-            boxShadow: "0 16px 48px rgba(99, 102, 241, 0.6)",
+            boxShadow: `0 16px 48px ${halo(0.6)}`,
           }}
         >
-          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56, fontFamily: `"${symbolFamily}", "${fontFamily}"` }}>
+          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56, fontFamily: `"${symbolFamily}", ${bodyFont}` }}>
             ↓
           </span>
           {handle}

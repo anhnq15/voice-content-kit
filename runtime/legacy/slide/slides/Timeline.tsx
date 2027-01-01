@@ -5,17 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { SlideTheme, TimelineData } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  popIn,
-  slideAccent,
-  statusColor,
-} from "../theme";
+import type { TimelineData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, useTheme } from "../theme";
 
 // ────────────────────────────────────────────────────────────────────
 // Timeline slide — vertical milestones with a self-drawing axis line
@@ -37,28 +28,27 @@ const DOT_SIZE = 36;
 
 export const Timeline: React.FC<{
   data: TimelineData;
-  theme?: SlideTheme;
-}> = ({ data, theme }) => {
+}> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { classic, paper, COLORS, GLASS_STYLE, headingFont, bodyFont, pace, r, border, glow, lit, fadeUp, popIn, statusColor } = useTheme();
 
   // Total axis draw — the line grows from top to where the LAST item
   // dot lands, in lockstep with the dots popping in.
   const totalAxisProgress = spring({
     frame:
-      frame - Math.round((ITEM_DELAY_BASE - 0.1) * fps),
+      frame - Math.round((ITEM_DELAY_BASE - 0.1) * pace * fps),
     fps,
     config: { damping: 18, stiffness: 80, mass: 0.9 },
     durationInFrames: Math.round(
-      (ITEM_DELAY_STEP * data.items.length + 0.4) * fps,
+      (ITEM_DELAY_STEP * data.items.length + 0.4) * pace * fps,
     ),
   });
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 70,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -67,6 +57,7 @@ export const Timeline: React.FC<{
       <div
         style={{
           ...fadeUp(frame, fps, 0),
+          fontFamily: headingFont,
           color: COLORS.text,
           fontWeight: 900,
           fontSize: 76,
@@ -89,11 +80,11 @@ export const Timeline: React.FC<{
             top: 14,
             bottom: 14,
             width: 4,
-            background: accent.accentGradient,
+            background: COLORS.accentGradient,
             transformOrigin: "top center",
             transform: `scaleY(${totalAxisProgress})`,
-            borderRadius: 4,
-            boxShadow: `0 0 18px rgba(${accent.accentRgb}, 0.55)`,
+            borderRadius: r(4),
+            boxShadow: `0 0 18px ${glow(0.55)}`,
           }}
         />
 
@@ -108,7 +99,7 @@ export const Timeline: React.FC<{
             const delay = ITEM_DELAY_BASE + i * ITEM_DELAY_STEP;
             const dotColor =
               item.status === "none"
-                ? accent.accent
+                ? COLORS.accent
                 : statusColor(item.status);
             return (
               <div
@@ -131,12 +122,13 @@ export const Timeline: React.FC<{
                     height: DOT_SIZE,
                     borderRadius: "50%",
                     backgroundColor: dotColor,
-                    border: `4px solid ${COLORS.bg}`,
-                    boxShadow: `0 0 18px ${dotColor}`,
+                    border: `${border(4)}px solid ${COLORS.bg}`,
+                    boxShadow: `0 0 18px ${lit(dotColor)}`,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     fontSize: 22,
+                    color: classic ? undefined : COLORS.bg,
                     transformOrigin: "center center",
                     zIndex: 2,
                   }}
@@ -149,9 +141,9 @@ export const Timeline: React.FC<{
                     ...fadeUp(frame, fps, delay + 0.05),
                     ...GLASS_STYLE,
                     flex: 1,
-                    borderRadius: 24,
+                    borderRadius: r(24),
                     padding: "24px 32px",
-                    borderLeft: `6px solid ${dotColor}`,
+                    borderLeft: `${border(6)}px solid ${dotColor}`,
                     display: "flex",
                     flexDirection: "column",
                     gap: 6,
@@ -159,7 +151,8 @@ export const Timeline: React.FC<{
                 >
                   <span
                     style={{
-                      color: dotColor,
+                      // A status color is too light to read on paper. The dot and the edge show it.
+                      color: paper ? COLORS.text : dotColor,
                       fontWeight: 900,
                       fontSize: 32,
                       letterSpacing: "1px",

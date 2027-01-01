@@ -4,6 +4,7 @@ version: 2.0.0
 githubTrendingEditorial: true
 repoMode: true
 inputs: [url]
+bestFor: [repo-intro]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: input-to-frames.md

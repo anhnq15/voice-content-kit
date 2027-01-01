@@ -4,6 +4,7 @@ import { createGateway, GatewayError, parsePlanText } from '../adapters/ai.mjs';
 import { DEFAULT_FAILOVER_ALLOWLIST, resolveAiAccountProfiles, tokenFor } from '../config/index.mjs';
 import { CONFIG_STOP_ERRORS, evaluateAttempt, pending, sleep } from '../services/attempts.mjs';
 import { CliError, generateRequestId } from '../services/cli-v1.mjs';
+import { guidanceText, selectGuidance, TOPIC_STAGES } from '../services/guidance.mjs';
 import { json, sha256 } from '../services/files.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
 import { readEvidence } from '../services/trends/evidence-store.mjs';
@@ -18,6 +19,7 @@ const MAX_TOPICS = 15; // per group, from trend-report.v1
 const HEADER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const DOWNGRADED = 'research_downgraded';
 const TRUNCATED = 'report_text_truncated';
+const GUIDANCE_TRUNCATED = 'guidance_truncated';
 // Ceilings for text the agent writes; the report schema stays equal to the Studio copy, so they live here.
 const MAX_WARNINGS = 10;
 const MAX_ANGLES = 5;
@@ -127,7 +129,7 @@ function parseAnswer(text, evidence, owned) {
   };
   const agentWarnings = cutList(report.warnings.map((warning) => Object.fromEntries(
     Object.entries(warning ?? {}).filter(([, value]) => value !== null),
-  )).filter((warning) => ![DOWNGRADED, TRUNCATED].includes(warning.code)), MAX_WARNINGS); // only Voice Kit reports its own codes
+  )).filter((warning) => ![DOWNGRADED, TRUNCATED, GUIDANCE_TRUNCATED].includes(warning.code)), MAX_WARNINGS); // only Voice Kit reports its own codes
   for (const warning of agentWarnings) cutFields(warning, ['code', 'message', 'source']);
   let count = 0;
   for (const topic of (Array.isArray(report.groups) ? report.groups : []).flatMap((group) => group?.topics ?? [])) {
@@ -275,6 +277,9 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
     throw new CliError('invalid_arguments', '--timeout-seconds must be an integer between 120 and 1800', { exitCode: 2 });
   }
   const effectiveResearchMode = researchMode ?? config.trends.research;
+  const guidance = options.guidance ? guidanceText(options.guidance.byStage, TOPIC_STAGES) : '';
+  const guidanceWarnings = options.guidance && selectGuidance(options.guidance.byStage, TOPIC_STAGES).truncated
+    ? [{ code: GUIDANCE_TRUNCATED }] : [];
   const selected = aiAccountPolicy && resolveAiAccountProfiles(config, aiAccountPolicy);
   const gateway = createGateway(dependencies.fetch);
   const reconcile = config.aiRouting.reconcile;
@@ -286,6 +291,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       evidenceId,
       overridesDigest: overrides && computePayloadDigest('trend-overrides', overrides),
       previousReport: options.previousReport,
+      ...(options.guidance && { guidanceDigest: options.guidance.digest }),
       ...(aiAccountPolicy && { aiAccountPolicy }),
       ...(researchMode !== undefined && { researchMode }),
       ...(timeoutSeconds !== undefined && { timeoutSeconds }),
@@ -364,7 +370,7 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
       const text = await dispatch(gateway, {
         profile, token, signal, attemptId, policy, reconcile, allowlist, recovery,
         correlationId: HEADER_ID.test(correlationId ?? '') ? correlationId : undefined,
-        prompt: buildPrompt({ evidenceId, research: policy === 'research', items, previous }),
+        prompt: buildPrompt({ evidenceId, research: policy === 'research', items, previous, guidance }),
         outputSchema: outputSchema(),
       });
       const now = options.now ?? new Date();
@@ -377,7 +383,10 @@ export async function analyzeTrends(config, options = {}, dependencies = {}) {
             provider: profile.provider,
             ...(policy === 'read_only' && { researchMode: 'evidence_only' }),
           },
-          warnings: policy === 'read_only' && effectiveResearchMode !== 'evidence_only' ? [{ code: DOWNGRADED }] : [],
+          warnings: [
+            ...(policy === 'read_only' && effectiveResearchMode !== 'evidence_only' ? [{ code: DOWNGRADED }] : []),
+            ...guidanceWarnings,
+          ],
         }), items, previous);
       } catch (error) {
         if (error instanceof CliError) throw error;

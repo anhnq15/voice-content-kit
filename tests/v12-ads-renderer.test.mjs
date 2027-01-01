@@ -697,6 +697,8 @@ exec ${shQuote(realBrowser)} "$@"
   assert.equal(publishMeta.schemaVersion, 1);
   assert.equal(publishMeta.title, fixturePlan.metadata.title);
   assert.deepEqual(publishMeta.hashtags, fixturePlan.metadata.hashtags);
+  assert.deepEqual(publishMeta.narration, fixturePlan.scenes.map((scene) => scene.narration), 'V42-A narration for Ads');
+  assert.equal(publishMeta.durationSeconds, manifest.media.durationSeconds, 'V42-A duration for Ads');
 
   // Re-running resume is idempotent and keeps the committed artifact intact.
   await succeeded(p.start(['resume', '--run-id', runId]).result);

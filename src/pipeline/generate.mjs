@@ -9,7 +9,7 @@ import { atomicWrite, isWithin, json, readBounded, sha256 } from '../services/fi
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { canPurgeContent } from '../services/artifacts.mjs';
-import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
+import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage, tourPageRecord } from '../services/generation.mjs';
 import { tourThemeFor } from '../services/media/generated-tour.mjs';
 import { slideHeroFor } from '../services/slide-options.mjs';
 import {
@@ -23,6 +23,7 @@ import {
   assertTrendingSource, durationInRange, reviseTrendingDuration, TrendingRevision,
   trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
 } from '../services/trending-editorial.mjs';
+import { comparePlanViolations, isComparison, sourceGuidance } from '../services/compare-editorial.mjs';
 import {
   contentModePromptGuidance, planWordCount, shortDurationFeedback,
   shortDurationInRange, validateContentModeOptions,
@@ -32,21 +33,30 @@ import {
   episodeScopeKey, readSeriesPlan,
 } from '../services/series-store.mjs';
 import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
+import { applyStyle, inheritedStyle, requestedStyle } from '../services/visual-styles.mjs';
+import { guidanceRecord } from '../services/guidance.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
+import {
+  assertPinnedBrand, brandedPlan, brandLogo, brandWarnings, pinBrand, readBrandSnapshot, requestedBrand,
+} from '../services/media/brand-profile.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
 import { hashFile } from '../services/media/store.mjs';
-import { findBrowser, preflight } from '../services/media/settings.mjs';
+import { prepareOverlayLayout } from '../services/media/overlay-layout.mjs';
+import { findBrowser, mediaEnv, preflight, resolveVoiceProfile } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
   normalizeWorkflowScope,
   resolveSourceHash,
   resolveSourceKey,
 } from '../services/history-store.mjs';
-import { measureTrendingVideo, resumeVideo, videoState } from './video.mjs';
+import { contentBudget, editedDurationRecord, insufficientContentError, MIN_POINTS, newDurationRecord } from '../services/content-duration.mjs';
+import { contentSourceType, countContentUnits } from '../services/content-units.mjs';
+import { createContentFlow } from './content-flow.mjs';
+import { measureTrendingVideo, outroFramesFor, resumeVideo, videoState } from './video.mjs';
 
 function findCandidateIndex(candidates, attempt) {
   if (!attempt || !candidates.length) return 0;
@@ -138,7 +148,24 @@ function topicSupport(trend, template) {
   return { ...trend, warnings: [...trend.warnings, { code }] };
 }
 
-export function createPipeline(config, { artifacts, source, gateway, history } = {}) {
+/** The reading speed a script is written for: the speed the voice will use. */
+const narrationTempo = (run) => run.video?.settings?.profile?.tempo ?? run.generation.tempo ?? 1;
+
+/** A draft has no voice yet, so it takes the tempo the renderer would use: settings, voice profile, then 1. */
+function draftTempo(config, template, { videoSettings, voiceProfile, language }) {
+  if (videoSettings?.tempo !== undefined) return videoSettings.tempo;
+  try {
+    return resolveVoiceProfile(config, template, { voiceProfile, language }).profile.tempo ?? 1;
+  } catch {
+    return 1; // Writing a draft does not need a configured voice.
+  }
+}
+
+const withWarnings = (brand, template) => ({
+  ...brand, warnings: brandWarnings(brand, template.manifest, template.framePack?.config),
+});
+
+export function createPipeline(config, { artifacts, source, gateway, history, stylesDir } = {}) {
   function syncHistory(run, opts = {}) {
     if (!history || !run) return;
     history.syncRun(run, {
@@ -212,6 +239,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     if (existing) {
       if (run.state !== 'completed') {
         run.artifacts = existing;
+        delete run.generation.durationPolicy?.best;
+        delete run.generation.durationPolicy?.feedback;
         await update('completed', run.attempts.at(-1));
       }
       return run;
@@ -220,7 +249,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       await update('dispatch_unknown', run.attempts.at(-1), { code: 'interrupted' });
     }
 
-    const { source: snapshot, template } = await artifacts.snapshots(run);
+    const { source: snapshot, template, visualStyle } = await artifacts.snapshots(run);
     if (run.video) assertTrendingSource(snapshot, template, true);
     const tourPagePhase = template.manifest.tourTheme && !run.generation.tourPage;
     // frame-ai: plan, story review, one HTML page per frame, then batched UI review that commits the plan.
@@ -234,22 +263,23 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const explicitContentMode = run.generation.explicitContentMode ?? run.video?.settings?.explicitContentMode;
     const seriesCtx = run.generation.series ?? null;
     const isLongMode = contentMode === 'long';
+    // The policy of the run decides, so a resume under another setting keeps it.
+    const contentPolicy = run.generation.durationPolicy?.policy === 'content';
     const isSeriesEpisode = contentMode === 'short_series' && Boolean(seriesCtx);
-    const enforceShortDuration = !isLongMode && !isSeriesEpisode && explicitContentMode === 'short';
+    const enforceShortDuration = !contentPolicy && !isLongMode && !isSeriesEpisode && explicitContentMode === 'short';
     const legacySlides = template.manifest.promptFormat === 'legacy-slides';
+    const pair = isComparison(snapshot);
     const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
-      : tourPagePhase || legacySlides || enforceShortDuration || isSeriesEpisode ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
+      : tourPagePhase || legacySlides || contentPolicy || enforceShortDuration || isSeriesEpisode || pair ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
     let currentRound = 0;
     const editorial = !isLongMode && !isSeriesEpisode && usesTrendingEditorial(snapshot, template);
-    const tempo = run.video?.settings.profile.tempo ?? 1.5;
+    const tempo = narrationTempo(run);
+    const followsContent = contentPolicy && contentBudget({ template, source: snapshot, units: null, editorial }).applies;
     const framePolicy = template.frameAi
       ? frameNarrativePolicy({
-        contentMode,
-        explicitContentMode,
+        ...(contentPolicy ? {} : { contentMode, explicitContentMode, editorial, seriesCtx }),
         targetMinutes: run.generation.targetMinutes,
-        tempo: run.video?.settings?.profile?.tempo ?? 1.0,
-        editorial,
-        seriesCtx,
+        tempo,
         adFilter: Boolean(template.frameAi.adFilter),
       })
       : null;
@@ -325,29 +355,39 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       return evaluateGatewayRecord(lookup.attempt, attempt, profile, token);
     };
 
+    const pageAudit = async () => ({
+      browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
+      chibi: Boolean(run.video?.settings?.chibiProfile),
+    });
+
+    const pairViolations = (plan) => (pair ? comparePlanViolations(plan, snapshot) : []);
+
     const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
+      if (contentFlow) return contentFlow.settle(text, attempt, { canFailover: canFailoverInvalidPlan, canRepairMore, round: currentRound });
       if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan, canRepairMore);
       let plan;
       let count;
-      let html;
+      let tourPage;
       try {
         if (tourPagePhase) {
-          html = await decodeTourPage(text, template, {
+          tourPage = await decodeTourPage(text, template, {
             theme: run.generation.tourTheme,
             contentMode,
             repo: snapshot.provenance?.repo,
-            audit: {
-              browserExecutable: run.video?.settings.tools?.browserBin ?? await findBrowser(config.env ?? process.env).catch(() => null),
-              chibi: Boolean(run.video?.settings?.chibiProfile),
-            },
+            audit: await pageAudit(),
+            style: visualStyle?.tokens,
           });
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
         if (plan && run.generation.slideHero && !plan.hero) plan = { ...plan, hero: run.generation.slideHero };
+        const violations = plan ? pairViolations(plan) : [];
+        if (violations.length) throw new Error(violations.join('\n'));
+        delete run.generation.compareFeedback;
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
         if (legacySlides) run.generation = { ...run.generation, planFeedback: error.message.slice(0, 4000) };
+        else if (pair && !tourPagePhase) run.generation = { ...run.generation, compareFeedback: error.message.slice(0, 2000) };
         if (tourPagePhase) {
           run.generation = { ...run.generation, tourPageFeedback: {
             message: error.message.slice(0, 2000), ...(error.details?.violations && { violations: error.details.violations.slice(0, 40) }),
@@ -368,7 +408,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       }
       if (tourPagePhase) {
         signal?.throwIfAborted();
-        run.generation = { ...run.generation, tourPage: { html, sha256: sha256(html), attemptId: attempt.id } };
+        run.generation = { ...run.generation, ...tourPageRecord(tourPage, attempt) };
         Object.assign(attempt, { state: 'completed', code: 'tour_page_completed' });
         await update('prepared');
         return { committed: true, run };
@@ -382,7 +422,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           run.generation.trendingMeasured = true;
           return requestEditorialRevision(attempt, error);
         }
-      } else if (isSeriesEpisode && run.video) {
+      } else if (isSeriesEpisode && !contentPolicy && run.video) {
         const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, plan, signal);
         if (!episodeDurationInRange(seconds, seriesCtx)) {
           const feedback = episodeDurationFeedback(seconds, outroSeconds, planWordCount(plan), seriesCtx);
@@ -411,10 +451,11 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           return { committed: false, repair: false, failover: false, error: err };
         }
       }
-      run.artifacts = await artifacts.commit(run, attempt, plan);
+      run.artifacts = await artifacts.commit(run, attempt, brandedPlan(run, template, plan));
       await update('completed', attempt);
       return { committed: true, run };
     };
+    const storyCompleted = () => emitFrameProgress('frame.story.completed', 'Đã hoàn tất kịch bản Frame, chuyển sang dựng giao diện từng cảnh…');
     const frameChibi = () => Boolean(run.video?.settings?.chibiProfile && template.manifest.renderer?.chibi);
     const comparePresenter = template.frameAi?.design?.presenter === 'compare';
     // Plan and story review of a frame-ai run. The page and UI review phases run in runFrameWave.
@@ -422,11 +463,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
       try {
         if (frameStep.kind === 'plan') {
-          state.config = decodeFramePlan(text, template, {
+          const config = decodeFramePlan(text, template, {
             source: snapshot,
             acceptInvalid: currentRound >= repairRounds,
             policy: framePolicy,
           });
+          const violations = pairViolations({ scenes: config.frames });
+          if (violations.length) {
+            throw Object.assign(new Error(violations.join('\n')), {
+              feedback: `\n\nPREVIOUS PLAN FAILED VALIDATION:\n${violations.map((line) => `- ${line}`).join('\n')}\nRewrite the entire JSON.\n`,
+            });
+          }
+          state.config = config;
           delete state.feedback.plan;
         } else {
           try {
@@ -434,11 +482,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               policy: framePolicy,
               requirePresenterSegments: comparePresenter,
             });
+            const issues = pairViolations({ scenes: reviewed.config.frames });
+            if (issues.length) throw Object.assign(new Error(issues.join('\n')), { candidate: reviewed.config });
             state.config = reviewed.config;
             state.story = reviewed.status;
           } catch (error) {
             // Legacy keeps the plan when the review answer is unusable but the plan already holds the contract.
-            if (validateFrameNarrativeContract(state.config, framePolicy).length) {
+            if (validateFrameNarrativeContract(state.config, framePolicy).length || pairViolations({ scenes: state.config.frames }).length) {
               state.storyRepair = { config: error.candidate ?? state.storyRepair?.config ?? state.config, error: error.message.slice(0, 2000) };
               throw error;
             }
@@ -468,7 +518,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       // adFilter skips story) so out-of-range duration is repaired before spending 8-10 AI calls on frame HTML.
       const isFinalFrameNarrativeStep = frameStep.kind === 'story'
         || (frameStep.kind === 'plan' && Boolean(template.frameAi?.adFilter));
-      if (isFinalFrameNarrativeStep && run.video && (enforceShortDuration || isSeriesEpisode || editorial)) {
+      if (isFinalFrameNarrativeStep && !contentPolicy && run.video && (enforceShortDuration || isSeriesEpisode || editorial)) {
         const previewPlan = framePlanFromConfig(state.config);
         const { seconds, outroSeconds } = await measureTrendingVideo(run, artifacts, config, template, previewPlan, signal);
         let durationErr = null;
@@ -506,11 +556,25 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       run.generation = { ...run.generation, frameAi: state };
       Object.assign(attempt, { state: 'completed', code: FRAME_AI_CODES[frameStep.kind] });
       await update('prepared');
-      if (frameStep.kind === 'story') {
-        emitFrameProgress('frame.story.completed', 'Đã hoàn tất kịch bản Frame, chuyển sang dựng giao diện từng cảnh…');
-      }
+      if (frameStep.kind === 'story') storyCompleted();
       return { committed: true, run };
     };
+    // A brand can bring a long outro, so the estimate counts it before any voice is paid for.
+    const estimateOutro = async () => {
+      if (!run.generation.brand) return 0;
+      const renderer = { ...template.manifest.renderer, ...run.video?.settings.geometry };
+      return await outroFramesFor(run, artifacts, {
+        template, renderer, tools: run.video?.settings.tools ?? config.tools, env: mediaEnv(config, run.ai), signal,
+      }) / renderer.fps;
+    };
+    const contentFlow = followsContent && ['plan', 'story', undefined].includes(frameStep?.kind) ? createContentFlow({
+      run, artifacts, template, snapshot, signal, editorial, series: isSeriesEpisode ? seriesCtx : null, tempo, repairRounds,
+      frameStep, tourPagePhase, visualStyle, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
+      estimateOutro: await estimateOutro(),
+      measure: (plan) => measureTrendingVideo(run, artifacts, config, template, plan, signal),
+    }) : null;
+    // Only the fixed path counts Trending revisions across resumes instead of repairing round by round.
+    const editorialRounds = editorial && !contentFlow;
     const requestEditorialRevision = async (attempt, error) => {
       run.generation.trendingFeedback = error instanceof TrendingRevision
         ? error.message : `Bản trước chưa hợp lệ theo cấu trúc kịch bản. ${error.message.slice(0, 250)}`;
@@ -1001,7 +1065,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         throw error;
       }
       finalAttempt.code = 'frame_review_completed';
-      run.artifacts = await artifacts.commit(run, finalAttempt, plan);
+      run.artifacts = await artifacts.commit(run, finalAttempt, brandedPlan(run, template, plan));
       await update('completed', finalAttempt);
       return run;
     };
@@ -1029,19 +1093,19 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             }
             const decision = await lookupAndEvaluate(lastAttempt, profile, token);
             if (decision.outcome === 'completed_text') {
-              const canRepairNow = !editorial && repairRounds > 0;
+              const canRepairNow = !editorialRounds && repairRounds > 0;
               const hasNext = !canRepairNow && failoverAfterRepairExhausted
                 && profileIndex + 1 < candidates.length && failoversUsed < maxFailovers && allowlist.has('invalid_plan');
               const outcome = await commitOrFailPlan(decision.text, lastAttempt, hasNext, canRepairNow);
               if (outcome.committed) return outcome.run;
-              if (outcome.repair) {
+              if (outcome.repair || outcome.durationRepair) {
                 startIndex = profileIndex;
-                initialRoundOverride = 1;
+                initialRoundOverride = outcome.repair ? 1 : 0;
               } else if (outcome.failover) {
                 failoversUsed++;
                 startIndex = profileIndex + 1;
                 initialRoundOverride = 0;
-              } else if (!editorial || revisionCount() > run.generation.repairAttempts) {
+              } else if (!editorialRounds || revisionCount() > run.generation.repairAttempts) {
                 throw outcome.error;
               }
             } else if (decision.outcome === 'busy') {
@@ -1110,8 +1174,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
 
     validateAnyToken(candidates, config.env);
 
-    const firstRound = initialRoundOverride ?? (editorial ? revisionCount() : 0);
-    if (editorial && firstRound > run.generation.repairAttempts) throw editorialError();
+    const firstRound = initialRoundOverride ?? (editorialRounds ? revisionCount() : 0);
+    if (editorialRounds && firstRound > run.generation.repairAttempts) throw editorialError();
     candidateLoop: for (let index = startIndex; index < candidates.length; index++) {
       const profile = candidates[index];
       const hasFallback = index + 1 < candidates.length;
@@ -1120,14 +1184,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       for (let round = roundStart; round <= repairRounds; round++) {
         currentRound = round;
         signal?.throwIfAborted();
-        const canRepairMore = !editorial && round < repairRounds;
+        const canRepairMore = !editorialRounds && round < repairRounds;
         const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
-        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
+        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text, template, { content: contentPolicy, angle: snapshot.angle }) : '';
+        const ruleGuidance = sourceGuidance(snapshot, { editorial, feedback: run.generation.compareFeedback });
         const modeGuidance = isSeriesEpisode
           ? episodePromptGuidance(
             { seriesTitle: seriesCtx.seriesTitle, episodeCount: seriesCtx.episodeTotal },
             seriesCtx.episode,
-            { tempo, phase: 'script', feedback: run.generation.durationFeedback ?? '' },
+            { tempo, phase: 'script', feedback: run.generation.durationFeedback ?? '', content: contentPolicy },
           )
           : (isLongMode || enforceShortDuration) && !editorial
             ? contentModePromptGuidance({
@@ -1145,13 +1210,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             { tempo, phase: 'tour-page' },
           )
           : '';
-        const combinedExtraGuidance = [modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
+        const combinedExtraGuidance = [ruleGuidance, modeGuidance, run.generation.trend?.guidance, run.generation.guidance?.text]
+          .filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
         if (frameStep && round === roundStart) {
           if (frameStep.kind === 'plan') emitFrameProgress('frame.plan', 'Đang lập kịch bản và bố cục từng cảnh Frame…');
           else if (frameStep.kind === 'story') emitFrameProgress('frame.story', 'Đang rà soát mạch kể và thời lượng lời đọc…');
         }
-        const { prompt, ...size } = frameStep?.kind === 'plan'
+        const { onDispatch, size: flowSize, ...assembled } = contentFlow ? await contentFlow.assemble(round) : frameStep?.kind === 'plan'
           ? assembleFramePlanPrompt(snapshot, template, run.generation, {
             feedback: frameState.feedback?.plan ?? '',
             guidance: combinedExtraGuidance,
@@ -1175,8 +1241,12 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             targetMinutes: run.generation.targetMinutes,
             tempo,
             seriesGuidance: tourSeriesGuidance,
+            guidance: ruleGuidance,
+            style: visualStyle?.tokens,
           })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
+        const { prompt, window: _window, sections: _sections, ...plainSize } = assembled;
+        const size = flowSize ?? plainSize;
 
         let token;
         let attempt;
@@ -1186,6 +1256,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ensureV2();
           attempt.retryCount = (attempt.retryCount ?? 0) + 1;
           token = tokenFor(profile, config.env);
+          onDispatch?.(attempt);
           await update('dispatching', attempt);
         } else {
           attempt = newAttempt(profile, size, resentFromAttemptId ? { resentFromAttemptId } : {});
@@ -1204,6 +1275,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             throw error;
           }
           run.attempts.push(attempt);
+          onDispatch?.(attempt);
           await update('dispatching', attempt);
         }
 
@@ -1224,11 +1296,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const outcome = await commitOrFailPlan(sent.text, attempt, canFailoverInvalid, canRepairMore);
         if (outcome.committed) return outcome.run;
         if (outcome.repair) continue;
+        if (outcome.durationRepair) {
+          round = -1; // A duration repair starts over with its own content repairs.
+          continue;
+        }
         if (outcome.failover) {
           failoversUsed++;
           continue candidateLoop;
         }
-        if (round === repairRounds) throw outcome.error;
+        if (contentFlow || round === repairRounds) throw outcome.error;
       }
     }
   }
@@ -1411,16 +1487,32 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       rerender: true,
       rerenderReason: input === undefined ? 'regenerate_draft' : 'revise_draft',
     };
+    // A draft of a run with a duration record keeps its policy, tempo and content mode.
+    const parentRecord = parent.generation.durationPolicy;
+    const { explicitContentMode, targetMinutes } = parent.generation;
+    const inherited = parentRecord && {
+      durationPolicy: parentRecord.policy, tempo: narrationTempo(parent),
+      ...(explicitContentMode !== undefined && { contentMode: explicitContentMode }),
+      ...(targetMinutes !== undefined && { targetMinutes }),
+    };
+    const visualStyle = await inheritedStyle(artifacts.runPath(parentRunId), parent.generation, { stylesDir });
     if (input === undefined) {
-      return start(request, { ...forkOptions, trend: parent.generation.trend }, false, { template, snapshot });
+      return start(request, {
+        ...forkOptions, visualStyle, trend: parent.generation.trend, pinnedGuidance: parent.generation.guidance,
+        ...(parent.generation.brand && { brand: await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand) }),
+        ...(inherited && { videoSettings: inherited }),
+      }, false, { template, snapshot });
     }
 
     const edited = validateTemplatePlan(template, input, 'edited plan');
     if (edited.narration.language !== language) {
       throw new CliError('invalid_arguments', 'Edited draft must retain the narration language', { exitCode: 2 });
     }
+    const brand = parent.generation.brand && await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand);
     const editorial = usesTrendingEditorial(snapshot, template);
-    if (editorial) validateTrendingPlan(edited, snapshot, config.tts?.tempo ?? 1, undefined, template);
+    const content = parentRecord?.policy === 'content';
+    const tempo = parentRecord ? narrationTempo(parent) : config.tts?.tempo ?? 1;
+    if (editorial) validateTrendingPlan(edited, snapshot, tempo, undefined, template, { content });
     const workflowScope = normalizeWorkflowScope(parent.workflowScope ?? config.dedup?.workflowScope);
     const dedupPolicy = normalizeDedupPolicy(parent.dedupPolicy ?? config.dedup?.policy);
     const sourceKey = resolveSourceKey(snapshot, parent.sourceKey);
@@ -1454,6 +1546,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
         startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
       child.attempts.push(attempt);
+      if (parentRecord) {
+        const { contentMode } = parent.generation;
+        child.generation = { ...child.generation, tempo, contentMode,
+          ...(explicitContentMode !== undefined && { explicitContentMode }), ...(targetMinutes !== undefined && { targetMinutes }),
+          durationPolicy: content ? editedDurationRecord(parentRecord, edited, tempo) : { policy: 'fixed' } };
+      }
+      if (brand) child.generation = { ...child.generation, brand: await pinBrand(dir, brand) };
+      if (parent.generation.guidance) child.generation = { ...child.generation, guidance: parent.generation.guidance };
+      child.generation = await applyStyle(dir, child.generation, visualStyle);
       child.artifacts = await artifacts.commit(child, attempt, edited, dir);
       child.state = 'completed';
     }, {
@@ -1472,6 +1573,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       ? undefined : resolveAiAccountProfiles(config, options.aiAccountPolicy);
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
+    // An unknown style is refused before the source is fetched. A draft made from a run brings that run's style.
+    const visualStyle = options.visualStyle ?? await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
@@ -1484,13 +1587,15 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         throw new Error('Template does not support the source kind');
       }
     }
-    const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
+    const brand = await requestedBrand(config, options);
+    const media = video ? await preflight(config, template, { ...options, brand, language: request.language }) : undefined;
     const configured = selectedProfiles ??
       (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
     validateAnyToken(configured, config.env);
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
     const trend = options.trend && topicSupport(options.trend, template);
+    const guidance = options.pinnedGuidance ?? (options.guidance && guidanceRecord(options.guidance, template));
 
     const rawContentMode = media?.contentMode ?? options.videoSettings?.contentMode ?? request.contentMode ?? 'short';
     let seriesContext = null;
@@ -1520,6 +1625,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         episode,
       };
       episodeScope = episodeScopeKey(plan.seriesId, episode.episodeIndex);
+    }
+
+    // A source too thin for the policy is refused before it takes a run, a reservation or an AI call.
+    const durationPolicy = media ? media.durationPolicy : options.videoSettings?.durationPolicy;
+    if (durationPolicy !== undefined) validateContentModeOptions({ contentMode: rawContentMode, durationPolicy });
+    let durationRecord = durationPolicy && { policy: durationPolicy };
+    if (durationPolicy === 'content') {
+      const sourceType = contentSourceType(snapshot);
+      const units = countContentUnits({ sourceType, text: snapshot.text });
+      const { applies } = contentBudget({ template, source: snapshot, units, episode: seriesContext?.episode, editorial: editorial && !seriesContext });
+      if (applies && sourceType !== 'topic' && !seriesContext && units < MIN_POINTS) throw insufficientContentError(sourceType, units);
+      durationRecord = newDurationRecord({ sourceType, units, applies });
     }
 
     const workflowScope = normalizeWorkflowScope(options.workflowScope ?? config.dedup?.workflowScope);
@@ -1603,7 +1720,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(modeOpts.targetMinutes !== undefined && { targetMinutes: modeOpts.targetMinutes }),
           ...(modeOpts.maxEpisodes !== undefined && { maxEpisodes: modeOpts.maxEpisodes }),
           ...(seriesContext ? { series: seriesContext } : {}),
+          ...(!media && { tempo: draftTempo(config, template, {
+            videoSettings: options.videoSettings, voiceProfile: options.voiceProfile, language: request.language,
+          }) }),
+          ...(durationRecord && { durationPolicy: durationRecord }),
+          ...(brand && { brand: await pinBrand(dir, withWarnings(brand, template)) }),
         };
+        run.generation = await applyStyle(dir, run.generation, visualStyle);
         if (editorial && modeOpts.contentMode !== 'long' && !seriesContext) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
@@ -1617,6 +1740,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         if (media?.mixedProfile) run.generation = { ...run.generation, mixedProfile: media.mixedProfile };
         // Pinned on the run, so a resume sends the same guidance.
         if (trend) run.generation = { ...run.generation, trend };
+        if (guidance) run.generation = { ...run.generation, guidance };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),
@@ -1685,10 +1809,17 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           throw new CliError('content_action_unsupported', 'Preparing voice requires a Slide template', { exitCode: 3 });
         }
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
+        // Preparing a voice ignores the brand.
+        if (!options.voiceOnly) assertPinnedBrand(run.generation.brand, await requestedBrand(config, options));
+        // Without the setting the run keeps its style; preparing a voice ignores it.
+        const visualStyle = options.voiceOnly ? undefined
+          : await requestedStyle(template, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
         const media = await preflight(config, template, {
           ...options,
+          brand: run.generation.brand,
           pinnedChibiProfile: run.video?.settings.chibiProfile,
           pinnedMusic: run.video?.settings.backgroundMusic,
+          pinnedOverlayLayout: run.video?.settings.overlayLayout,
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
@@ -1726,6 +1857,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               };
             }
             run.video = await videoState(media, artifacts.runPath(id));
+            run.generation = await applyStyle(artifacts.runPath(id), run.generation, visualStyle);
             await artifacts.save(run);
             const finalRun = await resumeVideo(run, artifacts, config, {
               ...options,
@@ -1743,9 +1875,36 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
+  /**
+   * Refuse an `overlayLayout` the template cannot take, before a request ID is reserved for it.
+   * `target` is `{ runId }` (the template snapshot of that run) or a template request.
+   */
+  async function checkOverlayLayout({ runId, ...request }, overlayLayout, brand) {
+    if (!overlayLayout) return;
+    const run = runId && await artifacts.load(runId);
+    const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
+    prepareOverlayLayout(template, overlayLayout, { brandLogo: brandLogo(run ? run.generation.brand : brand) });
+  }
+
+  /** Refuse an unknown `styleId` before a request ID is reserved for it. `target` is as in checkOverlayLayout. */
+  async function checkStyle({ runId, ...request }, styleId) {
+    if (styleId === undefined) return;
+    const run = runId && await artifacts.load(runId);
+    const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
+    await requestedStyle(template, styleId, { stylesDir, pinned: run?.generation });
+  }
+
+  /** Read and check the brand of a command before its request ID is reserved. With `runId` it must be the run's own. */
+  async function checkRequestedBrand({ runId } = {}, options = {}) {
+    const brand = await requestedBrand(config, options);
+    if (brand && runId) assertPinnedBrand((await artifacts.load(runId)).generation.brand, brand);
+    return brand;
+  }
+
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
+    const visualStyle = await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
     const imported = template.frameAi && Array.isArray(input?.frames) ? await importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };
@@ -1756,8 +1915,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         : template.adsPack && isLegacyAdsConfig(input)
           ? mapLegacyAdsPlan(input, template)
           : validateTemplatePlan(template, input, 'plan');
+    const brand = await requestedBrand(config, options);
     const media = await preflight(config, template, {
-      ...options, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
+      ...options, brand, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
     });
     // Chibi on an imported frame config: each page's data-presenter-target is what the presenter points at.
     if (imported && media.presenter && template.manifest.renderer.chibi) plan = validateTemplatePlan(template, withPresenter(plan, imported.pages), 'plan');
@@ -1767,6 +1927,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const snapshot = await source({ kind: 'text', value: plan.metadata.title }, options);
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       run.video = await videoState(media, dir);
+      if (brand) run.generation = { ...run.generation, brand: await pinBrand(dir, withWarnings(brand, template)) };
+      run.generation = await applyStyle(dir, run.generation, visualStyle);
       const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
         startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
       run.attempts.push(attempt);
@@ -1793,6 +1955,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    inspectContent, previewVoice, forkDraft, render, renderPlan, resume,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume, checkOverlayLayout, checkStyle, checkBrand: checkRequestedBrand,
   };
 }

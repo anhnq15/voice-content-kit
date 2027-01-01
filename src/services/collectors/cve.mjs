@@ -2,6 +2,7 @@ import { load } from 'cheerio';
 import { CliError } from '../cli-v1.mjs';
 import { parseFeedXml, stripHtmlToText } from '../rss.mjs';
 import { normalizeSourceText } from '../source.mjs';
+import { cutText } from '../digest.mjs';
 import {
   buildExcerpt,
   compareCandidates,
@@ -13,6 +14,7 @@ import {
   parseUtcIso,
   resolveReferenceClock,
   safeCanonicalItemUrl,
+  usedSourceCheck,
   validateBoundaryPolicy,
   validateLimit,
   validateSortOrder,
@@ -73,7 +75,30 @@ function isUntaggedNvdRemediationUrl(rawUrl) {
   return UNTAGGED_NVD_REMEDIATION_URL_RE.test(`${parsed.pathname}${parsed.search}`);
 }
 
-const EXPLOIT_SECTION_RE = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:proof\s+of\s+concept|poc|exploit(?:\s+(?:code|steps|payload|script|command|demo|example))?|steps\s+to\s+reproduce|reproduction\s+steps|attack\s+(?:steps|payload|command|request|vector\s+payload)|weaponized\s+payload)\s*[:\-]?[\s\S]*?(?=\n\s*\n|$)/gi;
+// Filter rules of V28. They match English text only, except the code block, command and section rules.
+const SECTION_KEYWORD = String.raw`(?:proof\s+of\s+concept|poc|exploit(?:\s+(?:code|steps|payload|script|command|demo|example))?|steps\s+to\s+reproduce|reproduction\s+steps|attack\s+(?:steps|payload|command|request|vector\s+payload)|weaponized\s+payload)`;
+const MARKED_HEADING_RE = new RegExp(String.raw`^\s*#{1,6}\s*(?:\*\*|__)?(?:${SECTION_KEYWORD}|exploitation)(?![\p{L}\p{N}_])`, 'iu');
+// Without `#` marks, only a colon, a spaced dash or the end of the line makes the keyword a heading.
+const PLAIN_HEADING_RE = new RegExp(String.raw`^\s*(?:\*\*|__)?${SECTION_KEYWORD}(?:\*\*|__)?(?:\s*:|\s+[-–—](?:\s|$)|\s*$)`, 'iu');
+const LIST_MARKER_RE = /^\s*(?:[-*+•]|\d+[.)])\s+/u;
+const NUMBERED_LINE_RE = /^\s*\d+[.)]\s+/u;
+const SENTENCE_BREAK_RE = /[.!?]\s+(?=[\p{L}\p{N}"'“”‘’«([{`])/gu;
+const MARKDOWN_HEADING_RE = /^\s*#{1,6}\s/u;
+const SENTENCE_END_RE = /[.!?:]["'”’»)\]*_`]*\s*$/u;
+const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}])(?:e\.g|i\.e|etc|vs|approx|no|v|inc|ltd|corp)\.$/iu;
+const INSTRUCTION_RE = new RegExp([
+  String.raw`^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*`,
+  // "Craft CMS" and "Navigate CMS" are product names.
+  String.raw`(?:(?:send|submit|inject|intercept|browse|insert|append|invoke|(?:craft|navigate)(?!\s+cms(?![\p{L}\p{N}_])))(?![\p{L}\p{N}_])`,
+  // These verbs are often nouns ("Open redirect in…"), so the next word has to be an object.
+  String.raw`|(?:upload|visit|open|replace|set|run|execute|issue|request|enter|paste|type|create|use|call|make|modify|change|log\s+in)\s+`,
+  String.raw`(?:(?:an?|the|this|that|your|any|multiple|several|crafted|malicious|specially|to|as|with)(?![\p{L}\p{N}_])`,
+  String.raw`|["'“”‘’«\x60]|\.{0,2}[/\\]|~/|[a-z][a-z0-9+.-]*://|www\.))`,
+].join(''), 'iu');
+// The instruction follows the first comma that does not separate versions or CVE IDs.
+const ATTACK_GOAL_RE = /^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*to\s+(?:exploit|reproduce|trigger)\b[^,]*(?:,\s*(?=\d|cve-)[^,]*)*,/iu;
+const ATTACK_SIGNAL_RE = /\b(?:crafted|malicious|malformed|payloads?|exploits?|web\s?shells?|reverse\s+shells?|spoofed|forged|to\s+(?:bypass|gain|trigger|exploit|obtain|escalate|leak|dump|steal|overwrite|crash|hijack|take\s+over))\b/iu;
+const DEFENSIVE_PURPOSE_RE = /\bto\s+(?:prevent|mitigate|block|reject|disable|restrict|avoid|protect|remediate|fix|patch|limit|deny|filter)\b/iu;
 const EXPLOIT_LINE_RE = /(?:^|\s)(?:curl\s+-[a-zA-Z]|wget\s+https?:\/\/.*\|\s*(?:sh|bash)|python3?\s+-c\s+|nc\s+-e\s+|bash\s+-i\s+|\/dev\/tcp\/|msfconsole|sqlmap|(?:GET|POST|PUT|DELETE)\s+\/\S*\s+HTTP\/1\.[01]|<script\b[^>]*>alert\(|'\s*OR\s+'1'='1|;\s*DROP\s+TABLE\b)/i;
 
 export function normalizeCveId(raw) {
@@ -98,38 +123,128 @@ export function isExploitUrl(rawUrl) {
   return EXPLOIT_URL_RE.test(rawUrl);
 }
 
+const isSectionHeading = (line) => MARKED_HEADING_RE.test(line) || PLAIN_HEADING_RE.test(line);
+
+/** Removes each PoC section: its heading, the text up to a blank line, and the lists that follow directly. */
+function withoutExploitSections(lines) {
+  const kept = [];
+  for (let index = 0; index < lines.length;) {
+    if (!isSectionHeading(lines[index])) {
+      kept.push(lines[index++]);
+      continue;
+    }
+    for (let next = index; next < lines.length && (next === index || LIST_MARKER_RE.test(lines[next]));) {
+      index = next;
+      while (index < lines.length && lines[index].trim()) index++;
+      next = index;
+      while (next < lines.length && !lines[next].trim()) next++;
+    }
+  }
+  return kept;
+}
+
+/** Whether `line` continues the sentence that the line before it leaves open; `inCommand` when that sentence holds a command. */
+function continuesSentence(previous, line, inCommand) {
+  if (!previous?.trim() || !line.trim() || LIST_MARKER_RE.test(line)) return false;
+  if (MARKDOWN_HEADING_RE.test(previous) || MARKDOWN_HEADING_RE.test(line)) return false;
+  if (SENTENCE_END_RE.test(previous) && !ABBREVIATION_RE.test(previous.trimEnd())) return false;
+  const lowercase = /^\s*\p{Ll}/u.test(line);
+  // A command starts its own line, and ends with it unless a backslash or a lowercase word continues it.
+  const command = line.match(EXPLOIT_LINE_RE);
+  if (command && !line.slice(0, command.index).trim()) return false;
+  if (inCommand) return lowercase || /\\\s*$/u.test(previous);
+  // A capitalized instruction after a title without a period starts a new sentence.
+  return lowercase || !(INSTRUCTION_RE.test(line) || ATTACK_GOAL_RE.test(line));
+}
+
+/** Joins hard-wrapped sentences, so each rule sees a whole sentence. */
+function joinWrappedLines(lines) {
+  const joined = [];
+  let inCommand = false;
+  for (const [index, line] of lines.entries()) {
+    const wrapped = continuesSentence(lines[index - 1], line, inCommand);
+    if (wrapped) joined[joined.length - 1] += `\n${line}`;
+    else joined.push(line);
+    inCommand = (wrapped && inCommand) || EXPLOIT_LINE_RE.test(line);
+  }
+  return joined;
+}
+
+/** Sentences of `text`, each with the whitespace after it. */
+function splitSentences(text) {
+  const sentences = [];
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_BREAK_RE)) {
+    // The longest abbreviation is 6 characters; the slice keeps one more character for the word boundary.
+    if (ABBREVIATION_RE.test(text.slice(Math.max(start, match.index - 7), match.index + 1))) continue;
+    const end = match.index + match[0].length;
+    sentences.push(text.slice(start, end));
+    start = end;
+  }
+  sentences.push(text.slice(start));
+  return sentences;
+}
+
+function isAttackInstruction(sentence) {
+  const goal = sentence.match(ATTACK_GOAL_RE);
+  if (goal && INSTRUCTION_RE.test(sentence.slice(goal[0].length))) return true;
+  return INSTRUCTION_RE.test(sentence) && ATTACK_SIGNAL_RE.test(sentence) && !DEFENSIVE_PURPOSE_RE.test(sentence);
+}
+
+/** One line without its commands and attack instructions, or null when nothing is left. */
+function defensiveLine(line) {
+  const marker = line.match(LIST_MARKER_RE)?.[0] ?? '';
+  let sentences = splitSentences(line.slice(marker.length));
+  const command = line.match(EXPLOIT_LINE_RE);
+  if (command) {
+    // The match can start with the space before the command, which belongs to the previous sentence.
+    const at = command.index + command[0].search(/\S/u) - marker.length;
+    let end = 0;
+    sentences = sentences.slice(0, sentences.findIndex((sentence) => (end += sentence.length) > at));
+  }
+  const kept = sentences.filter((sentence) => !isAttackInstruction(sentence));
+  if (!command && kept.length === sentences.length) return line;
+  const text = kept.join('').trimEnd();
+  return text ? marker + text : null;
+}
+
+/** Removes a whole numbered list when one of its lines holds a command or an attack instruction. */
+function withoutAttackLists(lines) {
+  const kept = [];
+  for (let index = 0; index < lines.length;) {
+    let end = index + 1;
+    if (NUMBERED_LINE_RE.test(lines[index])) {
+      // An indented line continues the list item above it.
+      while (end < lines.length && lines[end].trim() && (LIST_MARKER_RE.test(lines[end]) || /^\s/u.test(lines[end]))) end++;
+      if (lines.slice(index, end).some((line) => defensiveLine(line) !== line)) {
+        index = end;
+        continue;
+      }
+    }
+    kept.push(...lines.slice(index, end));
+    index = end;
+  }
+  return kept;
+}
+
+/** Removes PoC sections, commands and attack instructions. `stripped` tells whether any text was removed. */
 export function sanitizeDefensiveText(raw) {
   if (typeof raw !== 'string' || !raw.trim()) {
     return { text: '', stripped: false };
   }
-  let stripped = false;
-  let text = raw.replace(/\r\n?/g, '\n');
-
-  // Remove fenced code blocks completely (never retain PoC/command snippets).
-  const withoutCodeBlocks = text.replace(/```[\s\S]*?```/g, () => {
-    stripped = true;
-    return ' ';
-  });
-  text = withoutCodeBlocks;
-
-  // Remove PoC / Exploit / Steps to reproduce sections.
-  text = text.replace(EXPLOIT_SECTION_RE, () => {
-    stripped = true;
-    return '\n';
-  });
-
-  // Remove individual lines containing exploit commands or raw attack payloads.
-  const keptLines = [];
-  for (const line of text.split('\n')) {
-    if (EXPLOIT_LINE_RE.test(line)) {
-      stripped = true;
-      continue;
-    }
-    keptLines.push(line);
-  }
-
-  const cleaned = normalizeSourceText(keptLines.join('\n').replace(/\n{3,}/g, '\n\n'));
-  return { text: cleaned, stripped };
+  const source = raw.replace(/\r\n?/g, '\n');
+  const withoutCode = source.replace(/```[\s\S]*?```/g, ' ');
+  const allLines = withoutCode.split('\n');
+  const withoutSections = withoutExploitSections(allLines);
+  const lines = joinWrappedLines(withoutSections);
+  const withoutLists = withoutAttackLists(lines);
+  const kept = withoutLists.map(defensiveLine);
+  const stripped = withoutCode !== source
+    || withoutSections.length !== allLines.length
+    || withoutLists.length !== lines.length
+    || kept.some((line, index) => line !== withoutLists[index]);
+  const text = kept.filter((line) => line !== null).join('\n').replace(/\n{3,}/g, '\n\n');
+  return { text: normalizeSourceText(text), stripped };
 }
 
 function stripExploitFieldsFromObject(obj) {
@@ -194,7 +309,7 @@ function extractNvdAffected(configurations) {
           if (match.versionEndIncluding) bounds.push(`<= ${match.versionEndIncluding}`);
           if (match.versionEndExcluding) bounds.push(`< ${match.versionEndExcluding}`);
           const versionText = bounds.length ? bounds.join(', ') : ver;
-          const label = [vendor, product, versionText].filter(Boolean).join(' ').trim();
+          const label = sanitizeDefensiveText([vendor, product, versionText].filter(Boolean).join(' ')).text;
           if (label) results.add(label);
         }
       }
@@ -229,7 +344,7 @@ function collectSafeUrl(rawUrl, targetSet, { rejectExploit = true } = {}) {
   return { ok: true, url: checked.canonicalUrl, exploitRejected: false };
 }
 
-function parseNvdEntries(data, fetched) {
+export function parseNvdEntries(data, fetched) {
   const entries = [];
   for (const wrapper of data.vulnerabilities) {
     const cve = wrapper?.cve;
@@ -619,18 +734,130 @@ function resolveCveWindow(input, referenceClock) {
   };
 }
 
+/** One record per CVE ID, in the order of the first entries. An entry may also have `source`, `reader` and `outcome`. */
+export function mergeCveEntries(entries) {
+  const byCveId = new Map();
+  for (const entry of entries) {
+    if (!entry.cveId) continue;
+    const ts = parseItemTimestamp(entry.publishedAt);
+    const publishedIso = ts.ok ? ts.iso : null;
+    const publishedMs = ts.ok ? ts.ms : 0;
+    let record = byCveId.get(entry.cveId);
+    if (!record) {
+      record = {
+        _seq: byCveId.size,
+        _outcomes: [],
+        cveId: entry.cveId,
+        title: entry.title || entry.cveId,
+        publisher: entry.publisher,
+        publishedAt: publishedIso,
+        latestPublishedAt: publishedIso,
+        publishedMs,
+        summaries: [],
+        affected: new Set(),
+        remediationNotes: new Set(),
+        advisoryUrls: new Set(),
+        remediationUrls: new Set(),
+        severity: null,
+        cvssScore: null,
+        knownExploited: null,
+        readers: new Set(),
+        sources: [],
+        sanitizedExploitContent: false,
+      };
+      byCveId.set(entry.cveId, record);
+    }
+    if (entry.outcome) record._outcomes.push(entry.outcome);
+    if (publishedIso) {
+      if (!record.publishedAt || publishedMs < record.publishedMs) {
+        record.publishedAt = publishedIso;
+        record.publishedMs = publishedMs;
+      }
+      if (!record.latestPublishedAt || publishedIso > record.latestPublishedAt) record.latestPublishedAt = publishedIso;
+    }
+    if (entry.summary && !record.summaries.includes(entry.summary)) record.summaries.push(entry.summary);
+    for (const key of ['affected', 'remediationNotes', 'advisoryUrls', 'remediationUrls']) {
+      for (const value of entry[key]) record[key].add(value);
+    }
+    record.severity ||= entry.severity;
+    record.cvssScore ??= entry.cvssScore;
+    record.knownExploited ||= entry.knownExploited;
+    if (entry.reader) record.readers.add(entry.reader);
+    const { source } = entry;
+    if (source && !record.sources.some(({ feedId, url }) => feedId === source.feedId && url === source.url)) record.sources.push(source);
+    record.sanitizedExploitContent ||= entry.sanitizedExploitContent;
+  }
+  return [...byCveId.values()].map(({ summaries, ...record }) => ({
+    ...record,
+    summary: summaries.join('\n\n'),
+    affected: [...record.affected].sort(),
+    remediationNotes: [...record.remediationNotes],
+    advisoryUrls: [...record.advisoryUrls].sort(),
+    remediationUrls: [...record.remediationUrls].sort(),
+    readers: [...record.readers],
+  }));
+}
+
+/** Whether a CVE is complete enough for a video. */
+export function reviewCve(record) {
+  const missingFields = [];
+  if (record.advisoryUrls.length === 0) missingFields.push('advisoryUrl');
+  if (record.remediationUrls.length === 0) missingFields.push('remediationUrl');
+  if (!record.summary || record.summary.length < 20) missingFields.push('impactSummary');
+  if (!missingFields.length) return { state: 'ready', reasonCode: null, missingFields };
+  return {
+    state: 'needs_review',
+    reasonCode: missingFields.join() === 'remediationUrl' ? 'missing_remediation_url' : 'missing_verification_fields',
+    missingFields,
+  };
+}
+
+const riskLines = ({ severity, cvssScore, knownExploited }) => [
+  ...(severity || cvssScore !== null
+    ? [`Severity: ${[severity, cvssScore !== null && `CVSS ${cvssScore}`].filter(Boolean).join(' / ')}`] : []),
+  ...(knownExploited ? [`Known Exploited (CISA KEV): ${knownExploited === true ? 'confirmed' : knownExploited}`] : []),
+];
+
+const DIGEST_PRODUCTS = 3;
+const DIGEST_FIX_CHARS = 200;
+
+/** `vendor product range` entries of NVD, one text per product. */
+function affectedProducts(affected) {
+  const products = new Map();
+  for (const entry of affected) {
+    const name = entry.split(' ').slice(0, 2).join(' ');
+    products.set(name, [...(products.get(name) ?? []), entry]);
+  }
+  const texts = [...products].map(([name, entries]) => (entries.length > 1 ? `${name} (${entries.length} version ranges)` : entries[0]));
+  const more = texts.length - DIGEST_PRODUCTS;
+  return texts.slice(0, DIGEST_PRODUCTS).join('; ') + (more > 0 ? ` and ${more} more` : '');
+}
+
+/** The NVD page of a record, or its first advisory. */
+export const cveUrl = ({ advisoryUrls }) => advisoryUrls.find((url) => url.startsWith('https://nvd.nist.gov/')) ?? advisoryUrls[0] ?? null;
+
+/** A merged NVD record as one item of `formatDigest`. */
+export function cveDigestItem(record) {
+  const fix = cutText(normalizeSourceText(record.remediationNotes.join(' ')), DIGEST_FIX_CHARS);
+  return {
+    title: record.title,
+    publishedAt: record.publishedAt,
+    facts: [
+      ...riskLines(record),
+      ...(record.affected.length ? [`Affected: ${affectedProducts(record.affected)}`] : []),
+      ...(fix ? [`Fix: ${fix}`] : []),
+      `URL: ${cveUrl(record)}`,
+    ],
+    body: record.summary,
+  };
+}
+
 function formatCveSnapshotText(record) {
   const lines = [
     `# CVE Advisory: ${record.cveId}`,
     `Published (UTC): ${record.publishedAt ?? 'unknown'}`,
   ];
-  if (record.severity || record.cvssScore !== null) {
-    const sev = [record.severity, record.cvssScore !== null ? `CVSS ${record.cvssScore}` : null].filter(Boolean).join(' / ');
-    lines.push(`Severity: ${sev}`);
-  }
-  if (record.knownExploited) {
-    lines.push(`Known Exploited (CISA KEV): ${record.knownExploited === true ? 'confirmed' : record.knownExploited}`);
-  }
+  lines.push(...riskLines(record));
   lines.push('');
   lines.push('## Impact Summary');
   lines.push(record.summary || 'Pending verification from approved advisory sources.');
@@ -668,11 +895,12 @@ export async function collectCve(input, ctx) {
   const feeds = normalizeFeedSpecs(input.feeds ?? input.sources);
   const limit = validateLimit(input.limit, 20);
   const sortOrder = validateSortOrder(input.sortOrder, 'published_desc');
+  const isUsed = await usedSourceCheck(input, ctx);
 
   const sourceOutcomes = [];
   const dropped = [];
-  const byCveId = new Map();
-  let seq = 0;
+  const accepted = [];
+  const seenIds = new Set();
 
   for (const feed of feeds) {
     const fetched = await fetchFeedSource(feed, ctx, { fetchedAt });
@@ -789,7 +1017,6 @@ export async function collectCve(input, ctx) {
       }
 
       const publishedIso = ts.ok ? ts.iso : null;
-      const publishedMs = ts.ok ? ts.ms : 0;
       const sourceRecord = {
         feedId: fetched.feedId,
         publisher: entry.publisher,
@@ -802,56 +1029,10 @@ export async function collectCve(input, ctx) {
         reader: fetched.reader,
       };
 
-      const existing = byCveId.get(entry.cveId);
-      if (!existing) {
-        byCveId.set(entry.cveId, {
-          _seq: seq++,
-          _outcomes: [outcome],
-          cveId: entry.cveId,
-          title: entry.title || entry.cveId,
-          publishedAt: publishedIso,
-          latestPublishedAt: publishedIso,
-          publishedMs,
-          summaries: entry.summary ? [entry.summary] : [],
-          affected: new Set(entry.affected),
-          remediationNotes: new Set(entry.remediationNotes),
-          advisoryUrls: new Set(entry.advisoryUrls),
-          remediationUrls: new Set(entry.remediationUrls),
-          severity: entry.severity,
-          cvssScore: entry.cvssScore,
-          knownExploited: entry.knownExploited,
-          readers: new Set([fetched.reader]),
-          sources: [sourceRecord],
-          sanitizedExploitContent: entry.sanitizedExploitContent,
-        });
-      } else {
-        existing._outcomes.push(outcome);
-        if (publishedIso) {
-          if (!existing.publishedAt || publishedMs < existing.publishedMs) {
-            existing.publishedAt = publishedIso;
-            existing.publishedMs = publishedMs;
-          }
-          if (!existing.latestPublishedAt || publishedIso > existing.latestPublishedAt) {
-            existing.latestPublishedAt = publishedIso;
-          }
-        }
-        if (entry.summary && !existing.summaries.includes(entry.summary)) {
-          existing.summaries.push(entry.summary);
-        }
-        for (const a of entry.affected) existing.affected.add(a);
-        for (const r of entry.remediationNotes) existing.remediationNotes.add(r);
-        for (const u of entry.advisoryUrls) existing.advisoryUrls.add(u);
-        for (const u of entry.remediationUrls) existing.remediationUrls.add(u);
-        if (!existing.severity && entry.severity) existing.severity = entry.severity;
-        if (existing.cvssScore === null && entry.cvssScore !== null) existing.cvssScore = entry.cvssScore;
-        if (!existing.knownExploited && entry.knownExploited) existing.knownExploited = entry.knownExploited;
-        existing.readers.add(fetched.reader);
-        const alreadyHasSource = existing.sources.some(
-          (s) => s.feedId === sourceRecord.feedId && s.url === sourceRecord.url,
-        );
-        if (!alreadyHasSource) existing.sources.push(sourceRecord);
-        if (entry.sanitizedExploitContent) existing.sanitizedExploitContent = true;
-
+      const duplicate = seenIds.has(entry.cveId);
+      seenIds.add(entry.cveId);
+      accepted.push({ ...entry, source: sourceRecord, reader: fetched.reader, outcome });
+      if (duplicate) {
         dropped.push({
           reason: 'duplicate_cve_merged',
           cveId: entry.cveId,
@@ -866,45 +1047,30 @@ export async function collectCve(input, ctx) {
     }
   }
 
-  const mergedRecords = [...byCveId.values()].map((rec) => ({
-    ...rec,
-    summary: rec.summaries.join('\n\n'),
-    affected: [...rec.affected].sort(),
-    remediationNotes: [...rec.remediationNotes],
-    advisoryUrls: [...rec.advisoryUrls].sort(),
-    remediationUrls: [...rec.remediationUrls].sort(),
-    readers: [...rec.readers],
-  }));
-
+  const mergedRecords = mergeCveEntries(accepted);
   mergedRecords.sort((a, b) => compareCandidates(a, b, sortOrder));
 
-  const selected = mergedRecords.slice(0, limit);
-  const overflow = mergedRecords.slice(limit);
-  for (const item of overflow) {
+  const drop = (item, reason) => {
     for (const outcome of new Set(item._outcomes)) outcome.droppedCount++;
     dropped.push({
-      reason: 'limit_exceeded',
+      reason,
       cveId: item.cveId,
       title: item.title,
       url: item.advisoryUrls[0] ?? null,
       publishedAt: item.publishedAt,
     });
+  };
+  // A used CVE gives its place to the next one, so the history check comes before the limit.
+  const selected = [];
+  for (const record of mergedRecords) {
+    if (isUsed(record.cveId)) drop(record, 'already_used');
+    else if (selected.length >= limit) drop(record, 'limit_exceeded');
+    else selected.push(record);
   }
 
   const items = [];
   for (const record of selected) {
-    const missingFields = [];
-    if (record.advisoryUrls.length === 0) missingFields.push('advisoryUrl');
-    if (record.remediationUrls.length === 0) missingFields.push('remediationUrl');
-    if (!record.summary || record.summary.length < 20) missingFields.push('impactSummary');
-
-    const state = missingFields.length === 0 ? 'ready' : 'needs_review';
-    const reasonCode = state === 'ready'
-      ? null
-      : (missingFields.length === 1 && missingFields[0] === 'remediationUrl'
-        ? 'missing_remediation_url'
-        : 'missing_verification_fields');
-
+    const { state, reasonCode, missingFields } = reviewCve(record);
     const reader = record.readers.length === 1 ? record.readers[0] : (record.readers.length > 1 ? 'mixed' : 'none');
     const text = formatCveSnapshotText(record);
     const primaryUrl = record.advisoryUrls[0] ?? null;

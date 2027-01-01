@@ -12,7 +12,8 @@ sources:
   - src/services/history-store.mjs
   - src/services/host-lock.mjs
   - src/services/cleanup.mjs
-last_verified: 2026-12-30
+  - src/services/trends/signals/dataforseo.mjs
+last_verified: 2027-01-01
 ---
 
 # Source, plan, and MP4 flow
@@ -44,6 +45,30 @@ sequenceDiagram
 | Frame AI pages and UI review | One AI call per frame, then per review batch, on up to `min(8, maxParallel)` workers. Each attempt records its `task`. | On resume every attempt with an unknown outcome is looked up and written into its own frame. If the Gateway cannot confirm one, the run waits for `resume --resend-unknown`. | [V27](../07-implementation/05-tasks/13-V27.md) · [Generate](../../src/pipeline/generate.mjs) |
 | Save the plan | `plan.json`, `script.md`, and `metadata.json`. | A wrong schema or asset reference blocks the plan commit. | [Artifact store](../../src/services/artifacts.mjs) |
 
+## Repair a script whose length follows its source
+
+With `durationPolicy: content`, each answer goes through the steps below before the plan is saved. The counters, the source text of the newest prompt, and the best plan so far are in `run.generation.durationPolicy`, so `resume` continues the same flow.
+
+```mermaid
+flowchart TD
+  A[AI answer] --> B{Content rules}
+  B -- broken --> C[Content repair]
+  C --> A
+  B -- hold --> D{Estimated length}
+  D -- outside the band, first time --> E[Duration repair without TTS]
+  E --> A
+  D -- otherwise --> F[TTS and measurement]
+  F --> G{Measured length}
+  G -- inside the band --> H[Commit: on_target]
+  G -- outside, a repair is left --> I[Keep the best plan, then repair]
+  I --> A
+  G -- outside, none left --> J{Kept plan?}
+  J -- yes --> K[Commit: accepted_off_target]
+  J -- no --> L[duration_out_of_range]
+```
+
+A duration repair repeats the plan call. A generated Tour also writes its page again, because the number of tiles limits the script. An AI Frame plan that is too short goes back to the plan step once; one that is too long goes to the story review. `generate` has no voice, so it stops after the estimate and records `not_measured`. [Content flow](../../src/pipeline/content-flow.mjs)
+
 ## Render the video
 
 Slide, HTML Tour, Frame, and Ads go through the same steps below; only the renderer differs.
@@ -65,6 +90,8 @@ sequenceDiagram
 ```
 
 The pipeline measures timing from the normalized WAV and reuses a checkpoint only while the data still matches. Each narration part is also cached on its own in `<cacheDir>/voice`, so a plan that changes one scene synthesizes only that scene. `run.json` records the time of each stage in `video.timings`. If a render is left unfinished, the manifest keeps the information needed to resume. When the media is valid, the MP4 is published to the output root. [Video pipeline](../../src/pipeline/video.mjs)
+
+The export writes `publish-meta.json` next to the MP4. Besides the title, description, and hashtags, it holds `durationSeconds`, which is the length `ffprobe` reads from the MP4, and `narration`, which is the text of every scene in order. Other programs read these from the sidecar, not from the run directory. [V42](../07-implementation/05-tasks/28-V42.md) A run that used `--guidance` also holds `guidanceDigest` and `guidanceIds`. [V43](../07-implementation/05-tasks/29-V43.md)
 
 ## Clean up after handoff
 
@@ -95,20 +122,44 @@ The `--trends-config` file follows `trend-config.v1`. It lists the country (`geo
 | `autocomplete` | Google search suggestions for at most 10 seed keywords per area | `rank` |
 | `youtube-search` | High-view videos posted in the last 7 days, at most 2 seed keywords per area to conserve quota | `view_count` |
 | `own-performance` | Each topic in the `--performance` file; `title` is the `topicKey` | `views` |
+| `dataforseo` | Paid. Monthly search volume, the Google Trends change over 7, 30, and 90 days in percent, and the top YouTube videos (with `url`) of every seed keyword, within the [call and spend limits](../01-setup/08-config-reference.md#dataforseo) | `search_volume`, `trend_change_7d`, `trend_change_30d`, `trend_change_90d`, `view_count` |
+
+A trend change compares the mean of the last N days with the mean of the N days before. Without enough data in both windows there is no signal, and a Google Trends score of 0 counts as no data. There is also no signal when the means of both windows are below 5 points of the 0 to 100 score, because one step there is a change of 20 percent or more. `dataforseo` sends `+` as `%2B` to the search volume and YouTube endpoints, and `%` as `%25` to the YouTube endpoint, so a keyword such as `c++` is searched as written. It stops after two transport errors in a row. `dataforseo` is not in the default list.
 
 An adapter runs only when its name is in the `adapters` list. So `--performance` has an effect only when the list includes `own-performance`.
 
 The evidence bundle is at `data/trends/<evidenceId>/evidence.json`, where `data` is the parent directory of `paths.runsDir`. With `--research-workspace`, the command also copies it to `<workspace>/evidence/<evidenceId>.json`. With `--json`, `data` contains `evidenceId`, `evidencePath`, `workspaceEvidencePath`, `signalCounts`, and `warnings`.
 
-One failing source does not fail the command. The command writes a warning to `warnings` with one of 3 codes:
+One failing source does not fail the command. The command writes a warning to `warnings` with one of these codes:
 
 | Warning code | Meaning | What to do |
 |---|---|---|
 | `source_unavailable` | The source could not be read because of a network error, an HTTP error, or a blocked address. | Rerun later with a new `--request-id`. For a feed, open the URL to check it. |
 | `source_format_changed` | The source returned content in a format the adapter cannot read. | Open the source URL and compare. If the source changed its format, the adapter must be fixed. |
-| `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
+| `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, the DataForSEO credentials, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
+| `youtube_key_invalid` | The YouTube key is wrong, expired, or contains a space or a non-ASCII character. | Set a working key in `CONTENTKIT_YOUTUBE_API_KEY`. |
+| `youtube_key_restricted` | The API, IP, referrer, or app restriction of the key blocks this machine. The message names the restriction. | Change the restriction of the key in Google Cloud Console. |
+| `youtube_api_disabled` | YouTube Data API v3 is not enabled for the project of the key. | Enable the API in that project. |
+| `youtube_quota_exceeded` | The daily quota is used up. | Wait for the reset at midnight Pacific Time. |
+| `youtube_rate_limited` | YouTube received too many requests in a short time. | Rerun later. |
+| `youtube_access_denied` | Google refused the request for another recognized reason. | Check the project of the key in Google Cloud Console. |
+| `dataforseo_budget_reached` | The call limit of the run or the spend limit of the day stopped the adapter. The message names the key. | Nothing, or raise `trends.dataforseo.maxRequestsPerRun` or `dailyBudgetUsd`. |
+| `dataforseo_http_<status>` | DataForSEO answered with this HTTP status, for example `401` (wrong login or API password), `402` (payment), or `500`. The adapter stops. | Check the credentials and the balance, then rerun. |
+| `dataforseo_status_<code>` | HTTP 200 with this error `status_code` in the body. Account codes such as `40100`, `40200`, `40202`, `40203`, and `40210` stop the adapter; another code skips one call. | Look the code up in the [DataForSEO error list](https://docs.dataforseo.com/v3/appendix/errors/). |
+| `dataforseo_keyword_skipped` | A seed keyword holds characters or a length that an endpoint refuses. | Rewrite the keyword. |
+| `dataforseo_ledger_unreadable` | The spend file of the day cannot be read or written, so no further call is made. | Repair or delete the file in `<data>/trends/dataforseo/`. |
+
+After any `youtube_*` warning except `youtube_rate_limited`, the adapter skips the seed keywords it has not started, because each would fail the same way. Signals already found are kept. A new key needs a new `--request-id`.
 
 When no adapter returns a signal, the command returns the `trend_no_signals` error and writes no bundle. Calling again with the same `--request-id` and the same arguments after a successful run returns the old bundle without any network calls. Feeds and GitHub are read only from public IP addresses, with a limit of 2 MB and 15 seconds per response.
+
+### Check the YouTube key
+
+`contentkit trends check-signal --source youtube-search --json` sends one `videos.list` request with the key in `CONTENTKIT_YOUTUBE_API_KEY`. It costs one quota unit and writes nothing to disk.
+
+`data` contains `source`, `status`, `usable`, `restriction`, `httpStatus`, `reason`, and `checkedAtUtc`. `status` is `valid`, `key_invalid`, `key_restricted`, `api_disabled`, `quota_exceeded`, `rate_limited`, or `access_denied`. A conclusion about the key is a successful command, even when the key is unusable. A missing key returns `credential_missing`, and an outage or an unknown answer returns `signal_check_failed`.
+
+`valid` does not mean that searches are left today, because `search.list` has its own quota. [YouTube requests and error mapping](../../src/services/trends/youtube-api.mjs)
 
 ## Analyze trends
 
@@ -139,4 +190,18 @@ The Gateway keeps the answers of `research` attempts only. An attempt that was d
 
 ## Use the report when collecting and writing scripts
 
-The trend report is used in two places, and neither makes an additional AI call. `collect` with `sortOrder: trend_score` scores each post with the topics' keywords, then sorts before cutting to `--limit`. The scoring is in [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` adds one topic's keywords and angles to the script generation prompt. The full rules are in the [V22 specification](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend).
+The trend report is used in three places, and none of them makes an additional AI call. `collect` with `sortOrder: trend_score` scores each post with the topics' keywords, then sorts before cutting to `--limit`. The scoring is in [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` adds one topic's keywords and angles to the script generation prompt. The full rules are in the [V22 specification](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend). `collect --collector trend-topic` reads the evidence links of one topic.
+
+### From a report to a series
+
+```mermaid
+flowchart LR
+  A[Trend report] --> B[Choose a topic]
+  B --> C[Read its links]
+  C --> D[Filter CVE text]
+  D --> E[One snapshot with the topic]
+  E --> F[series plan]
+  F --> G[One run per episode]
+```
+
+The collector copies the topic into the field `topic` of the snapshot, so later steps do not need the report. Only `series plan` puts this field into a prompt. Every episode reads the same stored text and reserves `trend-topic:<topicKey>` with its own episode scope. [Collector](../../src/services/collectors/trend-topic.mjs) · [Series planner](../../src/pipeline/series-plan.mjs)

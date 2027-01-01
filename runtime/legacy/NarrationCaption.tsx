@@ -8,8 +8,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { fontFamily } from "./slide/fonts";
-import { COLORS, GLASS_STYLE } from "./slide/theme";
+import { shadows, useTheme } from "./slide/theme";
 import { alignCaptionWords } from "./slide/timing";
 
 // Group words into stable pages while the highlight follows the narration.
@@ -24,6 +23,7 @@ export const NarrationCaption: React.FC<{
 }> = ({ text, durationInFrames, captions, startFrame, bottom = 220 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { tokens, COLORS, GLASS_STYLE, bodyFont, r, shade, gloss, glow, shadow } = useTheme();
 
   // Caption words ALWAYS come from the narration; Whisper tokens (if any)
   // only lend timing within this slide's window.
@@ -59,11 +59,12 @@ export const NarrationCaption: React.FC<{
       <div data-narration-caption
         style={{
           ...GLASS_STYLE,
+          backgroundColor: tokens.overrides.overlay.caption,
           boxSizing: "border-box",
           maxWidth: "100%",
-          borderRadius: 28,
+          borderRadius: r(28),
           padding: "16px 32px",
-          fontFamily,
+          fontFamily: bodyFont,
           fontWeight: 800,
           fontSize: 44,
           textAlign: "center",
@@ -76,8 +77,10 @@ export const NarrationCaption: React.FC<{
           // Subtle accent halo around the pill so it reads as the
           // "spoken" element on screen. Layered on top of the glass
           // shadow already in GLASS_STYLE.
-          boxShadow:
-            "0 8px 32px 0 rgba(0, 0, 0, 0.37), inset 0 1px 0 0 rgba(255,255,255,0.08), 0 0 36px rgba(255, 122, 47, 0.18)",
+          boxShadow: shadows(
+            shadow(`0 8px 32px 0 ${shade(0.37)}, inset 0 1px 0 0 ${gloss(0.08)}`),
+            `0 0 36px ${glow(0.18)}`,
+          ),
         }}
       >
         {shownWords.map((word, i) => {
@@ -142,7 +145,7 @@ export const NarrationCaption: React.FC<{
                 // locks onto the word being spoken even before the
                 // colour shift fully resolves.
                 textShadow: isActive
-                  ? "0 0 18px rgba(255, 122, 47, 0.55)"
+                  ? `0 0 18px ${glow(0.55)}`
                   : undefined,
               }}
             >

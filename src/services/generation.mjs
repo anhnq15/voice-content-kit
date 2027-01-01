@@ -3,10 +3,15 @@ import { parsePlanText } from '../adapters/ai.mjs';
 import { promptSchema } from '../contracts/index.mjs';
 import { slideContentViolations, validateTemplatePlan } from './template.mjs';
 import { legacySlidesToPlan } from './legacy-slides.mjs';
-import { generatedTourPage, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
+import { generatedTourPage, tourHeadline, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
-import { selectReadmeEvidence } from './trending-editorial.mjs';
+import { normalizeTourColors } from './media/tour-colors.mjs';
+import { stylePagePrompt } from './media/tour-style-prompt.mjs';
+import { sourceWindow } from './source-window.mjs';
+import { sha256 } from './files.mjs';
+import { CONTENT_MIN_TILES, HEADLINE_MAX_WORDS } from './content-duration.mjs';
+import { countWords } from './content-units.mjs';
 import { contentModePromptGuidance } from './content-modes.mjs';
 import { SLIDE_TARGET_PATTERNS } from './slide-targets.mjs';
 import { SPOKEN_VERSION_PROMPT_GUIDANCE } from './media/speech-normalize.mjs';
@@ -42,17 +47,22 @@ function describeSlideSchema(schema) {
   ].join('\n');
 }
 
-// The prompt only needs who/when/where; raw URLs and per-item citations are already stored in the run snapshot.
+// The text of a digest already names the title, date and source of each item.
+const DIGEST_PROVENANCE = ['collector', 'periodId', 'topicGroup', 'windowStartUtc', 'windowEndUtc', 'fetchedAt'];
+
+// The text of a comparison holds the facts of both repositories.
+const COMPARE_PROVENANCE = ['collector', 'title', 'sharedTopics', 'contrasts', 'fetchedAt'];
+
 const promptProvenance = (stored) => {
+  if (Array.isArray(stored?.items)) {
+    return Object.fromEntries(DIGEST_PROVENANCE.flatMap((key) => (stored[key] === undefined ? [] : [[key, stored[key]]])));
+  }
+  if (stored?.collector === 'github-compare') {
+    return Object.fromEntries(COMPARE_PROVENANCE.flatMap((key) => (stored[key] === undefined ? [] : [[key, stored[key]]])));
+  }
   // The ranking record of a trend_score collection is bookkeeping, not evidence for the script.
   const { trend, ...unranked } = stored ?? {};
-  const provenance = trend ? unranked : stored;
-  if (!Array.isArray(provenance?.items)) return provenance;
-  const { citations, ...rest } = provenance;
-  return {
-    ...rest,
-    items: provenance.items.map(({ title, publishedAt, publisher, canonicalUrl }) => ({ title, publishedAt, publisher, canonicalUrl })),
-  };
+  return trend ? unranked : stored;
 };
 
 /**
@@ -81,12 +91,10 @@ function assembleTourCameraPrompt(source, template, config, repairing, guidance)
 function withSource(intro, outro, source, config, fixedChars) {
   const capacity = config.maxPromptChars - (codePoints(intro).length + codePoints(outro).length - fixedChars);
   if (capacity <= 0) throw new Error('Tour instructions exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const included = text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted } = sourceWindow(source, capacity);
   const prompt = intro + included + outro;
-  return { prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: text.length - codePoints(included).length };
+  return { prompt, window: included, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+    omittedSourceChars: omitted };
 }
 
 // The Vietnamese language directive legacy gen-config.mjs put before the slide prompt.
@@ -140,20 +148,19 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
   ].join('\n\n') + '\n\n';
   const capacity = config.maxPromptChars - (codePoints(intro).length - codePoints(fixed).length);
   if (capacity <= 0) throw new Error('Slide instructions exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
-  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted, sections } = sourceWindow(source, capacity, { editorial: Boolean(editorial) });
   const prompt = intro + included;
-  return { prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length };
+  return { prompt, window: included, sections, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+    omittedSourceChars: omitted };
 }
 
 /**
  * `editorial` switches the prompt to the GitHub Trending contract. `guidance` (a trend topic) is
- * only extra editorial text in the same place.
+ * only extra editorial text in the same place. `content` asks for the points of the source. Besides
+ * the prompt and its size, every assembler returns `window`, the exact source text it holds, and
+ * `sections` when that text was picked from a README.
  */
-export function assemblePrompt(source, template, config, repairing, editorial = '', guidance = '') {
+export function assemblePrompt(source, template, config, repairing, editorial = '', guidance = '', { content = false } = {}) {
   if (template.tourTargets && template.cameraPrompt) {
     return assembleTourCameraPrompt(source, template, config, repairing, guidance);
   }
@@ -170,7 +177,7 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   const schema = promptSchema(template.manifest.outputSchema, {
     slideStyle: template.manifest.slideStyle, trending: Boolean(editorial), assets: template.assetIds.size > 0,
     generatedTour: Boolean(template.manifest.tourTheme),
-    chibi, presenter, frameLibrary: Boolean(library), repoCard: Boolean(renderer?.repoCard), trendingFrame,
+    chibi, presenter, frameLibrary: Boolean(library), repoCard: Boolean(renderer?.repoCard), trendingFrame, content,
   });
   if (library) {
     const scene = schema.properties.scenes.items;
@@ -242,20 +249,35 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   ].join('\n\n') + '\n\n';
   const capacity = config.maxPromptChars - codePoints(intro).length;
   if (capacity <= 0) throw new Error('Template instructions, examples and source provenance exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
-  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted, sections } = sourceWindow(source, capacity, { editorial: Boolean(editorial) });
   const prompt = intro + included;
   return {
     prompt,
+    window: included,
+    sections,
     promptChars: codePoints(prompt).length,
     promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length,
+    omittedSourceChars: omitted,
   };
 }
 
-export function decodePlan(text, template, { repo } = {}) {
+/** Only a run whose length follows its source keeps the points; a stray answer cannot change any other plan. */
+function withoutContentFields(plan, template) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return plan;
+  const { contentPoints, ...rest } = plan;
+  const list = Array.isArray(plan.scenes) ? 'scenes' : 'slides';
+  if (!Array.isArray(plan[list])) return rest;
+  const slide = template.manifest.outputSchema === 'slide-plan/v1';
+  return { ...rest, [list]: plan[list].map((scene) => {
+    if (!scene || typeof scene !== 'object' || Array.isArray(scene)) return scene;
+    const { pointIds, ...fields } = scene;
+    if (!slide) delete fields.role;
+    return fields;
+  }) };
+}
+
+/** With `content` a mapped plan that breaks the slide rules is attached to the error as `plan`. */
+export function decodePlan(text, template, { repo, content = false } = {}) {
   let plan;
   try {
     plan = parsePlanText(text);
@@ -265,7 +287,8 @@ export function decodePlan(text, template, { repo } = {}) {
   if (template.tourTargets && Array.isArray(plan?.segments)) {
     plan = mapLegacyCameraPlan(plan, template, { repo: template.manifest.repoMode ? repo : undefined });
   }
-  if (template.manifest.promptFormat === 'legacy-slides' && Array.isArray(plan?.slides)) return decodeLegacySlides(plan, template);
+  if (!content && template.manifest.outputSchema !== 'ads-plan/v1') plan = withoutContentFields(plan, template);
+  if (template.manifest.promptFormat === 'legacy-slides' && Array.isArray(plan?.slides)) return decodeLegacySlides(plan, template, content);
   return validateTemplatePlan(template, template.tourTargets ? mapGeneratedTourPlan(plan, template) : plan, 'response');
 }
 
@@ -274,14 +297,17 @@ export function decodePlan(text, template, { repo } = {}) {
  * per-slide rules of the legacy prompt. Every broken rule is one line of the
  * error, which the repair round hands back to the AI.
  */
-function decodeLegacySlides(answer, template) {
+function decodeLegacySlides(answer, template, content) {
   const { plan, unmapped } = legacySlidesToPlan(answer);
   const overflow = unmapped.filter(({ path, value }) => Array.isArray(value) && /\.(nodes|items|lines|points|options)$/u.test(path))
     .map(({ scene, path, value }) => `${scene}: ${path} has ${value.length} item(s) more than the slide can show. Shorten the list.`);
   if (overflow.length) throw new Error(overflow.join('\n'));
   validateTemplatePlan(template, plan, 'response');
-  const issues = slideContentViolations(plan);
-  if (issues.length) throw new Error(issues.join('\n'));
+  // The other slide prompts allow 4 slides for a thin source; the algorithm prompt asks for at least 6.
+  // With content points the number of slides follows the points, which contentPlanViolations checks.
+  const issues = slideContentViolations(plan, content ? { minSlides: 1 }
+    : template.manifest.slideStyle === 'algorithm' ? { minSlides: 6 } : {});
+  if (issues.length) throw Object.assign(new Error(issues.join('\n')), content && { plan });
   return plan;
 }
 
@@ -298,23 +324,24 @@ function repositoryData(source) {
     ...line('Repository', repo.displayName ?? source.sourceKey?.replace(/^github:/u, '')),
     ...line('URL', repo.url ?? source.provenance?.repoUrl), ...line('Owner', repo.owner),
     ...line('Description', repo.description), ...line('Language', repo.language),
-    ...line('Stars', repo.stars), ...line('Forks', repo.forks),
+    ...line('Stars', repo.stars), ...line(`Stars gained (${repo.starsWindow})`, repo.starsGained), ...line('Forks', repo.forks),
     '', 'The README follows between [SCRIPT START] and [SCRIPT END].'].join('\n');
 }
 
 /**
  * Page phase of a generated Tour: the legacy page prompt (script-to-html.md)
  * followed by the TARGET LANG / TARGET THEME directives, the presenter band
- * when Chibi is on and, on a repair round, the validation error.
+ * when Chibi is on and, on a repair round, the validation error. `guidance` holds
+ * the writing rules that depend on the source, `style` the tokens of a visual style other than `classic`.
  */
 export function assembleTourPagePrompt(
   source,
   template,
   config,
   repairing,
-  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '' } = {},
+  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '', guidance = '', style = null } = {},
 ) {
-  const base = (template.pagePrompt ?? template.prompt).trim();
+  const base = (template.pagePrompt ? stylePagePrompt(template.pagePrompt, style) : template.prompt).trim();
   const modeDirective = seriesGuidance || (contentMode === 'long' || config.explicitContentMode === 'short'
     ? contentModePromptGuidance({ contentMode, targetMinutes, tempo, phase: 'tour-page' })
     : '');
@@ -326,6 +353,7 @@ export function assembleTourPagePrompt(
     base,
     `TARGET LANG: vi\nTARGET THEME: ${theme ?? template.tourTheme ?? template.manifest.tourTheme}`,
     ...(modeDirective ? [modeDirective] : []),
+    ...(guidance ? [guidance] : []),
     'Page phase. The page is baked offline: no images, no external URLs, no scripts, forms or frames. '
       + 'Each tile is a section with id tile-N and the classes aspect-[9/16] w-[1080px]. '
       + 'Wrap code lines in spans with data-line starting at 1 inside pre. '
@@ -344,18 +372,38 @@ export function assembleTourPagePrompt(
  * Validate the page answer. With `audit` ({ browserExecutable, chibi }) every
  * tile is also measured in Chromium; text past the tile edge, or into the
  * presenter band while Chibi is on, raises layout_violation for a repair round.
+ * Resolves to { html, colorFixes }. With `style` (the tokens of a visual style other than `classic`) the page
+ * loses its fixed colors first, so the page that is checked is the page that is stored and drawn.
  */
-export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short' } = {}) {
+export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short', content = false, style = null } = {}) {
   // The legacy page prompt answers with the raw document; the kit envelope is { html }.
   const raw = /^\s*(?:```(?:html)?\s*)?<!doctype html/iu.test(text)
     ? text.trim().replace(/^```(?:html)?\s*/iu, '').replace(/```\s*$/u, '').trim() : null;
   const payload = raw ? { html: raw } : parsePlanText(text);
   if (!payload || Object.keys(payload).length !== 1) throw new Error('Tour page response must contain only html');
-  const page = await generatedTourPage(payload.html, {
+  const cleaned = style ? normalizeTourColors(payload.html) : null;
+  const html = cleaned?.html ?? payload.html;
+  const page = await generatedTourPage(html, {
+    ...(style && { tokens: style }),
     theme: theme ?? template.manifest.tourTheme,
     contentMode,
     ...(template.manifest.repoMode && { repo: repo ?? {} }),
   });
+  if (content) {
+    // The camera phase cannot change the page, so what its plan is held to is checked here.
+    if (page.tiles.length < CONTENT_MIN_TILES) {
+      throw new Error(`Tour page has ${page.tiles.length} tiles. It requires ${CONTENT_MIN_TILES} to 14 tiles`);
+    }
+    const headline = tourHeadline(page.pages);
+    if (headline && countWords(headline) > HEADLINE_MAX_WORDS) {
+      throw new Error(`Tiêu đề của tile đầu tiên có ${countWords(headline)} từ. Luật: tối đa ${HEADLINE_MAX_WORDS} từ.`);
+    }
+  }
   if (audit?.browserExecutable) await assertTourLayout(page, audit);
-  return payload.html;
+  return { html, ...(cleaned && { colorFixes: cleaned.fixes }) };
+}
+
+/** What `run.generation` keeps of a decoded page. `tourColorFixes` counts the colors the cleanup replaced. */
+export function tourPageRecord({ html, colorFixes }, attempt) {
+  return { tourPage: { html, sha256: sha256(html), attemptId: attempt.id }, ...(colorFixes && { tourColorFixes: colorFixes }) };
 }

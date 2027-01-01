@@ -96,24 +96,19 @@ Think of it like:
    no rounded corners exposing the body background as a black gap
    when the camera pans across the boundary. The explicit `w-[1080px]`
    is REQUIRED because the main wrapper no longer fixes child width.
-8. **Tile count:** at least 8 for a real video; typically ~15-25 for
-   a 2–3 minute script.
+8. **Tile count:** 8 to 14 tiles for a short video (2–3 minutes); **hard
+   maximum 14 tiles** unless a `CONTENT MODE: LONG VIDEO` block sets another
+   range.
 
 ## Design System (mandatory)
 
-The page MUST wear the shared "AIDEV dark-tech" brand via `public/ds.css`
+The page MUST wear the {{style:brand}} via `public/ds.css`
 (linked above). Do not invent colors.
 
-**Background:** keep the existing dark body background
-(`body { background: radial-gradient(ellipse at top, #1C1917 0%, #0B0F1A 60%); }`).
-Do not set any other page/scene background. `ds.css` styles foreground only.
+**Background:** {{style:pageBackground}}
 
 **Palette — use ONLY these (via the classes below, not raw hex):**
-- Titles: silver gradient — class `ds-title`.
-- Primary accent: orange `#FF7A2F` (stats, eyebrow dot, bullets, trending).
-- Secondary accent: teal `#2DD4BF`/`#5EEAD4` (one highlight card per scene max).
-- Functional ONLY: green `#6EE7B7` = good/✓, red `#FDA4AF` = bad/✗.
-- Text: `#E8EDF5` primary, `#8A93A3` secondary.
+{{style:palette}}
 
 **Forbidden:** ad-hoc Tailwind color utilities for foreground text/borders
 (`text-blue-300`, `text-amber-400`, `bg-indigo-500/15`, `text-orange-400`,
@@ -129,9 +124,9 @@ justify-). All color/type/surfaces come from `.ds-*`.
 | meta chip | `ds-badge` (+ `ds-badge--mono` for IDs/versions, `ds-badge--accent` to emphasize) | ★ 109K, MIT, "18 skills" |
 | trending callout | `ds-trend` | 🔥 Top 1 Trending · 9.5K forks |
 | big stat | `ds-stat` (+ child `<span class="ds-stat__unit">`) | see stat rule below |
-| highlight card | `ds-card-hl` (+ child `ds-card-hl__delta`) | teal, e.g. −75% |
+| highlight card | `ds-card-hl` (+ child `ds-card-hl__delta`) | {{style:accent2Note}} |
 | bullet list | `<ul class="ds-bullets"><li>…` | accent dots auto |
-| comparison | `ds-compare` w/ `ds-compare__ok` / `ds-compare__fail` rows | ✓ green / ✗ red |
+| comparison | `ds-compare` w/ `ds-compare__ok` / `ds-compare__fail` rows | {{style:compareNote}} |
 
 **Shared focus animation:** for the one benchmark value that deserves extra
 attention, keep it as `.ds-stat` (automatically targeted by tour
@@ -184,7 +179,7 @@ within the ~950px safe width, otherwise the unit wraps to a broken two-line
     <span class="ds-stat__unit text-6xl whitespace-nowrap">sao · 3 tháng</span>
   </div>
   <div class="ds-card-hl"><span class="ds-card-hl__delta text-7xl">−75%</span>
-    <span class="text-3xl" style="color:#bfe9e1">token caveman mode<br>composable skills · any model</span></div>
+    <span {{style:exampleDim}}>token caveman mode<br>composable skills · any model</span></div>
 </section>
 ```
 
@@ -256,12 +251,12 @@ circular badge, with a vertical connector between steps.
       <span class="ds-badge ds-badge--accent flex-shrink-0 w-24 h-24 rounded-full flex items-center justify-center text-4xl font-black">1</span>
       <span class="ds-title text-6xl">Research</span>
     </div>
-    <div class="ml-12 h-10 border-l-4" style="border-color:var(--ds-accent,#FF7A2F);opacity:.3"></div>
+    <div class="ml-12 h-10 border-l-4" style="border-color:{{style:accentBorder}};opacity:.3"></div>
     <div class="flex items-center gap-6">
       <span class="ds-badge ds-badge--accent flex-shrink-0 w-24 h-24 rounded-full flex items-center justify-center text-4xl font-black">2</span>
       <span class="ds-title text-6xl">Write</span>
     </div>
-    <div class="ml-12 h-10 border-l-4" style="border-color:var(--ds-accent,#FF7A2F);opacity:.3"></div>
+    <div class="ml-12 h-10 border-l-4" style="border-color:{{style:accentBorder}};opacity:.3"></div>
     <div class="flex items-center gap-6">
       <span class="ds-badge ds-badge--accent flex-shrink-0 w-24 h-24 rounded-full flex items-center justify-center text-4xl font-black">3</span>
       <span class="ds-title text-6xl">Review</span>
@@ -312,7 +307,7 @@ Single feature with an icon at the top.
   <div class="reveal flex flex-col gap-10 w-full">
     <div class="text-9xl leading-none">🔌</div>
     <h3 class="ds-title text-8xl leading-[1.15] max-w-full break-words">OAuth một chạm</h3>
-    <p class="text-5xl text-gray-200 leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
+    <p class="text-5xl {{style:inkStrong}} leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
   </div>
   <span></span>
 </section>
@@ -332,7 +327,7 @@ Use `.reveal` on `.ds-term__scr` — each direct child is one line
 beat. Keep 5–9 lines; more overflows the terminal height.
 
 ```html
-<section id="tile-X" data-scene="NAME" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-96 gap-6 rounded-none bg-white/[0.04] border border-white/10">
+<section id="tile-X" data-scene="NAME" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-96 gap-6 rounded-none {{style:tileFill}} border {{style:tileEdge}}">
   <!-- Header — tile-stagger child 0 -->
   <div class="flex flex-col gap-3">
     <span class="ds-eyebrow text-4xl">Demo · Claude Code</span>
@@ -365,14 +360,7 @@ beat. Keep 5–9 lines; more overflows the terminal height.
 
 | Class | Color | Use for |
 |---|---|---|
-| `ds-term__line--cmd` | white bold | Shell command line |
-| `ds-term__ps1` | green | Prompt prefix inside a cmd line |
-| `ds-term__line--dim` | grey | Status / info / file reading |
-| `ds-term__line--tool` | purple | Tool call (Read, Edit, Bash) |
-| `ds-term__line--ai` | amber | AI analysis or summary |
-| `ds-term__line--ok` | green | Test pass / success |
-| `ds-term__line--err` | red | Error or failure |
-| `ds-term__line--info` | blue | HTTP request / API call |
+{{style:terminalColors}}
 
 **Customise for the script:** change the `ds-term__path` folder name,
 the command, the filenames, the tool calls, and the summary lines to
@@ -393,7 +381,7 @@ Place all steps as direct children of `.reveal` — each step is one
 reveal beat. Use 3–6 steps; more than 6 overflows the tile.
 
 ```html
-<section id="tile-X" data-scene="NAME" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-64 rounded-none bg-white/[0.04] border border-white/10">
+<section id="tile-X" data-scene="NAME" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-64 rounded-none {{style:tileFill}} border {{style:tileEdge}}">
   <div class="reveal flex flex-col gap-5 w-full">
     <!-- Eyebrow is reveal beat 0 -->
     <span class="ds-eyebrow text-4xl">Demo · Prompt Flow</span>
@@ -453,7 +441,7 @@ per-tile by wrapping the staggered children in `<div class="reveal">`:
 <section id="tile-2" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start text-left px-16 pt-16 pb-96 gap-8">
   <span class="ds-eyebrow text-5xl">Copilot</span>
   <span class="ds-stat text-[18rem]">9×</span>
-  <p class="text-5xl text-gray-300 leading-snug">Chi phí token tăng 9 lần.</p>
+  <p class="text-5xl {{style:inkBody}} leading-snug">Chi phí token tăng 9 lần.</p>
 </section>
 
 <!-- Staggered reveal: each direct child of .reveal is one beat -->
@@ -461,7 +449,7 @@ per-tile by wrapping the staggered children in `<div class="reveal">`:
   <div class="reveal flex flex-col gap-10 w-full">
     <span class="ds-eyebrow text-5xl">Feature</span>
     <h3 class="ds-title text-8xl leading-[1.15] max-w-full break-words">OAuth một chạm</h3>
-    <p class="text-5xl text-gray-300 leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
+    <p class="text-5xl {{style:inkBody}} leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
   </div>
 </section>
 ```
@@ -485,12 +473,7 @@ do NOT need to add any CSS for `.reveal` yourself. Just use the class.
 
 ## Visual rules
 
-9. **Dark theme.** Body bg `radial-gradient(ellipse at top, #1C1917
-   0%, #0B0F1A 60%)`. Tile surface `bg-white/[0.04] rounded-none
-   border border-white/10 backdrop-blur-sm`. For visual rhythm, give
-   the FIRST tile of each scene a coloured accent surface (e.g.
-   `bg-orange-500/[0.08] border-orange-500/20`) so the viewer feels
-   the topic change.
+9. {{style:surfaceRule}}
 10. **Use the FIXED type scale below — same size on every tile of the
     same role.** Don't pick "somewhere in a range"; pick the exact
     class. Consistency across tiles is what makes the video feel
@@ -501,7 +484,7 @@ do NOT need to add any CSS for `.reveal` yourself. Just use the class.
     | Label / badge | `text-5xl font-bold uppercase tracking-wider` | tile category tag — bumped so it reads as a header, not a footnote |
     | Standard heading (per tile) | `text-8xl font-extrabold leading-[1.15] tracking-tight text-balance` | tile body h1/h2/h3 — DEFAULT |
     | Big number / stat | `text-[18rem] font-black leading-none tracking-tight` | MUST be semantically complete — see below. Drop to `text-[10rem]` when a unit sits BESIDE it in a `flex items-baseline gap-4` row (see Side-unit rule). |
-    | Body / supporting text | `text-5xl text-gray-300 leading-snug text-pretty` | floor — never smaller |
+    | Body / supporting text | `text-5xl {{style:inkBody}} leading-snug text-pretty` | floor — never smaller |
 
     **Heading sizing is content-aware** — pick by character count of
     the longest line of your heading. **Always pick the BIGGEST size
@@ -621,18 +604,18 @@ do NOT need to add any CSS for `.reveal` yourself. Just use the class.
     <section class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start text-left px-16 pt-16 pb-96 gap-8">
       <span class="ds-eyebrow text-5xl">#1 · IMBAD0202</span>
       <h2 class="ds-title text-8xl leading-[1.15] tracking-tight text-balance max-w-full break-words">academic-research-skills</h2>
-      <p class="text-4xl text-gray-300 leading-snug text-pretty">Giữ vững Top 1 với lượng star tăng vọt trong ngày.</p>
+      <p class="text-4xl {{style:inkBody}} leading-snug text-pretty">Giữ vững Top 1 với lượng star tăng vọt trong ngày.</p>
     </section>
     ```
 
 12. **Main heading effects.** The heading is the focal element —
-    `ds-title` (silver gradient) is the default; for a single-colour
+    {{style:titleEffect}}; for a single-colour
     pop on a key word, use an inline `style="color:var(--ds-accent)"`.
     For an underline accent: `border-b-8 pb-2` with `style="border-color:var(--ds-accent)"`.
     Pick ONE effect per tile; mixing them feels noisy.
 13. **One accent per tile.** Use the kit's accent via `ds-*` classes —
-    primary orange for stats/eyebrows, teal only on `ds-card-hl`. Body
-    text stays `text-gray-200`.
+    {{style:accentRule}}. Body
+    text stays `{{style:inkStrong}}`.
 ## Skeleton (5 scenes — adapt count to script)
 
 ```html
@@ -642,48 +625,48 @@ do NOT need to add any CSS for `.reveal` yourself. Just use the class.
   <meta charset="UTF-8">
   <title>...</title>
   <style>
-    body { background: radial-gradient(ellipse at top, #1C1917 0%, #0B0F1A 60%); }
+    {{style:skeletonBackground}}
   </style>
 </head>
-<body class="text-gray-200 antialiased m-0">
+<body class="{{style:inkStrong}} antialiased m-0">
   <main id="all-scenes" class="flex flex-col items-start gap-12 mx-auto py-8">
 
     <!-- ───── Scene 1: Intro / today's hook ───── -->
     <article class="scene flex flex-col gap-0" id="scene-intro">
-      <section id="tile-1" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center bg-white/[0.04] rounded-none border border-white/10 px-16 pt-16 pb-96 gap-10">
+      <section id="tile-1" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center {{style:tileFill}} rounded-none border {{style:tileEdge}} px-16 pt-16 pb-96 gap-10">
         <span class="ds-eyebrow text-3xl">Tech Trend · 20/05/2026</span>
         <h1 class="ds-title text-8xl leading-[1.15] max-w-full break-words">Hai cú sốc — ba repo cứu nguy</h1>
-        <p class="text-4xl text-gray-300 leading-snug">Cùng điểm qua bản tin hôm nay.</p>
+        <p class="text-4xl {{style:inkBody}} leading-snug">Cùng điểm qua bản tin hôm nay.</p>
       </section>
-      <section id="tile-2" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center bg-white/[0.04] rounded-none border border-white/10 px-16 pt-16 pb-96 gap-10">
+      <section id="tile-2" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center {{style:tileFill}} rounded-none border {{style:tileEdge}} px-16 pt-16 pb-96 gap-10">
         <span class="ds-eyebrow text-3xl">Copilot</span>
         <span class="ds-stat text-[16rem]">9×</span>
-        <p class="text-4xl text-gray-300 leading-snug">Chi phí token tăng dự kiến lên 9 lần.</p>
+        <p class="text-4xl {{style:inkBody}} leading-snug">Chi phí token tăng dự kiến lên 9 lần.</p>
       </section>
-      <section id="tile-3" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center bg-white/[0.04] rounded-none border border-white/10 px-16 pt-16 pb-96 gap-10">
+      <section id="tile-3" data-scene="intro" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center {{style:tileFill}} rounded-none border {{style:tileEdge}} px-16 pt-16 pb-96 gap-10">
         <span class="ds-eyebrow text-3xl">TeamPCP hack</span>
         <span class="ds-stat text-[16rem]">3.800</span>
-        <p class="text-4xl text-gray-300 leading-snug">Repo bị đánh cắp qua extension VS Code.</p>
+        <p class="text-4xl {{style:inkBody}} leading-snug">Repo bị đánh cắp qua extension VS Code.</p>
       </section>
     </article>
 
     <!-- ───── Scene 2: Repo #1 OpenHuman ───── -->
     <article class="scene flex flex-col gap-0" id="scene-openhuman">
-      <section id="tile-4" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start bg-white/[0.04] rounded-none border border-white/10 px-16 pt-16 pb-96 gap-10">
+      <section id="tile-4" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start {{style:tileFill}} rounded-none border {{style:tileEdge}} px-16 pt-16 pb-96 gap-10">
         <span class="ds-eyebrow text-3xl">#1 · TINYHUMANSAI</span>
         <h2 class="ds-title text-8xl leading-[1.15] max-w-full break-words">OpenHuman</h2>
-        <p class="text-4xl text-gray-300 leading-snug">Trợ lý cá nhân hóa, 100% chạy cục bộ.</p>
+        <p class="text-4xl {{style:inkBody}} leading-snug">Trợ lý cá nhân hóa, 100% chạy cục bộ.</p>
       </section>
-      <section id="tile-5" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center bg-white/[0.04] rounded-none border border-white/10 px-16 pt-16 pb-96 gap-10">
+      <section id="tile-5" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-center text-center {{style:tileFill}} rounded-none border {{style:tileEdge}} px-16 pt-16 pb-96 gap-10">
         <span class="ds-eyebrow text-3xl">GitHub stars · 24h</span>
         <span class="ds-stat text-[16rem]">23K</span>
-        <p class="text-4xl text-gray-300 leading-snug">Sao trên GitHub trong 24 giờ.</p>
+        <p class="text-4xl {{style:inkBody}} leading-snug">Sao trên GitHub trong 24 giờ.</p>
       </section>
-      <section id="tile-6" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start bg-white/[0.04] rounded-none border border-white/10 p-16">
+      <section id="tile-6" data-scene="openhuman" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start {{style:tileFill}} rounded-none border {{style:tileEdge}} p-16">
         <div class="reveal flex flex-col gap-10 w-full">
           <div class="text-9xl leading-none">🔌</div>
           <h3 class="ds-title text-7xl leading-[1.1] max-w-full break-words">OAuth một chạm</h3>
-          <p class="text-4xl text-gray-300 leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
+          <p class="text-4xl {{style:inkBody}} leading-snug">Kết nối Gmail, Slack, GitHub — 118 nền tảng.</p>
         </div>
       </section>
       <!-- more openhuman tiles: TokenJuice, SQLite, Obsidian ... -->

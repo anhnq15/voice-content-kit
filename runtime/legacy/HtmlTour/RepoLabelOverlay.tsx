@@ -4,8 +4,7 @@ import React from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { HtmlTourConfig } from "../schema.tour";
 import type { SlideWindow } from "../slide/timing";
-import { fontFamily } from "../slide/fonts";
-import { COLORS } from "../slide/theme";
+import { shadows, useTheme } from "../slide/theme";
 
 // Persistent "#N · owner/repo" tag rendered at the top of the frame
 // for every segment whose scene is `repo<N>` (and where the tour
@@ -60,6 +59,7 @@ export const RepoLabelOverlay: React.FC<{
   repoLabels: HtmlTourConfig["repoLabels"];
 }> = ({ segments, windows, repoLabels }) => {
   const frame = useCurrentFrame();
+  const { tokens, COLORS, bodyFont, r, border, shade, gloss, halo, shadow } = useTheme();
   const hit = pickLabel(segments, windows, repoLabels, frame);
   if (!hit) return null;
 
@@ -99,12 +99,11 @@ export const RepoLabelOverlay: React.FC<{
         style={{
           marginTop: 70,
           padding: "16px 36px",
-          borderRadius: 999,
-          backgroundColor: "rgba(8, 11, 22, 0.78)",
-          border: `2px solid ${COLORS.accent}`,
-          boxShadow:
-            "0 8px 32px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 0 rgba(255,255,255,0.10), 0 0 36px rgba(99, 102, 241, 0.30)",
-          fontFamily,
+          borderRadius: r(999),
+          backgroundColor: tokens.overrides.overlay.card,
+          border: `${border(2)}px solid ${COLORS.accent}`,
+          boxShadow: shadows(shadow(`0 8px 32px 0 ${shade(0.55)}, inset 0 1px 0 0 ${gloss(0.1)}`), `0 0 36px ${halo(0.3)}`),
+          fontFamily: bodyFont,
           fontWeight: 800,
           fontSize: 36,
           letterSpacing: "0.5px",

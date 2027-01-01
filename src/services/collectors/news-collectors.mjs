@@ -6,10 +6,12 @@ import { readBounded } from '../files.mjs';
 import { loadTrend } from '../trends/scoring.mjs';
 import { validateSortOrder } from './common.mjs';
 import { collectCve, normalizeCveId, sanitizeDefensiveText } from './cve.mjs';
+import { collectCveWeekly } from './cve-weekly.mjs';
 import { collectTech24 } from './tech24.mjs';
+import { collectTrendTopic, normalizeTrendTopicInput } from './trend-topic.mjs';
 import { collectWeekly, normalizeWeeklySourceKey } from './weekly.mjs';
 
-export const SUPPORTED_COLLECTORS = Object.freeze(['weekly', 'tech24', 'cve']);
+export const SUPPORTED_COLLECTORS = Object.freeze(['weekly', 'tech24', 'cve', 'cve-weekly', 'trend-topic']);
 
 const COLLECTOR_CONFIG_LIMIT = 1_000_000;
 
@@ -24,11 +26,48 @@ export async function runNewsCollector(input, ctx) {
   if (collector === 'cve') {
     return collectCve(input, ctx);
   }
+  if (collector === 'cve-weekly') {
+    return collectCveWeekly(input, { ...ctx, collector });
+  }
+  if (collector === 'trend-topic') {
+    return collectTrendTopic(input, ctx);
+  }
   throw new CliError(
     'invalid_arguments',
     `Unsupported collector: ${input?.collector ?? 'missing'}. Use one of: ${SUPPORTED_COLLECTORS.join(', ')}`,
     { exitCode: 2, retryable: false },
   );
+}
+
+// Every other flag is meant for feeds or repositories.
+const TREND_TOPIC_FLAGS = new Set(['config', 'json', 'request-id', 'correlation-id', 'collector', 'trend-topic', 'trend-report',
+  'topic-group', 'exclude-topics', 'recent-days', 'only-new', 'template', 'action', 'chibi', 'workflow-scope', 'dedup-policy',
+  'duration-policy', 'now', 'clock']);
+
+function parseTrendTopicInput(values) {
+  const unused = Object.keys(values).filter((flag) => values[flag] !== undefined && !TREND_TOPIC_FLAGS.has(flag));
+  if (unused.length) {
+    throw new CliError('invalid_arguments', `The trend-topic collector does not accept: ${unused.map((flag) => `--${flag}`).join(', ')}`, {
+      exitCode: 2, retryable: false,
+    });
+  }
+  const input = {
+    kind: 'collector',
+    collector: 'trend-topic',
+    trendTopic: values['trend-topic'],
+    trendReport: values['trend-report'],
+    topicGroup: values['topic-group'],
+    excludeTopics: values['exclude-topics'],
+    recentDays: values['recent-days'],
+    onlyNew: values['only-new'],
+    workflowScope: values['workflow-scope'],
+    dedupPolicy: values['dedup-policy'],
+    template: values.template,
+    action: values.action,
+    ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+    referenceTimeUtc: values.now ?? values.clock,
+  };
+  return { input, normalizedPayload: normalizeTrendTopicInput(input) };
 }
 
 function parseFeedsFlag(raw) {
@@ -96,6 +135,14 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
     );
   }
 
+  if (collector === 'trend-topic') return parseTrendTopicInput(values);
+  if (values['trend-topic'] !== undefined || values['exclude-topics'] !== undefined) {
+    throw new CliError('invalid_arguments', '--trend-topic and --exclude-topics require --collector trend-topic', {
+      exitCode: 2,
+      retryable: false,
+    });
+  }
+
   const cliFeeds = parseFeedsFlag(values.feeds);
   const referenceTimeUtc = values.now ?? values.clock ?? fileConfig.referenceTimeUtc ?? fileConfig.now ?? fileConfig.clock;
 
@@ -105,6 +152,7 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
     collector,
     ...(cliFeeds !== undefined ? { feeds: cliFeeds } : {}),
     ...(values.period !== undefined ? { periodId: values.period } : {}),
+    ...(values.timezone !== undefined ? { timezone: values.timezone } : {}),
     ...(values['topic-group'] !== undefined ? { topicGroup: values['topic-group'] } : {}),
     ...(referenceTimeUtc !== undefined ? { referenceTimeUtc } : {}),
     ...(values['window-start'] !== undefined ? { windowStartUtc: values['window-start'] } : {}),
@@ -124,8 +172,8 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
 
   delete input.trend; // only loadTrend fills it
   if (input.sortOrder === 'trend_score') {
-    // The CVE collector rejects the value here, before any report is read.
-    validateSortOrder(input.sortOrder, undefined, { trend: collector !== 'cve' });
+    // The CVE collectors reject the value here, before any report is read.
+    validateSortOrder(input.sortOrder, undefined, { trend: ['tech24', 'weekly'].includes(collector) });
     input.trend = await loadTrend(config, input);
   } else if (values['trend-report'] !== undefined || values.overrides !== undefined) {
     throw new CliError('invalid_arguments', '--trend-report and --overrides require sortOrder trend_score', {
@@ -139,6 +187,7 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
     collector,
     ...(configPath ? { collectorConfig: configPath } : {}),
     ...(input.periodId !== undefined ? { periodId: input.periodId } : {}),
+    ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
     ...(input.topicGroup !== undefined ? { topicGroup: input.topicGroup } : {}),
     ...(input.referenceTimeUtc !== undefined ? { referenceTimeUtc: input.referenceTimeUtc } : {}),
     ...(input.windowStartUtc !== undefined ? { windowStartUtc: input.windowStartUtc } : {}),
@@ -165,6 +214,7 @@ export {
   collectWeekly,
   collectTech24,
   collectCve,
+  collectCveWeekly,
   normalizeWeeklySourceKey,
   normalizeCveId,
   sanitizeDefensiveText,

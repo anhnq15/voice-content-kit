@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "plum-serif",
+  "title": "Mận chín",
+  "description": "Nền trắng ngà, tiêu đề chữ có chân, nhấn tím mận.",
+  "bestFor": ["news-explainer", "weekly-digest"],
+  "mode": "light",
+  "colors": {
+    "background": "#FAF9FB",
+    "surface": "#F5F3F6",
+    "text": "#2A222B",
+    "muted": "#655D67",
+    "accent": "#9454AB",
+    "onAccent": "#FFFFFF",
+    "ok": "#1B7A43",
+    "fail": "#C0271D",
+    "warn": "#A85A00"
+  },
+  "chart": ["#9454AB", "#2A222B", "#3F6FA8", "#C0271D", "#1B7A43", "#6B5B95", "#A85A00", "#5E6B7D"],
+  "code": {
+    "background": "#EEECEF",
+    "text": "#2A222B",
+    "comment": "#655D67",
+    "string": "#1B7A43",
+    "keyword": "#9454AB",
+    "number": "#A85A00",
+    "punctuation": "#655D67"
+  },
+  "fonts": {
+    "heading": "Playfair Display",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

@@ -5,6 +5,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { AbsoluteFill, Composition, continueRender, delayRender, registerRoot, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { SlideVideo } from './legacy/slide/index';
+import { VisualStyleProvider } from './legacy/slide/visual-style';
 import { planToSlideProps } from './legacy/slide/adapter.mjs';
 import { FlowSlide } from './slide-flow.jsx';
 import { LEGACY_OUTPUT } from './legacy-timeline.mjs';
@@ -44,7 +45,55 @@ function useImageDims(slides) {
   return state.dims;
 }
 
-/** Render probe for the visible slide and caption layout. */
+const isClear = (color) => /^rgba\(.*, 0\)$/u.test(color) || color === 'transparent';
+const gradientColors = (image) => (image.match(/rgba?\([^)]*\)/gu) ?? []).filter((color) => !isClear(color));
+
+/** Left and right edge of the glyph lines of a text, and of the box it is drawn in: the nearest filled or bordered parent. */
+function measureLine(node, slide) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const edges = ({ left, right }) => [left, right];
+  for (let at = node; at !== slide; at = at.parentElement) {
+    const { backgroundColor, backgroundImage, borderTopWidth, borderTopStyle, webkitBackgroundClip } = getComputedStyle(at);
+    const filled = webkitBackgroundClip !== 'text' && (!isClear(backgroundColor) || backgroundImage !== 'none');
+    if (filled || (borderTopStyle !== 'none' && borderTopWidth !== '0px')) return { line: edges(range.getBoundingClientRect()), box: edges(at.getBoundingClientRect()) };
+  }
+  return { line: edges(range.getBoundingClientRect()), box: null };
+}
+
+/** Texts of the slides with their colors and every color that can lie behind them, and the shape of each card. */
+function measureStyle() {
+  const texts = [];
+  const cards = [];
+  for (const node of document.querySelectorAll('[data-slide-id] *')) {
+    const css = getComputedStyle(node);
+    const slideId = node.closest('[data-slide-id]').dataset.slideId;
+    const bounds = node.getBoundingClientRect().toJSON();
+    if (css.boxShadow !== 'none') cards.push({ slideId, bounds, radius: css.borderTopLeftRadius, shadow: css.boxShadow });
+    const text = Array.from(node.childNodes, (child) => (child.nodeType === Node.TEXT_NODE ? child.data : '')).join('').trim();
+    if (!text || !node.checkVisibility({ checkOpacity: true })) continue;
+    const clipped = css.webkitBackgroundClip === 'text';
+    const layers = [];
+    for (let at = clipped ? node.parentElement : node; at; at = at.parentElement) {
+      const { backgroundColor, backgroundImage } = getComputedStyle(at);
+      const gradient = gradientColors(backgroundImage);
+      if (gradient.length) layers.push(gradient);
+      if (!isClear(backgroundColor)) layers.push([backgroundColor]);
+    }
+    texts.push({ slideId, text, bounds, ...measureLine(node, node.closest('[data-slide-id]')), font: css.fontFamily,
+      colors: clipped ? gradientColors(css.backgroundImage) : [node instanceof SVGElement ? css.fill : css.color], layers });
+  }
+  return { texts, cards };
+}
+
+/** State of the parts that follow the narration, whatever the style: [slideId, name, text, attributes of its shapes]. */
+function measureMotion() {
+  const shape = (node) => ['transform', 'd'].map((name) => node.getAttribute(name));
+  return Array.from(document.querySelectorAll('[data-motion]'), (node) => [node.closest('[data-slide-id]').dataset.slideId, node.dataset.motion,
+    node.textContent, [node, ...node.querySelectorAll('*')].map(shape).filter((values) => values.some(Boolean))]);
+}
+
+/** Render probe for the visible slide, its caption layout, the drawn style and the parts that follow the narration. */
 function SlideProbe() {
   const frame = useCurrentFrame();
   useLayoutEffect(() => {
@@ -59,7 +108,7 @@ function SlideProbe() {
         lines: word.firstElementChild.getClientRects().length,
       })),
     }));
-    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds, captions })}`);
+    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds, captions, style: measureStyle(), motion: measureMotion() })}`);
   });
   return null;
 }
@@ -118,27 +167,31 @@ function SlidePresenter({ cue, slideId, durationInFrames, zone, renderer, assets
 }
 
 function Slides(props) {
-  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe, presenterZone } = props;
+  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe, presenterZone, branding, styleTokens, styleFonts } = props;
   const plan = { scenes, metadata, flow, hero, captions, browserIntro };
-  const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle });
+  const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle, branding });
   const imageDims = useImageDims(slideProps.config.slides);
   const { width, height } = useVideoConfig();
   const scale = Math.min(width / LEGACY_OUTPUT.w, height / LEGACY_OUTPUT.h);
   const zone = renderer.chibi && presenterZone && { ...presenterZone, chibi: SLIDE_CHIBI };
+  // A style with a presenter color uses it for the halo, the arrow and the box of Chibi.
+  const presenterStyle = { ...style, accent: styleTokens?.overrides.presenter ?? style?.accent };
   const renderPresenter = zone ? (slide, index, window) => (
     <SlidePresenter cue={presenterCue(scenes[index])} slideId={slide.id} durationInFrames={window.durationInFrames} zone={zone}
-      renderer={renderer} assets={assets} style={style} probe={probe && { from: window.fromFrame }} />
+      renderer={renderer} assets={assets} style={presenterStyle} probe={probe && { from: window.fromFrame }} />
   ) : undefined;
   // The legacy slides are laid out for 1080x1920; other sizes scale the whole frame.
-  return <AbsoluteFill style={{ overflow: 'hidden' }}>
+  return <VisualStyleProvider tokens={styleTokens} faces={styleFonts}>
+  <AbsoluteFill style={{ overflow: 'hidden' }}>
     <div data-slide-frame style={{ position: 'absolute', left: (width - LEGACY_OUTPUT.w * scale) / 2, top: (height - LEGACY_OUTPUT.h * scale) / 2,
       width: LEGACY_OUTPUT.w, height: LEGACY_OUTPUT.h, transformOrigin: '0 0', transform: `scale(${scale})` }}>
       <SlideVideo {...slideProps} imageDims={imageDims} renderPresenter={renderPresenter}
         captionBox={zone ? CHIBI_CAPTION_BOX : CAPTION_BOX}
-        renderKitSlide={(slide) => (slide.type === 'flow' ? <FlowSlide flow={slide.data} step={slide.data.step} theme={slide.theme} /> : undefined)} />
+        renderKitSlide={(slide) => (slide.type === 'flow' ? <FlowSlide flow={slide.data} step={slide.data.step} /> : undefined)} />
     </div>
     {probe ? <SlideProbe /> : null}
-  </AbsoluteFill>;
+  </AbsoluteFill>
+  </VisualStyleProvider>;
 }
 
 function Root() {

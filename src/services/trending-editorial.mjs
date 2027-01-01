@@ -1,13 +1,20 @@
 import { CliError } from './cli-v1.mjs';
+import { classifyCommands } from './content-profile.mjs';
 
 export const TRENDING_MIN_SECONDS = 150;
 export const TRENDING_LIMIT_SECONDS = 180;
 const TARGET_SECONDS = 165;
 const MIN_SCENES = 7;
-const MAX_SCENES = 14;
+/** The most scenes a template draws. Slide templates stop at the 12 slides that slideContentViolations accepts. */
+export const maxScenes = (template) => (template?.manifest.promptFormat === 'legacy-slides' ? 12 : 14);
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
-const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
-const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
+export const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
+export const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
+/**
+ * A command without the comment after it. A line with quotes is left alone, because they can hold a `#`. The
+ * search stops after 2,000 characters, because a long run of spaces would take too long.
+ */
+export const withoutShellComment = (line) => line.slice(0, 2000).match(/^([^"'#\x60]+?)\s+#(?:\s|$)/u)?.[1] ?? line;
 
 export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
 
@@ -41,20 +48,66 @@ export function assertTrendingSource(source, template, video = false) {
   }
 }
 
-export function trendingPrompt(tempo, feedback, sourceText = '') {
+export const isHowto = (source) => source.angle === 'repo-howto';
+
+const HOWTO_STEPS = 'Trình bày lần lượt: người xem có được gì khi làm xong, cần chuẩn bị gì trước, cách cài đặt, lần chạy đầu tiên, kết quả sẽ thấy, một lỗi hay gặp hoặc một giới hạn. '
+  + 'Lệnh cài đặt phải xuất hiện trước lệnh chạy đầu tiên. Chép nguyên văn từng lệnh từ README. Phần nào README không nói tới thì bỏ qua, không tự thêm.';
+
+const quotedCommands = (label, commands) => (commands.length ? [`${label}: ${JSON.stringify(commands)}`] : []);
+
+/** The install guide for a template that does not use the Trending prompt. */
+export function howtoGuidance(sourceText) {
+  const { install, run } = classifyCommands(sourceText);
+  return ['Dựng bài hướng dẫn cài đặt và chạy thử repo, mở đầu bằng đúng tên repository.', HOWTO_STEPS,
+    ...quotedCommands('Lệnh cài đặt trong README', install.slice(0, 4)), ...quotedCommands('Lệnh chạy trong README', run.slice(0, 4)),
+  ].join('\n');
+}
+
+const MAX_CODE_LINE = 120; // `lines` of a code scene in slide-plan.v1
+
+/** Whether a code scene can show an install command of the README. One continued over several lines is shown line by line. */
+export function hasShowableInstall(sourceText) {
+  const documented = documentedCode(sourceText);
+  return classifyCommands(sourceText).install.some((line) => line.length <= MAX_CODE_LINE || !documented.has(line));
+}
+
+function howtoPrompt(length, sourceText) {
+  const documented = documentedCode(sourceText);
+  const { install, run } = classifyCommands(sourceText);
+  const usable = (commands) => commands.filter((line) => line.length <= MAX_CODE_LINE && documented.has(line)).slice(0, 4);
+  return [
+    `Dựng bài hướng dẫn cài đặt và chạy thử repo${length ? ` ${length}` : ''}, mở đầu bằng đúng tên repository.`,
+    `${HOWTO_STEPS} Phải có cảnh workflow cho thấy các bước và cơ chế hoạt động.`,
+    ...quotedCommands('Lệnh cài đặt để đưa vào cảnh code', usable(install)),
+    ...quotedCommands('Lệnh chạy để đưa vào cảnh code', usable(run)),
+  ];
+}
+
+/**
+ * With `content` the number of scenes and the length come from the content block of the prompt instead.
+ * `angle: 'repo-howto'` asks for an install guide instead of an introduction.
+ */
+export function trendingPrompt(tempo, feedback, sourceText = '', template, { content = false, angle } = {}) {
   const targetWords = Math.round(TARGET_SECONDS * 2.5 * tempo);
+  const scenes = `${MIN_SCENES}–${maxScenes(template)} cảnh`;
+  const pace = `Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`;
+  const fix = feedback ? [`Sửa bản trước: ${feedback}`] : [];
+  if (isHowto({ angle })) {
+    const [opening, ...rest] = howtoPrompt(content ? '' : `dài 150 đến dưới 180 giây gồm ${scenes}`, sourceText);
+    return [content ? opening : `${opening} ${pace}`, ...rest, ...fix].join('\n');
+  }
   const commands = [...documentedCode(sourceText)].filter((line) => line.length <= 120 && shellCommand.test(line)).slice(0, 4);
   return [
-    `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${MAX_SCENES} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
+    content ? 'Dựng bài giới thiệu repo, mở đầu bằng đúng tên repository.' : `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${scenes}. ${pace}`,
     'Dùng dữ kiện từ nhiều đoạn README. Phải có cảnh workflow giải thích cơ chế và một tình huống dùng cụ thể. Nếu README có lệnh cài hoặc chạy, chép nguyên văn vào cảnh code. Nêu hạn chế có căn cứ khi nguồn đề cập.',
     ...(commands.length ? [
       `Chọn ít nhất một lệnh sau cho cảnh cài đặt hoặc chạy thử. Chép nguyên văn, kể cả tên gói và đối số mẫu: ${JSON.stringify(commands)}`,
     ] : []),
-    ...(feedback ? [`Sửa bản trước: ${feedback}`] : []),
+    ...fix,
   ].join('\n');
 }
 
-function readmeSections(text) {
+export function readmeSections(text) {
   const sections = [];
   let section = [];
   let fence = '';
@@ -74,8 +127,8 @@ function readmeSections(text) {
 
 export function selectReadmeEvidence(text, capacity) {
   const points = Array.from(text);
-  if (points.length <= capacity) return { included: text, omitted: 0 };
   const sections = readmeSections(text);
+  if (points.length <= capacity) return { included: text, omitted: 0, sections };
   const ranked = sections.map((body, index) => {
     const heading = body.split('\n', 1)[0];
     const important = /^#{1,6}\s.*(?:install|setup|quick.start|usage|example|demo|limit|feature|workflow|how it works|cài đặt|ví dụ|giới hạn)/iu;
@@ -93,24 +146,45 @@ export function selectReadmeEvidence(text, capacity) {
     section.size = Array.from(section.excerpt).length;
     remaining -= section.size;
   }
+  selected.sort((a, b) => a.index - b.index);
   return {
-    included: selected.sort((a, b) => a.index - b.index).map(({ excerpt }) => excerpt).join('\n\n'),
+    included: selected.map(({ excerpt }) => excerpt).join('\n\n'),
+    // The excerpts themselves: reading them back from `included` would trip over a code fence cut in half.
+    sections: selected.map(({ excerpt }) => excerpt),
     omitted: points.length - selected.reduce((sum, { size }) => sum + size, 0),
   };
 }
 
 export class TrendingRevision extends Error {}
 
-function documentedCode(text) {
+/** Every line and inline code of a source, as a scene may show it. */
+export function documentedCode(text) {
   const literals = Array.from(text.matchAll(/(?<!\x60)\x60([^\x60\n]+)\x60(?!\x60)/gu), (match) => match[1]);
   const documented = new Set([...text.split('\n'), ...literals].map(stripShellPrompt));
   for (const line of [...documented]) {
     if (!shellCommand.test(line)) continue;
-    // Keep the command that precedes a shell comment when it has no quoted arguments.
-    const command = line.match(/^([^"'#\x60]+?)\s+#(?:\s|$)/u)?.[1];
-    if (command) documented.add(command);
+    documented.add(withoutShellComment(line));
   }
   return documented;
+}
+
+/** The lines of the code and terminal scenes of a plan. */
+export const sceneCode = (scenes) => scenes.flatMap(({ layout }) => {
+  if (layout?.kind === 'code') return layout.lines;
+  if (layout?.kind === 'terminal') return [layout.command];
+  return [];
+});
+
+/** Whether a plan shows how to run a repository before it shows how to install it, or without that. */
+function runsBeforeInstall(scenes, sourceText) {
+  const commands = classifyCommands(sourceText);
+  const install = new Set(commands.install);
+  const run = new Set(commands.run);
+  // A command continued with a backslash is one command, as in the source.
+  const lines = scenes.flatMap((scene) => sceneCode([scene]).join('\n').replace(/\\\n\s*/gu, ' ').split('\n'))
+    .map((line) => withoutShellComment(stripShellPrompt(line.normalize('NFC'))));
+  const first = lines.find((line) => install.has(line) || run.has(line));
+  return first !== undefined && !install.has(first);
 }
 
 function frameDataCommands(data) {
@@ -118,10 +192,13 @@ function frameDataCommands(data) {
   return data && typeof data === 'object' ? Object.values(data).flatMap(frameDataCommands) : [];
 }
 
-export function validateTrendingPlan(plan, source, tempo, measuredRevision, template) {
+/** With `content` the fewest scenes follow the points of the plan, and the word count is not checked. */
+export function validateTrendingPlan(plan, source, tempo, measuredRevision, template, { content = false } = {}) {
   const { scenes } = plan;
-  if (scenes.length < MIN_SCENES || scenes.length > MAX_SCENES) {
-    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${MAX_SCENES} cảnh với các ý riêng biệt.`);
+  const max = maxScenes(template);
+  const min = content ? Math.max(3, plan.contentPoints?.length ?? 0) + 2 : MIN_SCENES;
+  if (scenes.length < min || scenes.length > max) {
+    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${min}–${max} cảnh với các ý riêng biệt.`);
   }
   const repository = source.provenance.repo?.displayName
     ?? source.sourceKey.slice('github:'.length);
@@ -142,11 +219,7 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision, temp
     }
   }
   const sourceLines = documentedCode(source.text);
-  const code = scenes.flatMap(({ layout }) => {
-    if (layout.kind === 'code') return layout.lines;
-    if (layout.kind === 'terminal') return [layout.command];
-    return [];
-  });
+  const code = sceneCode(scenes);
   const isDocumentedCommand = (line) => {
     const command = stripShellPrompt(line);
     return shellCommand.test(command) && sourceLines.has(command);
@@ -157,6 +230,9 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision, temp
       || [...code, ...embedded].some((line) => !sourceLines.has(stripShellPrompt(line)))) {
     throw new TrendingRevision('Thêm cảnh cài đặt hoặc chạy thử và chép nguyên văn các dòng lệnh từ README.');
   }
+  if (isHowto(source) && runsBeforeInstall(scenes, source.text)) {
+    throw new TrendingRevision('Đưa lệnh cài đặt lên trước lệnh chạy đầu tiên.');
+  }
   const chart = template?.manifest.id;
   const slideValues = scenes.flatMap(({ layout }) => layout.kind === 'stat' ? [layout.value]
     : layout.kind === 'chart' ? layout.items.map(({ value }) => value) : []);
@@ -165,7 +241,7 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision, temp
     : chart === 'frame-nyt-graph' ? scenes.flatMap(({ data }) => [...data.values, ...data.rates]) : [];
   const chartValues = [...slideValues, ...frameValues];
   if (chartValues.length) {
-    const available = new Set([repo?.stars, repo?.forks]);
+    const available = new Set([repo?.stars, repo?.forks, repo?.starsGained]);
     for (const token of source.text.match(/-?\d+(?:[.,]\d+)*/gu) ?? []) {
       available.add(Number(token.replace(',', '.')));
       if (/^-?\d{1,3}(?:[.,]\d{3})+$/u.test(token)) available.add(Number(token.replace(/[.,]/gu, '')));
@@ -180,7 +256,7 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision, temp
   }
   const count = narration.reduce((sum, text) => sum + words(text), 0);
   const target = TARGET_SECONDS * 2.5 * tempo;
-  if (!measuredRevision && (count < target * 0.7 || count > target * 1.3)) {
+  if (!content && !measuredRevision && (count < target * 0.7 || count > target * 1.3)) {
     throw new TrendingRevision(`Bản trước có ${count} tiếng lời đọc. Viết khoảng ${Math.round(target)} tiếng, bám dữ kiện và tránh lặp ý.`);
   }
   return count;

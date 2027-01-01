@@ -22,10 +22,11 @@ import {
 } from '../src/services/media/frame-ai.mjs';
 import { validateFrameLayoutMeasurements, validateSplitFramePalette } from '../src/services/media/frame-layout-audit.mjs';
 import { frameGalleryPage } from '../src/services/media/frame-library.mjs';
-import { PRESENTER_ZONE } from '../src/services/media/presenter-zone.mjs';
+import { overlayForRender, overlayMode, templateOverlayMode } from '../src/services/media/overlay-layout.mjs';
 import * as frameTimeline from '../runtime/frame-timeline.mjs';
 
 const libraryDir = fileURLToPath(new URL('../templates/frame-library/', import.meta.url));
+const captionEdge = ({ caption }) => [caption.default.anchor, caption.default.y];
 
 test('V26: frameNarrativePolicy scales dynamically with tempo, contentMode, editorial and adFilter', () => {
   const legacy = frameNarrativePolicy();
@@ -172,34 +173,26 @@ test('V26: Tailwind CDN packs compile dynamic Tailwind v4 utilities offline', as
 
 test('V26: Frame captions stay clear of page content, and Chibi layouts keep their own caption place', () => {
   const captions = { bottomPx: 360 };
+  const renderer = { composition: 'frame', width: 1080, height: 1920 };
   const place = (options) => {
-    const { topPx, bottomPx, left } = frameTimeline.captionPlacement(captions, options);
-    return { topPx, bottomPx, left };
+    const { topPx, bottomPx, x, fit } = frameTimeline.captionPlacement(captions, overlayForRender(overlayMode(options)).caption, 1920);
+    return { topPx, bottomPx, x, fit };
   };
-  assert.deepEqual(place({ captionTop: 1576 }), { topPx: 1576, bottomPx: 360, left: undefined }, 'page without Chibi');
-  assert.deepEqual(place({ captionTop: 1576, zone: PRESENTER_ZONE }), { topPx: 1560, bottomPx: 360, left: 290 }, 'Chibi in the presenter zone');
-  assert.deepEqual(place({ captionBottom: 105 }), { topPx: undefined, bottomPx: 105, left: undefined }, 'compare-a-b with Chibi');
-  assert.deepEqual(place({}), { topPx: undefined, bottomPx: 360, left: undefined }, 'older Frame packs');
+  const ai = { frameAi: {}, renderer };
+  assert.deepEqual(place({ manifest: ai }), { topPx: 1576, bottomPx: 360, x: 130, fit: 'shrink' }, 'page without Chibi');
+  assert.deepEqual(place({ manifest: ai, chibi: true }), { topPx: 1560, bottomPx: 360, x: 290, fit: 'fill' }, 'Chibi in the presenter zone');
+  assert.deepEqual(place({ manifest: ai, presenter: 'compare', chibi: true }), { topPx: undefined, bottomPx: 105, x: 130, fit: 'shrink' }, 'compare-a-b with Chibi');
+  assert.deepEqual(place({ manifest: { renderer } }), { topPx: undefined, bottomPx: 360, x: 130, fit: 'shrink' }, 'older Frame packs');
 });
 
 test('V26: frame-ads-chibi puts the caption at the bottom edge with Chibi and below the content without it', async () => {
   const tpl = await resolveTemplate(join(libraryDir, 'frame-ads-chibi'));
-  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"></head><body>
-    <div class="presenter-stage"><img id="presenter-tech" src="assets/presenter-tech.png"></div></body></html>`;
-  const plan = {
-    schemaVersion: 1, language: 'vi', narration: { language: 'vi' },
-    metadata: { title: 'Ads', description: 'Ads', hashtags: ['#ads'] },
-    scenes: [{ id: 's1', narration: 'Mở đầu.', page: 's1' }],
-  };
-  const render = async (chibi) => (await frameAiRender(plan,
-    { ...tpl, presentation: { chibi }, frameAi: { ...tpl.frameAi, pages: new Map([['s1', html]]) } }, tpl.manifest.renderer, {})).frameConfig;
-  const on = await render(true);
-  assert.deepEqual([on.captionBottom, on.captionTop], [105, undefined]);
-  const off = await render(false);
-  assert.deepEqual([off.captionBottom, off.captionTop], [undefined, 1576]);
+  const place = (chibi) => captionEdge(templateOverlayMode({ ...tpl, presentation: { chibi } }));
+  assert.deepEqual(place(true), ['bottom', 1920 - 105]);
+  assert.deepEqual(place(false), ['top', 1576]);
 });
 
-test('V26: compare-a-b presenterSegments, captionBottom=105, layout audit & Electric Studio palette audit', async () => {
+test('V26: compare-a-b presenterSegments, caption bottom 105 px up, layout audit & Electric Studio palette audit', async () => {
   const frame = {
     presenterSegments: [
       { state: 'neutral', text: 'Mở đầu so sánh.' },
@@ -231,7 +224,7 @@ test('V26: compare-a-b presenterSegments, captionBottom=105, layout audit & Elec
   );
   assert.equal(paletteErrors.length, 1);
 
-  // Compare A/B frameAiRender sets captionBottom=105 when Chibi is on, omits when Chibi is off
+  // Compare A/B puts the caption 105 px above the bottom edge when Chibi is on, not when Chibi is off
   const tpl = await resolveTemplate(join(libraryDir, 'frame-compare-a-b'));
   const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"></head><body>
     <div id="card-a"></div><div id="card-b"></div><div class="explainer-callout"></div>
@@ -247,7 +240,8 @@ test('V26: compare-a-b presenterSegments, captionBottom=105, layout audit & Elec
     tpl.manifest.renderer,
     {},
   );
-  assert.equal(on.frameConfig.captionBottom, 105);
+  const edge = (chibi) => captionEdge(templateOverlayMode({ ...tpl, presentation: { chibi } }));
+  assert.deepEqual(edge(true), ['bottom', 1920 - 105]);
 
   const off = await frameAiRender(
     {
@@ -259,10 +253,8 @@ test('V26: compare-a-b presenterSegments, captionBottom=105, layout audit & Elec
     tpl.manifest.renderer,
     {},
   );
-  assert.equal(off.frameConfig.captionBottom, undefined);
   // Without Chibi the caption sits below the page content, which may reach y=1560 (frame-html.md).
-  assert.equal(on.frameConfig.captionTop, undefined);
-  assert.equal(off.frameConfig.captionTop, 1576);
+  assert.deepEqual(edge(false), ['top', 1576]);
   const $off = load(off.files.get('s1'));
   assert.match($off.html(), /\.presenter-stage.*display:\s*none\s*!important/u);
 });

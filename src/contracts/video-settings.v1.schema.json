@@ -16,9 +16,37 @@
     "brandLabel": { "type": "string", "maxLength": 80 },
     "mixedProfile": { "enum": ["auto", "algorithm", "cli", "news"] },
     "contentMode": { "enum": ["short", "long", "short_series"] },
+    "durationPolicy": { "enum": ["fixed", "content"] },
     "targetMinutes": { "type": "integer", "minimum": 5, "maximum": 15 },
     "maxEpisodes": { "type": "integer", "minimum": 2, "maximum": 10 },
-    "renderConcurrency": { "type": "integer", "minimum": 1, "maximum": 16 }
+    "renderConcurrency": { "type": "integer", "minimum": 1, "maximum": 16 },
+    "styleId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$" },
+    "overlayLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "caption": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["anchor", "y", "x", "width"],
+          "properties": {
+            "anchor": { "enum": ["top", "bottom"] },
+            "y": { "type": "integer", "minimum": 0, "maximum": 1920 },
+            "x": { "type": "integer", "minimum": 0, "maximum": 480 },
+            "width": { "type": "integer", "minimum": 600, "maximum": 1080 }
+          }
+        },
+        "logo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "integer", "minimum": 0, "maximum": 900 },
+            "y": { "type": "integer", "minimum": 0, "maximum": 1740 }
+          }
+        }
+      }
+    }
   },
   "dependencies": {
     "width": ["height"],

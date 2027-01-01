@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "signal-orange",
+  "title": "Cam tín hiệu",
+  "description": "Nền trắng, chữ xám đậm, một màu cam, góc vuông.",
+  "bestFor": ["news-data", "repo-compare", "compare", "cve-digest"],
+  "mode": "light",
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#E8E8DE",
+    "text": "#2D2F33",
+    "muted": "#69695D",
+    "accent": "#F43E01",
+    "onAccent": "#FFFFFF",
+    "ok": "#1B7A43",
+    "fail": "#C0271D",
+    "warn": "#A85A00"
+  },
+  "chart": ["#F43E01", "#2D2F33", "#3F6FA8", "#C0271D", "#1B7A43", "#6B5B95", "#A85A00", "#5E6B7D"],
+  "code": {
+    "background": "#F2F3F3",
+    "text": "#2D2F33",
+    "comment": "#69695D",
+    "string": "#1B7A43",
+    "keyword": "#F43E01",
+    "number": "#A85A00",
+    "punctuation": "#69695D"
+  },
+  "fonts": {
+    "heading": "Space Grotesk",
+    "body": "Space Grotesk",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0,
+    "stroke": 1,
+    "shadow": "none"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

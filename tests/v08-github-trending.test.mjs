@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
+import { TrendingRevision, trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
 import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import {
   createHistoryStore,
   loadConfig,
   normalizeSourceText,
+  parseGitHubTrendingHtml,
   resolveTemplate,
   SourceSecurityError,
 } from '../src/app/index.mjs';
@@ -144,7 +145,8 @@ body{width:1080px;height:1920px;background:#f7f5ef;color:#111;font-family:sans-s
   const request = { source: { kind: 'snapshot', value: item.snapshotId }, language: 'vi' };
   await assert.rejects(app.generate({ ...request, template: 'editorial-chibi-vertical' }), /repo-card/);
   assert.equal(gw.getCalls(), 0);
-  const run = await app.generate({ ...request, template: 'repo-card' });
+  // The plan is written for tempo 1.5; a draft without a voice profile would be written for 1.
+  const run = await app.generate({ ...request, template: 'repo-card' }, { videoSettings: { tempo: 1.5 } });
   assert.equal(run.state, 'completed');
   assert.equal(gw.getCalls(), 2);
   assert.match(gw.dispatches[0].body.prompt, /npm install @org\/demo/);
@@ -1056,4 +1058,53 @@ test('V08 extra: SSRF blocking, CLI validation, description fallback, and repo k
   assert.equal(descRes.items[0].provenance.fallbackReason, 'http_404');
   assert.equal(descRes.items[0].provenance.readmeUrl, null);
   assert.equal(descRes.items[0].sourceHash, sha256(normalizeSourceText(longDescription)));
+});
+
+test('V28-I the Trending scene range fits the template in the prompt and in the validator', async () => {
+  const slide = await resolveTemplate(join(builtInTemplates, 'slide-mixed-a'));
+  const frame = await resolveTemplate(join(builtInTemplates, 'frame-library', 'frame-swiss-grid'));
+  const source = {
+    sourceKey: 'github:org/sample', provenance: { repo: { displayName: 'org/sample' } },
+    text: '# Demo\nDemo checks a repository and writes a report.',
+  };
+  assert.match(trendingPrompt(1, '', source.text, slide), /gồm 7–12 cảnh/u);
+  assert.match(trendingPrompt(1, '', source.text, frame), /gồm 7–14 cảnh/u);
+  assert.match(trendingPrompt(1, '', source.text), /gồm 7–14 cảnh/u);
+
+  const plan = (count) => ({ scenes: Array.from({ length: count }, (_, index) => ({
+    layout: index === 0 ? { kind: 'repo', repository: 'org/sample' } : { kind: index === 1 ? 'workflow' : 'title' },
+    data: {}, narration: `Một ví dụ ở cảnh ${index}.`,
+  })) });
+  const validate = (count, template) => validateTrendingPlan(plan(count), source, 1, true, template);
+  assert.throws(() => validate(13, slide), (error) => error instanceof TrendingRevision && /13 cảnh.*7–12 cảnh/u.test(error.message));
+  assert.ok(validate(12, slide) > 0);
+  assert.ok(validate(13, frame) > 0);
+  assert.throws(() => validate(15, frame), /7–14 cảnh/u);
+});
+
+test('V29-G: github-trending with the content policy skips a thin README before it counts toward the limit', async (t) => {
+  const fixture = await createFixtureHttpServer(t, async ({ host, url, res }) => {
+    res.setHeader('Content-Type', host === 'github.com' ? 'text/html' : 'text/plain');
+    const body = 'Công cụ này đọc tệp cấu hình của dự án rồi ghi báo cáo cho nhóm. '.repeat(12);
+    const thin = `# Thin\n\n${body}`;
+    res.end(host === 'github.com'
+      ? renderTrendingHtml([{ owner: 'org', repo: 'thin', description: 'Thin repository' }, { owner: 'org', repo: 'full', description: 'Full repository' }])
+      : url.includes('/thin/') ? thin : `${thin}\n\n## Install\n\n\`\`\`sh\nnpm install full\n\`\`\`\n\n## How it works\n\n${body}`);
+  });
+  const project = await createTempProject(t);
+  const app = createApp(project.config, { source: { lookupFn: publicLookup, request: fixture.bridgeRequest } });
+  const shown = async (options) => (await app.collect({ kind: 'github-trending', limit: 1 }, options))
+    .items.map(({ sourceKey, state, contentUnits }) => [sourceKey, state, contentUnits]);
+  assert.deepEqual(await shown(), [['github:org/thin', 'ready', undefined]]);
+  assert.deepEqual(await shown({ durationPolicy: 'content' }), [['github:org/thin', 'needs_review', 1], ['github:org/full', 'ready', 3]]);
+});
+
+test('V32-J: stars gained come from the row text, and a row without it has neither field', () => {
+  const row = (name, gained) => `<article class="Box-row"><h2><a href="/org/${name}">${name}</a></h2><p>Got 99 stars today in a game</p>
+    <a href="/org/${name}/stargazers">\n 12,345</a> <a href="/org/${name}/forks">812</a> ${gained ? `<span>\n ${gained}\n</span>` : ''}</article>`;
+  const rows = parseGitHubTrendingHtml([row('a', '1,251 stars today'), row('b', '80 stars this week'), row('c', '1 star this month'), row('d')].join(''));
+  assert.deepEqual(rows.map(({ starsGained, starsWindow }) => [starsGained, starsWindow]),
+    [[1251, 'daily'], [80, 'weekly'], [1, 'monthly'], [undefined, undefined]]);
+  assert.ok(!('starsGained' in rows[3]) && !('starsWindow' in rows[3]));
+  assert.deepEqual([rows[0].stars, rows[0].forks], [12_345, 812]);
 });

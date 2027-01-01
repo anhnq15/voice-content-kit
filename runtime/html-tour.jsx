@@ -1,11 +1,13 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  AbsoluteFill, Composition, IFrame, registerRoot, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
+  AbsoluteFill, Composition, IFrame, registerRoot, Sequence, staticFile, useCurrentFrame, useDelayRender, useVideoConfig,
 } from 'remotion';
 import '@fontsource/be-vietnam-pro/700.css';
 import { karaokeCaption } from './repo-caption.mjs';
 import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows } from './tour-camera.mjs';
 import { TourPresenter } from './presenter.jsx';
+import { AvatarOverlay } from './legacy/slide/AvatarOverlay';
+import { Watermark } from './legacy/shared/Watermark';
 import { LEGACY_OUTPUT, LegacyTour } from './legacy-tour.jsx';
 
 export { TourPresenter };
@@ -131,7 +133,22 @@ function HtmlTour(props) {
   </AbsoluteFill>;
 }
 
-function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, presenterZone }) {
+/** Logo and label of a branded run, laid out for a 1080 px wide frame as in the generated Tours. */
+function TourBranding({ branding, windows, width, height }) {
+  const scale = width / LEGACY_OUTPUT.w;
+  const layer = { position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: height / scale,
+    transformOrigin: '0 0', transform: `scale(${scale})` };
+  // A transformed layer blends its content only with itself, so the layer of the label repeats the blend mode of
+  // Watermark to reach the page. The logo has its own layer and keeps its colors.
+  return <>
+    <div style={{ ...layer, mixBlendMode: 'difference' }}>{branding.label ? windows.map(({ id, startFrame, endFrame }, index) => (
+      <Sequence key={id} from={index && startFrame} durationInFrames={endFrame - (index && startFrame)}><Watermark seed={id} text={branding.label} /></Sequence>
+    )) : null}</div>
+    <div style={layer}>{branding.avatar ? <AvatarOverlay src={branding.avatar} position={branding.logo} /> : null}</div>
+  </>;
+}
+
+function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, presenterZone, branding }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const windows = useMemo(() => tourWindows(scenes, timing), [scenes, timing]);
@@ -153,6 +170,7 @@ function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, pre
     {shutter > 0 && <AbsoluteFill style={{ background: 'black', opacity: shutter }} />}
     {presenting && <TourPresenter cue={shot.scene.chibi} highlight={highlight} zone={presenterZone} renderer={renderer}
       assets={assets} style={style} shutter={shutter} unit={width / 1080} />}
+    {branding && <TourBranding branding={branding} windows={windows} width={width} height={height} />}
     {karaoke && <div style={{ position: 'absolute', bottom: '18.5%', left: '50%', transform: 'translateX(-50%)',
       width: 'fit-content', maxWidth: 'min(82%, calc(100% - 140px))', boxSizing: 'border-box',
       padding: `${Math.round(unit * 0.013)}px ${Math.round(unit * 0.024)}px`,

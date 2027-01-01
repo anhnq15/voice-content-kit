@@ -20,6 +20,11 @@ contentkit trends collect --config ./research.yaml --trends-config ./trends.json
   --research-workspace ./trend-research --json --request-id collect-2026-12-26
 ```
 
+   When `data.warnings` has a `youtube_*` code, check the key with `contentkit trends check-signal --config ./research.yaml --source youtube-search --json`. Fix the cause, then collect again with a new `--request-id`. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+   When `data.warnings` has a `dataforseo_*` code, read the [warning table](../02-architecture/03-data-flow.md#collect-trend-signals). To add the paid source, set the two credential variables and put `dataforseo` in the adapter list of `--trends-config`.
+
+   After updating the kit to a version with `dataforseo`, every user must run `contentkit trends install-skill` again, also users who do not enable the source: the files of the `trend-research` skill changed, and `trends analyze --research-workspace` returns `trend_research_workspace_not_ready` until they do.
+
 2. Analyze that bundle.
 
 ```sh
@@ -40,6 +45,36 @@ If `analyze` returns `reconcile_pending`, Voice Kit does not know the outcome of
 Evidence bundles and reports are in `data/trends/`. Back up this directory along with the rest of `data/`. The kit does not delete old reports on its own.
 
 A trial with a real Gateway and provider has not been done. The steps above have only been verified with a fake Gateway.
+
+## Make a series from a topic
+
+1. Collect the articles of a topic. Record `snapshotId` of the item.
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector trend-topic \
+  --trend-topic ai/open-model --duration-policy content --json
+```
+
+   Use `--trend-topic auto` to let the kit choose. [Flags and reasons](02-collect-sources.md#articles-about-one-trend-topic)
+
+2. Plan the series. Record `seriesId` and `episodeCount`.
+
+```sh
+contentkit series plan --config ./contentkit.yaml --template slide-mixed-a@1.0.0 \
+  --snapshot-id SNAPSHOT_ID --max-episodes 4 --duration-policy content --json --request-id series-1
+```
+
+   The plan has fewer episodes than `--max-episodes` when the articles hold too few facts: an episode needs 4.
+
+3. Make each episode with the same snapshot.
+
+```sh
+contentkit run --config ./contentkit.yaml --template slide-mixed-a@1.0.0 \
+  --snapshot-id SNAPSHOT_ID --series-id SERIES_ID --episode-index 1 \
+  --video-settings '{"contentMode":"short_series","durationPolicy":"content"}' --json
+```
+
+Keep the snapshot until the last episode is done. The kit cannot build the same text again.
 
 ## Using channel feedback
 

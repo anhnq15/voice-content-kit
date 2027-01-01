@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { studioProfile } from '../services/studio-profiles.mjs';
-import { createSourceService } from '../services/source.mjs';
+import { createPublicFetch, createSourceService } from '../services/source.mjs';
 import { collectTrends } from '../pipeline/trends-collect.mjs';
 import { analyzeTrends } from '../pipeline/trends-analyze.mjs';
 import { listReports, readReport } from '../services/trends/report-store.mjs';
+import { checkYoutubeKey } from '../services/trends/youtube-api.mjs';
 import { checkWorkspaceSkill, installSkill } from '../services/trends/skill-install.mjs';
 import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
-import { listAiAccountProfiles, resolveAiAccountProfiles } from '../config/index.mjs';
+import { detachSecretEnv, listAiAccountProfiles, resolveAiAccountProfiles } from '../config/index.mjs';
 import {
   CliError,
   assertValidId,
@@ -23,14 +24,19 @@ import {
   formatRunStatusData,
   generateRequestId,
   isValidId,
+  sanitizeMessage,
   successEnvelope,
 } from '../services/cli-v1.mjs';
 import { json, readBounded, sha256 } from '../services/files.mjs';
 import { frameGalleryPage } from '../services/media/frame-library.mjs';
-import { builtInTemplates, listTemplates, selectPresentation } from '../services/template.mjs';
+import { builtInTemplates, listTemplates, selectPresentation, selectTemplate } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { findReport, topicGuidance, TREND_FOCUS } from '../services/trends/scoring.mjs';
+import { loadGuidance } from '../services/guidance.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
+import { brandReport, checkBrand } from '../services/media/brand-profile.mjs';
+import { checkOverlayLayout, resolveOverlayLayout, templateChibi, templateOverlayMode, withBrandLogo } from '../services/media/overlay-layout.mjs';
+import { validateVideoSettings } from '../services/media/settings.mjs';
 import { validateContentModeOptions } from '../services/content-modes.mjs';
 
 const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
@@ -41,27 +47,38 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
+  templates recommend --snapshot-id ID --candidates ID@VERSION,... [--angle KIND] [--recent ID@VERSION,...]
+          [--styles ID,...] [--recent-styles ID,...] [--config PATH] [--json] [--request-id ID]
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
+  templates check-layout --template ID[@VERSION] [--chibi true|false] --overlay-layout JSON [--brand-logo auto|none]
+          [--config PATH] [--json] [--request-id ID]
+  brand check (--profile DIR | [--logo PATH] [--outro PATH] [--background PATH]) [--config PATH] [--json] [--request-id ID]
+  styles list [--config PATH] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|github-compare|weekly|tech24|cve|cve-weekly|trend-topic)
           [--only-new --template ID --chibi true|false --chibi-profile PATH --workflow-scope SCOPE --dedup-policy POLICY]
-          [--windows daily,weekly,monthly] [--language LANG] [--limit N]
+          [--windows daily,weekly,monthly] [--language LANG] [--limit N] [--angle repo-howto [--recent-days N]]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
-          [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
+          [--collector-config PATH] [--feeds URLS] [--period ID|auto] [--timezone TZ] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
-          [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH]
+          [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH] [--duration-policy fixed|content]
+          [--json] [--request-id ID] [--correlation-id ID]
+  collect --collector trend-topic --trend-topic KEY|auto [--config PATH] [--trend-report ID|latest]
+          [--topic-group GROUP] [--exclude-topics KEY[,KEY...]] [--duration-policy fixed|content] [--now ISO]
+          [--only-new --template ID --workflow-scope SCOPE [--recent-days N]]
           [--json] [--request-id ID] [--correlation-id ID]
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
+  trends check-signal --source youtube-search [--config PATH] [--json] [--request-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
-          [--ai-account-policy JSON] [--research-workspace PATH] [--json] [--request-id ID] [--correlation-id ID]
+          [--ai-account-policy JSON] [--research-workspace PATH] [--guidance PATH] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
   series plan [--config PATH] (--template ID[@VERSION] | --template-path PATH)
           (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-          [--max-episodes 2..10] [--ai-account-policy JSON] [--source-key KEY]
+          [--max-episodes 2..10] [--duration-policy fixed|content] [--ai-account-policy JSON] [--source-key KEY]
           [--json] [--request-id ID] [--correlation-id ID]
   series show [--config PATH] --series-id ID [--json] [--request-id ID]
   preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
@@ -70,19 +87,22 @@ const help = `contentkit <command>
   ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--language vi] [--video-settings JSON] [--brand-profile DIR] [--outro PATH|none]
+           [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only] [--guidance PATH]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
+      [--brand-profile DIR] [--outro PATH|none]
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
       [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
-      [--trend-report ID|latest --trend-topic KEY [--trend-focus hook|example|discussion|follow_up]]
+      [--trend-report ID|latest --trend-topic KEY [--trend-focus hook|example|discussion|follow_up]] [--guidance PATH]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
+         [--brand-profile DIR] [--outro PATH|none]
          [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
          [--voice-revision ID] [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
@@ -123,7 +143,8 @@ const sourceOptions = {
   'series-id': string,
   'episode-index': string,
 };
-const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
+const brandOptions = { 'brand-profile': string, outro: string };
+const mediaOptions = { ...brandOptions, 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
   'video-settings': string, 'hide-captions': boolean, 'show-captions': boolean,
   'music-file': string, 'publish-meta': string, output: string };
 const dedupOptions = {
@@ -169,6 +190,36 @@ function required(values, key) {
   const value = values[key];
   if (!value) throw new Error(`--${key} is required`);
   return value;
+}
+
+/** `fixed` is the same as no flag, so both give the same request payload. */
+function parseDurationPolicy(value) {
+  if (value === undefined || value === 'fixed') return undefined;
+  if (value === 'content') return value;
+  throw new CliError('invalid_arguments', '--duration-policy must be fixed or content', { exitCode: 2, retryable: false });
+}
+
+/** Load the config, register its secrets for redaction, then hide them from every child process. */
+async function loadCliConfig(path, ctx) {
+  const config = await loadConfig(path);
+  ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  detachSecretEnv(config);
+  return config;
+}
+
+/** Turn the first SIGINT or SIGTERM into an abort, until `release` is called. Only for commands that pass the signal on. */
+function listenForInterrupt() {
+  const abort = new AbortController();
+  const stop = () => abort.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return {
+    abort,
+    release() {
+      process.removeListener('SIGINT', stop);
+      process.removeListener('SIGTERM', stop);
+    },
+  };
 }
 
 function parseAiAccountPolicy(config, raw) {
@@ -253,10 +304,35 @@ async function main([command, ...args], ctx) {
     if (!['list', 'check'].includes(action)) throw new Error('Expected chibi list or chibi check');
     const values = options(flags, { ...configOption, ...v1CommonOptions, ...(action === 'check' && { profile: string }) });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const config = await loadCliConfig(values.config, ctx);
     if (action === 'list') return { profiles: await listChibiProfiles(config) };
     return resolveChibiProfile(config, required(values, 'profile'), { inspect: true });
+  }
+
+  if (command === 'styles') {
+    const [action, ...flags] = args;
+    if (action !== 'list') throw new CliError('invalid_arguments', 'Expected styles list', { exitCode: 2, retryable: false });
+    const values = options(flags, { ...configOption, ...v1CommonOptions });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    return { styles: await createApp(await loadCliConfig(values.config, ctx)).listStyles() };
+  }
+
+  if (command === 'brand') {
+    const [action, ...flags] = args;
+    if (action !== 'check') throw new CliError('invalid_arguments', 'Expected brand check', { exitCode: 2, retryable: false });
+    const values = options(flags, { ...configOption, profile: string, logo: string, outro: string, background: string, ...v1CommonOptions });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    const files = ['logo', 'outro', 'background'].filter((key) => values[key] !== undefined);
+    if (values.profile !== undefined ? files.length : !files.length) {
+      throw new CliError('invalid_arguments', 'Provide either --profile, or at least one of --logo, --outro and --background', {
+        exitCode: 2, retryable: false,
+      });
+    }
+    for (const key of [...files, ...(values.profile !== undefined ? ['profile'] : [])]) required(values, key);
+    const config = await loadCliConfig(values.config, ctx);
+    const paths = Object.fromEntries(files.map((key) => [key, resolve(values[key])]));
+    const brand = await checkBrand(config, { ...paths, ...(values.profile !== undefined && { profileDir: resolve(values.profile) }) });
+    return brandReport(brand, { profile: values.profile !== undefined });
   }
 
   if (command === 'templates') {
@@ -286,8 +362,7 @@ async function main([command, ...args], ctx) {
     if (action === 'list') {
       const values = options(flags, { ...configOption, details: boolean, ...v1CommonOptions });
       if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-      const config = await loadConfig(values.config);
-      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const config = await loadCliConfig(values.config, ctx);
       const list = await createApp(config).listTemplates({ details: values.details });
       if (values.details) {
         const voiceProfiles = Object.entries(config.tts?.profiles ?? {}).map(([id, profile]) => ({
@@ -300,7 +375,57 @@ async function main([command, ...args], ctx) {
       }
       return ctx.jsonMode ? { templates: list } : list;
     }
-    throw new Error('Expected templates list, check or preview');
+    if (action === 'recommend') {
+      const values = options(flags, {
+        ...configOption, 'snapshot-id': string, candidates: string, recent: string, angle: string,
+        styles: string, 'recent-styles': string, ...v1CommonOptions,
+      });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const snapshotId = required(values, 'snapshot-id');
+      const candidates = required(values, 'candidates').split(',');
+      const config = await loadCliConfig(values.config, ctx);
+      return createApp(config).recommendTemplates({
+        snapshotId, candidates, recent: values.recent ? values.recent.split(',') : [], angle: values.angle ?? null,
+        styles: values.styles === undefined ? null : values.styles.split(','),
+        recentStyles: values['recent-styles'] ? values['recent-styles'].split(',') : [],
+      });
+    }
+    if (action === 'check-layout') {
+      const values = options(flags, { ...configOption, template: string, chibi: string, 'overlay-layout': string, 'brand-logo': string, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const requested = required(values, 'template');
+      if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
+        throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
+      }
+      const logoMode = values['brand-logo'];
+      if (logoMode !== undefined && !['auto', 'none'].includes(logoMode)) {
+        throw new CliError('invalid_arguments', '--brand-logo must be auto or none', { exitCode: 2, retryable: false });
+      }
+      const raw = required(values, 'overlay-layout');
+      let layout;
+      try {
+        layout = JSON.parse(raw);
+      } catch {
+        throw new CliError('overlay_layout_invalid', '--overlay-layout must be JSON', {
+          exitCode: 2, retryable: false, details: { field: 'overlayLayout' },
+        });
+      }
+      validateVideoSettings({ overlayLayout: layout }, '--overlay-layout');
+      const config = await loadCliConfig(values.config, ctx);
+      const template = await selectTemplate({
+        template: requested, ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+      }, config);
+      // A sent logo place is checked as if a logo were drawn: a profile can bring one to most templates.
+      const own = templateOverlayMode(template);
+      const mode = withBrandLogo(own, logoMode ?? (layout.logo && !own?.logo.present ? 'auto' : undefined));
+      const { violations, warnings } = checkOverlayLayout(mode, layout);
+      const unsupported = violations.some(({ code }) => code === 'template_unsupported');
+      return {
+        templateId: template.manifest.id, chibi: templateChibi(template), valid: !violations.length,
+        overlayLayout: unsupported ? null : resolveOverlayLayout(mode, layout), violations, warnings,
+      };
+    }
+    throw new Error('Expected templates list, check, check-layout, recommend or preview');
   }
 
   if (command === 'series') {
@@ -309,6 +434,7 @@ async function main([command, ...args], ctx) {
       plan: {
         ...sourceOptions,
         'max-episodes': string,
+        'duration-policy': string,
         'source-key': string,
         ...v1TrackedOptions,
       },
@@ -321,9 +447,11 @@ async function main([command, ...args], ctx) {
       throw new CliError('invalid_arguments', 'Expected series plan or show', { exitCode: 2 });
     }
     const values = options(flags, { ...configOption, ...definitions[action] });
+    const durationPolicy = parseDurationPolicy(values['duration-policy']);
+    const requestId = values['request-id'] !== undefined ? assertValidId('request-id', values['request-id']) : undefined;
+    if (requestId) ctx.requestId = requestId;
     const config = await loadCliConfig(values.config, ctx);
     const app = createApp(config);
-    const requestId = ctx.jsonMode ? (values['request-id'] ? assertValidId('request-id', values['request-id']) : undefined) : values['request-id'];
     if (action === 'show') {
       const seriesId = required(values, 'series-id');
       return app.showSeries(seriesId);
@@ -344,24 +472,32 @@ async function main([command, ...args], ctx) {
     if (Boolean(template.template) === Boolean(template.templatePath)) {
       throw new CliError('invalid_arguments', 'Provide exactly one of --template or --template-path', { exitCode: 2 });
     }
-    return app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
-      maxEpisodes,
-      aiAccountPolicy,
-      sourceKey: values['source-key'],
-      requestId,
-      correlationId,
-      signal: abort.signal,
-      onEvent: (stage) => emitProgress?.(stage),
-    });
+    const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
+    const { abort, release } = listenForInterrupt();
+    try {
+      return await app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
+        maxEpisodes,
+        durationPolicy,
+        aiAccountPolicy,
+        sourceKey: values['source-key'],
+        requestId,
+        correlationId,
+        signal: abort.signal,
+        onEvent: (stage) => emit?.(stage),
+      });
+    } finally {
+      release();
+    }
   }
 
   if (command === 'trends') {
     const [action, ...flags] = args;
     const definitions = {
       collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
+      'check-signal': { source: string, ...v1CommonOptions },
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
-        'research-workspace': string, 'research-mode': string, 'timeout-seconds': string,
+        'research-workspace': string, 'research-mode': string, 'timeout-seconds': string, guidance: string,
         ...v1TrackedOptions,
       },
       show: { id: string, latest: boolean, ...v1CommonOptions },
@@ -370,15 +506,20 @@ async function main([command, ...args], ctx) {
       'check-skill': { workspace: string, ...v1CommonOptions },
     };
     if (!Object.hasOwn(definitions, action)) {
-      throw new CliError('invalid_arguments', 'Expected trends collect, analyze, show, list, install-skill or check-skill', { exitCode: 2 });
+      throw new CliError('invalid_arguments', 'Expected trends collect, check-signal, analyze, show, list, install-skill or check-skill', { exitCode: 2 });
     }
     const values = options(flags, { ...configOption, ...definitions[action] });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
     const correlationId = values['correlation-id'] !== undefined
       ? assertValidId('correlation-id', values['correlation-id'])
       : undefined;
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    if (action === 'check-signal' && values.source !== 'youtube-search') {
+      throw new CliError('invalid_arguments', '--source must be youtube-search', { exitCode: 2 });
+    }
+    const config = await loadCliConfig(values.config, ctx);
+    if (action === 'check-signal') {
+      return checkYoutubeKey({ key: config.env.CONTENTKIT_YOUTUBE_API_KEY, fetchImpl: createPublicFetch() });
+    }
     const store = { dir: config.paths.trendsDir };
     if (action === 'show') {
       if (Boolean(values.id) === Boolean(values.latest)) {
@@ -413,6 +554,7 @@ async function main([command, ...args], ctx) {
         researchMode: values['research-mode'],
         timeoutSeconds,
         aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
+        guidance: values.guidance === undefined ? undefined : await loadGuidance(resolve(values.guidance)),
       });
     }
     return collectTrends(config, {
@@ -448,8 +590,7 @@ async function main([command, ...args], ctx) {
           retryable: false,
         });
       }
-      const config = await loadConfig(values.config);
-      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const config = await loadCliConfig(values.config, ctx);
       const app = createApp(config);
       const manifestPath = resolve(values.file);
       const manifest = JSON.parse((await readBounded(manifestPath, 16_000_000)).toString('utf8'));
@@ -471,8 +612,7 @@ async function main([command, ...args], ctx) {
       ...v1CommonOptions,
     });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const config = await loadCliConfig(values.config, ctx);
     const app = createApp(config);
     return app.history.query({
       runId: values['run-id'],
@@ -502,6 +642,7 @@ async function main([command, ...args], ctx) {
       'collector-config': string,
       feeds: string,
       period: string,
+      timezone: string,
       'topic-group': string,
       now: string,
       clock: string,
@@ -521,14 +662,20 @@ async function main([command, ...args], ctx) {
       'only-new': boolean,
       'chibi-profile': string,
       chibi: string,
+      'duration-policy': string,
       'workflow-scope': string,
       'dedup-policy': string,
+      angle: string,
+      'recent-days': string,
+      'trend-topic': string,
+      'exclude-topics': string,
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
-    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
+    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...brandOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions,
+      guidance: string },
     run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions,
-      'trend-report': string, 'trend-topic': string, 'trend-focus': string },
+      'trend-report': string, 'trend-topic': string, 'trend-focus': string, guidance: string },
     render: {
       ...configOption,
       ...templateOptions,
@@ -585,8 +732,7 @@ async function main([command, ...args], ctx) {
 
   const emitProgress = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
 
-  const config = await loadConfig(values.config);
-  ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  const config = await loadCliConfig(values.config, ctx);
   if (['validate-profile', 'profile-save', 'preview-source'].includes(command)) {
     let input;
     try {
@@ -615,6 +761,18 @@ async function main([command, ...args], ctx) {
     supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
     supportsTrendOptions: true,
     supportsTrendFocus: true,
+    supportsContentDuration: true,
+    supportsTemplateRecommend: true,
+    supportsSignalCheck: true,
+    supportsWeeklyDigest: true,
+    supportsGithubCompare: true,
+    supportsRepoHowto: true,
+    supportsTrendTopicSeries: true,
+    supportsOverlayLayout: true,
+    supportsBrandProfile: true,
+    supportsVisualStyles: true,
+    supportsGuidance: true,
+    supportsStyleRecommend: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -668,10 +826,7 @@ async function main([command, ...args], ctx) {
     return formatRunStatusData(run, record);
   }
 
-  const abort = new AbortController();
-  const stop = () => abort.abort();
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  const { abort, release } = listenForInterrupt();
   const onEvent = emitProgress
     ? (event) => emitProgress(event.stage ?? `run.${event.state}`, {
       runId: event.runId,
@@ -726,6 +881,7 @@ async function main([command, ...args], ctx) {
     }
 
     if (command === 'collect') {
+      const durationPolicy = parseDurationPolicy(values['duration-policy']);
       const profilePath = values['chibi-profile'];
       if (profilePath !== undefined && (values.collector !== 'github-trending' || !values['only-new']
           || values.chibi !== 'true' || !values.template || !isChibiProfilePath(profilePath))) {
@@ -756,7 +912,16 @@ async function main([command, ...args], ctx) {
       let input;
       let normalizedPayload;
       if (isCollectorMode) {
-        if (values.collector === 'github-trending') {
+        if (values.collector !== 'github-trending' && (values.angle !== undefined
+            || (values['recent-days'] !== undefined && values.collector !== 'trend-topic'))) {
+          throw new CliError('invalid_arguments', '--angle and --recent-days require --collector github-trending', { exitCode: 2, retryable: false });
+        }
+        if (['github-trending', 'github-compare'].includes(values.collector)) {
+          if (values['trend-topic'] !== undefined || values['exclude-topics'] !== undefined) {
+            throw new CliError('invalid_arguments', '--trend-topic and --exclude-topics require --collector trend-topic', {
+              exitCode: 2, retryable: false,
+            });
+          }
           if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
             throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
           }
@@ -771,7 +936,7 @@ async function main([command, ...args], ctx) {
             parsedLimit = Number.parseInt(values.limit.trim(), 10);
           }
           input = {
-            kind: 'github-trending',
+            kind: values.collector,
             ...(values.windows !== undefined ? { windows: values.windows } : {}),
             ...(values.language !== undefined ? { language: values.language } : {}),
             ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
@@ -782,6 +947,8 @@ async function main([command, ...args], ctx) {
             ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
             ...(profilePath && { chibiProfileHash: (await resolveChibiProfile(config, resolve(profilePath))).hash }),
             ...(values['only-new'] ? { onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'] } : {}),
+            ...(values.angle !== undefined ? { angle: values.angle, workflowScope: values['workflow-scope'] } : {}),
+            ...(values['recent-days'] !== undefined ? { recentDays: values['recent-days'] } : {}),
             ...(values['sort-order'] !== undefined ? { sortOrder: values['sort-order'] } : {}),
           };
           if (values['trend-report'] !== undefined || values.overrides !== undefined) {
@@ -791,7 +958,7 @@ async function main([command, ...args], ctx) {
           }
         } else {
           if (values.chibi !== undefined && (!values['only-new'] || !['true', 'false'].includes(values.chibi))) {
-            throw new CliError('invalid_arguments', '--chibi requires --collector github-trending or --only-new', { exitCode: 2, retryable: false });
+            throw new CliError('invalid_arguments', '--chibi requires --collector github-trending, github-compare or --only-new', { exitCode: 2, retryable: false });
           }
           const parsedCollector = await parseCollectorCliInput(values, config.cwd, config);
           input = parsedCollector.input;
@@ -800,8 +967,9 @@ async function main([command, ...args], ctx) {
       } else {
         const collectorOnlyFlags = [
           'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
-          'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
+          'feeds', 'period', 'timezone', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
           'only-new', 'chibi', 'workflow-scope', 'dedup-policy', 'sort-order', 'trend-report', 'overrides',
+          'angle', 'recent-days', 'trend-topic', 'exclude-topics',
         ].filter((key) => values[key] !== undefined);
         if (collectorOnlyFlags.length > 0) {
           throw new CliError(
@@ -830,6 +998,7 @@ async function main([command, ...args], ctx) {
       const collected = await app.collect(input, {
         requestId: providedRequestId,
         correlationId,
+        durationPolicy,
         ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
         signal: abort.signal,
         onEvent: onCollectEvent,
@@ -1008,16 +1177,18 @@ async function main([command, ...args], ctx) {
     let videoSettings;
     if (values['video-settings'] !== undefined) {
       try {
-        videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
+        videoSettings = validateVideoSettings(JSON.parse(values['video-settings']), '--video-settings');
       } catch (error) {
-        const isContentModeErr = /contentMode|targetMinutes|maxEpisodes/.test(error.message);
+        if (error instanceof CliError) throw error;
+        const isContentModeErr = /contentMode|targetMinutes|maxEpisodes|durationPolicy/.test(error.message);
         throw new CliError(isContentModeErr ? 'invalid_video_settings' : 'invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
     }
     if (values['content-mode'] !== undefined) {
       videoSettings = { ...videoSettings, contentMode: values['content-mode'] };
     }
-    if (videoSettings && ('contentMode' in videoSettings || 'targetMinutes' in videoSettings || 'maxEpisodes' in videoSettings)) {
+    if (videoSettings && ('contentMode' in videoSettings || 'targetMinutes' in videoSettings || 'maxEpisodes' in videoSettings
+        || 'durationPolicy' in videoSettings)) {
       validateContentModeOptions(videoSettings);
     }
     if (values['hide-captions'] && values['show-captions']) {
@@ -1042,6 +1213,24 @@ async function main([command, ...args], ctx) {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
+    const brandProfile = values['brand-profile'] !== undefined ? resolve(required(values, 'brand-profile')) : undefined;
+    // `none` is a word of its own; a file with that name is ./none.
+    const outro = values.outro !== undefined && required(values, 'outro') !== 'none' ? resolve(values.outro) : values.outro;
+    const brandPayload = { ...(brandProfile && { brandProfile }), ...(outro && { outro }) };
+    const knownRequest = Boolean(providedRequestId && await app.requests.lookup(providedRequestId));
+    // Bad files are refused before the request ID is reserved. The run of a known one has its brand pinned.
+    const brand = knownRequest || !(brandProfile || outro) ? undefined
+      : await app.checkBrand({ runId: values['run-id'] }, { brandProfile, outro, signal: abort.signal });
+    // A position the template cannot take is refused before the request ID is reserved. A known
+    // request ID goes on: its run has the position pinned.
+    // The same goes for an unknown visual style.
+    const target = values['run-id'] !== undefined ? { runId: values['run-id'] } : template;
+    if (!knownRequest && (target.runId || Boolean(target.template) !== Boolean(target.templatePath))) {
+      if (command !== 'prepare-voice') await app.checkStyle(target, videoSettings?.styleId);
+      if (videoSettings?.overlayLayout && ['run', 'render'].includes(command)) {
+        await app.checkOverlayLayout(target, videoSettings.overlayLayout, brand);
+      }
+    }
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const parsedEpisodeIndex = values['episode-index'] !== undefined ? Number(values['episode-index']) : undefined;
@@ -1057,6 +1246,9 @@ async function main([command, ...args], ctx) {
       voiceRef: values['voice-ref'],
       voiceRevision: values['voice-revision'] === undefined ? undefined : assertValidId('voice-revision', values['voice-revision']),
       chibiProfile,
+      brandProfile,
+      outro,
+      brand,
       videoSettings,
       publishMeta,
       output: values.output,
@@ -1135,6 +1327,7 @@ async function main([command, ...args], ctx) {
               ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
               ...(chibiProfile && { chibiProfile }),
+              ...brandPayload,
               ...(musicFile && { musicFile }),
               ...(videoSettings && { videoSettings }),
               ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
@@ -1178,6 +1371,7 @@ async function main([command, ...args], ctx) {
             ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
             ...(chibiProfile && { chibiProfile }),
+            ...brandPayload,
             ...(musicFile && { musicFile }),
             ...(videoSettings && { videoSettings }),
             ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
@@ -1258,6 +1452,8 @@ async function main([command, ...args], ctx) {
         exitCode: 2, retryable: false,
       });
     }
+    // A bad file is refused before the request ID is reserved and before any AI call.
+    if (values.guidance !== undefined) runOptions.guidance = await loadGuidance(resolve(values.guidance));
     const ranked = trendTopic ? await findReport(config, trendReport) : null;
     if (trendTopic) runOptions.trend = { topicKey: trendTopic, ...topicGuidance(ranked, trendTopic, Date.now(), trendFocus) };
 
@@ -1272,6 +1468,7 @@ async function main([command, ...args], ctx) {
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
       ...presentation,
+      ...brandPayload,
       ...(command === 'run' ? {
         ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
@@ -1280,7 +1477,7 @@ async function main([command, ...args], ctx) {
         ...(videoSettings && { videoSettings }),
         ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
         output: values.output ? resolve(values.output) : null,
-      } : {}),
+      } : { ...(values['video-settings'] !== undefined && { videoSettings }) }),
       ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
       ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),
       ...(values['source-key'] !== undefined ? { sourceKey: values['source-key'] } : {}),
@@ -1289,6 +1486,7 @@ async function main([command, ...args], ctx) {
       ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
       ...(trendTopic && { trendReport, trendTopic, trendReportDigest: ranked && sha256(json(ranked)) }),
       ...(trendFocus && { trendFocus }),
+      ...(runOptions.guidance && { guidanceDigest: runOptions.guidance.digest }),
     };
 
     let run;
@@ -1377,8 +1575,7 @@ async function main([command, ...args], ctx) {
 
     return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
   } finally {
-    process.removeListener('SIGINT', stop);
-    process.removeListener('SIGTERM', stop);
+    release();
   }
 }
 
@@ -1407,7 +1604,7 @@ try {
     process.stdout.write(JSON.stringify(errorEnvelope(ctx.requestId, classified)) + '\n');
     process.exitCode = classified.exitCode;
   } else {
-    process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
+    process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${sanitizeMessage(error.message, ctx.redaction)}\n`);
     process.exitCode = (
       error instanceof CliError
       && (error.code?.startsWith('lock_') || ['cleanup', 'cleanup-orphans', 'discard-video'].includes(rawArgs[0]))

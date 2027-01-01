@@ -58,7 +58,8 @@ function assertRepositoryIntro($, repo) {
   }
 }
 
-export async function generatedTourPage(html, { theme, repo, contentMode = 'short' } = {}) {
+/** `tokens` are those of the visual style of the run, missing for `classic`. */
+export async function generatedTourPage(html, { theme, repo, contentMode = 'short', tokens } = {}) {
   const isLong = contentMode === 'long';
   const maxAllowedTiles = isLong ? maxTiles * LONG_MAX_TOUR_PAGES : maxTiles;
   const maxAllowedBytes = isLong ? maxPageBytes * LONG_MAX_TOUR_PAGES : maxPageBytes;
@@ -97,7 +98,7 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
   const tiles = [];
 
   if (!isLong || rawTileElements.length <= maxTiles) {
-    const designed = await injectTourDesign(source.html(), theme);
+    const designed = await injectTourDesign(source.html(), theme, { tokens });
     const baked = prepareTourPack({ [tourPageId]: 'generated.html' }, new Map([['generated.html', Buffer.from(designed)]]));
     const pageHtml = baked.get(tourPageId);
     pages.set(tourPageId, pageHtml);
@@ -133,7 +134,7 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
     }
     const pageId = tourPageIdFor(pageIdx);
     const filename = `${pageId}.html`;
-    const designed = await injectTourDesign(pageHtmlSource, theme);
+    const designed = await injectTourDesign(pageHtmlSource, theme, { tokens });
     const baked = prepareTourPack({ [pageId]: filename }, new Map([[filename, Buffer.from(designed)]]));
     const bakedHtml = baked.get(pageId);
     pages.set(pageId, bakedHtml);
@@ -149,6 +150,12 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
     });
   }
   return { pages, pageViewports, targets, tiles, viewport: pageViewports.get(tourPageId) };
+}
+
+/** Text of the first h1–h3 of the first tile; undefined when the tile has none. */
+export function tourHeadline(pages) {
+  const $ = load(pages.get(tourPageId) ?? '');
+  return $('[data-tour-tile]').first().find('h1, h2, h3').first().text().trim().replace(/\s+/gu, ' ') || undefined;
 }
 
 /** The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. */
@@ -188,8 +195,8 @@ export const findUnsafeAtomicStatRow = (html) => {
   return null;
 };
 
-export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme, contentMode = 'short' } = {}) {
-  const { pages, pageViewports, targets, tiles, viewport } = await generatedTourPage(html, { theme, contentMode });
+export async function attachGeneratedTour(template, html, { theme = template.manifest.tourTheme, contentMode = 'short', tokens } = {}) {
+  const { pages, pageViewports, targets, tiles, viewport } = await generatedTourPage(html, { theme, contentMode, tokens });
   return {
     ...template,
     tourTheme: theme,
@@ -294,6 +301,7 @@ export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
       hashtags: [...new Set((legacy.tiktokHashtags ?? []).map((tag) => `#${String(tag).trim().replace(/^#/u, '')}`))],
     },
     camera: { padding: 0, transitionMs: 800, kenBurns: true },
+    ...(legacy.contentPoints !== undefined && { contentPoints: legacy.contentPoints }),
     ...repositoryIntro(legacy, repo),
     scenes: legacy.segments.map((segment, index) => {
       let id = sceneId(segment.id, `scene-${index + 1}`);
@@ -303,7 +311,7 @@ export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
         id, narration: segment.narration,
         ...(segment.caption && { caption: segment.caption }),
         ...(segment.scene && { group: String(segment.scene).slice(0, 100) }),
-        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus', 'chibi']
+        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus', 'chibi', 'role', 'pointIds']
           .filter((key) => segment[key] !== undefined).map((key) => [key, segment[key]])),
         focus: { selector: `#${tileFor(segment)}` },
       };

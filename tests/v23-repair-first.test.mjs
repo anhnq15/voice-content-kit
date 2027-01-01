@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
-import { createApp, loadConfig } from '../src/app/index.mjs';
+import { createApp, loadConfig, resolveTemplate } from '../src/app/index.mjs';
+import { decodePlan } from '../src/services/generation.mjs';
 
 const REPO_TEMPLATES = fileURLToPath(new URL('../templates', import.meta.url));
 const PAGE_PROMPT_PATH = fileURLToPath(new URL('../templates/repo-tour/page-prompt.md', import.meta.url));
@@ -202,4 +203,58 @@ test('V23-D: repo-tour page-prompt.md aligns tile count with maxTiles = 14', asy
   assert.doesNotMatch(prompt, /15-25/);
   assert.match(prompt, /8 to 14 tiles/i);
   assert.match(prompt, /hard\s+maximum 14 tiles/i);
+});
+
+/** A legacy slide answer whose types never repeat three times in a row. */
+function makeSlideAnswer(count, narration = (index) => `Lời đọc của cảnh số ${index + 1}.`) {
+  const data = [
+    ['title', { heading: 'Mở đầu ngắn', subheading: 'Giới thiệu nhanh' }],
+    ['bullets', { heading: 'Hai ý chính', items: [{ text: 'Một ý', status: 'none' }, { text: 'Hai ý', status: 'ok' }] }],
+    ['code', { heading: 'Mã nguồn', lang: 'ts', lines: ['const a = 1;', 'run(a);'] }],
+    ['workflow', { heading: 'Luồng xử lý', nodes: [{ id: 'a', label: 'Nhận', status: 'ok' }, { id: 'b', label: 'Ghi', status: 'pending' }],
+      edges: [{ from: 'a', to: 'b' }] }],
+  ];
+  return JSON.stringify({
+    lang: 'vi', title: 'Demo Tool', fps: 30, captions: { enabled: true },
+    tiktokMetadata: { title: 'Demo Tool', hashtags: ['demo'], description: 'Giới thiệu Demo Tool.' },
+    slides: Array.from({ length: count }, (_, index) => ({
+      id: `slide-${index + 1}`, type: data[index % 4][0], data: structuredClone(data[index % 4][1]),
+      role: index === 0 ? 'hook' : index === count - 1 ? 'takeaway' : 'context', motion: index === 0 ? 'punch' : 'standard',
+      narration: narration(index), caption: narration(index), estSeconds: 3,
+    })),
+  });
+}
+
+test('V28-C: a thin source with 4 valid slides completes in one call, and the Tour page prompt states the 14-tile limit', async (t) => {
+  const { config } = await setupProject(t);
+  let calls = 0;
+  const narration = (index) => `Ý số ${index + 1}. ${'Demo Tool giúp nhóm kiểm thử tự động nhanh hơn. '.repeat(9)}`.trim();
+  const app = createApp(config, {
+    fetch: async () => {
+      calls++;
+      return Response.json({ run_id: `gw-slide-${calls}`, provider: 'antigravity', text: makeSlideAnswer(4, narration) }, { status: 200 });
+    },
+  });
+  const run = await app.generate({ source: { kind: 'file', value: 'inputs/article.txt' }, template: 'slide-mixed-a', language: 'vi' });
+  assert.equal(run.state, 'completed', JSON.stringify(run.attempts));
+  const plan = JSON.parse(await readFile(join(config.paths.runsDir, run.id, 'generation', 'plan.json'), 'utf8'));
+  assert.equal(plan.scenes.length, 4);
+  assert.equal(calls, 1);
+
+  const prompt = await readFile(join(REPO_TEMPLATES, 'html-tour-generated', 'page-prompt.md'), 'utf8');
+  assert.match(prompt, /8 to 14 tiles/);
+  assert.match(prompt, /maximum 14 tiles/);
+  assert.doesNotMatch(prompt, /15[-–]25/);
+});
+
+test('V28-H: slide answers pass from 4 to 12 slides, and slide-algorithm keeps its minimum of 6', async () => {
+  const editorial = await resolveTemplate(join(REPO_TEMPLATES, 'editorial-vertical'));
+  for (const count of [4, 12]) assert.equal(decodePlan(makeSlideAnswer(count), editorial).scenes.length, count);
+  for (const count of [3, 13]) {
+    assert.throws(() => decodePlan(makeSlideAnswer(count), editorial), new RegExp(`có ${count} slide\\. Luật: từ 4 đến 12 slide\\.`, 'u'));
+  }
+  // Six slides pass, so the minimum is the only rule that the five-slide answer breaks.
+  const algorithm = await resolveTemplate(join(REPO_TEMPLATES, 'slide-algorithm'));
+  assert.equal(decodePlan(makeSlideAnswer(6), algorithm).scenes.length, 6);
+  assert.throws(() => decodePlan(makeSlideAnswer(5), algorithm), /có 5 slide\. Luật: từ 6 đến 12 slide\./u);
 });

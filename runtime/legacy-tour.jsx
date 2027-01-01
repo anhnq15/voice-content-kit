@@ -18,6 +18,7 @@ import { EndCardCTA } from './legacy/shared/EndCardCTA';
 import { ProgressBar } from './legacy/shared/ProgressBar';
 import { TopicChipRail } from './legacy/shared/TopicChipRail';
 import { Watermark } from './legacy/shared/Watermark';
+import { useVisualStyle, VisualStyleProvider } from './legacy/slide/visual-style';
 import { captionTokens, LEGACY_OUTPUT, legacyWindows } from './legacy-timeline.mjs';
 
 export { LEGACY_OUTPUT, legacyWindows };
@@ -43,7 +44,17 @@ function LegacyPresenter({ scenes, segments, viewport, padding, transitionFrames
     highlight={screen && { left: screen.x, top: screen.y, width: screen.width, height: screen.height }} />;
 }
 
-export function LegacyTour({ scenes, camera, timing, cues, assets, branding, topics, repoLabels, browserIntro, outro, renderer, style, presenterZone }) {
+/** `styleTokens` and `styleFonts` are those of the visual style; without them everything draws `classic`. */
+export function LegacyTour({ styleTokens, styleFonts, style, ...props }) {
+  // As in editorial-slides.jsx: a style brings its own presenter color.
+  const presenterStyle = { ...style, accent: styleTokens?.overrides.presenter ?? style?.accent };
+  return <VisualStyleProvider tokens={styleTokens} faces={styleFonts}>
+    <Tour {...props} style={presenterStyle} />
+  </VisualStyleProvider>;
+}
+
+function Tour({ scenes, camera, timing, cues, assets, branding, topics, repoLabels, browserIntro, outro, renderer, style, presenterZone }) {
+  const { shutter } = useVisualStyle().tokens.overrides.tour;
   const { fps } = timing;
   const windows = legacyWindows(scenes, timing);
   const segmentsTotalFrames = timing.totalFrames;
@@ -69,17 +80,17 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
   const presenting = Boolean(renderer?.chibi && presenterZone && scenes.some(({ chibi }) => chibi));
   const transitionFrames = Math.round((camera.transitionMs / 1000) * fps);
   return (
-    <AbsoluteFill style={{ backgroundColor: '#000' }}>
+    <AbsoluteFill style={{ backgroundColor: shutter }}>
       {intro && introFrames > 0 ? (
         <Sequence durationInFrames={introFrames} style={{ zIndex: 100 }}>
           <BrowserIntro intro={intro} theme={camera.theme ?? 'repo'} durationInFrames={introFrames} />
         </Sequence>
       ) : null}
       <Sequence durationInFrames={bodyFrames}>
-        <AbsoluteFill style={{ backgroundColor: '#000' }}>
+        <AbsoluteFill style={{ backgroundColor: shutter }}>
           {avatar ? (
             <Sequence durationInFrames={segmentsTotalFrames + endVideoFrames} style={{ zIndex: 15 }}>
-              <AvatarOverlay src={avatar} />
+              <AvatarOverlay src={avatar} position={branding.logo} />
             </Sequence>
           ) : null}
           <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 16 }}>
@@ -103,9 +114,10 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
               <TopicChipRail hashtags={topics} totalFrames={segmentsTotalFrames} />
             </Sequence>
           ) : null}
+          {/* The z-index isolates the blend mode of Watermark. A branded run repeats it here, so the label shows on light pages. */}
           {branding?.label ? scenes.map((scene, index) => windows[index].durationInFrames > 0 ? (
             <Sequence key={`watermark-${scene.id}`} from={windows[index].fromFrame}
-              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 11 }}>
+              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 11, ...(branding.branded && { mixBlendMode: 'difference' }) }}>
               <Watermark seed={scene.id} text={branding.label} />
             </Sequence>
           ) : null) : null}
@@ -138,10 +150,11 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
           ) : null}
           {outro && endVideoFrames > 0 ? (
             <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 20 }}>
-              <OffthreadVideo src={staticFile(outro.src)} muted />
+              <OffthreadVideo src={staticFile(outro.src)} muted style={outro.plain ? { width: '100%', height: '100%' } : undefined} />
             </Sequence>
           ) : null}
-          {outro && endVideoFrames > 0 ? (
+          {/* A run with a brand shows its clip as it is: the kit cannot know what the clip already says. */}
+          {outro && !outro.plain && endVideoFrames > 0 ? (
             <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 22 }}>
               <EndCardCTA totalFrames={endVideoFrames} handle={branding?.label || undefined} />
             </Sequence>

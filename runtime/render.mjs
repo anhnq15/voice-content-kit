@@ -5,6 +5,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditLibraryPresenter, auditPage, MIN_SIZE } from './layout-audit.mjs';
 import { auditFramePage } from '../src/services/media/frame-ai.mjs';
 
+/**
+ * Full Chrome (unlike chrome-headless-shell) keeps its default 756x556 window however large the page's
+ * emulated viewport is, and may capture a frame before layers below that window are painted: captions and
+ * logos near the bottom edge then disappear on some frames. The window therefore covers the whole video,
+ * and the pages auditPages measures, plus room for the browser's own toolbar.
+ */
+const TOOLBAR = 400;
+const windowFlags = ({ width, height }) => ({
+  flags: { 'window-size': `${Math.max(width, 1080)},${Math.max(height, 1920) + TOOLBAR}` },
+});
+
 const [action, bundleDir, inputFile, outputLocation, browserExecutable] = process.argv.slice(2);
 if (action === 'bundle') {
   const { bundle } = await import('@remotion/bundler');
@@ -35,7 +46,8 @@ if (action === 'bundle') {
   const probeFile = process.env.CONTENTKIT_RENDER_PROBE;
   const probeLines = [];
   if (probeFile) inputProps.probe = true;
-  const options = { serveUrl: bundleDir, inputProps, browserExecutable,
+  const chromiumOptions = windowFlags(inputProps.renderer);
+  const options = { serveUrl: bundleDir, inputProps, browserExecutable, chromiumOptions,
     ...(probeFile && { onBrowserLog: ({ text }) => {
       if (text.startsWith('contentkit-probe ')) probeLines.push(text.slice('contentkit-probe '.length));
     } }) };
@@ -45,7 +57,7 @@ if (action === 'bundle') {
   try {
     if (inputProps.generatedTour || (inputProps.frameConfig?.scripted && inputProps.renderer?.chibi)
         || inputProps.library?.presenterZone) {
-      browser = await openBrowser('chrome', { browserExecutable });
+      browser = await openBrowser('chrome', { browserExecutable, chromiumOptions });
       options.puppeteerInstance = browser;
       await auditPages(browser, bundleDir, inputProps);
     }

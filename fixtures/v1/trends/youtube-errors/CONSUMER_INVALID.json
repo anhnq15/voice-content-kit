@@ -1,0 +1,25 @@
+{
+  "error": {
+    "code": 403,
+    "message": "Permission denied: Consumer projects/123456789012 is invalid.",
+    "errors": [
+      {
+        "message": "Permission denied: Consumer projects/123456789012 is invalid.",
+        "domain": "global",
+        "reason": "accessNotConfigured"
+      }
+    ],
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "CONSUMER_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012"
+        }
+      }
+    ]
+  }
+}

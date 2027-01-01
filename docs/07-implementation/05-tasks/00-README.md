@@ -9,7 +9,7 @@ last_verified: 2027-01-01
 
 # Task specifications
 
-These features are on main. Live acceptance is handled separately by the owner.
+The features in this first list are on main. Live acceptance is handled separately by the owner.
 
 - [Workspace permissions for Studio generation](../../01-setup/03-configure-gateway.md#agent-permission-for-studio-generation) · Verified with fixture CLIs. Live acceptance pending.
 - GitHub Trending with uploaded Chibi
@@ -27,9 +27,9 @@ These features are on main. Live acceptance is handled separately by the owner.
 - [V26. Frame AI 4-phase generation for the 27 Frame library templates](12-V26.md)
 - [V27. Frame wave reconciliation, per-part voice cache, and stage timings](13-V27.md) · Verified with fixtures. Long-mode chunked generation and live measurement are open.
 
-## Content lineup and visuals (draft specifications, no code yet)
+## Content lineup and visuals (implemented, not deployed)
 
-These tasks belong to the [content lineup and visual plan](../../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md), which holds the order and the dependencies.
+These tasks belong to the [content lineup and visual plan](../../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md), which holds the order and the dependencies. [Status](../02-status.md#content-lineup-and-visuals-v28-to-v41--2027-01-01) lists the commits, the test evidence, and what was not run.
 
 - [V28. CVE history check, CVE text filter, and prompt limits that match the validators](14-V28.md)
 - [V29. Short video length that follows the content of the source](15-V29.md)
@@ -45,5 +45,13 @@ These tasks belong to the [content lineup and visual plan](../../../../content-s
 - [V39. Three pack styles and styles from the design library](25-V39.md)
 - [V40. YouTube key check and failure reasons](26-V40.md)
 - [V41. Caption and logo position per Frame template](27-V41.md)
+
+## Channel insights
+
+These tasks belong to the [channel insights plan](../../../../content-studio-ui/docs/07-implementation/12-channel-insights-plan.md).
+
+- [V42. Video length and scene narration in publish-meta](28-V42.md)
+- [V43. Approved editorial guidance](29-V43.md)
+- [V44. DataForSEO signal adapter](30-V44.md)
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

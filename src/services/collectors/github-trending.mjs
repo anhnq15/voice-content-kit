@@ -3,7 +3,9 @@ import { load } from 'cheerio';
 import { CliError } from '../cli-v1.mjs';
 import { sha256 } from '../files.mjs';
 import { checkTemplateCapability } from '../template.mjs';
-import { trendingReadmeReady } from '../trending-editorial.mjs';
+import { contentProfile } from '../content-profile.mjs';
+import { normalizeWorkflowScope } from '../history-store.mjs';
+import { hasShowableInstall, trendingReadmeReady } from '../trending-editorial.mjs';
 import { reservedSource, validateSortOrder } from './common.mjs';
 
 export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
@@ -19,6 +21,13 @@ export const DEFAULT_README_PATHS = Object.freeze([
   'main/README.md',
   'master/README.md',
 ]);
+
+/** The only `--angle` today: collect repositories for an install guide. */
+const HOWTO_ANGLE = 'repo-howto';
+const DEFAULT_RECENT_DAYS = 7;
+const MAX_RECENT_DAYS = 90;
+const MAX_ANGLE_READMES = 15;
+const DAY_MS = 86_400_000;
 
 const OWNER_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,38})$/;
 const REPO_RE = /^[a-zA-Z0-9._-]{1,100}$/;
@@ -174,6 +183,21 @@ export function buildReadmeCandidateUrls(readmeBaseUrl, { owner, repo, readmePat
   return readmePaths.map((relPath) => `${prefix}/${owner}/${repo}/${relPath}`);
 }
 
+const STARS_GAINED_RE = /(?<![\d.,])(\d[\d,.]*)\s+stars?\s+(today|this\s+week|this\s+month)\b/iu;
+const STARS_WINDOWS = { today: 'daily', 'this week': 'weekly', 'this month': 'monthly' };
+
+/** `{ starsGained, starsWindow }` from text such as "1,251 stars today"; empty when the row has none. */
+function starsGained($, row) {
+  const rest = row.clone();
+  rest.find('h2, p').remove(); // a name or description can hold the same words
+  const match = rest.text().match(STARS_GAINED_RE);
+  if (!match) return {};
+  return {
+    starsGained: Number.parseInt(match[1].replace(/[^0-9]/g, ''), 10),
+    starsWindow: STARS_WINDOWS[match[2].toLowerCase().replace(/\s+/g, ' ')],
+  };
+}
+
 export function parseGitHubTrendingHtml(html) {
   const $ = load(String(html ?? ''));
   const items = [];
@@ -199,10 +223,30 @@ export function parseGitHubTrendingHtml(html) {
       language,
       stars,
       ...(forks !== null && { forks }),
+      ...starsGained($, row),
       rawHref: href.trim(),
     });
   });
   return items;
+}
+
+const invalid = (message) => new CliError('invalid_arguments', message, { exitCode: 2, retryable: false });
+
+/** The fields an `angle` adds to a normalized input; none without one, so older requests keep their payload. */
+function normalizeAngle({ angle, workflowScope, recentDays }) {
+  if (angle === undefined || angle === null) {
+    if (recentDays !== undefined) throw invalid('--recent-days requires --angle');
+    return {};
+  }
+  if (angle !== HOWTO_ANGLE) throw invalid(`--angle must be ${HOWTO_ANGLE}`);
+  const scope = normalizeWorkflowScope(workflowScope);
+  if (scope === 'default') throw invalid('--angle requires --workflow-scope other than default');
+  const days = recentDays === undefined ? DEFAULT_RECENT_DAYS
+    : typeof recentDays === 'string' && /^\d+$/.test(recentDays.trim()) ? Number.parseInt(recentDays.trim(), 10) : recentDays;
+  if (!Number.isInteger(days) || days < 0 || days > MAX_RECENT_DAYS) {
+    throw invalid(`--recent-days must be an integer between 0 and ${MAX_RECENT_DAYS}`);
+  }
+  return { angle, workflowScope: scope, recentDays: days };
 }
 
 export function normalizeGitHubTrendingInput(input = {}, config = {}) {
@@ -265,10 +309,60 @@ export function normalizeGitHubTrendingInput(input = {}, config = {}) {
     ...(input.presentation && { presentation: input.presentation }),
     ...(input.onlyNew && input.chibiProfileHash && { chibiProfileHash: input.chibiProfileHash }),
     ...(input.onlyNew && { onlyNew: true, workflowScope: input.workflowScope, dedupPolicy: input.dedupPolicy }),
+    ...normalizeAngle(input),
   };
 }
 
-async function fetchRepoReadme(candidate, normalized, ctx) {
+/**
+ * Read one Trending page. Resolves to { entry, candidates }: `entry` is the record for the provenance, and a
+ * page that could not be read has the status `error` and no candidates.
+ */
+export async function readTrendingWindow(spec, { trendingBaseUrl }, { readPageSafe, classifyHttpError, canonicalizeUrl, now, signal }) {
+  const url = buildTrendingWindowUrl(trendingBaseUrl, spec);
+  const entry = { window: spec.window, since: spec.since, language: spec.language, url, finalUrl: null, fetchedAt: new Date(now()).toISOString() };
+  const counts = { candidatesFound: 0, newCandidatesAdded: 0, duplicatesSkipped: 0 };
+  let page;
+  try {
+    page = await readPageSafe(url, signal);
+  } catch (error) {
+    if (error?.sourceSecurity === true || error?.name === 'SourceSecurityError') {
+      throw error;
+    }
+    signal?.throwIfAborted();
+    return { entry: { ...entry, status: 'error', ...counts, errorCode: classifyHttpError(error), error: error.message }, candidates: [] };
+  }
+  const candidates = parseGitHubTrendingHtml(page.body);
+  return {
+    entry: { ...entry, finalUrl: canonicalizeUrl(page.finalUrl ?? url), status: 'ok', ...counts, candidatesFound: candidates.length },
+    candidates,
+  };
+}
+
+/** Fail when no Trending page at all could be read. */
+export function assertWindowRead(collector, windows) {
+  if (windows.length > 0 && windows.every((entry) => entry.status === 'error')) {
+    throw new CliError('collector_fetch_failed', 'All configured GitHub Trending windows failed to fetch', {
+      exitCode: 4,
+      retryable: true,
+      details: { collector, windows },
+    });
+  }
+}
+
+/** What a snapshot keeps about the repository of a Trending row. */
+export const repoProvenance = (candidate) => ({
+  owner: candidate.owner,
+  repo: candidate.repo,
+  displayName: candidate.displayName,
+  url: candidate.canonicalUrl,
+  language: candidate.language,
+  stars: candidate.stars,
+  ...(candidate.forks !== undefined && { forks: candidate.forks }),
+  ...(candidate.starsGained !== undefined && { starsGained: candidate.starsGained, starsWindow: candidate.starsWindow }),
+  description: candidate.description,
+});
+
+export async function fetchRepoReadme(candidate, normalized, ctx) {
   const { readPageSafe, extractHtml, classifyHttpError, canonicalizeUrl, signal } = ctx;
   const urls = buildReadmeCandidateUrls(normalized.readmeBaseUrl, {
     owner: candidate.owner,
@@ -334,14 +428,14 @@ export async function collectGitHubTrending(input, ctx) {
   const {
     config,
     snapshotsDir,
-    readPageSafe,
-    classifyHttpError,
-    canonicalizeUrl,
     writeVerifiedSnapshot,
     formatSnapshotItem,
     buildExcerpt,
     pageLimit,
     isReserved,
+    recentRuns,
+    now,
+    check,
     signal,
   } = ctx;
 
@@ -371,57 +465,22 @@ export async function collectGitHubTrending(input, ctx) {
   const windowsProvenance = [];
   let readyCount = 0;
   let alreadyUsedCount = 0;
+  let recentlyUsedCount = 0;
+  let angleMismatchCount = 0;
+  let readmesRead = 0;
+  const recentSinceMs = normalized.recentDays ? now() - normalized.recentDays * DAY_MS : null;
+  const exhausted = () => readyCount >= normalized.limit || (normalized.angle && readmesRead >= MAX_ANGLE_READMES);
 
   for (const spec of normalized.windows) {
     signal?.throwIfAborted();
-    if (readyCount >= normalized.limit) break;
+    if (exhausted()) break;
 
-    const windowUrl = buildTrendingWindowUrl(normalized.trendingBaseUrl, spec);
-    const windowFetchedAt = new Date().toISOString();
-    let page;
-    try {
-      page = await readPageSafe(windowUrl, signal);
-    } catch (error) {
-      if (error?.sourceSecurity === true || error?.name === 'SourceSecurityError') {
-        throw error;
-      }
-      signal?.throwIfAborted();
-      windowsProvenance.push({
-        window: spec.window,
-        since: spec.since,
-        language: spec.language,
-        url: windowUrl,
-        finalUrl: null,
-        fetchedAt: windowFetchedAt,
-        status: 'error',
-        candidatesFound: 0,
-        newCandidatesAdded: 0,
-        duplicatesSkipped: 0,
-        errorCode: classifyHttpError(error),
-        error: error.message,
-      });
-      continue;
-    }
-
-    const resolvedWindowUrl = canonicalizeUrl(page.finalUrl ?? windowUrl);
-    const parsed = parseGitHubTrendingHtml(page.body);
-    const windowEntry = {
-      window: spec.window,
-      since: spec.since,
-      language: spec.language,
-      url: windowUrl,
-      finalUrl: resolvedWindowUrl,
-      fetchedAt: windowFetchedAt,
-      status: 'ok',
-      candidatesFound: parsed.length,
-      newCandidatesAdded: 0,
-      duplicatesSkipped: 0,
-    };
+    const { entry: windowEntry, candidates } = await readTrendingWindow(spec, normalized, ctx);
     windowsProvenance.push(windowEntry);
 
-    for (const candidate of parsed) {
+    for (const candidate of candidates) {
       signal?.throwIfAborted();
-      if (readyCount >= normalized.limit) break;
+      if (exhausted()) break;
       if (seen.has(candidate.sourceKey)) {
         windowEntry.duplicatesSkipped += 1;
         continue;
@@ -434,6 +493,14 @@ export async function collectGitHubTrending(input, ctx) {
         continue;
       }
 
+      if (recentSinceMs !== null && recentRuns?.({
+        sourceKey: candidate.sourceKey, sinceMs: recentSinceMs, excludeWorkflowScope: normalized.workflowScope,
+      }).length) {
+        recentlyUsedCount += 1;
+        continue;
+      }
+
+      readmesRead += 1;
       const itemFetchedAt = new Date().toISOString();
       const readme = await fetchRepoReadme(candidate, normalized, ctx);
 
@@ -491,7 +558,7 @@ export async function collectGitHubTrending(input, ctx) {
         });
       }
       citations.push({
-        url: resolvedWindowUrl,
+        url: windowEntry.finalUrl,
         role: 'trending-feed',
         window: spec.window,
       });
@@ -502,6 +569,7 @@ export async function collectGitHubTrending(input, ctx) {
         sourceKey: candidate.sourceKey,
         kind: 'url',
         collector: 'github-trending',
+        ...(normalized.angle && { angle: normalized.angle }),
         state,
         sourceHash,
         sha256: sourceHash,
@@ -517,21 +585,12 @@ export async function collectGitHubTrending(input, ctx) {
           repoUrl: candidate.canonicalUrl,
           readmeUrl: readme.readmeUrl ?? null,
           readmeHash: readme.readmeUrl ? sourceHash : null,
-          repo: {
-            owner: candidate.owner,
-            repo: candidate.repo,
-            displayName: candidate.displayName,
-            url: candidate.canonicalUrl,
-            language: candidate.language,
-            stars: candidate.stars,
-            ...(candidate.forks !== undefined && { forks: candidate.forks }),
-            description: candidate.description,
-          },
+          repo: repoProvenance(candidate),
           window: spec.window,
           windowSince: spec.since,
           windowLanguage: spec.language,
-          windowUrl: resolvedWindowUrl,
-          windowFetchedAt,
+          windowUrl: windowEntry.finalUrl,
+          windowFetchedAt: windowEntry.fetchedAt,
           windowRank: candidate.rank,
           excerpt,
           citations,
@@ -542,28 +601,29 @@ export async function collectGitHubTrending(input, ctx) {
         text,
       };
 
+      // Before the snapshot is written, so a repository that does not fit the angle leaves nothing behind.
+      // So does one whose install commands are all too long for a code scene: no script of it could pass the checks.
+      if (normalized.angle && !(contentProfile(snapshot).kinds.includes(normalized.angle) && hasShowableInstall(text))) {
+        angleMismatchCount += 1;
+        continue;
+      }
+      // Checked before it counts toward the limit, so the next repository takes the place of a thin one.
+      check?.(snapshot);
       await writeVerifiedSnapshot(snapshotsDir, snapshot);
       items.push(formatSnapshotItem(snapshot));
-      if (state === 'ready') readyCount += 1;
+      if (snapshot.state === 'ready') readyCount += 1;
     }
   }
 
-  if (windowsProvenance.length > 0 && windowsProvenance.every((entry) => entry.status === 'error')) {
-    throw new CliError('collector_fetch_failed', 'All configured GitHub Trending windows failed to fetch', {
-      exitCode: 4,
-      retryable: true,
-      details: {
-        collector: 'github-trending',
-        windows: windowsProvenance,
-      },
-    });
-  }
+  assertWindowRead('github-trending', windowsProvenance);
 
   const needsReviewCount = items.filter((item) => item.state === 'needs_review').length;
   const failedWindows = windowsProvenance.filter((entry) => entry.status === 'error').map((entry) => entry.window);
   let shortfall = null;
   if (readyCount < normalized.limit) {
-    const reason = failedWindows.length > 0
+    // A repository that only waits out its recent video, or has no commands to show, is not used up.
+    const noAngleMatch = normalized.angle && !items.length && !(alreadyUsedCount > 0 && alreadyUsedCount === seen.size);
+    const reason = noAngleMatch ? 'no_angle_match' : failedWindows.length > 0
       ? 'fallback_window_error'
       : (needsReviewCount > 0 ? 'insufficient_valid_items' : 'sources_exhausted');
     shortfall = {
@@ -587,6 +647,8 @@ export async function collectGitHubTrending(input, ctx) {
       collectedCount: items.length,
       needsReviewCount,
       ...(alreadyUsedCount > 0 && { alreadyUsedCount }),
+      ...(recentlyUsedCount > 0 && { recentlyUsedCount }),
+      ...(angleMismatchCount > 0 && { angleMismatchCount }),
       configuredWindows: normalized.windows.map((entry) => entry.window),
       windows: windowsProvenance,
       shortfall,

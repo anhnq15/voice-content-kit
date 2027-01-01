@@ -4,6 +4,14 @@ type: reference
 audience: [dev]
 sources:
   - src/services/media/presenter-zone.mjs
+  - src/services/media/overlay-layout.mjs
+  - src/services/media/brand-layout.mjs
+  - src/services/media/brand-profile.mjs
+  - src/services/visual-styles.mjs
+  - src/services/style-fonts.mjs
+  - runtime/visual-style.mjs
+  - scripts/compare-renders.mjs
+  - scripts/style-preview.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -11,7 +19,7 @@ sources:
   - runtime/frame-timeline.mjs
   - runtime/render.mjs
   - fixtures/visual-golden/README.md
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Layout and visuals in video rendering
@@ -28,9 +36,52 @@ All renderers (Slide, HTML Tour, Frame, and the Frame library) share one convent
 | `chibi` | x 24–264, y 1550–1910, size 240×360 | Where Chibi stands, in the bottom left corner. |
 | `caption` | x 290–1040, width 750, at most 2 lines | Captions move to the right of Chibi when Chibi is on. |
 
-On Frame AI pages without Chibi the caption is centered with its top edge at y 1576 (`FRAME_CAPTION_TOP`), just below the 360 px safe area where page content ends. The compare A/B packs and `frame-ads-chibi` with Chibi put the caption's bottom edge at y 1815. A centered ads Chibi may still have its shoes behind the caption.
+### Caption and logo position of Frame templates
+
+`src/services/media/overlay-layout.mjs` holds the default caption and logo of every Frame template mode (a template with Chibi on or off). A template can declare another default in `renderer.frame.overlayLayout.chibiOff` or `.chibiOn`; the built-in templates declare none.
+
+| Mode | Default caption |
+|---|---|
+| AI pages without Chibi | Top edge at y 1576, just below the 360 px safe area where page content ends, x 130–950 |
+| `frame-ai` and `repo-frame` with Chibi | Top edge at y 1560, x 290–1040 |
+| Compare A/B packs and `frame-ads-chibi` with Chibi | Bottom edge at y 1815, x 130–950. A centered ads Chibi may still have its shoes behind the caption. |
+| `frame-chibi`, `frame-logo-outro`, `frame-story-mascot` | Bottom edge at y 1560, 1590 (`reels`) or 1620 (`shorts`), following `captions.safeZoneProfile` of the plan or scene |
+
+The logo is a 180 px circle with its top left corner at (840, 1680). Only `frame-ai` and `repo-frame` have one of their own. A [brand profile](#logo-and-end-video-of-a-brand-profile) can bring one to the other templates.
+
+One run can use another place through `overlayLayout` in `--video-settings`, described in the [Voice Kit specification](../06-specs/01-voice-kit-v1.md#v41--caption-and-logo-position-of-frame-templates). The kit reserves 152 px for two caption lines and checks that box before any AI call:
+
+- A custom caption or logo that leaves the frame, covers the other one, or covers a Chibi with a fixed place stops the command with `overlay_layout_invalid`.
+- A place above the end of the page content, outside the area TikTok, Reels and Shorts leave free, or over one of the three places an ads Chibi can take is only a warning.
+- Two defaults that overlap are a warning too. On `frame-ai` and `repo-frame` the default caption box meets the logo.
+
+A default caption box that is centered is drawn at most 540 px wide, so longer text wraps to two lines. A custom caption uses the whole `width` it was given.
 
 Pages and slides are not shrunk to make room for Chibi. The content generation step knows that Chibi is on, so the prompt asks the AI to leave the bottom band empty and to give an `id` to elements that can be pointed at. Chibi's arrow runs from the hand to a point inside the measured box of that element. When the element is not visible, meaning it is hidden, fully transparent, smaller than a few pixels, or outside the frame, Chibi takes the `neutral` pose and no arrow is drawn.
+
+### Logo and end video of a brand profile
+
+`--brand-profile` and `--outro` replace the logo, label and end video ("outro") of the template. `resolveBranding` in `brand-profile.mjs` chooses between the run and the template for every renderer. Ad templates and `frame-chibi` take nothing; `templates list --details` says so in `brand`.
+
+The logo of a profile goes to the first of these places that meets neither the caption nor Chibi: (840, 1680), 8 px below the caption, 16 px above it, then (840, 84). A custom place from `overlayLayout` wins. The logo of a template stays where it is.
+
+| Template | Place for the default caption |
+|---|---|
+| Slide, `html-tour-chibi`, `frame-logo-outro`, `frame-story-mascot` | (840, 1680) |
+| `html-tour-generated`, `repo-tour` | (840, 1708) |
+| AI Frame without Chibi | (840, 1736) |
+| `frame-ai`, `repo-frame` with Chibi | (840, 1720) |
+| Compare A/B packs with Chibi | (840, 1467) |
+
+A place above the end of the page content gives the warning `logo_over_content`. Only an unusual custom caption leads to one.
+
+The outro follows these rules:
+
+- It lasts `round(seconds × fps)` frames of the output, and at least one.
+- Slide and generated Tour play it inside the composition. Frame and `html-tour-chibi` append it with FFmpeg.
+- A run with either flag shows the clip as it is: no follow prompt over it, and on Slide no fade and no white flash before it. Runs without the flags keep them.
+- Sound that starts late stays late, and a clip without sound gets silence of the same length.
+- A frame that is not 9:16 shows the whole clip between bars.
 
 ### Layout check in Chromium
 
@@ -77,6 +128,89 @@ The pack's sound effects follow the same timing. An effect located after the par
 
 Some packs have a CSS block `@media (prefers-reduced-motion: reduce)` that stops animations at their final state when the viewer turns on reduced motion. Chromium takes this preference from the render host, so a host with "Reduce motion" on (on macOS, System Settings > Accessibility > Display > Reduce motion) would render a static page. The kit rewrites this block to `@media not all` when building the pack page, so the video always has animation, regardless of what the render host has turned on.
 
+## Visual styles
+
+A visual style is `runtime/styles/<id>/visual-style.json`: colors, chart and code palettes, fonts, shape, emphasis and motion. [`visual-style.v1.schema.json`](../../src/contracts/visual-style.v1.schema.json) is the format. `classic` is the look without a style. `overrides` holds the colors of `classic` that do not follow from the core keys; other styles get defaults for them from the core.
+
+| Part | Role |
+|---|---|
+| `runtime/visual-style.mjs` | `expandVisualStyle` fills the optional keys. `styleHelpers` applies radius, border width, shadow and glow. Also color functions and contrast pairs. Used by Node and the bundle. |
+| `src/services/visual-styles.mjs` | Lists, loads and checks styles (`styleProblems`), pins one in a run and reads it back. `templateStyleSurface` says how a template uses a style. |
+| `runtime/legacy/slide/visual-style.tsx` | The React context. Without the props `styleTokens` and `styleFonts` it holds `classic`, so `html-tour-chibi` and the Frame overlays keep their look. |
+| `useTheme()` in `runtime/legacy/slide/theme.ts` | Colors, card style, fonts and entrance functions for the components. |
+| `usePaper()` in `runtime/legacy/slide/paperTheme.ts` | The same for the paper scenes, from `overrides.paper`. |
+
+Text needs a contrast of at least 4.5 and accents, status, code and chart colors at least 3. `styleProblems` checks this for every style except `classic`. A test runs it for each built-in style.
+
+| Style | Look |
+|---|---|
+| `classic` | Dark page, orange accent, round glass cards, glow. The default. |
+| `swiss` | Light gray page, navy text, bronze accent, square cards with a hard shadow, no glow. From the Frame pack `frame-swiss-grid`. For news, comparisons and digests. |
+| `poster` | Ivory page, heavy poster headings, one red, square. From `frame-bold-poster`. For short news and CVE alerts. |
+| `electric` | White page, black text, one electric blue, square. From `frame-electric-studio`. For repositories, comparisons and short news. |
+| `organic` | Warm beige page, soft green and brown, very round corners, slow fade. From `frame-takram-organic`. For explainers and digests. |
+| `night-coral` | Dark violet page, coral and pink accents, glow. For alerts, short news, repositories and figures. |
+| `phosphor` | Black page, typewriter font, phosphor green and yellow, square. For install guides, CVEs and repositories. |
+| `copper-serif` | Black page, serif headings, copper accent. For explainers, digests and comparisons. |
+| `plum-serif` | Off-white page, serif headings, plum accent. For explainers and digests. |
+| `mint-pop` | Mint page, dark teal text, violet accent. For short news and repositories. |
+| `signal-orange` | White page, dark gray text, one orange, square. For figures, comparisons and CVE digests. |
+
+The last six come from a library of design descriptions that is not part of this repository. They take only color values, numbers and names of openly licensed fonts from it. `scripts/import-design-style.mjs` made them; the comment at its top explains `scan`, `sheet` and `adopt`. Their code box follows the page, unlike in the pack styles.
+
+**Conditions for a new style.** All must pass:
+
+1. `styleProblems` returns `[]`, and the previews match the file.
+2. In the clips `slide-a`, `slide-b` and `paper-a`, and in `slide-repo` with Chibi, no text leaves the frame or its box or reaches the presenter band. `V39-G` in `tests/v39-style-import.test.mjs` checks each style.
+3. The Tour fixture page passes the layout audit with and without Chibi (`V39-G`).
+4. `node scripts/tour-style-report.mjs --replay --style ID --run-id ID[,ID]` keeps at least 9 of 10 stored Tour pages. It draws the page of each run in the style and audits it, without AI.
+5. A person has looked at the three previews.
+
+Each kind of content needs at least three styles besides `classic` (`V39-J`), so three videos of one kind in a row can look different. Only `swiss` has golden pictures, because all styles use the same code.
+
+In `swiss` the accent is darker than the gold of the pack, which has a contrast of only 2.1 on the page. Use the accent for large text, icons and bars, not for body text. A style with a light page and a dark code box needs an accent, an `ok` and a `fail` that work on both, so these colors have little room.
+
+**Effects of the keys:** `shape.radius` scales every corner; circles stay round. `shape.shadow` changes the shadow of cards. `emphasis: flat` removes colored light, but keeps accent fills and borders. `motion.entrance: fade` removes shift and scale from the entrances of slide content. `motion.pace` scales their delays and lengths. Scene transitions, captions, overlays and camera do not change.
+
+**Paper:** `slide-mixed-a` draws on a sheet with a grid. The scenes `terminal`, `kinetic`, `sketch` and `stickman` look like paper in every Slide template. Their colors are in `overrides.paper`. In `classic` the sheet is white. In another style these colors follow from the core keys, so paper and dark Slides have the same background and differ in layout, cards and drawings. `overrides.paper.shadow: hard` draws the offset shadow in the accent. `motion` changes only the entrance of cards, and `emphasis` changes nothing, because paper has no halos. `quiz`, `timeline` and `logos` have no paper version: on the sheet `PaperSurface` gives them the paper colors and cards. Their headings have a contrast of at least 3 and their other text at least 4.5, also in `classic`.
+
+A style never changes the stick figure and its props, the timing of `stickman`, `kinetic` and `sketch`, the typing in `terminal`, counting numbers and growing bars, the focus effect, positions, paddings and the grid cell. They follow the narration or are part of the drawing.
+
+**Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal. `V36-D` in `tests/v36-paper-style.test.mjs` does the same for the paper files.
+
+**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Arimo, JetBrains Mono, Lora, Space Grotesk and Space Mono (400, 700), Manrope (400, 700, 800), Inter, Montserrat and Playfair Display (400, 700, 900), Be Vietnam Pro (400, 700, 800, 900) and Bungee (400). A request for a weight that is missing draws the nearest one. Bungee has one weight only and is marked `singleWeight`: its face is registered for weights 100 to 900, so the browser adds no false bold. Its glyphs are drawn at 82% (`sizeAdjust`), because it has only capitals and their stacked tone marks would touch the line above. Lora and Playfair Display have no `₫`, which then comes from Be Vietnam Pro. Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts). In a style other than `classic`, `fontStack` puts Be Vietnam Pro after every font of the style, so a sign the font lacks does not come from the machine.
+
+### Preview pictures
+
+Each style directory has `preview-slide.jpg`, `preview-paper.jpg` and `preview-tour.jpg`, 540×960 and at most 150,000 bytes, and `previews.json` with their hashes, the hash of the style file, the kit commit and the browser. They ship with the kit, and `styles list` returns their paths. A picture that is missing or does not match its hash is `null` there.
+
+```sh
+node scripts/style-preview.mjs --style swiss --browser <chrome-headless-shell>
+```
+
+The script draws the text of `fixtures/visual/style-preview.json` in the real renderers and needs no AI. `--styles-dir DIR` takes styles from another folder, and `--out DIR` writes to `DIR/<id>/` instead of the style directory. Look at each picture before you commit it.
+
+- After a change of a style file, take its pictures again. `V38-G` in `tests/v38-visual-style.test.mjs` fails until you do.
+- After a change of a renderer that alters the look, run it with `--style all`. No test notices this case.
+
+### Styles of a generated HTML Tour
+
+The AI writes the whole page of `html-tour-generated` and `repo-tour`, so a style reaches it in three steps. `html-tour-chibi` shows a page written by hand and ignores styles.
+
+1. **Prompt.** `tour-style-prompt.mjs` fills the `{{style:NAME}}` markers of `page-prompt.md`. `classic` gets its fixed colors, as always. Other styles get `--ds-*` variables, `ds-*` classes and the mode of the page, and never a color value.
+2. **Cleanup.** `normalizeTourColors` in `tour-colors.mjs` replaces Tailwind color classes with `ds-*` classes and removes color literals from CSS, `style` and SVG attributes. It runs before the layout audit, needs no AI call and cannot reject a page. The cleaned page is the one that is checked, stored and drawn. A `classic` page is not touched.
+3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file. A title of one color is drawn without a gradient, whose box would cut off the stacked tone marks of Bungee.
+
+In `classic` the page paints its own background, as the prompt tells it to, and `ds.css` is the only source of its colors. In every other style the kit paints the background and the page must not set one.
+
+The themes `repo`, `stat` and `terminal` still choose which components the AI prefers. In another style all three use its fonts and colors; `stat` keeps its glow only with `emphasis: glow`, and `terminal` keeps monospace text and the flat title in the color of the text.
+
+The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. Where `colors.ok` has less than 4.5 there, as in `organic` and `mint-pop`, the success line is mixed toward `code.text` until it has 4.5. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
+
+`overrides.tour` of a style file holds the page colors (`page`, `ink`, `dim`, `accentText`, `accent2Text`, `panel`, `panelEdge`, `tile`, `tileEdge`) and the colors of the camera (`focus`, `star`, `pulse`, `vignette`, `shutter`). `classic` sets only the camera. The cut between tiles passes through `shutter`, which is the background by default, so a light page does not flash black. The mask and card over photos, the `fx-glow` ring and the arrow of the cursor have fixed colors.
+
+The render key has the hash of the style file and of its fonts, only for a style other than `classic`.
+
 ## Renderer version of a run
 
 Each run records the renderer contract version that the plan and pages were written for, in `video.settings.rendererContract`. The current versions are `editorial-slides` 2, `html-tour` 2, `frame` 2, and `ads-video` 1. Slide 2 draws with the legacy SlideVideo, Tour 2 uses 9:16 tile pages with the HtmlTour presentation layer, and Frame 2 uses a separate AI HTML page for each frame and Chibi in the presenter zone. Runs created before the version was recorded count as version 1.
@@ -102,6 +236,8 @@ The repo holds golden frames captured from videos rendered by the original Voice
 | Slide `repo-card`, fixture `mattpocock-skills` | `node --test tests/v14-template-parity.test.mjs` | 8 |
 | HTML Tour `repo-tour`, fixture `mattpocock-skills` | `node --test tests/v10-html-tour.test.mjs` | 12 |
 | Frame `repo-frame`, fixture `mattpocock-skills` | `node --test tests/v11-frame-renderer.test.mjs` | 8 |
+| Paper Slide, six `paper-*` clips, drawn by an earlier version of the kit | `node --test tests/v36-paper-style.test.mjs` | 30, SSIM of at least 0.98 |
+| Style `swiss`: two dark Slide clips, one paper clip, one Tour clip | `node --test tests/v38-visual-style.test.mjs` | 17, SSIM of at least 0.98 |
 | 28 Frame library packs, each pack's `sample` data | `npm run test:frame-library` | 3 per pack, at 25%, 50%, and 90% of the duration |
 
 Set the environment variable `CONTENTKIT_VISUAL_OUT=<thư mục>` (a directory) when running the Slide, Tour, or Frame tests to keep the extracted frames and diff images after the test finishes.
@@ -115,5 +251,26 @@ Some frames carry a `knownDifference` field in `golden.json`. It marks places wh
 | `frame-ads-chibi` | 216 | The legacy demo page rotates through three sample campaigns, 4 seconds each. The kit shows only the campaign that the scene data selects. |
 | `frame-play-mode` | all three frames | On the legacy page, the background and A-roll layers write their timelines before `window.__timelines` is created, so they throw an error and stay frozen. The kit creates this variable first, so both layers run as designed. |
 | `vfx-text-cursor` | 38 | The kit types the text gradually at the template's `speed_cps`, while the legacy page shows the whole sentence from the start. |
+
+### Comparing two versions of the renderer
+
+Golden frames allow an SSIM of 0.90 (0.98 for the paper and style sets) and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
+
+```sh
+node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-shell> --clip slide-a
+```
+
+`--list` prints the clips of `fixtures/visual/style-clips.json`; without `--clip` all of them run. The tool renders the old version twice as a control and the working tree once. Every frame needs an SSIM of at least 0.99 and a difference of at most 4 in Y, U and V on a 135×240 copy. The second check finds a changed color, which SSIM misses.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Same picture. |
+| 1 | A frame differs. The worst frame of both versions and a difference image are saved in `--out`. |
+| 2 | Nothing was compared: wrong arguments, or a clip could not be rendered. |
+| 3 | The two control renders differ, so the result says nothing. |
+
+`--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames. The tool starts it with `--disable-partial-raster`; without this flag two renders of the same code can differ by up to 8 in color.
+
+`--capture DIR` stores pictures of the version at `--before` as golden frames and compares nothing. The paper set was made this way. With `--style ID` the clips use that style; this option works only with `--capture`. The `swiss` set was made this way.
 
 How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

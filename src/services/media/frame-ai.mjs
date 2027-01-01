@@ -23,11 +23,12 @@ import { load } from 'cheerio';
 import { auditPage } from '../../../runtime/layout-audit.mjs';
 import { frameCaptionDefaults, frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
 import { containsForbiddenChibiAdContent, containsForbiddenChibiAdHtml } from './chibi-ad-content.mjs';
-import { describeViolations, FRAME_CAPTION_TOP, PRESENTER_ZONE } from './presenter-zone.mjs';
+import { describeViolations, PRESENTER_ZONE } from './presenter-zone.mjs';
 import { mergeFrameConfig, resolveOutroRule } from './frame-pack.mjs';
 import { auditCompareABLayout, auditSplitPanelReadability } from './frame-layout-audit.mjs';
 import { bundledBeVietnamProCss, compileTailwindUtilities } from './tour-design.mjs';
-import { selectReadmeEvidence } from '../trending-editorial.mjs';
+import { speechBand, speechTarget, speechWords } from '../content-duration.mjs';
+import { sourceWindow } from '../source-window.mjs';
 import { SPOKEN_VERSION_PROMPT_GUIDANCE } from './speech-normalize.mjs';
 
 const require = createRequire(import.meta.url);
@@ -62,6 +63,8 @@ export const hasNarrativeBridgeSuffix = (narration, bridge) => {
  * short_series, GitHub Trending editorial and ads-chibi modes.
  * When called without explicit mode/tempo overrides (legacy default), preserves
  * the exact legacy 390-word / 32-42-48 limits.
+ * `contentPoints` (durationPolicy content) is the number of points the length follows: the most the
+ * source allows while planning, the real ones while reviewing the story.
  */
 export function frameNarrativePolicy({
   contentMode = 'short',
@@ -71,8 +74,26 @@ export function frameNarrativePolicy({
   editorial = false,
   seriesCtx = null,
   adFilter = false,
+  contentPoints,
 } = {}) {
   const safeTempo = Number.isFinite(tempo) && tempo > 0 ? tempo : 1.0;
+  if (contentPoints !== undefined) {
+    return {
+      adFilter: false,
+      customized: true,
+      followsContent: true,
+      targetSeconds: speechTarget(contentPoints),
+      targetWords: speechWords(speechTarget(contentPoints), safeTempo),
+      narrationWordBudget: speechWords(speechBand(contentPoints).max, safeTempo),
+      roleLimits: {
+        hook: Math.round(Math.max(40, 34 * safeTempo)),
+        body: Math.round(Math.max(64, 54 * safeTempo)),
+        takeaway: Math.round(Math.max(68, 58 * safeTempo)),
+      },
+      suggestedMinFrames: 5,
+      suggestedMaxFrames: contentPoints + 2,
+    };
+  }
   const isAdFilter = Boolean(adFilter);
   const hasExplicitDurationMode = contentMode === 'long'
     || (contentMode === 'short_series' && Boolean(seriesCtx))
@@ -290,10 +311,10 @@ export function framePlanningStats(inputText, policy = null) {
   const bodyWordCount = body.match(/\S+/gu)?.length ?? 0;
   const nonEmptyParagraphs = body.split(/\n\s*\n/u).filter((paragraph) => paragraph.trim().length > 0).length;
   const baseMinimum = bodyWordCount <= 250 ? 3 : Math.max(4, Math.ceil(bodyWordCount / 650) + 2);
-  const suggestedMinimumFrames = policy?.suggestedMinFrames
+  const suggestedMinimumFrames = policy?.followsContent ? policy.suggestedMinFrames : policy?.suggestedMinFrames
     ? Math.max(baseMinimum, policy.suggestedMinFrames)
     : baseMinimum;
-  const preferredUpperTarget = policy?.suggestedMaxFrames
+  const preferredUpperTarget = policy?.followsContent ? policy.suggestedMaxFrames : policy?.suggestedMaxFrames
     ? Math.max(suggestedMinimumFrames + 2, policy.suggestedMaxFrames)
     : suggestedMinimumFrames + 4;
   return {
@@ -357,6 +378,12 @@ function sanitizeDesignSourceForPrompt(source, sampleData) {
   return text;
 }
 
+/** The presenter a design draws in its own pages: the library pack's, else the one of its family. */
+export function framePresenter(meta, frameLibrary) {
+  return frameLibrary?.presenter
+    ?? (meta.family === 'compare-a-b' ? 'compare' : meta.family === 'ads-chibi' ? 'ads' : null);
+}
+
 /**
  * The design template a frame-ai pack writes in: template.json, the entry page,
  * compositions/, assets/, and bundled offline CSS/fonts.
@@ -416,8 +443,7 @@ export function frameAiDesign(manifest, files, { frameLibrary } = {}) {
   }
   const usesTailwind = /cdn\.tailwindcss\.com/iu.test(fullRaw)
     || allFiles.has(entry.replace(/\.html$/u, '-utilities.css'));
-  const presenter = frameLibrary?.presenter
-    ?? (meta.family === 'compare-a-b' ? 'compare' : meta.family === 'ads-chibi' ? 'ads' : null);
+  const presenter = framePresenter(meta, frameLibrary);
 
   return {
     root,
@@ -498,17 +524,6 @@ export const FRAME_AI_CODES = Object.freeze({
   reviewBatch: 'frame_review_batch_completed',
 });
 
-const sourceText = (source, budget, { editorial = false } = {}) => {
-  if (editorial) {
-    const evidence = selectReadmeEvidence(source.text, Math.max(0, budget));
-    if (!evidence.included) throw new Error('Prompt budget leaves no source text');
-    return { included: evidence.included, omitted: evidence.omitted };
-  }
-  const text = codePoints(source.text);
-  const included = text.slice(0, Math.max(0, budget)).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
-  return { included, omitted: text.length - codePoints(included).length };
-};
 const sized = (prompt, omittedSourceChars = 0) => ({
   prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt), omittedSourceChars,
 });
@@ -521,7 +536,7 @@ function repositoryContext(source) {
     ...line('Repository', repo.displayName ?? source.sourceKey?.replace(/^github:/u, '')),
     ...line('URL', repo.url ?? source.provenance?.repoUrl), ...line('Owner', repo.owner),
     ...line('Description', repo.description), ...line('Language', repo.language),
-    ...line('Stars', repo.stars), ...line('Forks', repo.forks),
+    ...line('Stars', repo.stars), ...line(`Stars gained (${repo.starsWindow})`, repo.starsGained), ...line('Forks', repo.forks),
     '', 'The README is INPUT.TXT below.'].join('\n');
 }
 
@@ -532,13 +547,20 @@ const repoPath = (source) => {
   return match?.[1]?.replace(/\.git$/u, '') ?? source.sourceKey?.replace(/^github:/u, '');
 };
 
+/** Text of the hook headline a plan selected; null when it has none. */
+export function frameHeadline(config) {
+  const hooks = Array.isArray(config.hookVariants) ? config.hookVariants : [];
+  return (hooks.find(({ id }) => id === config.selectedHook) ?? hooks[0])?.text || null;
+}
+
 function narrativeBudgetOverrideBlock(policy) {
   if (!policy?.customized) return '';
   const { targetSeconds, targetWords, narrationWordBudget, roleLimits, suggestedMinFrames, suggestedMaxFrames } = policy;
   return '\n\n## NARRATIVE BUDGET OVERRIDE (ÁP DỤNG THAY CHO CON SỐ 390 / 32-42-48 Ở TRÊN)\n'
     + `- Mục tiêu thời lượng video: ~${targetSeconds} giây (mục tiêu lời đọc ~${targetWords} từ, ngân sách tối đa cứng: ${narrationWordBudget} từ).\n`
     + `- Giới hạn từ cứng cho từng loại frame: hook ≤ ${roleLimits.hook} từ, body ≤ ${roleLimits.body} từ, takeaway ≤ ${roleLimits.takeaway} từ.\n`
-    + (suggestedMinFrames ? `- Số frame khuyến nghị: ${suggestedMinFrames}–${suggestedMaxFrames ?? suggestedMinFrames + 4} frame để đủ chứa lời đọc mà không vượt trần từng frame.\n` : '');
+    + (suggestedMinFrames ? `- Số frame khuyến nghị: ${suggestedMinFrames}–${suggestedMaxFrames ?? suggestedMinFrames + 4} frame để đủ chứa lời đọc mà không vượt trần từng frame.\n` : '')
+    + (policy.followsContent ? '- Đây là mức cho số ý tối đa. Ít ý hơn thì ít frame và ngắn hơn, theo khối THỜI LƯỢNG THEO NỘI DUNG.\n' : '');
 }
 
 /** Phase 1: legacy plan prompt + trend/contentMode/editorial guidance and dynamic word budget. */
@@ -560,11 +582,11 @@ export function assembleFramePlanPrompt(source, template, config, {
     + narrativeBudgetOverrideBlock(policy)
     + '\n\n## TEMPLATE.JSON\n' + JSON.stringify(frameAi.design.meta, null, 2)
     + '\n\n## AVAILABLE MEDIA ASSETS\n' + JSON.stringify([], null, 2);
-  const { included, omitted } = sourceText(source, config.maxPromptChars, { editorial: Boolean(editorial) });
+  const { included, omitted, sections } = sourceWindow(source, config.maxPromptChars, { editorial: Boolean(editorial) });
   const stats = framePlanningStats(repoContext ? `${included}\n\n${repoContext}` : included, policy);
   const prompt = head + '\n\n## PLANNING STATS\n' + JSON.stringify(stats, null, 2) + '\n\n## INPUT.TXT\n' + included
     + '\n\nTARGET LANG: vi' + feedback;
-  return sized(prompt, omitted);
+  return { ...sized(prompt, omitted), window: included, sections };
 }
 
 const planJson = (text) => {
@@ -590,20 +612,25 @@ const templateRequiresPresenterSegments = (template) => {
  * with `feedback` (the legacy "PREVIOUS PLAN FAILED VALIDATION" block) and,
  * when it parsed, `candidate`: the planner may hand its last parseable plan to
  * the story review, as legacy did when its corrections ran out.
+ *
+ * `check` (durationPolicy content) holds the finished config to the content rules and returns
+ * [{ message, soft }]. Only its soft rules may be left to the story review.
  */
-export function decodeFramePlan(text, template, { source, acceptInvalid = false, policy = null } = {}) {
+export function decodeFramePlan(text, template, { source, acceptInvalid = false, policy = null, check } = {}) {
   const parsed = planJson(text);
   const { adFilter = false } = template.frameAi;
   const requirePresenterSegments = templateRequiresPresenterSegments(template);
   const errors = framePlanErrors(parsed, { adFilter, policy, requirePresenterSegments });
   const structural = structuralPlanErrors(parsed).length === 0;
-  if (errors.length && !(acceptInvalid && structural)) {
+  const issues = check && structural ? check(finishFramePlan(parsed, template, source ?? { text: '' }, { content: true })) : [];
+  errors.push(...issues.map(({ message }) => message));
+  if (errors.length && !(acceptInvalid && structural && issues.every(({ soft }) => soft))) {
     throw Object.assign(new Error(`Frame plan failed validation:\n${errors.join('\n')}`), {
       feedback: `\n\nPREVIOUS PLAN FAILED VALIDATION:\n${errors.map((error) => `- ${error}`).join('\n')}\nRewrite the entire JSON. Keep the same sourced facts and coverage, but satisfy every frame role cap, exact bridge suffix, and total word budget. Count whitespace-separated words before replying. Do not pad or invent details.\n`,
       ...(structural && { candidate: true }),
     });
   }
-  const config = finishFramePlan(parsed, template, source ?? { text: '' });
+  const config = finishFramePlan(parsed, template, source ?? { text: '' }, { content: Boolean(check) });
   if (adFilter && containsForbiddenChibiAdContent(config.frames.flatMap((frame) => [frame.brief, frame.narration]).join('\n'))) {
     throw Object.assign(new Error('Frame plan contains forbidden price, promotion, or CTA copy'), {
       feedback: '\n\nPREVIOUS PLAN FAILED VALIDATION:\n- plan contains forbidden price, promotion, or CTA copy\nRewrite the entire JSON without prices, promotions or calls to buy.\n',
@@ -613,9 +640,14 @@ export function decodeFramePlan(text, template, { source, acceptInvalid = false,
 }
 
 /** The legacy post-processing of a plan (gen-frame-config.mjs 340-428). */
-function finishFramePlan(parsed, template, source) {
+function finishFramePlan(parsed, template, source, { content = false } = {}) {
   const { manifest, frameAi } = template;
   const cfg = structuredClone(parsed);
+  if (!content) {
+    // A stray answer cannot put content points into a plan that did not ask for them.
+    delete cfg.contentPoints;
+    for (const frame of cfg.frames) delete frame.pointIds;
+  }
   cfg.template = frameAi.design.meta.id;
   cfg.templateFamily = frameAi.adFilter
     ? 'ads-chibi'
@@ -772,7 +804,7 @@ export function assembleFrameStoryPrompt(source, config, generation, {
   guidance = '',
   editorial = false,
 } = {}) {
-  const { included, omitted } = sourceText(source, generation.maxPromptChars, { editorial });
+  const { included, omitted } = sourceWindow(source, generation.maxPromptChars, { editorial });
   const maxNarrationWords = policy?.narrationWordBudget ?? FRAME_NARRATION_WORD_BUDGET;
   const roleLimits = policy?.roleLimits ?? FRAME_ROLE_WORD_LIMITS;
   const prompt = repair
@@ -1462,6 +1494,9 @@ export function validateFrameAiPlan(template, plan, location) {
 
 const COMPARE_POSE = { neutral: 'neutral', a: 'point-left', b: 'point-right' };
 
+/** Roles a plan scene can hold; the legacy `body` is left out. */
+const FRAME_ROLES = new Set(['hook', 'context', 'problem', 'mechanism', 'evidence', 'example', 'takeaway', 'cta']);
+
 /** The frame-plan/v1 plan of a reviewed legacy frame config: one scene per frame, drawn by its page. */
 export function framePlanFromConfig(config, { chibi = false, pages, comparePresenter = false } = {}) {
   const clean = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
@@ -1476,6 +1511,7 @@ export function framePlanFromConfig(config, { chibi = false, pages, comparePrese
     ...(intro?.url && { browserIntro: Object.fromEntries(Object.entries({
       url: intro.url, title: intro.title, stars: intro.stars, forks: intro.forks, durationSeconds: intro.durationSeconds,
     }).filter(([, value]) => value !== undefined)) }),
+    ...(config.contentPoints && { contentPoints: config.contentPoints }),
     scenes: config.frames.map((frame) => {
       const compareSegments = comparePresenter && chibi && Array.isArray(frame.presenterSegments) && frame.presenterSegments.length
         ? {
@@ -1487,6 +1523,9 @@ export function framePlanFromConfig(config, { chibi = false, pages, comparePrese
         : null;
       return {
         id: frame.id, narration: clean(frame.narration, title), page: frame.id,
+        ...(config.contentPoints && {
+          ...(FRAME_ROLES.has(frame.role) && { role: frame.role }), ...(frame.pointIds && { pointIds: frame.pointIds }),
+        }),
         ...(frame.captionStyle || frame.safeZoneProfile ? { captions: {
           ...(frame.captionStyle && { style: frame.captionStyle }), ...(frame.safeZoneProfile && { safeZoneProfile: frame.safeZoneProfile }),
         } } : {}),
@@ -1501,9 +1540,10 @@ export function framePlanFromConfig(config, { chibi = false, pages, comparePrese
 
 /**
  * Render inputs of a frame-ai plan: one prepared, seekable page per scene page
- * and the Frame config (branding, captions, transitions, bgm, outro).
+ * and the Frame config (branding, captions, transitions, bgm, outro). `branded` is frameBranding()
+ * of a run with a brand and replaces the branding and outro of the template.
  */
-export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null } = {}) {
+export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null, branded = null } = {}) {
   const { pages, design } = template.frameAi;
   const presentationChibi = template.presentation?.chibi !== false;
   const pack = mergeFrameConfig([renderer.frame]);
@@ -1529,16 +1569,12 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
     }
   }
   const card = renderer.repoCard;
-  const branding = card
+  const branding = branded?.branding ?? (card
     ? { enabled: true, label: style?.brandLabel ?? card.label, avatarAssetId: card.avatarAssetId }
-    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) };
-  const outro = card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
+    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) });
+  const outro = branded ? branded.outro : card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
   const bgmEnabled = Boolean(pack.audio?.bgm?.enabled && pack.audio?.bgm?.assetId && template.assets?.[pack.audio.bgm.assetId]);
   const bgm = bgmEnabled ? { ...pack.audio.bgm } : null;
-  // Packs that draw their own presenter (compare, ads) put the caption at the bottom edge, clear of its body.
-  // Everywhere else it starts below the content, unless Chibi stands in the presenter zone.
-  const captionBottom = design.presenter && presentationChibi ? 105 : undefined;
-  const captionTop = captionBottom === undefined ? FRAME_CAPTION_TOP : undefined;
   return {
     scenes: plan.scenes,
     files,
@@ -1546,8 +1582,6 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
       variant: pack.variant,
       branding,
       captions: frameCaptionDefaults(plan.captions, pack.captions),
-      ...(captionBottom !== undefined && { captionBottom }),
-      ...(captionTop !== undefined && { captionTop }),
       transition: pack.transition,
       ...(pack.palette && { palette: pack.palette }),
       ...(pack.chibiLayout && { chibiLayout: pack.chibiLayout }),
@@ -1586,5 +1620,5 @@ export async function importFramePages(input, template) {
     }
     map.set(id, html);
   }
-  return { plan: framePlanFromConfig(config), pages: map };
+  return { plan: framePlanFromConfig({ ...config, contentPoints: undefined }), pages: map };
 }

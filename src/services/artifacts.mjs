@@ -6,7 +6,9 @@ import { scriptFor } from './generation.mjs';
 import { resolveTemplate, selectPresentation } from './template.mjs';
 import { atomicWrite, json, readBounded, sha256 } from './files.mjs';
 import { attachGeneratedTour } from './media/generated-tour.mjs';
+import { styleTourCss } from './media/tour-design.mjs';
 import { withRunLock } from './lock.mjs';
+import { readPinnedStyle } from './visual-styles.mjs';
 
 const FINAL_FILES = ['plan.json', 'script.md', 'metadata.json'];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -18,7 +20,7 @@ export function canPurgeContent(run) {
     && run.attempts.every(({ state }) => state !== 'dispatch_unknown' && state !== 'dispatching');
 }
 
-export function createArtifactService(root) {
+export function createArtifactService(root, { stylesDir } = {}) {
   function runPath(id) {
     if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid run ID');
     return join(root, id);
@@ -104,7 +106,17 @@ export function createArtifactService(root) {
     return { ...template, frameAi: { ...template.frameAi, pages } };
   }
 
+  /** { source, template, visualStyle } of a run, each checked against its recorded hash. */
   async function snapshots(run) {
+    const visualStyle = await readPinnedStyle(runPath(run.id), run.generation, { stylesDir }).catch((error) => {
+      // Cleanup took the file of a cleaned run. Its content can still be read; a render asks again below.
+      if (run.state === 'cleaned' && error.code === 'visual_style_missing') return null;
+      throw error;
+    });
+    return { ...await contentSnapshots(run, visualStyle?.tokens), visualStyle };
+  }
+
+  async function contentSnapshots(run, tokens) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
     const pack = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });
@@ -116,7 +128,11 @@ export function createArtifactService(root) {
     if (template.frameAi) return { source, template: await attachFramePages(run, template, framePages ?? {}) };
     if (framePages) throw new Error('Run generated Frame pages need a frame-ai template snapshot');
     const page = run.generation.tourPage;
-    if (!page) return { source, template };
+    if (!page) {
+      // A font that cannot be read stops the run here, before the AI writes a page for it.
+      if (template.manifest.tourTheme && tokens) await styleTourCss(tokens);
+      return { source, template };
+    }
     const attempt = run.attempts.find(({ id, code, state }) =>
       id === page.attemptId && code === 'tour_page_completed' && state === 'completed');
     if (!template.manifest.tourTheme || !attempt || typeof page.html !== 'string' || sha256(page.html) !== page.sha256) {
@@ -127,6 +143,7 @@ export function createArtifactService(root) {
       template: await attachGeneratedTour(template, page.html, {
         theme: run.generation.tourTheme,
         contentMode: run.generation.contentMode ?? 'short',
+        tokens,
       }),
     };
   }

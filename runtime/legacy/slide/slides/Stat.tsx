@@ -5,17 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { SlideTheme, StatData } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  formatStatNumber,
-  popIn,
-  pulseRing,
-  slideAccent,
-} from "../theme";
+import type { StatData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, formatStatNumber, pulseRing, useTheme } from "../theme";
 
 // ────────────────────────────────────────────────────────────────────
 // Stat slide — one giant number that counts up from 0 to `value` over
@@ -29,21 +20,18 @@ import {
 
 const COUNT_DURATION_SEC = 1.2;
 
-export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
-  data,
-  theme,
-}) => {
+export const Stat: React.FC<{ data: StatData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, headingFont, bodyFont, pace, r, border, glow, accentAt, fadeUp, popIn } = useTheme();
 
   // Spring-driven counter — overshoots slightly then settles, which
   // reads punchier than linear interpolation.
   const progress = spring({
-    frame: frame - Math.round(0.3 * fps),
+    frame: frame - Math.round(0.3 * pace * fps),
     fps,
     config: { damping: 18, stiffness: 90, mass: 1 },
-    durationInFrames: Math.round(COUNT_DURATION_SEC * fps),
+    durationInFrames: Math.round(COUNT_DURATION_SEC * pace * fps),
   });
   const animated = progress * data.value;
   const formatted = formatStatNumber(animated, data.value);
@@ -67,7 +55,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 70,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -82,9 +70,9 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
             display: "inline-flex",
             alignItems: "center",
             padding: "12px 28px",
-            borderRadius: 999,
-            backgroundColor: `rgba(${accent.accentRgb}, 0.15)`,
-            border: `2px solid rgb(${accent.accentRgb})`,
+            borderRadius: r(999),
+            backgroundColor: accentAt(0.15),
+            border: `${border(2)}px solid ${COLORS.accent}`,
             color: COLORS.text,
             fontWeight: 900,
             fontSize: 32,
@@ -92,7 +80,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
             textTransform: "uppercase",
             marginBottom: 36,
             transformOrigin: "center center",
-            boxShadow: `0 0 32px rgba(${accent.accentRgb}, 0.45)`,
+            boxShadow: `0 0 32px ${glow(0.45)}`,
           }}
         >
           {data.tag}
@@ -102,6 +90,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
       <div
         style={{
           position: "relative",
+          fontFamily: headingFont,
           display: "flex",
           flexWrap: "nowrap",
           alignItems: "baseline",
@@ -110,7 +99,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
           maxWidth: "100%",
           whiteSpace: "nowrap",
           // Soft halo behind the number so it lifts off the bg.
-          filter: `drop-shadow(0 12px 50px rgba(${accent.accentRgb}, 0.55))`,
+          filter: `drop-shadow(0 12px 50px ${glow(0.55)})`,
         }}
       >
         {/* Pulse ring sitting behind the number. Continuous swell so the
@@ -121,7 +110,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
             position: "absolute",
             inset: -40,
             borderRadius: "50%",
-            border: `4px solid rgba(${accent.accentRgb}, 0.5)`,
+            border: `${border(4)}px solid ${glow(0.5)}`,
             pointerEvents: "none",
           }}
         />
@@ -144,7 +133,7 @@ export const Stat: React.FC<{ data: StatData; theme?: SlideTheme }> = ({
             fontWeight: 900,
             fontSize: numberFontSize,
             lineHeight: 1,
-            background: accent.accentGradient,
+            background: COLORS.accentGradient,
             WebkitBackgroundClip: "text",
             backgroundClip: "text",
             color: "transparent",

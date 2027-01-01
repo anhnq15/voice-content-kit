@@ -9,6 +9,7 @@
     "language": { "const": "vi" },
     "narration": { "$ref": "urn:contentkit:slide-plan:v1#/properties/narration" },
     "metadata": { "$ref": "urn:contentkit:slide-plan:v1#/properties/metadata" },
+    "contentPoints": { "$ref": "urn:contentkit:slide-plan:v1#/properties/contentPoints" },
     "camera": {
       "type": "object",
       "additionalProperties": false,
@@ -44,6 +45,8 @@
           "id": { "$ref": "#/definitions/id" },
           "narration": { "$ref": "#/definitions/text" },
           "caption": { "$ref": "#/definitions/text" },
+          "role": { "$ref": "urn:contentkit:slide-plan:v1#/properties/scenes/items/properties/role" },
+          "pointIds": { "$ref": "urn:contentkit:slide-plan:v1#/properties/scenes/items/properties/pointIds" },
           "group": { "type": "string", "minLength": 1, "maxLength": 100 },
           "motion": { "enum": ["still", "subtle", "dynamic"] },
           "emphasis": { "enum": ["stars", "focus"] },

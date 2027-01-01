@@ -3,13 +3,15 @@ import { stat } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { regularFile, resolveExecutable, runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
-import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
+import { secretEnvNames } from '../../config/index.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 import { validate } from '../../contracts/index.mjs';
 import { DEFAULT_AUDIO_RULES } from '../../../runtime/frame-timeline.mjs';
 import { probeFrameAudio } from './frame-audio.mjs';
 import { resolveChibiProfile } from './chibi-profile.mjs';
+import { brandLogo } from './brand-profile.mjs';
+import { pinnedOverlayLayout, prepareOverlayLayout } from './overlay-layout.mjs';
 import { validateContentModeOptions } from '../content-modes.mjs';
 
 export const MAX_BACKGROUND_MUSIC_BYTES = 8_000_000;
@@ -122,13 +124,9 @@ function normalizePublishMetaOverrides(raw) {
 
 export function mediaEnv(config, ai = config.ai) {
   const env = { ...config.env };
+  // `ai` can come from an older run, with names the config no longer has.
   const tokenKeys = [
-    config.ai.tokenEnv,
-    ai?.tokenEnv,
-    ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
-    ...Object.values(config.aiProfiles ?? {}).map((profile) => profile.tokenEnv),
-    config.source.firecrawl?.tokenEnv,
-    ENV_LOCK_TOKEN,
+    ...secretEnvNames(config), ai?.tokenEnv, ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
   ];
   for (const key of tokenKeys) {
     if (key) delete env[key];
@@ -136,14 +134,35 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
+/** Validate video settings. A bad `overlayLayout` has its own code and names the field. */
+export function validateVideoSettings(value, location = 'video-settings/v1') {
+  try {
+    return validate('video-settings/v1', value, location);
+  } catch (error) {
+    const fields = (error.issues ?? []).map(({ instancePath, params }) => {
+      const property = params.missingProperty ?? params.additionalProperty;
+      return `${instancePath}${property ? `/${property}` : ''}`;
+    });
+    // An unknown key such as overlayLayoutX is an error of the settings object, not of overlayLayout.
+    if (!fields.length || !fields.every((field) => /^\/overlayLayout(?:\/|$)/u.test(field))) throw error;
+    throw new CliError('overlay_layout_invalid', error.message, {
+      exitCode: 2, retryable: false, details: { field: fields[0].slice(1).replaceAll('/', '.') },
+    });
+  }
+}
+
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, pinnedOverlayLayout: pinnedOverlay, brand, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
-  const preferences = validate('video-settings/v1', videoSettings ?? {});
+  const preferences = validateVideoSettings(videoSettings ?? {});
+  // Without the field a run keeps its pinned position; `{}` goes back to the defaults.
+  const overlay = preferences.overlayLayout === undefined ? pinnedOverlayLayout(template, pinnedOverlay, { brandLogo: brandLogo(brand) })
+    : prepareOverlayLayout(template, preferences.overlayLayout, { brandLogo: brandLogo(brand) });
   const explicitContentMode = preferences.contentMode !== undefined ? preferences.contentMode : undefined;
   const contentModeConfig = validateContentModeOptions({
     contentMode: preferences.contentMode,
     targetMinutes: preferences.targetMinutes,
     maxEpisodes: preferences.maxEpisodes,
+    durationPolicy: preferences.durationPolicy,
   });
   const { width, height, fps } = preferences;
   const geometry = { ...(width && { width, height }), ...(fps && { fps }) };
@@ -250,17 +269,22 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     ...(explicitContentMode !== undefined && { explicitContentMode }),
     ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
     ...(contentModeConfig.maxEpisodes !== undefined && { maxEpisodes: contentModeConfig.maxEpisodes }),
+    ...(contentModeConfig.durationPolicy !== undefined && { durationPolicy: contentModeConfig.durationPolicy }),
     settings: {
       ...(!musicFile && pinnedMusic && { backgroundMusic: { ...pinnedMusic, volume } }),
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
       contentMode: contentModeConfig.contentMode,
       ...(explicitContentMode !== undefined && { explicitContentMode }),
       ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
+      ...(contentModeConfig.durationPolicy !== undefined && { durationPolicy: contentModeConfig.durationPolicy }),
       profile: selected,
       renderer: template.manifest.renderer.composition,
       rendererContract: rendererContractFor(template),
       outputSchema: template.manifest.outputSchema,
       ...(Object.keys(geometry).length && { geometry }),
+      ...(overlay.layout && { overlayLayout: overlay.layout }),
+      // The resolved positions and warnings `data.overlayLayout` reports; not part of any checkpoint key.
+      ...(overlay.report && { overlayReport: overlay.report }),
       ...(showSlideCaptions && { showSlideCaptions }),
       // How many browser tabs draw frames. It changes render speed only, so it is not part of any checkpoint key.
       ...(preferences.renderConcurrency !== undefined && { renderConcurrency: preferences.renderConcurrency }),

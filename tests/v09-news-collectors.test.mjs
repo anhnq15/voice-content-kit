@@ -1064,6 +1064,13 @@ test('V28-B: the CVE text filter keeps descriptions and removes attack instructi
 test('V28-B: the CVE text filter handles wrapped sentences, list items and bold headings', () => {
   const removed = [
     ['Foo 1.2 mishandles headers.\nSend a request with the Host header\nto /admin to bypass login.\nFixed in 1.3.', 'Foo 1.2 mishandles headers.\nFixed in 1.3.'],
+    ['Send a crafted\nHost header to /admin to bypass login.', ''],
+    ['Send a crafted header to\n/admin?role=1 and log in as admin.', ''],
+    ['Send a request to\n/admin with a crafted header to bypass login.', ''],
+    ['Send a header (e.g.\nX-Bypass) with a crafted value.\nFixed in 1.3.', 'Fixed in 1.3.'],
+    ['Login bypass in Foo 1.2\nSend a crafted header to /admin.', 'Login bypass in Foo 1.2'],
+    ['Foo 1.2 is affected\ncurl -X POST https://target.example\nUpgrade to 1.3.', 'Foo 1.2 is affected\nUpgrade to 1.3.'],
+    ['To trigger the bug in 1.2, 1.3 and 1.4, send a long string to port 80.', ''],
     ['- Foo 1.2 is affected. Submit a malformed form.\n- Upgrade to 1.3.', '- Foo 1.2 is affected.\n- Upgrade to 1.3.'],
     ['- curl -X POST https://target.example\n- Upgrade to 1.3.', '- Upgrade to 1.3.'],
     ['1. Open /admin\n   Then click Save\n2. Send a crafted header\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
@@ -1077,6 +1084,8 @@ test('V28-B: the CVE text filter handles wrapped sentences, list items and bold 
     assert.equal(stripped, true);
   }
   for (const input of [
+    'An attacker can\nsend a crafted Host header to /admin to bypass login.',
+    'Foo 1.2 mishandles headers. A remote attacker could\nsubmit a malformed form and gain access.\nUpgrade to 1.3.',
     'Run the vendor script with the payload list\nto disable the parser.',
     '1. Upgrade to 2.0.\n2. Use a proxy to block crafted requests.',
     'To exploit this issue, an attacker must log in, open a page and send a crafted request.',
@@ -1141,6 +1150,11 @@ test('V28-A: cve --only-new skips a used CVE and gives its place to the next one
   assert.deepEqual(data.dropped, [usedCve(NEWER_CVE, '2026-12-31T01:00:00.000Z')]);
   assert.equal(data.sourceOutcomes[0].droppedCount, 1);
   assert.equal((await readdir(snapshotsDir)).filter((name) => name.startsWith('snap-')).length, 1);
+
+  const feeds = ['first', 'second'].map((id) => ({ id, file: 'inputs/cve.json' }));
+  const shared = await collect([...ONLY_NEW_FLAGS, '--limit', '1'], feeds);
+  assert.deepEqual(shared.data.sourceOutcomes.map(({ droppedCount }) => droppedCount), [1, 1]);
+  assert.equal(shared.data.dropped.filter(({ reason }) => reason === 'already_used').length, 1);
   assert.equal(gw.getCalls(), 0);
 });
 

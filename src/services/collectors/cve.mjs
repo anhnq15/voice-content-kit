@@ -82,6 +82,8 @@ const PLAIN_HEADING_RE = new RegExp(String.raw`^\s*(?:\*\*|__)?${SECTION_KEYWORD
 const LIST_MARKER_RE = /^\s*(?:[-*+•]|\d+[.)])\s+/u;
 const NUMBERED_LINE_RE = /^\s*\d+[.)]\s+/u;
 const SENTENCE_BREAK_RE = /[.!?]\s+(?=[\p{L}\p{N}"'“”‘’«([{`])/gu;
+const MARKDOWN_HEADING_RE = /^\s*#{1,6}\s/u;
+const SENTENCE_END_RE = /[.!?:]["'”’»)\]*_`]*\s*$/u;
 const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}])(?:e\.g|i\.e|etc|vs|approx|no|v|inc|ltd|corp)\.$/iu;
 const INSTRUCTION_RE = new RegExp([
   String.raw`^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*`,
@@ -92,7 +94,8 @@ const INSTRUCTION_RE = new RegExp([
   String.raw`(?:(?:an?|the|this|that|your|any|multiple|several|crafted|malicious|specially|to|as|with)(?![\p{L}\p{N}_])`,
   String.raw`|["'“”‘’«\x60]|\.{0,2}[/\\]|~/|[a-z][a-z0-9+.-]*://|www\.))`,
 ].join(''), 'iu');
-const ATTACK_GOAL_RE = /^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*to\s+(?:exploit|reproduce|trigger)\b[^,]*,/iu;
+// The instruction follows the first comma that does not separate versions or CVE IDs.
+const ATTACK_GOAL_RE = /^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*to\s+(?:exploit|reproduce|trigger)\b[^,]*(?:,\s*(?=\d|cve-)[^,]*)*,/iu;
 const ATTACK_SIGNAL_RE = /\b(?:crafted|malicious|malformed|payloads?|exploits?|web\s?shells?|reverse\s+shells?|spoofed|forged|to\s+(?:bypass|gain|trigger|exploit|obtain|escalate|leak|dump|steal|overwrite|crash|hijack|take\s+over))\b/iu;
 const DEFENSIVE_PURPOSE_RE = /\bto\s+(?:prevent|mitigate|block|reject|disable|restrict|avoid|protect|remediate|fix|patch|limit|deny|filter)\b/iu;
 const EXPLOIT_LINE_RE = /(?:^|\s)(?:curl\s+-[a-zA-Z]|wget\s+https?:\/\/.*\|\s*(?:sh|bash)|python3?\s+-c\s+|nc\s+-e\s+|bash\s+-i\s+|\/dev\/tcp\/|msfconsole|sqlmap|(?:GET|POST|PUT|DELETE)\s+\/\S*\s+HTTP\/1\.[01]|<script\b[^>]*>alert\(|'\s*OR\s+'1'='1|;\s*DROP\s+TABLE\b)/i;
@@ -139,13 +142,29 @@ function withoutExploitSections(lines) {
   return kept;
 }
 
-/** Joins a hard-wrapped sentence, so a rule never removes only half of it. */
+/** Whether `line` continues the sentence that the line before it leaves open; `inCommand` when that sentence holds a command. */
+function continuesSentence(previous, line, inCommand) {
+  if (!previous?.trim() || !line.trim() || LIST_MARKER_RE.test(line)) return false;
+  if (MARKDOWN_HEADING_RE.test(previous) || MARKDOWN_HEADING_RE.test(line)) return false;
+  if (SENTENCE_END_RE.test(previous) && !ABBREVIATION_RE.test(previous.trimEnd())) return false;
+  const lowercase = /^\s*\p{Ll}/u.test(line);
+  // A command starts its own line, and ends with it unless a backslash or a lowercase word continues it.
+  const command = line.match(EXPLOIT_LINE_RE);
+  if (command && !line.slice(0, command.index).trim()) return false;
+  if (inCommand) return lowercase || /\\\s*$/u.test(previous);
+  // A capitalized instruction after a title without a period starts a new sentence.
+  return lowercase || !(INSTRUCTION_RE.test(line) || ATTACK_GOAL_RE.test(line));
+}
+
+/** Joins hard-wrapped sentences, so each rule sees a whole sentence. */
 function joinWrappedLines(lines) {
   const joined = [];
-  for (const line of lines) {
-    const wrapped = /^\s*\p{Ll}/u.test(line) && !INSTRUCTION_RE.test(line) && !ATTACK_GOAL_RE.test(line);
-    if (wrapped && joined.at(-1)?.trim()) joined[joined.length - 1] += `\n${line}`;
+  let inCommand = false;
+  for (const [index, line] of lines.entries()) {
+    const wrapped = continuesSentence(lines[index - 1], line, inCommand);
+    if (wrapped) joined[joined.length - 1] += `\n${line}`;
     else joined.push(line);
+    inCommand = (wrapped && inCommand) || EXPLOIT_LINE_RE.test(line);
   }
   return joined;
 }

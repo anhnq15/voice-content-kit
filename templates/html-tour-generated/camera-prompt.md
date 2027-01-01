@@ -33,11 +33,10 @@ every text field:
 
 If TARGET LANG is missing, default to **vi**.
 
-**Version số có dấu chấm (semver, vd `1.0.0`, `2.3.1`) — GIỮ NGUYÊN
-dạng số trong `narration`.** KHÔNG cắt, KHÔNG rút gọn, KHÔNG đổi sang
-chữ. Pipeline normalizer tự đọc đúng: `1.0.0` → "một chấm không chấm
-không", `2.3.1` → "hai chấm ba chấm một". Trên `caption` cũng giữ
-nguyên `1.0.0` / `v1.0.0`.
+**Version và mã kỹ thuật trong `narration` (BẮT BUỘC):**
+- Hạn chế tối đa đọc dấu gạch nối (`-`) và chuỗi mã dài vô nghĩa (`GHSA-xxxx-xxxx-xxxx`, tên file nhiều dấu gạch). Giữ nguyên văn trên tile HTML/`caption`/`tiktokDescription`, còn lời đọc gọi ngắn gọn tự nhiên (vd "bản tư vấn bảo mật trên GitHub", "CVE 2026 162744").
+- Khi chỉ có 1–2 version hoặc 1 dải ngắn, viết dạng số tự nhiên (`2.3.1`, `từ 6.0.0 đến 8.4.3`, hoặc `xx/yy/zz` để TTS đọc "chấm" / "suyệt"); KHÔNG nối hai version bằng dấu gạch ngang kiểu `6.0.0-8.4.3`.
+- Khi có từ 3 version rời rạc trở lên hoặc nhiều nhánh/mã lỗi, KHÔNG đọc liệt kê từng bản và KHÔNG lặp lại ở đoạn kết — tóm gọn dạng *"các phiên bản bị ảnh hưởng như trên màn hình, bạn nhớ đối chiếu đúng bản đang chạy"*.
 
 ## Rules
 

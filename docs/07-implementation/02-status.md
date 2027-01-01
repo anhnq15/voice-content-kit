@@ -71,11 +71,16 @@ Two more changes came with these tasks:
 - `V38-R`, the [measurement of ten real Tour pages](05-tasks/24-V38.md#measuring-real-tour-pages). It costs 20 to 60 AI calls and needs the owner's approval. Studio keeps new styles out of automatic selection for Tour until it passes.
 - A check of the logo place on a phone, under the buttons of TikTok and Reels ([`V34`](05-tasks/20-V34.md#open-point)).
 
-**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. With desktop Chrome, `V34-A` measured the caption of `html-tour-generated` at y 1700 instead of 1680, and the video hash comparison of `V35-H` failed once.
+**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. With desktop Chrome, the video hash comparison of `V35-H` failed once.
 
 The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-merge).
 
 ## Summary up to 2026-12-31
+
+As of 2027-01-01 (on `main` as `503b940`, not deployed to `anhnq-sv`):
+- Added `src/services/media/speech-normalize.mjs` (`normalizeSpeechText`, `SPEECH_NORMALIZER_VERSION`, `SPOKEN_VERSION_PROMPT_GUIDANCE`) and wired it into `buildVoice` (`src/services/media/voice.mjs`) and voice cache keys (`src/pipeline/video.mjs`) so VieNeu reads dotted versions (`2.13.0` → `2 chấm 13 chấm 0`), version ranges (`6.0.0-8.4.3` → `6 chấm 0 chấm 0 đến 8 chấm 4 chấm 3`), slash-separated numeric versions (`xx/yy/zz` → `xx suyệt yy suyệt zz`), CVE IDs (`CVE-2026-162744` → `CVE 2026, 1 6 2 7 4 4`), and hyphenated technical IDs/filenames cleanly without spoken "gạch nối"/"gạch ngang"/"dash", while preserving original `plan.scenes[].narration` for on-screen captions.
+- Updated narration prompts across `src/services/generation.mjs`, `src/services/media/frame-ai.mjs` (`buildFrameNarrativeReviewPrompt`), and all 6 template prompts (`slide-mixed-a`, `editorial-vertical`, `html-tour-generated`, `repo-tour`, `frame-ai`, `repo-frame`) to forbid reciting long version lists or raw GHSA/hyphenated filenames aloud and summarize multi-version lists on screen instead.
+- Verified locally (`tests/speech-normalize.test.mjs`, `tests/v27-voice-part-cache.test.mjs`, `tests/docs-reference.test.mjs` **10/10**; `npm run test:fast` **247 pass / 0 fail / 1 Linux-only skip**) and verified spoken output directly against VieNeu's `vieneu_utils.phonemize_text.normalize_to_chunks_v3` on `anhnq-sv` using the live 2027-01-01 CVE run (`70a54a1e-1ef5-4f53-89ab-7e7024b200f1`).
 
 As of 2026-12-31 (`c83ae32`, deployed to `anhnq-sv` in `studio-cef8b2c-c83ae32-20261231T085414`):
 - `frameNarrativePolicy` (`src/services/media/frame-ai.mjs`) now respects explicit `contentMode` (`short` 120–180s, `long`, `short_series`, `editorial`) even when `adFilter: true` (retaining the 45s default only when no explicit duration mode is set) and `generate.mjs` runs early TTS duration validation right after the `plan` phase for `adFilter` templates so out-of-range drafts repair before `frame.html`/render.

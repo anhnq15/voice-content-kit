@@ -1,6 +1,6 @@
 {
   "slide": {
-    "heading": "Những điểm đáng chú ý",
+    "heading": "Bắt đầu sử dụng",
     "items": [
       {"text": "Cài đặt bằng một lệnh", "emoji": "A"},
       {"text": "Dữ liệu lưu trên máy"},
@@ -9,7 +9,7 @@
   },
   "tour": {
     "eyebrow": "Dùng thử",
-    "heading": "Những điểm đáng chú ý",
+    "heading": "Bắt đầu sử dụng",
     "path": "~/du-an",
     "lines": [
       ["cmd", "npm install"],

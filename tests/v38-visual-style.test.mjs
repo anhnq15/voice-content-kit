@@ -272,7 +272,8 @@ test('V38-G: a changed style or picture is noticed', async () => {
   await writeFile(picture, data);
   await rm(join(dir, 'classic', previewFile('tour')));
   await writeFile(join(dir, 'swiss/previews.json'), '{');
-  const [classic, changed] = await listVisualStyles({ stylesDir: dir });
+  const styles = await listVisualStyles({ stylesDir: dir });
+  const [classic, changed] = ['classic', 'swiss'].map((id) => styles.find((style) => style.id === id));
   assert.deepEqual([typeof classic.previews.slide, classic.previews.paper, classic.previews.tour], ['string', null, null]);
   assert.deepEqual(changed.previews, { slide: null, paper: null, tour: null });
 });

@@ -1,7 +1,7 @@
 // What a source is good for: its kinds, best fit first, and the signals they come from.
 // Rules only. Nothing here calls the AI or the network.
 import { COMPARE_KEY_PREFIX } from './compare-editorial.mjs';
-import { contentSourceType, countContentUnits, countWords, splitSentences } from './content-units.mjs';
+import { contentSourceType, countContentUnits, countWords, isTrendTopic, splitSentences } from './content-units.mjs';
 import { shellCommand, stripShellPrompt, withoutShellComment } from './trending-editorial.mjs';
 
 /** Rises when a rule changes the kinds of an existing snapshot. */
@@ -162,6 +162,7 @@ function kindsOf(snapshot, title, body, signals) {
   // The source key is tested before the type, so a collector can have any name.
   if (sourceKey.startsWith(COMPARE_KEY_PREFIX)) return ['repo-compare'];
   if (sourceKey.startsWith('cve-weekly:')) return ['cve-digest'];
+  if (isTrendTopic(snapshot)) return ['news-explainer', ...(signals.numbers >= MIN_FIGURES ? ['news-data'] : [])];
   if (signals.sourceType === 'repo') {
     return ['repo-intro', ...(signals.hasInstallCommand && signals.hasRunCommand ? ['repo-howto'] : [])];
   }

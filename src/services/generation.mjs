@@ -277,7 +277,8 @@ function decodeLegacySlides(answer, template) {
     .map(({ scene, path, value }) => `${scene}: ${path} has ${value.length} item(s) more than the slide can show. Shorten the list.`);
   if (overflow.length) throw new Error(overflow.join('\n'));
   validateTemplatePlan(template, plan, 'response');
-  const issues = slideContentViolations(plan);
+  // The other slide prompts allow 4 slides for a thin source; the algorithm prompt asks for at least 6.
+  const issues = slideContentViolations(plan, template.manifest.slideStyle === 'algorithm' ? { minSlides: 6 } : {});
   if (issues.length) throw new Error(issues.join('\n'));
   return plan;
 }

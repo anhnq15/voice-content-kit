@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import {
   createApp,
+  createHistoryStore,
   loadConfig,
   normalizeCveId,
   normalizeWeeklySourceKey,
+  sanitizeDefensiveText,
   SourceSecurityError,
 } from '../src/app/index.mjs';
 import { validate } from '../src/contracts/index.mjs';
@@ -1010,4 +1012,203 @@ test('V09 extra: untagged NVD remediation URLs mark fresh CVEs ready while keepi
   assert.equal(arsItem.reader, 'rss');
   assert.equal(longArticleFetches, 0, 'long RSS snippet should not trigger redundant HTTP article fetch');
   assert.equal(gw.getCalls(), 0);
+});
+
+const KEPT_SENTENCES = [
+  'PocketBase before 0.22.1 allows account takeover through OAuth2 email linking.',
+  'POCO C++ Libraries before 1.13 mishandle UTF-8.',
+  'Exploitation requires local access.\nUpgrade to 2.1.',
+  'Exploitation: remote, no privileges.',
+  'Exploit code maturity: proof of concept.',
+  'Exploits in the wild were observed.',
+  'Exploitable by remote attackers via a crafted request.',
+  'An attacker can send a crafted Host header to /admin to bypass login.',
+  'A crafted Host header allows attackers to bypass login.',
+  'Use of a crafted payload leads to memory corruption.',
+  'Request smuggling in Foo 1.2 allows attackers to bypass access rules.',
+  'Open redirect in Foo 1.2 allows attackers to steal tokens via a crafted URL.',
+  'Upload functionality in Foo 1.2 allows attackers to gain access via a crafted file.',
+  'Type confusion in V8 allows attackers to trigger a crash.',
+  'Execute permissions are not checked, which allows attackers to escalate privileges.',
+  'Set trust_proxy to false to block crafted Host headers.',
+  'Run the vendor script to disable the payload parser.',
+  'Block crafted Host headers at the proxy.',
+  'Restrict access to /admin and upgrade to 4.2.1.',
+];
+const CRAFTED_HEADER = 'Send a crafted Host header to /admin to bypass login.';
+const REMOVED_TEXT = [
+  [CRAFTED_HEADER, ''],
+  [`Foo 1.2 mishandles headers. ${CRAFTED_HEADER} Fixed in 1.3.`, 'Foo 1.2 mishandles headers. Fixed in 1.3.'],
+  ['Send a crafted header (e.g. X-Bypass) to /admin to bypass login. Fixed in 1.3.', 'Fixed in 1.3.'],
+  ['To exploit this issue, open /admin and change the role parameter.', ''],
+  ['Then, upload a web shell to /uploads.', ''],
+  ['Inject SQL into the id parameter to dump the database.', ''],
+  ['Set the role parameter to admin to escalate privileges.', ''],
+  ['Foo 1.2 has SQL injection. GET /a?id=1 HTTP/1.1 triggers it. Upgrade to 1.3.', 'Foo 1.2 has SQL injection.'],
+  ['Steps to reproduce:\n\n1. Open /admin\n2. Send the header\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['1. Open /admin\n2. Send a crafted header to bypass login\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['## PoC for CVE-2026-1\nopen the page\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+  ['PoC: open /admin twice', ''],
+  ['Proof of Concept - open /admin twice', ''],
+];
+
+test('V28-B: the CVE text filter keeps descriptions and removes attack instructions', () => {
+  for (const [index, input] of KEPT_SENTENCES.entries()) {
+    assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false }, `K${index + 1}`);
+  }
+  for (const [index, [input, text]] of REMOVED_TEXT.entries()) {
+    assert.deepEqual(sanitizeDefensiveText(input), { text, stripped: true }, `R${index + 1}`);
+  }
+});
+
+test('V28-B: the CVE text filter handles wrapped sentences, list items and bold headings', () => {
+  const removed = [
+    ['Foo 1.2 mishandles headers.\nSend a request with the Host header\nto /admin to bypass login.\nFixed in 1.3.', 'Foo 1.2 mishandles headers.\nFixed in 1.3.'],
+    ['Send a crafted\nHost header to /admin to bypass login.', ''],
+    ['Send a crafted header to\n/admin?role=1 and log in as admin.', ''],
+    ['Send a request to\n/admin with a crafted header to bypass login.', ''],
+    ['Send a header (e.g.\nX-Bypass) with a crafted value.\nFixed in 1.3.', 'Fixed in 1.3.'],
+    ['Login bypass in Foo 1.2\nSend a crafted header to /admin.', 'Login bypass in Foo 1.2'],
+    ['Foo 1.2 is affected\ncurl -X POST https://target.example\nUpgrade to 1.3.', 'Foo 1.2 is affected\nUpgrade to 1.3.'],
+    ['To trigger the bug in 1.2, 1.3 and 1.4, send a long string to port 80.', ''],
+    ['- Foo 1.2 is affected. Submit a malformed form.\n- Upgrade to 1.3.', '- Foo 1.2 is affected.\n- Upgrade to 1.3.'],
+    ['- curl -X POST https://target.example\n- Upgrade to 1.3.', '- Upgrade to 1.3.'],
+    ['1. Open /admin\n   Then click Save\n2. Send a crafted header\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['**PoC:** open /admin\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['## Exploitation\nopen /admin\n\nUpgrade to 2.0.', 'Upgrade to 2.0.'],
+    ['Foo is affected.\n\n```sh\nrun-me\n```\n\nUpgrade to 2.0.', 'Foo is affected.\n\nUpgrade to 2.0.'],
+  ];
+  for (const [input, expected] of removed) {
+    const { text, stripped } = sanitizeDefensiveText(input);
+    assert.equal(text.replace(/\n\s*\n/gu, '\n\n'), expected);
+    assert.equal(stripped, true);
+  }
+  for (const input of [
+    'An attacker can\nsend a crafted Host header to /admin to bypass login.',
+    'Foo 1.2 mishandles headers. A remote attacker could\nsubmit a malformed form and gain access.\nUpgrade to 1.3.',
+    'Run the vendor script with the payload list\nto disable the parser.',
+    '1. Upgrade to 2.0.\n2. Use a proxy to block crafted requests.',
+    'To exploit this issue, an attacker must log in, open a page and send a crafted request.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
+});
+
+test('V28-B: Craft CMS and Navigate CMS are product names, not attack verbs', () => {
+  for (const input of [
+    'Craft CMS 4.4 allows attackers to gain access via a crafted file.',
+    'Navigate CMS 2.9 allows attackers to bypass login via a crafted cookie.',
+    'craft cms before 4.4 mishandles a malicious template.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
+  for (const input of [
+    'Craft a request with a malicious header to bypass login.',
+    'Navigate to /admin with a crafted cookie.',
+    'Craft CMSX payloads to bypass login.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: '', stripped: true });
+});
+
+const NEWER_CVE = 'CVE-2026-10001';
+const OLDER_CVE = 'CVE-2026-10002';
+const ONLY_NEW_FLAGS = ['--only-new', '--template', 'slide-mixed-a', '--workflow-scope', 'studio-source-only', '--dedup-policy', 'source_only'];
+
+/** Two ready CVEs in a local feed file; `reserved` CVEs already have a video in the history. */
+async function cveHistoryProject(t, reserved) {
+  const gw = await createMockGateway(t, async ({ res }) => res.end('{}'));
+  const proj = await createTempProject(t, { baseUrl: gw.baseUrl });
+  const advisory = (cveId, publishedAt) => ({
+    cveId, title: `${cveId}: Example flaw`, publishedAt,
+    summary: 'Example Gateway before 2.0 mishandles session tokens.',
+    advisoryUrl: `https://nvd.nist.gov/vuln/detail/${cveId}`, remediationUrl: `https://vendor.example.test/patches/${cveId}`,
+  });
+  await writeFile(join(proj.root, 'inputs', 'cve.json'), JSON.stringify({
+    advisories: [advisory(OLDER_CVE, '2026-12-31T00:00:00Z'), advisory(NEWER_CVE, '2026-12-31T01:00:00Z')],
+  }));
+  const history = createHistoryStore(proj.config);
+  for (const [index, sourceKey] of reserved.entries()) {
+    history.reserve({
+      runId: `11111111-1111-4111-8111-11111111111${index}`, sourceKey, templateId: 'editorial-vertical', language: 'vi',
+      workflowScope: 'studio-source-only', dedupPolicy: 'source_only',
+    });
+  }
+  const collect = async (flags, feeds = [{ id: 'advisories', file: 'inputs/cve.json' }]) => {
+    const result = await runCli([
+      'collect', '--config', proj.configPath, '--json', '--collector', 'cve', '--now', '2026-12-31T12:00:00Z',
+      '--feeds', JSON.stringify(feeds), ...flags,
+    ], { cwd: proj.root, env: proj.env });
+    return { code: result.code, ...assertValidV1Envelope(result.stdout, result.code) };
+  };
+  return { ...proj, gw, collect };
+}
+
+const usedCve = (cveId, publishedAt) => ({
+  reason: 'already_used', cveId, title: `${cveId}: Example flaw`, url: `https://nvd.nist.gov/vuln/detail/${cveId}`, publishedAt,
+});
+
+test('V28-A: cve --only-new skips a used CVE and gives its place to the next one', async (t) => {
+  const { gw, collect, snapshotsDir } = await cveHistoryProject(t, [NEWER_CVE]);
+  const { ok, data } = await collect([...ONLY_NEW_FLAGS, '--limit', '1']);
+  assert.equal(ok, true);
+  assert.deepEqual(data.items.map(({ sourceKey, state }) => ({ sourceKey, state })), [{ sourceKey: OLDER_CVE, state: 'ready' }]);
+  assert.deepEqual(data.dropped, [usedCve(NEWER_CVE, '2026-12-31T01:00:00.000Z')]);
+  assert.equal(data.sourceOutcomes[0].droppedCount, 1);
+  assert.equal((await readdir(snapshotsDir)).filter((name) => name.startsWith('snap-')).length, 1);
+
+  const feeds = ['first', 'second'].map((id) => ({ id, file: 'inputs/cve.json' }));
+  const shared = await collect([...ONLY_NEW_FLAGS, '--limit', '1'], feeds);
+  assert.deepEqual(shared.data.sourceOutcomes.map(({ droppedCount }) => droppedCount), [1, 1]);
+  assert.equal(shared.data.dropped.filter(({ reason }) => reason === 'already_used').length, 1);
+  assert.equal(gw.getCalls(), 0);
+});
+
+test('V28-D: cve --only-new succeeds with no items when every CVE is used', async (t) => {
+  const { collect } = await cveHistoryProject(t, [NEWER_CVE, OLDER_CVE]);
+  const { ok, code, data } = await collect([...ONLY_NEW_FLAGS, '--limit', '1']);
+  assert.equal(ok, true);
+  assert.equal(code, 0);
+  assert.deepEqual(data.items, []);
+  assert.deepEqual(data.dropped, [usedCve(NEWER_CVE, '2026-12-31T01:00:00.000Z'), usedCve(OLDER_CVE, '2026-12-31T00:00:00.000Z')]);
+});
+
+test('V28-E: cve --only-new without --template is rejected before any feed is fetched', async (t) => {
+  const { collect, config } = await cveHistoryProject(t, []);
+  const { ok, code, error } = await collect(['--only-new']);
+  assert.equal(ok, false);
+  assert.equal(code, 2);
+  assert.equal(error.code, 'invalid_arguments');
+  assert.equal(error.message, '--only-new requires --template for the tech24, weekly and cve collectors');
+
+  const fixture = await createLocalFixtureServer(t, {});
+  const app = createApp(config, { source: { lookupFn: publicLookup, request: fixture.request } });
+  await assert.rejects(app.collect({
+    kind: 'collector', collector: 'cve', onlyNew: true, feeds: [{ id: 'remote', url: 'https://nvd.example.test/cves.json' }],
+  }), (failure) => failure.code === 'invalid_arguments' && /--template/.test(failure.message));
+  assert.equal(fixture.hits.length, 0);
+});
+
+test('V28-F: cve without --only-new does not read the history', async (t) => {
+  const { collect } = await cveHistoryProject(t, [NEWER_CVE]);
+  const { data } = await collect([]);
+  assert.deepEqual(data.items.map(({ sourceKey, state }) => [sourceKey, state]), [[NEWER_CVE, 'ready'], [OLDER_CVE, 'ready']]);
+  assert.equal(data.dropped.some(({ reason }) => reason === 'already_used'), false);
+});
+
+test('V28-G: a PocketBase description survives, and an instruction-only description needs review', async (t) => {
+  const { root, config } = await createTempProject(t);
+  const record = (id, value) => ({ cve: {
+    id, published: '2026-12-31T01:00:00.000', descriptions: [{ lang: 'en', value }],
+    references: [{ url: `https://vendor.example.test/patches/${id}`, tags: ['Patch'] }],
+  } });
+  await writeFile(join(root, 'inputs', 'nvd.json'), JSON.stringify({
+    vulnerabilities: [record('CVE-2026-20001', KEPT_SENTENCES[0]), record('CVE-2026-20002', CRAFTED_HEADER)],
+  }));
+  const app = createApp(config);
+  const { items } = await app.collect({
+    kind: 'collector', collector: 'cve', referenceTimeUtc: '2026-12-31T12:00:00.000Z', feeds: [{ id: 'nvd', file: 'inputs/nvd.json' }],
+  });
+  const byKey = (key) => items.find(({ sourceKey }) => sourceKey === key);
+  const described = byKey('CVE-2026-20001');
+  assert.equal(described.state, 'ready');
+  assert.ok((await app.getSnapshot(described.snapshotId)).text.includes(KEPT_SENTENCES[0]));
+  const filtered = byKey('CVE-2026-20002');
+  assert.equal(filtered.state, 'needs_review');
+  assert.ok(filtered.provenance.missingFields.includes('impactSummary'));
+  assert.doesNotMatch(JSON.stringify(await app.getSnapshot(filtered.snapshotId)), /crafted Host header/i);
 });

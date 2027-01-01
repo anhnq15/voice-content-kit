@@ -208,7 +208,7 @@ export async function usedSourceCheck(input, { config, isReserved }) {
   if (!input.onlyNew) return () => false;
   // History is kept per template, so without one nothing would be skipped.
   if (!input.template) {
-    throw new CliError('invalid_arguments', '--only-new requires --template for the tech24 and weekly collectors', {
+    throw new CliError('invalid_arguments', '--only-new requires --template for the tech24, weekly and cve collectors', {
       exitCode: 2,
       retryable: false,
     });

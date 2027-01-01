@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
+import { TrendingRevision, trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
 import { spawn } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -1056,4 +1056,26 @@ test('V08 extra: SSRF blocking, CLI validation, description fallback, and repo k
   assert.equal(descRes.items[0].provenance.fallbackReason, 'http_404');
   assert.equal(descRes.items[0].provenance.readmeUrl, null);
   assert.equal(descRes.items[0].sourceHash, sha256(normalizeSourceText(longDescription)));
+});
+
+test('V28-I the Trending scene range fits the template in the prompt and in the validator', async () => {
+  const slide = await resolveTemplate(join(builtInTemplates, 'slide-mixed-a'));
+  const frame = await resolveTemplate(join(builtInTemplates, 'frame-library', 'frame-swiss-grid'));
+  const source = {
+    sourceKey: 'github:org/sample', provenance: { repo: { displayName: 'org/sample' } },
+    text: '# Demo\nDemo checks a repository and writes a report.',
+  };
+  assert.match(trendingPrompt(1, '', source.text, slide), /gồm 7–12 cảnh/u);
+  assert.match(trendingPrompt(1, '', source.text, frame), /gồm 7–14 cảnh/u);
+  assert.match(trendingPrompt(1, '', source.text), /gồm 7–14 cảnh/u);
+
+  const plan = (count) => ({ scenes: Array.from({ length: count }, (_, index) => ({
+    layout: index === 0 ? { kind: 'repo', repository: 'org/sample' } : { kind: index === 1 ? 'workflow' : 'title' },
+    data: {}, narration: `Một ví dụ ở cảnh ${index}.`,
+  })) });
+  const validate = (count, template) => validateTrendingPlan(plan(count), source, 1, true, template);
+  assert.throws(() => validate(13, slide), (error) => error instanceof TrendingRevision && /13 cảnh.*7–12 cảnh/u.test(error.message));
+  assert.ok(validate(12, slide) > 0);
+  assert.ok(validate(13, frame) > 0);
+  assert.throws(() => validate(15, frame), /7–14 cảnh/u);
 });

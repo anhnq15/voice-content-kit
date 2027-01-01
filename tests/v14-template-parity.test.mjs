@@ -727,8 +727,8 @@ test('a legacy slide answer is mapped to the kit plan and checked against the pr
 
   const consecutive = legacyAnswer(['title', 'bullets', 'bullets', 'bullets', 'code', 'comparison']);
   assert.throws(() => decodePlan(JSON.stringify(consecutive), template), /Cảnh 2, 3, 4 cùng loại bullets\. Luật: không dùng 3 slide liên tiếp cùng loại\./u);
-  assert.throws(() => decodePlan(JSON.stringify(legacyAnswer(['title', 'bullets', 'code', 'comparison'])), template),
-    /4 slide\. Luật: từ 6 đến 12 slide\./u);
+  assert.throws(() => decodePlan(JSON.stringify(legacyAnswer(['title', 'bullets', 'code'])), template),
+    /3 slide\. Luật: từ 4 đến 12 slide\./u);
   const long = legacyAnswer(['title', 'bullets', 'workflow', 'code', 'stat', 'comparison'], (slides) => {
     slides[1].data.heading = 'Một hai ba bốn năm sáu bảy tám chín mười';
     slides[1].data.items.push(...['Ba', 'Bốn', 'Năm', 'Sáu'].map((text) => ({ text, status: 'none' })));

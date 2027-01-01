@@ -20,14 +20,14 @@
 // their hashes recorded in golden.json.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { capturePage, launchBrowser } from '../tests/support/page-capture.mjs';
-import { extractFrames } from '../tests/support/visual.mjs';
+import { compressPng, extractFrames } from '../tests/support/visual.mjs';
 
 export const LEGACY_SHA = '87f26b2';
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -126,13 +126,6 @@ async function stage(renderer, name, fixture, work) {
     '-t', String(manifest.totalMs / 1000), join(dir, 'audio.frame.wav')]);
   const out = `out/${name}-vi-frame.mp4`;
   return { command: ['node', 'render-frame.mjs', contentPath], out };
-}
-
-/** Losslessly squeeze a PNG with the strongest zlib setting ffmpeg offers. */
-async function compressPng(file) {
-  const tmp = `${file}.tmp.png`;
-  await run('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-pred', 'mixed', '-compression_level', '100', '-frames:v', '1', tmp]);
-  await rename(tmp, file);
 }
 
 export async function captureGolden({ renderer, name, legacy, work: workArg, keep = false }) {

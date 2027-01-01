@@ -355,6 +355,7 @@ test('V34: brand.json is strict and every problem is listed at once', async (t) 
   }
   assert.deepEqual(reasons(await check({ label: 1, logo: 'logo.webp', outro: 'outro.mp4' }, { 'outro.mp4': clip('twelve.mp4') })),
     ['profile:manifest', 'logo:missing', 'outro:duration']);
+  assert.deepEqual(reasons(await check({ label: 'a'.repeat(17_000) })), ['profile:too_large']);
   assert.deepEqual(reasons(await p.cli('brand', 'check', '--profile', 'nowhere')), ['profile:missing']);
   for (const manifest of [{ label: '' }, { hashtags: [] }, { logo: null }, { outro: null }, { background: null }]) {
     assert.equal((await check(manifest)).code, 0, JSON.stringify(manifest));
@@ -458,6 +459,7 @@ test('V34: resolveBranding puts the run over the template, and a plan can switch
   assert.equal(of({ background: file }).background.assetId, 'brand:background');
   const mixed = await resolveTemplate(join(templatesDir, 'slide-mixed-a'));
   assert.equal(of({ background: file }, { template: mixed }).background, null, 'Mixed A has no background picture');
+  assert.deepEqual([of({ background: file }).warnings, of({ background: file }, { template: mixed }).warnings], [[], ['brand_not_applied']]);
   const ai = await resolveTemplate(join(templatesDir, 'frame-ai'));
   assert.equal(of({ outro: file }, { template: ai, plan: { outro: { enabled: false } } }).outro.source, 'none');
   assert.equal(of({ outro: file }, { template: ai }).outro.assetId, 'brand:outro');
@@ -503,6 +505,14 @@ test('V34-U: the flags are part of the request', { timeout: 600_000 }, async (t)
     assert.equal(again.output.data.runId, first.output.data.runId);
     assert.equal(p.state.prompts.length, calls);
   }
+  const draft = await p.cli('generate', '--template', 'slide-mixed-a', '--text', 'Nội dung nháp khác.', '--brand-profile', one);
+  const later = (...flags) => p.cli('render', '--run-id', draft.output.data.runId, '--request-id', 'v34-u-later', ...flags);
+  const made = await later('--brand-profile', one);
+  assert.equal(made.code, 0, JSON.stringify(made.output));
+  for (const flags of [[], ['--brand-profile', two], ['--brand-profile', one, '--outro', 'none']]) {
+    assert.equal((await later(...flags)).output.error.code, 'conflict', `render --run-id ${flags.join(' ')}`);
+  }
+  assert.equal((await later('--brand-profile', one)).code, 0);
   // `none` is a word, ./none is a file.
   await cp(clip('blue.mp4'), join(p.root, 'none'));
   const file = await p.cli('generate', '--template', 'slide-mixed-a', '--text', 'Tệp tên none.', '--outro', './none');
@@ -669,12 +679,43 @@ test('V34-A: every kind of template shows the logo, the label and the end video'
   });
 });
 
+test('V34-A: the label can be seen on Tour and on a Frame page without a layout', { timeout: 1_200_000 }, async (t) => {
+  const p = await project(t, { answer: tourAnswer({ points: 6, words: 150, seconds: 9 }) });
+  const shown = await p.profile('shown', { label: '@kenhthu', outro: null });
+  const empty = await p.profile('empty', { label: '', outro: null });
+  const tour = await p.plan('tour.json', timed(await json(join(templatesDir, 'html-tour-chibi/examples/plan.json')), 2));
+  const logo = await json(join(templatesDir, 'frame-library/frame-logo-outro/plan.json'));
+  assert.ok(logo.scenes.every(({ layout }) => !layout));
+  const frame = await p.plan('logo.json', timed(logo, 2));
+  for (const [template, ...args] of [['html-tour-chibi', 'render', '--plan', tour], ['html-tour-generated', 'run', '--text', 'Nội dung tour.', '--rerender'],
+    ['frame-logo-outro', 'render', '--plan', frame]]) {
+    const [withLabel, without] = [await p.video(...args, '--template', template, '--brand-profile', shown),
+      await p.video(...args, '--template', template, '--brand-profile', empty)];
+    const [a, b] = [await frameAt(withLabel.file, 45), await frameAt(without.file, 45)];
+    let changed = 0;
+    for (let y = 0; y < 1920; y += 1) {
+      for (let x = 0; x < 1080; x += 1) {
+        const [one, two] = [a.at(x, y), b.at(x, y)];
+        if (Math.abs(one[0] - two[0]) + Math.abs(one[1] - two[1]) + Math.abs(one[2] - two[2]) > 75) changed += 1;
+      }
+    }
+    // Nine letters of 28 px cover more than a thousand pixels; 18% of white on a light page changes each by about 45 levels.
+    assert.ok(changed > 500 && changed < 20_000, `${template}: ${changed} changed pixels`);
+  }
+});
+
 test('V34-D: --outro and the outro field choose between a file, the template and nothing', { timeout: 1_200_000 }, async (t) => {
   const p = await project(t);
   const plans = { 'repo-card': await p.plan('card.json', cardPlan()), 'slide-mixed-a': await p.plan('mixed.json', slidePlan()) };
   const off = await p.profile('off', { outro: null });
   const label = await p.profile('label', { label: '@kenhthu' });
-  const shown = async (template, ...flags) => (await p.video('render', '--plan', plans[template], '--template', template, ...flags)).data.brand;
+  const shown = async (template, ...flags) => {
+    const { data: { brand }, run: { video: { media: made } }, file: output } = await p.video('render', '--plan', plans[template], '--template', template, ...flags);
+    const frames = { none: 0, template: 79, file: 30 }[brand.outro.source];
+    assert.deepEqual([made.outroFrames, made.outroApplied], [frames, frames > 0], `${template} ${flags.join(' ')}`);
+    assert.equal(Number((await streams(output)).video.nb_frames), made.bodyFrames === undefined ? made.frames : made.bodyFrames + frames);
+    return brand;
+  };
   const nothing = { source: 'none' };
   const own = { source: 'template', seconds: 2.633, hasAudio: true };
   const file = { source: 'file', seconds: 1, hasAudio: true };
@@ -728,7 +769,7 @@ test('V34-F: a template that takes nothing renders the same video and says so', 
     const plain = await p.video('render', '--plan', plan, '--template', template);
     const branded = await p.video('render', '--plan', plan, '--template', template, ...profile);
     const { brand } = branded.data;
-    assert.deepEqual([brand.logo, brand.outro, brand.warnings], [null, { source: 'none' }, ['brand_not_applied']], template);
+    assert.deepEqual([brand.label, brand.logo, brand.outro, brand.warnings], ['@kenhthu', null, { source: 'none' }, ['brand_not_applied']], template);
     assert.equal(branded.run.video.media.frames, plain.run.video.media.frames, template);
     const { stderr } = await exec('ffmpeg', ['-nostdin', '-i', plain.file, '-i', branded.file, '-lavfi', 'ssim', '-f', 'null', '-'], { maxBuffer: 4 * 1024 * 1024 });
     assert.ok(Number(/All:([0-9.]+)/u.exec(stderr)[1]) > 0.999, template);

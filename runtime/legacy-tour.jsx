@@ -114,9 +114,10 @@ function Tour({ scenes, camera, timing, cues, assets, branding, topics, repoLabe
               <TopicChipRail hashtags={topics} totalFrames={segmentsTotalFrames} />
             </Sequence>
           ) : null}
+          {/* The z-index isolates the blend mode of Watermark. A branded run repeats it here, so the label shows on light pages. */}
           {branding?.label ? scenes.map((scene, index) => windows[index].durationInFrames > 0 ? (
             <Sequence key={`watermark-${scene.id}`} from={windows[index].fromFrame}
-              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 11 }}>
+              durationInFrames={windows[index].durationInFrames} style={{ zIndex: 11, ...(branding.branded && { mixBlendMode: 'difference' }) }}>
               <Watermark seed={scene.id} text={branding.label} />
             </Sequence>
           ) : null) : null}

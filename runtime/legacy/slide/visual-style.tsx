@@ -17,7 +17,7 @@ const styleOf = (tokens: any) => ({
 
 export type VisualStyle = ReturnType<typeof styleOf>;
 
-// Without a provider (Tour, Frame) and without `styleTokens` everything draws `classic`.
+// Without a provider (Frame, html-tour-chibi) and without `styleTokens` everything draws `classic`.
 const CLASSIC: VisualStyle = styleOf(expandVisualStyle(classic));
 const VisualStyleContext = createContext<VisualStyle>(CLASSIC);
 

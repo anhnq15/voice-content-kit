@@ -18,7 +18,7 @@ import { findBrowser } from '../src/services/media/settings.mjs';
 import { FONT_CATALOG } from '../src/services/style-fonts.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
 import { builtInStyles, loadVisualStyle, styleProblems } from '../src/services/visual-styles.mjs';
-import { cameraAnswer, slideAnswer, tourPage } from './support/content-plans.mjs';
+import { slideAnswer } from './support/content-plans.mjs';
 
 const exec = promisify(execFile);
 const kit = fileURLToPath(new URL('../', import.meta.url));
@@ -429,20 +429,14 @@ test('V35-H: explicit classic equals no setting', { timeout: 600_000 }, async (t
 
 test('V35-I: a template without a style surface accepts the setting and ignores it', { timeout: 1_800_000 }, async (t) => {
   const p = await project(t, { sizes: null });
-  const isPage = (prompt) => /Page phase|TARGET THEME/u.test(prompt);
-  p.state.answer = (prompt) => (isPage(prompt) ? tourPage(8) : cameraAnswer({ points: 6, words: 150, seconds: 3.2 }));
-  const source = { source: { kind: 'text', value: 'Nội dung tour.' }, language: 'vi' };
   const plans = {
     'slide-mixed-a': slidePlan(bullets),
     'ads-vertical': await json(join(templatesDir, 'ads-vertical/examples/plan.json')),
     'frame-swiss-grid': framePlan,
-    'html-tour-generated': null,
   };
   for (const [template, plan] of Object.entries(plans)) {
-    const make = async (options) => (plan ? p.render(plan, template, options)
-      : p.made(await p.app.run({ ...source, ...await p.pack(template) }, { ...options, rerender: true })));
-    const plain = await make({});
-    const sent = await make(styled('test-light'));
+    const plain = await p.render(plan, template);
+    const sent = await p.render(plan, template, styled('test-light'));
     assert.equal(sent.data.state, 'rendered', template);
     assert.deepEqual([sent.data.styleId, sent.data.styleApplied, sent.data.styleReason], ['test-light', false, 'template_unsupported'], template);
     assert.equal(sent.run.generation.styleIgnored, 'test-light');
@@ -601,9 +595,10 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   }] });
   const surfaces = templates.output.data.templates.map(({ id, styleSurface }) => [id, styleSurface]);
   assert.deepEqual(surfaces.filter(([, surface]) => surface), [
-    ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['repo-card', 'slide'], ['slide-algorithm', 'slide'],
+    ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['html-tour-generated', 'tour'], ['repo-card', 'slide'],
+    ['repo-tour', 'tour'], ['slide-algorithm', 'slide'],
   ]);
-  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 37);
+  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 35);
 
   await t.test('V35-Q: the Studio fixtures match', async (sub) => {
     const [list, run] = await Promise.all(['styles-list.json', 'run.styled.json']

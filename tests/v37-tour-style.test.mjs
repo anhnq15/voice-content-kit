@@ -385,13 +385,14 @@ test('V37-D: an answer with fixed colors is cleaned in a style and kept in class
 });
 
 test('V37-H: a page that fails the audit gets one repair and is cleaned too', { timeout: 300_000 }, async (t) => {
-  const wide = tourPage(2).replace('<p class="text-5xl">Nội dung 2.</p>', '<p class="text-5xl text-white whitespace-nowrap">' + 'Một dòng quá dài '.repeat(8) + '</p>');
+  const wide = tourPage(2).replace('<p class="text-5xl">Nội dung 2.</p>', '<p class="text-5xl text-white whitespace-nowrap self-start">' + 'Một dòng quá dài '.repeat(8) + '</p>');
   const p = await project(t, { page: (round) => (round === 1 ? wide : tourPage(2).replaceAll('class="text-5xl"', 'class="text-5xl text-gray-300"')) });
   const run = await p.generate(styled('test-light'));
   assert.equal(run.state, 'completed');
   const prompts = p.pagePrompts();
   assert.equal(prompts.length, 2);
-  assert.match(prompts[1].split('[CORRECTION')[1], /tile-2/u);
+  assert.match(prompts[1].split('[CORRECTION')[1], /outside-viewport \("Một dòng quá dài/u);
+  assert.ok(run.generation.tourPageFeedback.violations.every(({ tile }) => tile === 'tile-2'));
   assert.deepEqual(tourColorLiterals(run.generation.tourPage.html), []);
   assert.deepEqual(run.generation.tourColorFixes, { classes: 2, inline: 0, css: 0, attributes: 0 });
 });
@@ -506,5 +507,17 @@ test('V37-K: a Tour without the markers accepts a style and ignores it', { timeo
     assert.deepEqual([data.state, data.styleId, data.styleApplied, data.styleReason], ['rendered', 'test-light', false, 'template_unsupported'], template);
     assert.equal('tourColorFixes' in sent.generation, false);
     assert.equal(sent.video.checkpoints.render.key, plain.video.checkpoints.render.key, template);
+  }
+});
+
+test('V37-F: only the fixed colors are left in the Tour overlays', async () => {
+  const fixed = {
+    'CameraStage.tsx': ['#000000', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.10)', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.60)', 'rgba(0, 0, 0, 0.75)',
+      'rgba(255, 165, 0, 0.18)', 'rgba(255, 255, 255, 0.10)'],
+    'CursorOverlay.tsx': ['#0F172A', '#FFFFFF'], 'AnnotationInk.tsx': [], 'RepoLabelOverlay.tsx': [],
+  };
+  for (const [file, expected] of Object.entries(fixed)) {
+    const source = (await readFile(join(kit, 'runtime/legacy/HtmlTour', file), 'utf8')).replace(/\/\*[\s\S]*?\*\//gu, '').replace(/(^|[^:])\/\/.*$/gmu, '$1');
+    assert.deepEqual((source.match(/#[0-9a-f]{3,8}\b|rgba?\([\d., ]*\)/giu) ?? []).sort(), expected, file);
   }
 });

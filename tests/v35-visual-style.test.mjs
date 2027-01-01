@@ -52,6 +52,7 @@ test('V35-C: classic holds the values of the components before there were styles
         popover: 'rgba(15, 23, 42, 0.92)',
       },
       confetti: ['#F59E0B', '#EF4444', '#10B981', '#0EA5E9', '#A855F7', '#FBBF24', '#FFFFFF'],
+      tour: { focus: ['#22d3ee', '#60a5fa', '#a78bfa'], star: '#ffd166', pulse: '#ffc850', vignette: 0.55, shutter: '#000000' },
     },
   });
   assert.deepEqual(expandVisualStyle(tokens), tokens, 'expanding twice changes nothing');
@@ -62,7 +63,11 @@ test('V35-C: a style without overrides fills every key from its core', async () 
   const classic = expandVisualStyle(await styleFile('classic', builtInStyles));
   const keys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, keys(item)])) : true);
-  assert.deepEqual(keys(tokens), { ...keys(classic), overrides: { ...keys(classic).overrides, presenter: true } });
+  // `classic` leaves the page of a Tour to ds.css.
+  const tourPage = keys({ page: 1, ink: 1, dim: 1, accentText: 1, accent2Text: 1, panel: 1, panelEdge: 1, tile: 1, tileEdge: 1 });
+  assert.deepEqual(keys(tokens), { ...keys(classic), overrides: {
+    ...keys(classic).overrides, presenter: true, tour: { ...keys(classic).overrides.tour, ...tourPage },
+  } });
   const { colors, overrides } = tokens;
   assert.equal(colors.accentEnd, colors.accent);
   assert.equal(colors.line, 'rgba(27, 31, 36, 0.14)');

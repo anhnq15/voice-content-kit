@@ -71,7 +71,7 @@ Two more changes came with these tasks:
 - `V38-R`, the [measurement of ten real Tour pages](05-tasks/24-V38.md#measuring-real-tour-pages). It costs 20 to 60 AI calls and needs the owner's approval. Studio keeps new styles out of automatic selection for Tour until it passes.
 - A check of the logo place on a phone, under the buttons of TikTok and Reels ([`V34`](05-tasks/20-V34.md#open-point)).
 
-**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. With desktop Chrome, the video hash comparison of `V35-H` failed once.
+**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. 
 
 The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-merge).
 

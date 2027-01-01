@@ -28,6 +28,7 @@ import { mergeFrameConfig, resolveOutroRule } from './frame-pack.mjs';
 import { auditCompareABLayout, auditSplitPanelReadability } from './frame-layout-audit.mjs';
 import { bundledBeVietnamProCss, compileTailwindUtilities } from './tour-design.mjs';
 import { selectReadmeEvidence } from '../trending-editorial.mjs';
+import { SPOKEN_VERSION_PROMPT_GUIDANCE } from './speech-normalize.mjs';
 
 const require = createRequire(import.meta.url);
 const gsapSource = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
@@ -712,6 +713,7 @@ neutral for setup, bridges and verdicts. Use a or b only for side-specific
 claims. Preserve frame ids and ordering.
 Count whitespace-separated words before replying. Treat the targets below as
 per-frame writing limits; keep enough sourced detail for the video.
+${SPOKEN_VERSION_PROMPT_GUIDANCE}
 ${guidance ? `\n## EDITORIAL & MODE GUIDANCE\n${guidance}\n` : ''}
 ## CURRENT WORD COUNTS AND TARGETS
 ${narrationTargets(config, maxNarrationWords, roleLimits)}

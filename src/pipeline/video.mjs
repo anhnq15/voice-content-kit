@@ -12,6 +12,7 @@ import { mergeFrameConfig, resolveFrameScenes, resolveOutroRule } from '../servi
 import { MAX_BACKGROUND_MUSIC_BYTES, mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
+import { SPEECH_NORMALIZER_VERSION } from '../services/media/speech-normalize.mjs';
 import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
@@ -60,10 +61,10 @@ async function loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, check
   // One narration part: everything that shapes its samples, without the plan around it.
   const partCache = {
     dir: join(cacheDir, 'voice'),
-    key: (text) => keyFor(['part', 1, helperHash, ffmpegHash, profile, settings.reference?.hash ?? null,
+    key: (text) => keyFor(['part', 1, SPEECH_NORMALIZER_VERSION, helperHash, ffmpegHash, profile, settings.reference?.hash ?? null,
       settings.voiceRevision ?? null, text]),
   };
-  const voiceKey = keyFor([1, helperHash, ffmpegHash, profile, fps,
+  const voiceKey = keyFor([1, SPEECH_NORMALIZER_VERSION, helperHash, ffmpegHash, profile, fps,
     settings.reference?.hash, plan.scenes.map(({ id, narration }) => [id, narration]),
     ...(settings.voiceRevision ? [settings.voiceRevision] : [])]);
   const voiceFiles = ['audio.wav', 'timing.json'];

@@ -158,7 +158,7 @@ if (args.includes('--check')) console.log('vieneu-v36-fixture');
 else for (const line of readFileSync(value('--test_list'), 'utf8').trim().split('\\n')) {
   const { id, text } = JSON.parse(line);
   execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-    '-t', /\\[SEC=([0-9.]+)\\]/.exec(text)?.[1] ?? '1', '-ar', '48000', '-ac', '1', join(value('--res_dir'), id + '.wav')]);
+    '-t', /\\[SEC=([0-9.]+)\\]/.exec(text.replace(/[a-j](?=[a-j.]*\\])/g, (letter) => 'abcdefghij'.indexOf(letter)))?.[1] ?? '1', '-ar', '48000', '-ac', '1', join(value('--res_dir'), id + '.wav')]);
 }
 `;
 

@@ -64,7 +64,8 @@ export const hasNarrativeBridgeSuffix = (narration, bridge) => {
  * When called without explicit mode/tempo overrides (legacy default), preserves
  * the exact legacy 390-word / 32-42-48 limits.
  * `contentPoints` (durationPolicy content) is the number of points the length follows: the most the
- * source allows while planning, the real ones while reviewing the story.
+ * source allows while planning, the real ones while reviewing the story. `secondsPerWord` is the pace of the
+ * last script, when there is one.
  */
 export function frameNarrativePolicy({
   contentMode = 'short',
@@ -75,6 +76,7 @@ export function frameNarrativePolicy({
   seriesCtx = null,
   adFilter = false,
   contentPoints,
+  secondsPerWord,
 } = {}) {
   const safeTempo = Number.isFinite(tempo) && tempo > 0 ? tempo : 1.0;
   if (contentPoints !== undefined) {
@@ -83,8 +85,9 @@ export function frameNarrativePolicy({
       customized: true,
       followsContent: true,
       targetSeconds: speechTarget(contentPoints),
-      targetWords: speechWords(speechTarget(contentPoints), safeTempo),
-      narrationWordBudget: speechWords(speechBand(contentPoints).max, safeTempo),
+      targetWords: speechWords(speechTarget(contentPoints), safeTempo, secondsPerWord),
+      // A hard cap, so it never falls below plain prose: a rewrite may use fewer numbers than the last script.
+      narrationWordBudget: Math.max(...[undefined, secondsPerWord].map((pace) => speechWords(speechBand(contentPoints).max, safeTempo, pace))),
       roleLimits: {
         hook: Math.round(Math.max(40, 34 * safeTempo)),
         body: Math.round(Math.max(64, 54 * safeTempo)),

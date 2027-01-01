@@ -3,12 +3,14 @@
 import { countWords, evidenceOverlap, matchEvidence, normalizeEvidence, splitSentences } from './content-units.mjs';
 import { CliError } from './cli-v1.mjs';
 import { planWordCount } from './content-modes.mjs';
+import { spokenSyllables } from './media/speech-length.mjs';
 import { maxScenes } from './trending-editorial.mjs';
 
 // Starting values; V29-H calibrates them after seven days of real runs.
 const BASE_SECONDS = 12;
 const SECONDS_PER_POINT = 13;
-const WORDS_PER_SECOND = 2.5;
+/** A word of plain prose is one spoken syllable. */
+const SYLLABLES_PER_SECOND = 2.5;
 export const MIN_POINTS = 3;
 const MAX_POINTS = 10;
 const TOPIC_POINTS = 6;
@@ -78,8 +80,18 @@ export const contentDurationInRange = (seconds, { applies = true } = {}) => (
   Number.isFinite(seconds) && seconds <= CONTENT_MAX_SECONDS && (!applies || seconds >= CONTENT_MIN_SECONDS)
 );
 
-export const estimateSpeech = (plan, tempo) => planWordCount(plan) / (WORDS_PER_SECOND * tempo);
-export const speechWords = (seconds, tempo) => Math.round(seconds * WORDS_PER_SECOND * tempo);
+/** Seconds of narration, from the syllables the voice will read. */
+export const estimateSpeech = (plan, tempo) => (plan?.scenes ?? [])
+  .reduce((sum, { narration }) => sum + spokenSyllables(narration), 0) / (SYLLABLES_PER_SECOND * tempo);
+
+/**
+ * The AI counts words, so its targets stay in words. Before its first script a word is one syllable. After that,
+ * `secondsPerWord` is what a word of its own last script took, measured or estimated, numbers included: a
+ * script of the suggested size and the same style then passes the check that asked for it.
+ */
+export const plainSecondsPerWord = (tempo) => 1 / (SYLLABLES_PER_SECOND * tempo);
+export const scriptSecondsPerWord = (plan, seconds) => seconds / Math.max(1, planWordCount(plan));
+export const speechWords = (seconds, tempo, secondsPerWord = plainSecondsPerWord(tempo)) => Math.round(seconds / secondsPerWord);
 
 // ---------------------------------------------------------- content rules ----
 
@@ -236,14 +248,15 @@ const SCENE_LIST = { slides: 'slides', scenes: 'scenes', 'tour-camera': 'segment
  * The length and content block of one prompt. Phases: `slides`, `scenes`, `tour-page`, `tour-camera`,
  * `frame-plan`, and `frame-story` (which needs `points`, the number of points of the plan under review).
  */
-export function contentDurationGuidance({ phase, budget, tempo, sourceType, feedback = '', points }) {
+export function contentDurationGuidance({ phase, budget, tempo, sourceType, feedback = '', points, secondsPerWord }) {
   const { minPoints, maxPoints, maxScenes: sceneLimit } = budget;
-  const words = (count) => speechWords(speechTarget(count), tempo);
+  const words = (count) => speechWords(speechTarget(count), tempo, secondsPerWord);
   const fix = feedback ? [`[SỬA BẢN TRƯỚC]\n${feedback}`] : [];
   const range = minPoints === maxPoints ? `đúng ${minPoints}` : `từ ${minPoints} đến ${maxPoints}`;
   const title = 'THỜI LƯỢNG THEO NỘI DUNG. Khối này thay cho mọi con số về số slide, tile, frame, cảnh, số từ và số giây ở các phần khác của yêu cầu.';
   const lengths = `Tổng lời đọc: ${minPoints} ý khoảng ${words(minPoints)} tiếng${maxPoints > minPoints ? `, ${maxPoints} ý khoảng ${words(maxPoints)} tiếng` : ''}`
-    + ` (12 giây cho mở và kết, 13 giây cho mỗi ý, tốc độ đọc ${tempo}).`;
+    + ` (12 giây cho mở và kết, 13 giây cho mỗi ý, tốc độ đọc ${tempo}).`
+    + ' Số, phiên bản và mã như CVE đọc dài hơn một tiếng, nên lời đọc có nhiều số cần ít tiếng hơn.';
   const honest = 'Lấy đủ các ý riêng biệt mà nguồn có. Không thêm ý ngoài nguồn, không lặp ý cũ để kéo dài.';
 
   if (phase === 'tour-page') {
@@ -281,7 +294,8 @@ export function contentDurationFeedback({ kind, speechSeconds, points, maxPoints
   const target = speechTarget(points);
   const { min, max } = speechBand(points, outroSeconds);
   const short = speechSeconds < target;
-  const suggested = kind === 'measured' ? Math.round(words * target / Math.max(1, speechSeconds)) : speechWords(target, tempo);
+  const secondsPerWord = Math.max(1, speechSeconds) / Math.max(1, words);
+  const suggested = speechWords(target, tempo, secondsPerWord);
   const unused = Math.max(0, maxPoints - points);
   const lines = [
     `Lời đọc bản trước ${kind === 'measured' ? 'đo được' : 'ước tính'} ${speechSeconds.toFixed(1)} giây với ${words} tiếng cho ${points} ý. `
@@ -289,7 +303,7 @@ export function contentDurationFeedback({ kind, speechSeconds, points, maxPoints
   ];
   if (!short) lines.push('Bản trước quá dài. Hãy viết ngắn hơn: bỏ phần diễn giải lặp và rút gọn câu, giữ các ý chính.');
   else if (unused) {
-    lines.push(`Bản trước quá ngắn. Nguồn còn ${unused} dữ kiện chưa dùng: thêm ý từ các dữ kiện này (mỗi ý thêm khoảng ${speechWords(SECONDS_PER_POINT, tempo)} tiếng), hoặc giải thích kỹ hơn các ý đang có.`);
+    lines.push(`Bản trước quá ngắn. Nguồn còn ${unused} dữ kiện chưa dùng: thêm ý từ các dữ kiện này (mỗi ý thêm khoảng ${speechWords(SECONDS_PER_POINT, tempo, secondsPerWord)} tiếng), hoặc giải thích kỹ hơn các ý đang có.`);
     lines.push(...facts.slice(0, unused).map((fact) => `- ${fact.replace(/\s+/gu, ' ').trim().slice(0, 200)}`));
   } else lines.push('Bản trước quá ngắn. Hãy giải thích kỹ hơn từng ý bằng chi tiết có trong nguồn, không thêm ý ngoài nguồn và không lặp câu.');
   return lines.join('\n');

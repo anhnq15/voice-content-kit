@@ -40,7 +40,7 @@ if (args.includes('--check')) {
 }
 const jobs = readFileSync(value('--test_list'), 'utf8').trim().split('\\n').map(JSON.parse);
 for (const { id, text } of jobs) {
-  const match = /\\[SEC=([0-9.]+)\\]/.exec(text);
+  const match = /\\[SEC=([0-9.]+)\\]/.exec(text.replace(/[a-j](?=[a-j.]*\\])/g, (letter) => 'abcdefghij'.indexOf(letter)));
   const sec = match ? Number(match[1]) : 75;
   execFileSync('ffmpeg', [
     '-nostdin', '-v', 'error',

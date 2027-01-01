@@ -17,11 +17,14 @@ export const facts = [
   'Lộ trình quý sau bổ sung chế độ ngoại tuyến dành cho Raspberry Pi.',
 ];
 
+/** Digits as letters a to j, so a made-up word or the length marker is read as one word, not as a number. */
+const lettered = (value) => String(value).replace(/\d/gu, (digit) => 'abcdefghij'[digit]);
+
 /** `count` words nobody else says, as one sentence. The fake voice reads the marker and speaks `seconds`. */
 const spoken = (key, count, seconds, end = '') => {
   const tail = end ? end.split(' ') : [];
-  const filler = Array.from({ length: count - 1 - tail.length }, (_, index) => `${key}từ${index + 1}`);
-  return [`[SEC=${seconds.toFixed(3)}]`, ...filler, ...tail].join(' ') + (end ? '' : '.');
+  const filler = Array.from({ length: count - 1 - tail.length }, (_, index) => `${lettered(key)}từ${lettered(index + 1)}`);
+  return [`[SEC=${lettered(seconds.toFixed(3))}]`, ...filler, ...tail].join(' ') + (end ? '' : '.');
 };
 
 /** Scene word counts: 12 for the conclusion, 18 or more for a body scene, the rest spread over all scenes. */
@@ -85,8 +88,8 @@ export function framePlanAnswer(options) {
     sourceCoverage: [], contentPoints,
     frames: scenes.map(({ role, pointIds, count, seconds, key }, index) => ({
       id: `f${index + 1}`, role, pointIds, layout: 'hero', motion: 'rise', transition: 'cut', brief: `Khung ${index + 1}`,
-      narration: spoken(key, count, seconds, index < scenes.length - 1 ? `cầu nối ${key}.` : `kết thúc ${key}.`),
-      ...(index < scenes.length - 1 && { boundaryAfter: { kind: 'flow', bridge: `cầu nối ${key}.` } }),
+      narration: spoken(key, count, seconds, index < scenes.length - 1 ? `cầu nối ${lettered(key)}.` : `kết thúc ${lettered(key)}.`),
+      ...(index < scenes.length - 1 && { boundaryAfter: { kind: 'flow', bridge: `cầu nối ${lettered(key)}.` } }),
     })),
     tiktokMetadata: { title: 'Bản mẫu', hashtags: ['kit'], description: 'Mô tả.' },
   });

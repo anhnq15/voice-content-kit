@@ -380,7 +380,7 @@ const value = (flag) => args[args.indexOf(flag) + 1];
 if (args.includes('--check')) { console.log('vieneu-v32-fixture'); process.exit(0); }
 for (const { id, text } of readFileSync(value('--test_list'), 'utf8').trim().split('\\n').map(JSON.parse)) {
   execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000',
-    '-t', /\\[SEC=([0-9.]+)\\]/.exec(text)?.[1] ?? '1', join(value('--res_dir'), id + '.wav')]);
+    '-t', /\\[SEC=([0-9.]+)\\]/.exec(text.replace(/[a-j](?=[a-j.]*\\])/g, (letter) => 'abcdefghij'.indexOf(letter)))?.[1] ?? '1', join(value('--res_dir'), id + '.wav')]);
 }
 `;
 

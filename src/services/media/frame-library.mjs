@@ -301,7 +301,7 @@ function libraryPage(template, input, segments, chibiImages, gallery = false) {
 }
 
 export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) {
-  const { seconds, playback, presenter } = template.frameLibrary;
+  const { seconds, playback } = template.frameLibrary;
   const files = new Map();
   const windows = frameWindows(scenes, timing);
   for (const window of windows) {
@@ -316,7 +316,6 @@ export function renderFrameLibrary(template, scenes, timing, cues, chibiImages) 
     library: {
       seconds,
       ...(playback && { playback }),
-      ...(template.presentation.chibi && presenter === 'compare' && { captionBottom: 105 }),
       ...(template.presentation.chibi && typeof template.frameLibrary.presenterZone === 'object'
         && { presenterZone: template.frameLibrary.presenterZone }),
     },

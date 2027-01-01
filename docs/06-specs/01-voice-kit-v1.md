@@ -6,6 +6,8 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
+
+  - src/services/media/overlay-layout.mjs
 last_verified: 2027-01-01
 ---
 
@@ -245,3 +247,70 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 ## GitHub Trending with an uploaded Chibi profile
 
 For a video using an uploaded profile, pass the same JSON file to collection and rendering. Use `collect --collector github-trending --only-new --template repo-tour --chibi true --chibi-profile ./profile.json` with the same workflow scope and dedup policy as the run. The profile hash participates in the reservation lookup. A held source is skipped before fetching its README. Draft generation omits the file.
+
+## V41 · Caption and logo position of Frame templates
+
+`run`, `render --plan` and `render --run-id` accept `overlayLayout` in `--video-settings` when `ai-profiles` returns `supportsOverlayLayout: true`:
+
+```json
+{ "overlayLayout": {
+  "caption": { "anchor": "top", "y": 1500, "x": 130, "width": 820 },
+  "logo": { "x": 840, "y": 1700 }
+} }
+```
+
+| Field | Range | Meaning |
+|---|---|---|
+| `caption.anchor` | `top` or `bottom` | The edge that stays in place when the text has one or two lines. |
+| `caption.y` | 0–1920 | That edge, measured from the top of the 1080×1920 frame in both cases. |
+| `caption.x`, `caption.width` | 0–480, 600–1080 | The horizontal area. `x + width` is at most 1080. Below 800 px a caption page holds 6 words and 32 characters instead of 8 and 42. |
+| `logo.x`, `logo.y` | 0–900, 0–1740 | Top left corner of the 180 px logo. |
+
+Both parts are optional, and a given part needs all its fields. The value belongs to the Chibi mode of that run, so the caller keeps one value per mode. A part equal to the default is dropped. The rest is pinned in `video.settings.overlayLayout`: `resume` uses it, `render --run-id` keeps it when the field is missing, replaces it with a new value, and clears it with `{}`. A new position renders again without AI or synthesis.
+
+A wrong shape or a position the template cannot take returns `overlay_layout_invalid` (exit code 2) before the Gateway is called and before the request ID is reserved. `details` holds `field` for a wrong shape, otherwise `template`, `chibi` and `violations`. [Video layout](../02-architecture/05-video-layout.md#caption-and-logo-position-of-frame-templates) explains the checks.
+
+| Violation | Condition |
+|---|---|
+| `caption_outside_frame` | The reserved 152 px caption box leaves the frame. |
+| `caption_overlaps_logo` | The caption box meets the logo and at least one of them is custom. |
+| `caption_overlaps_presenter`, `logo_overlaps_presenter` | A custom element meets a Chibi with a fixed place. |
+| `template_unsupported` | The template is not a 9:16 Frame template. |
+
+Warnings never stop a run: `caption_over_content`, `logo_over_content`, `outside_safe_area` (with `platforms`), `logo_not_drawn` (the template has no logo, so the value is ignored), the presenter codes on `frame-ads-chibi`, and any overlap of two defaults.
+
+A run with a custom position returns `data.overlayLayout` from `run`, `render`, `resume` and `status`: the resolved `caption` and `logo`, each with `source` (`custom` or `default`), and `warnings` as a list of codes. `logo` is `null` when none is drawn. Other runs have no such field. When only a logo was sent and the template draws none, `data.warnings` has `{"code": "logo_not_drawn"}`.
+
+`templates check-layout --template ID [--chibi true|false] --overlay-layout JSON` checks a value without a run. It succeeds also when the position is refused: `data` holds `templateId`, `chibi`, `valid`, the resolved `overlayLayout` (`null` for an unsupported template), `violations` and `warnings`. Without `--chibi` it uses the default mode. A logo place on a template without a logo of its own is checked as if one were drawn. `--brand-logo auto` checks a run whose brand profile has a logo: without a custom place the kit chooses one (`source: "auto"`). `--brand-logo none` checks a run whose profile hides the logo.
+
+Each 9:16 Frame entry of `templates list --details` has `overlayLayout` with the frame, caption, logo and safe area sizes, and one entry in `modes` per supported Chibi mode: the default caption and logo, the presenter boxes (`fixed: false` when a page picks one of them), `contentBottom` (`null` when unknown) and the warnings of the default. `logo.present` says whether the template has a logo of its own, `logo.editable` whether a logo place can be used, and `logo.auto` is the automatic place of a profile's logo (`null` when the template takes none).
+
+## V34 · Brand profile and end video
+
+When `ai-profiles` returns `supportsBrandProfile: true`, `run`, `generate` and `render` accept two independent flags, and `brand check` exists:
+
+| Flag | Value |
+|---|---|
+| `--brand-profile DIR` | A directory with `brand.json` and its files. [Prepare media](../01-setup/04-prepare-media.md#channel-logo-label-hashtags-and-end-video) lists the fields and limits. |
+| `--outro PATH\|none` | One MP4 file, or no end video for this run. It wins over the profile. Use `./none` for a file with that name. |
+
+- **Label:** `videoSettings.brandLabel`, then the profile, then the template. An empty `brandLabel` counts as missing when the profile has a label.
+- **Hashtags:** a generated plan gets the profile's hashtags first. `#devnguoilao` and `#anhnq41` from the prompts are removed, repeats are dropped without case sensitivity, and at most 30 stay. Ad templates, `render --plan` and edited drafts are not rewritten.
+- **Support:** each video template of `templates list --details` has `brand: { logo, label, outro }`. A template that takes nothing renders as usual with the warning `brand_not_applied`. A plan with `outro.enabled: false` gets no outro.
+
+`brand check (--profile DIR | [--logo PATH] [--outro PATH] [--background PATH])` returns the facts of the given files and `warnings` (`logo_not_square`), with `hash`, `label` and `hashtags` for a profile. Bad files return `brand_profile_invalid` (exit code 2) here and in the three commands, before any AI call and before the request ID is reserved. `details.problems` lists all of them. `reason` is `missing`, `unsafe_path`, `manifest`, `unreadable`, `too_large`, `format`, `animated`, `dimensions`, `ratio`, `rotated`, `codec`, `duration`, `frame_rate`, `streams` or `audio_codec`.
+
+The files are copied to `references/` of the run and recorded in `generation.brand`. `resume`, `render --run-id`, `revise-draft` and `regenerate-draft` use these copies, and a changed copy stops the run. `render --run-id` with a brand whose hash differs returns `brand_profile_conflict` (exit code 3). Both flags are part of the request payload, as absolute paths. They are not part of the dedup key.
+
+A run with a brand returns `data.brand` from `run`, `generate`, `render`, `resume` and `status`:
+
+```json
+{ "brand": { "hash": "5f0c…", "label": "@anhnq41",
+  "logo": { "x": 840, "y": 1736, "source": "auto" },
+  "outro": { "source": "file", "seconds": 2.633, "hasAudio": true },
+  "warnings": [] } }
+```
+
+`logo` is `null` when none is drawn, and its `source` is `auto`, `custom` or `default`. `outro.source` is `file`, `template` or `none`; `none` has no other fields. `logo` and `outro` are absent until a video exists.
+
+The outro counts toward the total length. With `durationPolicy: content` the estimate before the voice step already counts it, so a 10-second outro leaves 106.5 to 170 seconds of narration for ten points.

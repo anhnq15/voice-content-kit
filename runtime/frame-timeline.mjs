@@ -165,16 +165,22 @@ export function captionStyleFor(scene, defaults = {}) {
   };
 }
 
+/** How much text one caption page holds: a narrower caption gets shorter pages, so two lines still hold them. */
+export function captionLimits(width) {
+  return width >= 800 ? { maxWords: 8, maxChars: 42 } : { maxWords: 6, maxChars: 32 };
+}
+
 /**
- * Where the caption goes, in 1080x1920 design pixels: a fixed bottom edge (compare-a-b with Chibi), then
- * the presenter zone right of Chibi, then a fixed top edge below the page content (captionTop).
+ * Turn the caption position resolved by overlay-layout.mjs (design pixels) into the inputs of the
+ * caption overlay. A default that follows the safe zone moves with the scene's safeZoneProfile.
  */
-export function captionPlacement(captions, { zone, captionBottom, captionTop } = {}) {
-  if (captionBottom) return { ...captions, bottomPx: captionBottom, maxLines: 2 };
-  if (zone) {
-    return { ...captions, left: zone.caption.x, width: zone.caption.width, topPx: zone.band.y + 24, maxLines: zone.caption.maxLines };
-  }
-  return { ...captions, ...(captionTop !== undefined && { topPx: captionTop }), maxLines: 2 };
+export function captionPlacement(captions, caption, designHeight) {
+  const { anchor, y, x, width, fit, lineWidth, followsSafeZone } = caption;
+  return {
+    ...captions,
+    ...(anchor === 'top' ? { topPx: y } : { bottomPx: followsSafeZone ? captions.bottomPx : designHeight - y }),
+    x, width, fit, boxWidth: lineWidth ?? width, maxLines: 2, ...captionLimits(width),
+  };
 }
 
 /**

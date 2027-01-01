@@ -22,8 +22,9 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 |---|---|
 | `contentkit init` | Creates `contentkit.yaml`, the `inputs` directory, and the `my-editorial` template to edit. |
 | `contentkit doctor` | Checks the run directory, templates, Gateway, and media tools on the current machine. |
-| `contentkit templates` | `list` lists templates, `check` checks a pack, `recommend` ranks templates for a collected snapshot, `preview` returns an HTML preview page of a pack in the Frame library. |
+| `contentkit templates` | `list` lists templates, `check` checks a pack, `recommend` ranks templates for a collected snapshot, `preview` returns an HTML preview page of a pack in the Frame library, `check-layout` checks a caption and logo position on a Frame template. |
 | `contentkit chibi` | `list` lists the shared Chibi characters, `check` checks a character profile. |
+| `contentkit brand` | `check` checks a brand profile, or a single logo, outro or background file, and returns its measured facts. Writes nothing. |
 | `contentkit ai-profiles` | Lists Gateway profiles and reports whether the kit accepts an AI account selection from Studio. |
 
 ## Sources and content

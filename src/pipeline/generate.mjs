@@ -38,9 +38,13 @@ import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
 import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
+import {
+  assertPinnedBrand, brandedPlan, brandLogo, brandWarnings, pinBrand, readBrandSnapshot, requestedBrand,
+} from '../services/media/brand-profile.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
 import { hashFile } from '../services/media/store.mjs';
-import { findBrowser, preflight, resolveVoiceProfile } from '../services/media/settings.mjs';
+import { prepareOverlayLayout } from '../services/media/overlay-layout.mjs';
+import { findBrowser, mediaEnv, preflight, resolveVoiceProfile } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
   normalizeWorkflowScope,
@@ -50,7 +54,7 @@ import {
 import { contentBudget, editedDurationRecord, insufficientContentError, MIN_POINTS, newDurationRecord } from '../services/content-duration.mjs';
 import { contentSourceType, countContentUnits } from '../services/content-units.mjs';
 import { createContentFlow } from './content-flow.mjs';
-import { measureTrendingVideo, resumeVideo, videoState } from './video.mjs';
+import { measureTrendingVideo, outroFramesFor, resumeVideo, videoState } from './video.mjs';
 
 function findCandidateIndex(candidates, attempt) {
   if (!attempt || !candidates.length) return 0;
@@ -154,6 +158,10 @@ function draftTempo(config, template, { videoSettings, voiceProfile, language })
     return 1; // Writing a draft does not need a configured voice.
   }
 }
+
+const withWarnings = (brand, template) => ({
+  ...brand, warnings: brandWarnings(brand, template.manifest, template.framePack?.config),
+});
 
 export function createPipeline(config, { artifacts, source, gateway, history } = {}) {
   function syncHistory(run, opts = {}) {
@@ -440,7 +448,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           return { committed: false, repair: false, failover: false, error: err };
         }
       }
-      run.artifacts = await artifacts.commit(run, attempt, plan);
+      run.artifacts = await artifacts.commit(run, attempt, brandedPlan(run, template, plan));
       await update('completed', attempt);
       return { committed: true, run };
     };
@@ -548,9 +556,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       if (frameStep.kind === 'story') storyCompleted();
       return { committed: true, run };
     };
+    // A brand can bring a long outro, so the estimate counts it before any voice is paid for.
+    const estimateOutro = async () => {
+      if (!run.generation.brand) return 0;
+      const renderer = { ...template.manifest.renderer, ...run.video?.settings.geometry };
+      return await outroFramesFor(run, artifacts, {
+        template, renderer, tools: run.video?.settings.tools ?? config.tools, env: mediaEnv(config, run.ai), signal,
+      }) / renderer.fps;
+    };
     const contentFlow = followsContent && ['plan', 'story', undefined].includes(frameStep?.kind) ? createContentFlow({
       run, artifacts, template, snapshot, signal, editorial, series: isSeriesEpisode ? seriesCtx : null, tempo, repairRounds,
       frameStep, tourPagePhase, comparePresenter, saveRun, update, pageAudit, onStory: storyCompleted,
+      estimateOutro: await estimateOutro(),
       measure: (plan) => measureTrendingVideo(run, artifacts, config, template, plan, signal),
     }) : null;
     // Only the fixed path counts Trending revisions across resumes instead of repairing round by round.
@@ -1045,7 +1062,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         throw error;
       }
       finalAttempt.code = 'frame_review_completed';
-      run.artifacts = await artifacts.commit(run, finalAttempt, plan);
+      run.artifacts = await artifacts.commit(run, finalAttempt, brandedPlan(run, template, plan));
       await update('completed', finalAttempt);
       return run;
     };
@@ -1475,7 +1492,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     };
     if (input === undefined) {
       return start(request, {
-        ...forkOptions, trend: parent.generation.trend, ...(inherited && { videoSettings: inherited }),
+        ...forkOptions, trend: parent.generation.trend,
+        ...(parent.generation.brand && { brand: await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand) }),
+        ...(inherited && { videoSettings: inherited }),
       }, false, { template, snapshot });
     }
 
@@ -1483,6 +1502,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     if (edited.narration.language !== language) {
       throw new CliError('invalid_arguments', 'Edited draft must retain the narration language', { exitCode: 2 });
     }
+    const brand = parent.generation.brand && await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand);
     const editorial = usesTrendingEditorial(snapshot, template);
     const content = parentRecord?.policy === 'content';
     const tempo = parentRecord ? narrationTempo(parent) : config.tts?.tempo ?? 1;
@@ -1526,6 +1546,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(explicitContentMode !== undefined && { explicitContentMode }), ...(targetMinutes !== undefined && { targetMinutes }),
           durationPolicy: content ? editedDurationRecord(parentRecord, edited, tempo) : { policy: 'fixed' } };
       }
+      if (brand) child.generation = { ...child.generation, brand: await pinBrand(dir, brand) };
       child.artifacts = await artifacts.commit(child, attempt, edited, dir);
       child.state = 'completed';
     }, {
@@ -1556,7 +1577,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         throw new Error('Template does not support the source kind');
       }
     }
-    const media = video ? await preflight(config, template, { ...options, language: request.language }) : undefined;
+    const brand = await requestedBrand(config, options);
+    const media = video ? await preflight(config, template, { ...options, brand, language: request.language }) : undefined;
     const configured = selectedProfiles ??
       (config.aiRouting?.candidates?.length ? config.aiRouting.candidates : [config.ai]);
     validateAnyToken(configured, config.env);
@@ -1691,6 +1713,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             videoSettings: options.videoSettings, voiceProfile: options.voiceProfile, language: request.language,
           }) }),
           ...(durationRecord && { durationPolicy: durationRecord }),
+          ...(brand && { brand: await pinBrand(dir, withWarnings(brand, template)) }),
         };
         if (editorial && modeOpts.contentMode !== 'long' && !seriesContext) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
@@ -1773,10 +1796,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           throw new CliError('content_action_unsupported', 'Preparing voice requires a Slide template', { exitCode: 3 });
         }
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
+        // Preparing a voice ignores the brand.
+        if (!options.voiceOnly) assertPinnedBrand(run.generation.brand, await requestedBrand(config, options));
         const media = await preflight(config, template, {
           ...options,
+          brand: run.generation.brand,
           pinnedChibiProfile: run.video?.settings.chibiProfile,
           pinnedMusic: run.video?.settings.backgroundMusic,
+          pinnedOverlayLayout: run.video?.settings.overlayLayout,
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
@@ -1831,6 +1858,24 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
+  /**
+   * Refuse an `overlayLayout` the template cannot take, before a request ID is reserved for it.
+   * `target` is `{ runId }` (the template snapshot of that run) or a template request.
+   */
+  async function checkOverlayLayout({ runId, ...request }, overlayLayout, brand) {
+    if (!overlayLayout) return;
+    const run = runId && await artifacts.load(runId);
+    const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
+    prepareOverlayLayout(template, overlayLayout, { brandLogo: brandLogo(run ? run.generation.brand : brand) });
+  }
+
+  /** Read and check the brand of a command before its request ID is reserved. With `runId` it must be the run's own. */
+  async function checkRequestedBrand({ runId } = {}, options = {}) {
+    const brand = await requestedBrand(config, options);
+    if (brand && runId) assertPinnedBrand((await artifacts.load(runId)).generation.brand, brand);
+    return brand;
+  }
+
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
@@ -1844,8 +1889,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         : template.adsPack && isLegacyAdsConfig(input)
           ? mapLegacyAdsPlan(input, template)
           : validateTemplatePlan(template, input, 'plan');
+    const brand = await requestedBrand(config, options);
     const media = await preflight(config, template, {
-      ...options, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
+      ...options, brand, language: plan.narration.language, captionsDisabled: planDisablesCaptions(plan, template),
     });
     // Chibi on an imported frame config: each page's data-presenter-target is what the presenter points at.
     if (imported && media.presenter && template.manifest.renderer.chibi) plan = validateTemplatePlan(template, withPresenter(plan, imported.pages), 'plan');
@@ -1855,6 +1901,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const snapshot = await source({ kind: 'text', value: plan.metadata.title }, options);
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       run.video = await videoState(media, dir);
+      if (brand) run.generation = { ...run.generation, brand: await pinBrand(dir, withWarnings(brand, template)) };
       const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
         startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
       run.attempts.push(attempt);
@@ -1881,6 +1928,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    inspectContent, previewVoice, forkDraft, render, renderPlan, resume,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume, checkOverlayLayout, checkBrand: checkRequestedBrand,
   };
 }

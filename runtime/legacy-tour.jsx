@@ -79,7 +79,7 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
         <AbsoluteFill style={{ backgroundColor: '#000' }}>
           {avatar ? (
             <Sequence durationInFrames={segmentsTotalFrames + endVideoFrames} style={{ zIndex: 15 }}>
-              <AvatarOverlay src={avatar} />
+              <AvatarOverlay src={avatar} position={branding.logo} />
             </Sequence>
           ) : null}
           <Sequence durationInFrames={segmentsTotalFrames} style={{ zIndex: 16 }}>
@@ -138,10 +138,11 @@ export function LegacyTour({ scenes, camera, timing, cues, assets, branding, top
           ) : null}
           {outro && endVideoFrames > 0 ? (
             <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 20 }}>
-              <OffthreadVideo src={staticFile(outro.src)} muted />
+              <OffthreadVideo src={staticFile(outro.src)} muted style={outro.plain ? { width: '100%', height: '100%' } : undefined} />
             </Sequence>
           ) : null}
-          {outro && endVideoFrames > 0 ? (
+          {/* A run with a brand shows its clip as it is: the kit cannot know what the clip already says. */}
+          {outro && !outro.plain && endVideoFrames > 0 ? (
             <Sequence from={segmentsTotalFrames} durationInFrames={endVideoFrames} style={{ zIndex: 22 }}>
               <EndCardCTA totalFrames={endVideoFrames} handle={branding?.label || undefined} />
             </Sequence>

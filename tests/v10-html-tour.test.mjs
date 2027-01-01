@@ -22,6 +22,7 @@ import { tourCameraAtFrame, tourHighlightAtShot, tourShutterAtFrame, tourWindows
 import { openBrowser } from '@remotion/renderer';
 import { generatedTourPage } from '../src/services/media/generated-tour.mjs';
 import { compileTourCss, injectTourDesign } from '../src/services/media/tour-design.mjs';
+import { legacyTourFixture } from './support/tour-fixture.mjs';
 import { evenSceneSeconds, renderGeneratedTour } from './support/tour-render.mjs';
 import { assertMatchesGolden, extractFrames, ssim } from './support/visual.mjs';
 import { presenterArrow } from '../runtime/tour-presenter.mjs';
@@ -548,29 +549,7 @@ test('tour with 3 tiles: each scene shows only its own tile', { timeout: 600_000
   }
 });
 
-const visualFixture = fileURLToPath(new URL('../fixtures/visual/mattpocock-skills/', import.meta.url));
 const tourGolden = fileURLToPath(new URL('../fixtures/visual-golden/tour/mattpocock-skills/', import.meta.url));
-
-/** The legacy page, repository source and camera answer of the shared fixture, as the kit's AI phases would return them. */
-export async function legacyTourFixture() {
-  const config = JSON.parse(await readFile(join(visualFixture, 'tour.legacy.json'), 'utf8'));
-  const snapshot = JSON.parse(await readFile(join(visualFixture, 'source.json'), 'utf8'));
-  // The kit compiles ds.css and Tailwind into the page; the legacy page linked them by relative path.
-  const html = (await readFile(join(visualFixture, 'tour.page.html'), 'utf8'))
-    .replace(/\s*<script src="[^"]*tailwind-browser\.js"><\/script>/u, '')
-    .replace(/\s*<link rel="stylesheet" href="[^"]*ds\.css">/u, '');
-  const meta = config.tiktokMetadata;
-  // The camera answer in the legacy segment format of camera-prompt.md; tile N is outline tag sN.
-  const camera = {
-    title: config.title, tiktokTitle: meta.title, tiktokHashtags: meta.hashtags, tiktokDescription: meta.description,
-    browserIntro: config.browserIntro, repoLabels: config.repoLabels,
-    segments: config.segments.map((segment, index) => ({
-      id: segment.id, scene: segment.scene, role: segment.role, motion: segment.motion, narration: segment.narration,
-      caption: segment.caption, estSeconds: segment.estSeconds, anchorTag: `s${index + 1}`, zoom: 'fit',
-    })),
-  };
-  return { config, html, camera, snapshot, sceneSeconds: evenSceneSeconds(config.segments.map(({ id }) => id)) };
-}
 
 // The frames were captured on macOS and take minutes to render, so CI leaves them to `npm test`.
 const goldenSkip = process.env.CI ? 'legacy golden frames run locally with npm test' : false;

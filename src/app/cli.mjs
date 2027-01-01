@@ -29,10 +29,13 @@ import {
 } from '../services/cli-v1.mjs';
 import { json, readBounded, sha256 } from '../services/files.mjs';
 import { frameGalleryPage } from '../services/media/frame-library.mjs';
-import { builtInTemplates, listTemplates, selectPresentation } from '../services/template.mjs';
+import { builtInTemplates, listTemplates, selectPresentation, selectTemplate } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { findReport, topicGuidance, TREND_FOCUS } from '../services/trends/scoring.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
+import { brandReport, checkBrand } from '../services/media/brand-profile.mjs';
+import { checkOverlayLayout, resolveOverlayLayout, templateChibi, templateOverlayMode, withBrandLogo } from '../services/media/overlay-layout.mjs';
+import { validateVideoSettings } from '../services/media/settings.mjs';
 import { validateContentModeOptions } from '../services/content-modes.mjs';
 
 const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
@@ -46,6 +49,9 @@ const help = `contentkit <command>
   templates recommend --snapshot-id ID --candidates ID@VERSION,... [--angle KIND] [--recent ID@VERSION,...]
           [--config PATH] [--json] [--request-id ID]
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
+  templates check-layout --template ID[@VERSION] [--chibi true|false] --overlay-layout JSON [--brand-logo auto|none]
+          [--config PATH] [--json] [--request-id ID]
+  brand check (--profile DIR | [--logo PATH] [--outro PATH] [--background PATH]) [--config PATH] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|github-compare|weekly|tech24|cve|cve-weekly|trend-topic)
@@ -79,12 +85,14 @@ const help = `contentkit <command>
   ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--video-settings JSON] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--language vi] [--video-settings JSON] [--brand-profile DIR] [--outro PATH|none]
+           [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
       (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
       [--language vi] [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
+      [--brand-profile DIR] [--outro PATH|none]
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
       [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
@@ -92,6 +100,7 @@ const help = `contentkit <command>
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
+         [--brand-profile DIR] [--outro PATH|none]
          [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
          [--voice-revision ID] [--rerender [--rerender-reason TEXT]]
          [--json] [--request-id ID] [--correlation-id ID]
@@ -132,7 +141,8 @@ const sourceOptions = {
   'series-id': string,
   'episode-index': string,
 };
-const mediaOptions = { 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
+const brandOptions = { 'brand-profile': string, outro: string };
+const mediaOptions = { ...brandOptions, 'voice-profile': string, 'voice-ref': string, 'chibi-profile': string,
   'video-settings': string, 'hide-captions': boolean, 'show-captions': boolean,
   'music-file': string, 'publish-meta': string, output: string };
 const dedupOptions = {
@@ -297,6 +307,24 @@ async function main([command, ...args], ctx) {
     return resolveChibiProfile(config, required(values, 'profile'), { inspect: true });
   }
 
+  if (command === 'brand') {
+    const [action, ...flags] = args;
+    if (action !== 'check') throw new CliError('invalid_arguments', 'Expected brand check', { exitCode: 2, retryable: false });
+    const values = options(flags, { ...configOption, profile: string, logo: string, outro: string, background: string, ...v1CommonOptions });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    const files = ['logo', 'outro', 'background'].filter((key) => values[key] !== undefined);
+    if (values.profile !== undefined ? files.length : !files.length) {
+      throw new CliError('invalid_arguments', 'Provide either --profile, or at least one of --logo, --outro and --background', {
+        exitCode: 2, retryable: false,
+      });
+    }
+    for (const key of [...files, ...(values.profile !== undefined ? ['profile'] : [])]) required(values, key);
+    const config = await loadCliConfig(values.config, ctx);
+    const paths = Object.fromEntries(files.map((key) => [key, resolve(values[key])]));
+    const brand = await checkBrand(config, { ...paths, ...(values.profile !== undefined && { profileDir: resolve(values.profile) }) });
+    return brandReport(brand, { profile: values.profile !== undefined });
+  }
+
   if (command === 'templates') {
     const [action, ...flags] = args;
     if (action === 'check') {
@@ -349,7 +377,42 @@ async function main([command, ...args], ctx) {
         snapshotId, candidates, recent: values.recent ? values.recent.split(',') : [], angle: values.angle ?? null,
       });
     }
-    throw new Error('Expected templates list, check, recommend or preview');
+    if (action === 'check-layout') {
+      const values = options(flags, { ...configOption, template: string, chibi: string, 'overlay-layout': string, 'brand-logo': string, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const requested = required(values, 'template');
+      if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
+        throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
+      }
+      const logoMode = values['brand-logo'];
+      if (logoMode !== undefined && !['auto', 'none'].includes(logoMode)) {
+        throw new CliError('invalid_arguments', '--brand-logo must be auto or none', { exitCode: 2, retryable: false });
+      }
+      const raw = required(values, 'overlay-layout');
+      let layout;
+      try {
+        layout = JSON.parse(raw);
+      } catch {
+        throw new CliError('overlay_layout_invalid', '--overlay-layout must be JSON', {
+          exitCode: 2, retryable: false, details: { field: 'overlayLayout' },
+        });
+      }
+      validateVideoSettings({ overlayLayout: layout }, '--overlay-layout');
+      const config = await loadCliConfig(values.config, ctx);
+      const template = await selectTemplate({
+        template: requested, ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+      }, config);
+      // A sent logo place is checked as if a logo were drawn: a profile can bring one to most templates.
+      const own = templateOverlayMode(template);
+      const mode = withBrandLogo(own, logoMode ?? (layout.logo && !own?.logo.present ? 'auto' : undefined));
+      const { violations, warnings } = checkOverlayLayout(mode, layout);
+      const unsupported = violations.some(({ code }) => code === 'template_unsupported');
+      return {
+        templateId: template.manifest.id, chibi: templateChibi(template), valid: !violations.length,
+        overlayLayout: unsupported ? null : resolveOverlayLayout(mode, layout), violations, warnings,
+      };
+    }
+    throw new Error('Expected templates list, check, check-layout, recommend or preview');
   }
 
   if (command === 'series') {
@@ -595,7 +658,7 @@ async function main([command, ...args], ctx) {
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
-    generate: { ...configOption, ...profileFlags, ...sourceOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions },
+    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...brandOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions },
     run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions,
       'trend-report': string, 'trend-topic': string, 'trend-focus': string },
     render: {
@@ -690,6 +753,8 @@ async function main([command, ...args], ctx) {
     supportsGithubCompare: true,
     supportsRepoHowto: true,
     supportsTrendTopicSeries: true,
+    supportsOverlayLayout: true,
+    supportsBrandProfile: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -1094,8 +1159,9 @@ async function main([command, ...args], ctx) {
     let videoSettings;
     if (values['video-settings'] !== undefined) {
       try {
-        videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
+        videoSettings = validateVideoSettings(JSON.parse(values['video-settings']), '--video-settings');
       } catch (error) {
+        if (error instanceof CliError) throw error;
         const isContentModeErr = /contentMode|targetMinutes|maxEpisodes|durationPolicy/.test(error.message);
         throw new CliError(isContentModeErr ? 'invalid_video_settings' : 'invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
@@ -1129,6 +1195,23 @@ async function main([command, ...args], ctx) {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
+    const brandProfile = values['brand-profile'] !== undefined ? resolve(required(values, 'brand-profile')) : undefined;
+    // `none` is a word of its own; a file with that name is ./none.
+    const outro = values.outro !== undefined && required(values, 'outro') !== 'none' ? resolve(values.outro) : values.outro;
+    const brandPayload = { ...(brandProfile && { brandProfile }), ...(outro && { outro }) };
+    const knownRequest = Boolean(providedRequestId && await app.requests.lookup(providedRequestId));
+    // Bad files are refused before the request ID is reserved. The run of a known one has its brand pinned.
+    const brand = knownRequest || !(brandProfile || outro) ? undefined
+      : await app.checkBrand({ runId: values['run-id'] }, { brandProfile, outro, signal: abort.signal });
+    // A position the template cannot take is refused before the request ID is reserved. A known
+    // request ID goes on: its run has the position pinned.
+    if (videoSettings?.overlayLayout && ['run', 'render'].includes(command)
+      && !knownRequest) {
+      const target = values['run-id'] !== undefined ? { runId: values['run-id'] } : template;
+      if (target.runId || Boolean(target.template) !== Boolean(target.templatePath)) {
+        await app.checkOverlayLayout(target, videoSettings.overlayLayout, brand);
+      }
+    }
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const parsedEpisodeIndex = values['episode-index'] !== undefined ? Number(values['episode-index']) : undefined;
@@ -1144,6 +1227,9 @@ async function main([command, ...args], ctx) {
       voiceRef: values['voice-ref'],
       voiceRevision: values['voice-revision'] === undefined ? undefined : assertValidId('voice-revision', values['voice-revision']),
       chibiProfile,
+      brandProfile,
+      outro,
+      brand,
       videoSettings,
       publishMeta,
       output: values.output,
@@ -1222,6 +1308,7 @@ async function main([command, ...args], ctx) {
               ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
               voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
               ...(chibiProfile && { chibiProfile }),
+              ...brandPayload,
               ...(musicFile && { musicFile }),
               ...(videoSettings && { videoSettings }),
               ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
@@ -1265,6 +1352,7 @@ async function main([command, ...args], ctx) {
             ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
             voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,
             ...(chibiProfile && { chibiProfile }),
+            ...brandPayload,
             ...(musicFile && { musicFile }),
             ...(videoSettings && { videoSettings }),
             ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
@@ -1359,6 +1447,7 @@ async function main([command, ...args], ctx) {
       template: values.template ?? null,
       templatePath: values['template-path'] ? resolve(values['template-path']) : null,
       ...presentation,
+      ...brandPayload,
       ...(command === 'run' ? {
         ...(values['voice-profile'] !== undefined ? { voiceProfile: values['voice-profile'] } : {}),
         voiceRef: values['voice-ref'] ? resolve(values['voice-ref']) : null,

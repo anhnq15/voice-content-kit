@@ -10,6 +10,8 @@ import { validate } from '../../contracts/index.mjs';
 import { DEFAULT_AUDIO_RULES } from '../../../runtime/frame-timeline.mjs';
 import { probeFrameAudio } from './frame-audio.mjs';
 import { resolveChibiProfile } from './chibi-profile.mjs';
+import { brandLogo } from './brand-profile.mjs';
+import { pinnedOverlayLayout, prepareOverlayLayout } from './overlay-layout.mjs';
 import { validateContentModeOptions } from '../content-modes.mjs';
 
 export const MAX_BACKGROUND_MUSIC_BYTES = 8_000_000;
@@ -132,9 +134,29 @@ export function mediaEnv(config, ai = config.ai) {
   return env;
 }
 
-export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
+/** Validate video settings. A bad `overlayLayout` has its own code and names the field. */
+export function validateVideoSettings(value, location = 'video-settings/v1') {
+  try {
+    return validate('video-settings/v1', value, location);
+  } catch (error) {
+    const fields = (error.issues ?? []).map(({ instancePath, params }) => {
+      const property = params.missingProperty ?? params.additionalProperty;
+      return `${instancePath}${property ? `/${property}` : ''}`;
+    });
+    // An unknown key such as overlayLayoutX is an error of the settings object, not of overlayLayout.
+    if (!fields.length || !fields.every((field) => /^\/overlayLayout(?:\/|$)/u.test(field))) throw error;
+    throw new CliError('overlay_layout_invalid', error.message, {
+      exitCode: 2, retryable: false, details: { field: fields[0].slice(1).replaceAll('/', '.') },
+    });
+  }
+}
+
+export async function preflight(config, template, { voiceProfile, voiceRef, chibiProfile, pinnedChibiProfile, musicFile, pinnedMusic, pinnedOverlayLayout: pinnedOverlay, brand, videoSettings, output, publishMeta, language = 'vi', captionsDisabled = false, voiceOnly = false, signal } = {}) {
   if (!template.manifest.renderer) throw new Error('Template does not support video');
-  const preferences = validate('video-settings/v1', videoSettings ?? {});
+  const preferences = validateVideoSettings(videoSettings ?? {});
+  // Without the field a run keeps its pinned position; `{}` goes back to the defaults.
+  const overlay = preferences.overlayLayout === undefined ? pinnedOverlayLayout(template, pinnedOverlay, { brandLogo: brandLogo(brand) })
+    : prepareOverlayLayout(template, preferences.overlayLayout, { brandLogo: brandLogo(brand) });
   const explicitContentMode = preferences.contentMode !== undefined ? preferences.contentMode : undefined;
   const contentModeConfig = validateContentModeOptions({
     contentMode: preferences.contentMode,
@@ -260,6 +282,9 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
       rendererContract: rendererContractFor(template),
       outputSchema: template.manifest.outputSchema,
       ...(Object.keys(geometry).length && { geometry }),
+      ...(overlay.layout && { overlayLayout: overlay.layout }),
+      // The resolved positions and warnings `data.overlayLayout` reports; not part of any checkpoint key.
+      ...(overlay.report && { overlayReport: overlay.report }),
       ...(showSlideCaptions && { showSlideCaptions }),
       // How many browser tabs draw frames. It changes render speed only, so it is not part of any checkpoint key.
       ...(preferences.renderConcurrency !== undefined && { renderConcurrency: preferences.renderConcurrency }),

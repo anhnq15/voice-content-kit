@@ -308,9 +308,24 @@ export function formatRunStatusData(run, record = null) {
   const commandRequestId = run?.commandRequestId ?? record?.requestId;
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
+  const overlay = run?.video?.settings?.overlayReport;
+  const warnings = [
+    ...(run?.generation?.trend?.warnings ?? []),
+    ...(overlay && !overlay.caption ? overlay.warnings.map((code) => ({ code })) : []),
+  ];
   const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
   // The source window, the kept plan and the repair feedback stay inside the run.
   const { window: _window, best: _best, feedback: _feedback, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
+
+  const pinnedBrand = run?.generation?.brand;
+  const drawn = run?.video?.settings?.brandReport;
+  // A logo and an outro are named only when a video shows them.
+  const brand = pinnedBrand && {
+    hash: pinnedBrand.hash,
+    ...(pinnedBrand.label !== undefined && { label: pinnedBrand.label }),
+    ...drawn,
+    warnings: [...new Set([...pinnedBrand.warnings, ...(drawn?.warnings ?? [])])],
+  };
 
   return {
     runId,
@@ -318,7 +333,10 @@ export function formatRunStatusData(run, record = null) {
     snapshotReady: Boolean(run),
     ...(run?.presentation && { presentation: run.presentation }),
     ...(durationPolicy.policy && { durationPolicy }),
-    ...(run?.generation?.trend?.warnings.length && { warnings: run.generation.trend.warnings }),
+    ...(warnings.length && { warnings }),
+    // Only a run with a custom position: everything else is drawn at the defaults.
+    ...(overlay?.caption && { overlayLayout: overlay }),
+    ...(brand && { brand }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

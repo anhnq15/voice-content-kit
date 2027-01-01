@@ -214,6 +214,10 @@ export function mergeFrameConfig(layerConfigs = []) {
       };
     }
     if (layer.vendor) merged.vendor = { ...merged.vendor, ...layer.vendor };
+    // Absent unless a pack declares it, so the rules digest of every other pack stays the same.
+    for (const [mode, parts] of Object.entries(layer.overlayLayout ?? {})) {
+      merged.overlayLayout = { ...merged.overlayLayout, [mode]: { ...merged.overlayLayout?.[mode], ...parts } };
+    }
   }
 
   // Chibi ads packs strictly disable outro regardless of inherited outro defaults.
@@ -519,7 +523,8 @@ export function resolveOutroRule(packOutro, planOutro, variant) {
   return { enabled: true, assetId, reason: 'enabled' };
 }
 
-export function resolveFrameScenes(plan, template, location, { preparePages = false } = {}) {
+/** `branded` is frameBranding() of a run with a brand: it replaces the branding and outro of the pack and the plan. */
+export function resolveFrameScenes(plan, template, location, { preparePages = false, branded = null } = {}) {
   const framePack = template.framePack;
   if (!framePack) throw new Error(`${location}: template is not a Frame pack`);
   const packConfig = framePack.config;
@@ -603,11 +608,11 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
   });
 
   // Branding resolution & validation
-  const branding = {
+  const branding = branded?.branding ?? {
     ...packConfig.branding,
     ...(plan.branding ?? {}),
   };
-  if (branding.avatarAssetId) {
+  if (branding.avatarAssetId && !branding.avatarAssetId.startsWith('brand:')) {
     assertSnapshotAsset(branding.avatarAssetId, template.assets, template.files, FRAME_AVATAR_EXTENSIONS, 'avatar', location);
   }
 
@@ -642,8 +647,8 @@ export function resolveFrameScenes(plan, template, location, { preparePages = fa
   }
 
   // Outro rule resolution & validation
-  const outro = resolveOutroRule(packConfig.outro, plan.outro, packConfig.variant);
-  if (outro.enabled) {
+  const outro = branded ? branded.outro : resolveOutroRule(packConfig.outro, plan.outro, packConfig.variant);
+  if (outro.enabled && !outro.assetId.startsWith('brand:')) {
     assertSnapshotAsset(outro.assetId, template.assets, template.files, VIDEO_EXTENSIONS, 'outro', location);
   }
 

@@ -76,7 +76,9 @@ type KitSlide = SlideVideoConfig["slides"][number] | { id: string; type: string;
 export type SlideVideoProps = {
   config: SlideVideoConfig & {
     // Kit: the channel label, avatar and background come from the template.
-    branding?: { label?: string; avatar?: string; background?: string; endVideo?: string };
+    branding?: { label?: string; avatar?: string; background?: string; endVideo?: string;
+      // Kit: a run with a brand of its own places its logo and shows its end video without text.
+      branded?: boolean; logo?: { x: number; y: number } };
     slides: KitSlide[];
   };
   windows: SlideWindow[];
@@ -116,6 +118,9 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
   const label = config.branding?.label || defaultBranding.label;
   const background = config.branding?.background;
   const endVideo = endVideoFor(config);
+  const branded = Boolean(config.branding?.branded);
+  // Kit: above every slide (10 + i), below the browser intro (100).
+  const topLayer = 10 + config.slides.length;
   const captionsOn = config.captions.enabled;
   const introFrames = browserIntroFrames(config.browserIntro, config.fps);
   const bodyFrames = Math.max(introFrames, slidesTotalFrames) + endVideoFrames;
@@ -171,10 +176,10 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
 
             {avatar ? (
               <Sequence
-                durationInFrames={slidesTotalFrames + endVideoFrames}
-                style={{ zIndex: 15 }} // faint watermark above slides
+                durationInFrames={branded ? slidesTotalFrames : slidesTotalFrames + endVideoFrames}
+                style={{ zIndex: branded ? topLayer : 15 }} // faint watermark above slides
               >
-                <AvatarOverlay src={avatar} />
+                <AvatarOverlay src={avatar} position={config.branding?.logo} />
               </Sequence>
             ) : null}
 
@@ -308,18 +313,21 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
               <Sequence
                 from={slidesTotalFrames}
                 durationInFrames={endVideoFrames}
-                style={{ zIndex: 20 }} // TOP layer for ending
+                style={{ zIndex: branded ? topLayer + 1 : 20 }} // TOP layer for ending
               >
-                <EndCardCrossFade>
-                  <OffthreadVideo src={staticFile(endVideo)} muted />
-                </EndCardCrossFade>
+                {/* Kit: a branded run cuts to the clip and shows it as it is, like Frame and Tour. */}
+                {branded ? <OffthreadVideo src={staticFile(endVideo)} muted style={{ width: "100%", height: "100%" }} /> : (
+                  <EndCardCrossFade>
+                    <OffthreadVideo src={staticFile(endVideo)} muted />
+                  </EndCardCrossFade>
+                )}
               </Sequence>
             ) : null}
 
             {/* End-card CTA overlay — sits on top of the end-card video for
           the second half of its duration, telling the viewer to follow
           the channel. Frame-driven slide-in + bobbing arrow. */}
-            {endVideo && endVideoFrames > 0 ? (
+            {!branded && endVideo && endVideoFrames > 0 ? (
               <Sequence
                 from={slidesTotalFrames}
                 durationInFrames={endVideoFrames}
@@ -333,7 +341,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
           Mounted from a few frames before the boundary through a few
           frames after, since EndCardFlash bell-shapes its own opacity
           and only renders inside the half-window. */}
-            {endVideo && endVideoFrames > 0 ? (
+            {!branded && endVideo && endVideoFrames > 0 ? (
               <Sequence
                 from={Math.max(0, slidesTotalFrames - END_CARD_FLASH_HALF)}
                 durationInFrames={END_CARD_FLASH_HALF * 2 + 1}

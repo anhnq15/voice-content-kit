@@ -118,9 +118,9 @@ function SlidePresenter({ cue, slideId, durationInFrames, zone, renderer, assets
 }
 
 function Slides(props) {
-  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe, presenterZone } = props;
+  const { renderer, scenes, timing, cues, assets, style, flow, slideStyle, metadata, hero, captions, browserIntro, outro, probe, presenterZone, branding } = props;
   const plan = { scenes, metadata, flow, hero, captions, browserIntro };
-  const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle });
+  const slideProps = planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle, branding });
   const imageDims = useImageDims(slideProps.config.slides);
   const { width, height } = useVideoConfig();
   const scale = Math.min(width / LEGACY_OUTPUT.w, height / LEGACY_OUTPUT.h);

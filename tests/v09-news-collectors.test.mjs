@@ -17,6 +17,7 @@ import {
   SourceSecurityError,
 } from '../src/app/index.mjs';
 import { validate } from '../src/contracts/index.mjs';
+import { contentProfile } from '../src/services/content-profile.mjs';
 import { contentSourceType, countContentUnits } from '../src/services/content-units.mjs';
 import { sha256 } from '../src/services/files.mjs';
 import { collectorProject, fakeClock } from './support/collector-project.mjs';
@@ -1298,12 +1299,9 @@ test('V31-O: the week fixture counts one fact for each CVE', async () => {
   assert.equal(contentSourceType(snapshot), 'digest');
   assert.equal(countContentUnits({ sourceType: 'digest', text: snapshot.text }), snapshot.provenance.items.length);
   validate('command-result/v1', await weekFixture('collect.cve-weekly.json'), 'command-result/v1');
-  // V30 adds this module.
-  const { contentProfile } = await import('../src/services/content-profile.mjs').catch((error) => {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    return {};
-  });
-  if (contentProfile) assert.deepEqual(contentProfile(snapshot).kinds, ['cve-digest']);
+  assert.deepEqual(contentProfile(snapshot).kinds, ['cve-digest']);
+  const labeled = JSON.parse(await readFile(new URL('../fixtures/v1/content-profile/snapshots.json', import.meta.url), 'utf8'))[8].snapshot;
+  assert.deepEqual({ ...labeled, snapshotId: snapshot.snapshotId }, snapshot, 'the labeled snapshot is real output');
 });
 
 test('V31-D: two Mondays in a row cover each exploited date once', async (t) => {

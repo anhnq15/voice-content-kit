@@ -511,10 +511,14 @@ test('V37-F: overlays and cuts take their colors from the style', { timeout: 900
   const { background, accent } = (await tokensOf('test-light')).colors;
   const run = await p.run(styled('test-light'));
   const frames = await areas(run.video.output);
-  for (const [name, color] of Object.entries({ cyan: '#22D3EE', violet: '#A78BFA', amber: '#FBBF24', star: '#FFD166', black: '#000000' })) {
-    assert.equal(seen(frames, color), 0, `${name} is left`);
-  }
-  assert.ok(seen(frames, accent, 24) > 100, 'the accent is drawn');
+  assert.equal(seen(frames, '#000000'), 0, 'a cut or the page is black');
+  // The marks are a few pixels wide, so they are counted in full-size frames.
+  const old = await pixels(run.video.output, { cyan: '#22D3EE', blue: '#60A5FA', violet: '#A78BFA', amber: '#FBBF24', star: '#FFD166' });
+  for (const [name, count] of Object.entries(old)) assert.ok(count < 400, `${count} pixels of the old ${name}`);
+  const drawn = async (keep) => (await pixels(run.video.output, { accent }, keep)).accent;
+  // Above the caption only the circle is drawn there; left of the code only the edge of the focused line.
+  assert.ok(await drawn((_x, y, frame) => frame >= 80 && y > 40 && y < 320) > 2000, 'the circle has the accent');
+  assert.ok(await drawn((x, y, frame) => frame >= 50 && frame < 72 && x < 18 && y > 400 && y < 450) > 50, 'the focused line has the accent');
   // At a cut the shutter covers the page, so almost every area has one color.
   const cuts = frames.slice(10, -10).filter((frame) => frame.filter((color) => distance(color, rgb(background)) <= 6).length > frame.length * 0.85);
   assert.ok(cuts.length >= 3, `${cuts.length} frames are covered at three cuts`);

@@ -26,7 +26,8 @@ const ABBREVIATIONS = new Set(['e.g', 'i.e', 'etc', 'vs', 'approx', 'no', 'v', '
   'Dr', 'Prof', 'St', 'Jr', 'Sr', 'Fig', 'al', 'U.S', 'TP', 'TS', 'ThS', 'PGS', 'GS', 'BS', 'KS', 'Q', 'P']);
 
 function isAbbreviation(before) {
-  const token = before.match(/\S+$/u)?.[0].replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
+  // Abbreviations are short; searching a very long word from each of its letters would take seconds.
+  const token = before.slice(-40).match(/\S+$/u)?.[0].replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
   return [token, token.split('.').at(-1)].some((word) => /^\p{Lu}$/u.test(word) || ABBREVIATIONS.has(word)
     || ABBREVIATIONS.has(word.charAt(0).toLowerCase() + word.slice(1)));
 }
@@ -36,7 +37,7 @@ export function splitSentences(paragraph) {
   const text = String(paragraph ?? '').trim();
   const sentences = [];
   let start = 0;
-  for (const match of text.matchAll(/([.!?…]+)[\p{Pe}\p{Pf}"'”’`*_]*\s+(?=[\p{Ps}\p{Pi}"'“‘`*_]*[\p{L}\p{N}])/gu)) {
+  for (const match of text.matchAll(/(?<![.!?…])([.!?…]+)[\p{Pe}\p{Pf}"'”’`*_]*\s+(?=[\p{Ps}\p{Pi}"'“‘`*_]*[\p{L}\p{N}])/gu)) {
     if (match[1] === '.' && isAbbreviation(text.slice(start, match.index))) continue;
     const end = match.index + match[0].length;
     sentences.push(text.slice(start, end).trim());
@@ -57,7 +58,8 @@ const METADATA_LINE = /^\s*(?:Published \(UTC\)|Source|URL|Feed|Window \(UTC\)|R
 const HEADING_LINE = /^\s{0,3}#{1,6}(?:\s|$)/u;
 const RULER_LINE = /^[\s|:=_*+-]+$/u;
 const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u;
-const FENCE = /^\s*(`{3,}|~{3,})/u;
+// A backtick fence has no other backtick in its line: ```npm i foo``` is inline code.
+const FENCE = /^\s*(`{3,}(?![^\n]*`)|~{3,})/u;
 const isCommand = (line) => shellCommand.test(stripShellPrompt(line));
 
 // Bounded, because every collected page is counted and unclosed marks would be searched to the end each time.
@@ -95,8 +97,8 @@ function articleFacts(text) {
     paragraph = '';
   };
   for (const line of String(text ?? '').normalize('NFC').split(/\r?\n/u)) {
-    const marker = line.match(FENCE)?.[1][0];
-    if (marker && (!fence || fence === marker)) {
+    const marker = line.match(FENCE)?.[1];
+    if (marker && (!fence || marker.startsWith(fence))) {
       flush();
       fence = fence ? '' : marker;
       continue;
@@ -269,17 +271,20 @@ function findWhole(needle, haystack) {
 /**
  * Where `evidence` stands in `window`, as { start, end } of the normalized window, or `too_short`
  * (under 6 words) or `not_found`. There is no fuzzy match. A CVE fact is one short line, so for
- * `cve` 2 to 5 words are enough when they equal a whole line.
+ * `cve` 2 to 5 words are enough when they equal a whole line. Evidence that is a whole CVE line stands at
+ * that line, even when an earlier line holds the same words.
  */
 export function matchEvidence(evidence, window, { sourceType } = {}) {
   const needle = trimPunctuation(normalizeEvidence(evidence));
   const size = countWords(needle);
-  if (size < 6) {
-    const wholeLine = sourceType === 'cve' && size >= 2
-      && String(window).split('\n').some((line) => trimPunctuation(normalizeEvidence(line)) === needle);
-    if (!wholeLine) return 'too_short';
+  const text = normalizeEvidence(window);
+  if (sourceType === 'cve' && size >= 2) {
+    const lines = String(window).split('\n');
+    const index = lines.findIndex((line) => trimPunctuation(normalizeEvidence(line)) === needle);
+    const start = index < 0 ? -1 : text.indexOf(needle, normalizeEvidence(lines.slice(0, index).join('\n')).length);
+    if (start >= 0) return { start, end: start + needle.length };
   }
-  return findWhole(needle, normalizeEvidence(window)) ?? 'not_found';
+  return size < 6 ? 'too_short' : findWhole(needle, text) ?? 'not_found';
 }
 
 /** Words two matched spans share, as a part of the shorter one. */

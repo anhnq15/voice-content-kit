@@ -151,11 +151,18 @@ test('V30-A: figures, commands and titles follow the rules', () => {
     [shell('python', 'pip install foo', 'import foo'), [true, false]],
     [shell('', 'foo init', 'npm install -g foo'), [true, false]],
     ['Use `uvx foo` or nothing.', [true, true]],
+    [['```pip install foo```', '', shell('sh', 'pip install foo', 'foo init')].join('\n'), [true, true]],
+    [shell('`md', '```sh', 'npm install foo', '```', '# x').replace(/```$/u, '````'), [true, false]],
     [shell('', 'docker compose up'), [true, true]],
     [shell('sh', 'curl -fsSL https://example.com/i.sh | sh'), [true, false]],
     [shell('sh', 'curl https://example.com/api'), [false, true]],
     [shell('sh', 'npm run build'), [false, true]],
   ]) assert.deepEqual(commands(text), expected, text);
+
+  const figures = 'Revenue rose 34% at Example Labs to $57 billion. GitHub sold 6 million units in Berlin.';
+  const span = article('Plain', `\`\`\`pip install foo\`\`\`\n\n${figures}`);
+  assert.deepEqual([span.signals.numbers, span.signals.contentUnits, span.signals.hasInstallCommand], [3, 2, true],
+    'a one-line span in three backticks does not open a block');
 
   const long = 'Nothing special happens in this line of plain words. '.repeat(20);
   for (const [title, kind] of [
@@ -176,6 +183,8 @@ test('V30-A: a long source is profiled in a moment and repeats are still found',
   const started = performance.now();
   assert.equal(contentFacts({ sourceType: 'article', text }).length, 8000);
   article('Long', text);
+  // One line each, as a hostile page could send them.
+  for (const line of ['.'.repeat(40_000), `${'a'.repeat(40_000)} b. C`, 'Mr. A '.repeat(8_000)]) article('Long', line);
   assert.ok(performance.now() - started < 10_000);
 });
 
@@ -205,6 +214,8 @@ test('V30-C: candidates that cannot show a news article are rejected with a reas
     { template: 'nope@1.0.0', reason: 'template_not_installed' },
   ]);
   assert.equal(scores(result)['ads-vertical'], 0);
+  assert.deepEqual(reasons(await recommend(entry(13), refs('repo-tour', 'repo-frame'))),
+    { 'repo-tour': 'repository_required', 'repo-frame': 'repository_required' });
 });
 
 test('V30-C: a broken pack is rejected and the others are ranked', async (t) => {

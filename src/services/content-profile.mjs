@@ -21,7 +21,8 @@ const phrase = (phrases, before = '(?<![\\p{L}\\p{M}\\p{N}])') => new RegExp(`${
 // ---------------------------------------------------------------- body ----
 
 const METADATA_LINE = /^\s*(?:[-*+]\s+)?(?:Published \(UTC\)|Source|URL|Feed|Window \(UTC\)|Reference Time \(UTC\)):/u;
-const FENCE = /^\s*(`{3,}|~{3,})\s*(\S*)/u;
+// A backtick fence has no other backtick in its line: ```npm i foo``` is inline code.
+const FENCE = /^\s*(`{3,}(?![^\n]*`)|~{3,})\s*(\S*)/u;
 
 /** The lines outside and the blocks inside code fences. */
 function splitFences(text) {
@@ -31,10 +32,10 @@ function splitFences(text) {
   for (const line of text.split(/\r?\n/u)) {
     const fence = line.match(FENCE);
     if (block) {
-      if (fence?.[1][0] === block.marker) block = null;
+      if (fence?.[1].startsWith(block.marker)) block = null;
       else block.lines.push(line);
     } else if (fence) {
-      block = { marker: fence[1][0], label: fence[2].toLowerCase(), lines: [] };
+      block = { marker: fence[1], label: fence[2].toLowerCase(), lines: [] };
       blocks.push(block);
     } else {
       outside.push(line);

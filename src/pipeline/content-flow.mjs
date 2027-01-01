@@ -1,6 +1,7 @@
 // The repair flow of `durationPolicy: content` for one generation stage. It answers the same questions as
 // the fixed path of generate.mjs: what to send, and what to do with the answer. The record it keeps in
 // run.generation.durationPolicy holds the counters, so a resume never gets extra duration repairs.
+import { validate } from '../contracts/index.mjs';
 import { planWordCount } from '../services/content-modes.mjs';
 import {
   contentBudget, contentDurationFeedback, contentDurationGuidance, contentDurationInRange, contentPlanIssues,
@@ -186,6 +187,8 @@ export function createContentFlow({
     const { best } = record;
     if (!best) {
       record.feedback = reason;
+      // A resume writes the page again too: other tiles are what changes the length of a Tour.
+      if (template.manifest.tourTheme) delete run.generation.tourPage;
       return fail(attempt, 'duration_out_of_range', new CliError('duration_out_of_range',
         `Không có bản nào dài từ ${CONTENT_MIN_SECONDS} đến ${CONTENT_MAX_SECONDS} giây sau khi đã sửa. ${reason}`, { exitCode: 3, retryable: false }));
     }
@@ -306,10 +309,24 @@ export function createContentFlow({
 
   // ------------------------------------------------------------- AI Frame ----
 
-  const frameIssues = (config, { budget, window }) => [
-    ...contentPlanIssues(framePlanFromConfig(config), { budget, window, sourceType, headline: frameHeadline(config) }),
-    ...(isComparison(snapshot) ? comparePlanViolations({ scenes: config.frames }, snapshot).map((message) => ({ message, soft: false })) : []),
-  ];
+  /**
+   * The plan schema comes first: nothing else reads it before the pages are paid for, and the accepted
+   * config is stored, so a field it forbids could never be repaired later.
+   */
+  function frameIssues(config, { budget, window }) {
+    const plan = framePlanFromConfig(config);
+    const issues = [];
+    try {
+      validate('frame-plan/v1', plan, 'plan');
+    } catch (error) {
+      issues.push(...error.message.replaceAll('/scenes/', '/frames/').split('; ').map((message) => ({ message, soft: false })));
+    }
+    const readable = (plan.contentPoints === undefined || Array.isArray(plan.contentPoints)) && (plan.contentPoints ?? []).every((point) => point && typeof point === 'object')
+      && plan.scenes.every(({ pointIds }) => pointIds === undefined || Array.isArray(pointIds));
+    if (readable) issues.push(...contentPlanIssues(plan, { budget, window, sourceType, headline: frameHeadline(config) }));
+    if (isComparison(snapshot)) issues.push(...comparePlanViolations({ scenes: config.frames }, snapshot).map((message) => ({ message, soft: false })));
+    return issues;
+  }
 
   async function settleFramePlan(text, attempt, options) {
     const context = contextOf(attempt);

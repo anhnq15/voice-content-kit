@@ -16,6 +16,7 @@ import { slideLayouts } from '../src/contracts/slide-styles.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan } from '../src/services/generation.mjs';
 import { attachGeneratedTour, tourThemeFor } from '../src/services/media/generated-tour.mjs';
+import { facts, slideAnswer } from './support/content-plans.mjs';
 
 // CI splits this file over three jobs (TEST_SHARD=1..3); the slowest test has job 1 to itself.
 // Without TEST_SHARD every test runs.
@@ -989,4 +990,26 @@ test('Studio video settings carry the Mixed A content profile into the prompt an
   assert.equal(refused.code, 2);
   assert.equal(refused.output.error.code, 'invalid_arguments');
   assert.equal(p.calls(), calls);
+});
+
+test('V29-X: a 60-second content run renders under durationPolicy fixed, and a tempo that breaks its gate does not', { timeout: 600_000 }, async (t) => {
+  // Five scenes of 11.64 seconds plus the padding of the voice step make about one minute.
+  const p = await project(t, [JSON.parse(slideAnswer({ points: 3, words: 128 }))], { PARITY_SECONDS: '11.64' });
+  const target = await p.pack('slide-mixed-a', { width: 360, height: 640 });
+  const settings = (value) => ['--video-settings', JSON.stringify(value)];
+  const draft = await p.cliRun(['generate', '--template-path', target, '--text', facts.slice(0, 3).join(' '), ...settings({ durationPolicy: 'content' })]);
+  assert.equal(draft.code, 0, JSON.stringify(draft.output) + draft.stderr);
+  assert.equal(draft.output.data.durationPolicy.outcome, 'not_measured');
+  const runId = draft.output.data.runId;
+  const { code, output, stderr } = await p.cliRun(['render', '--run-id', runId, ...settings({ contentMode: 'short', durationPolicy: 'fixed' })]);
+  assert.equal(code, 0, JSON.stringify(output) + stderr);
+  assert.equal(output.data.state, 'rendered');
+  const { durationPolicy } = output.data;
+  assert.deepEqual([durationPolicy.policy, durationPolicy.outcome, durationPolicy.window], ['content', 'on_target', undefined]);
+  assert.ok(durationPolicy.totalSeconds > 58 && durationPolicy.totalSeconds < 62, String(durationPolicy.totalSeconds));
+  const info = await probe(output.data.video.output);
+  assert.ok(Math.abs(info.duration - durationPolicy.totalSeconds) < 0.3, String(info.duration));
+
+  const fast = await p.cliRun(['render', '--run-id', runId, ...settings({ tempo: 2 })]);
+  assert.deepEqual([fast.code, fast.output.error.code], [3, 'duration_out_of_range']);
 });

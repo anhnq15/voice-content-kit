@@ -337,6 +337,17 @@ contentkit run --config ./contentkit.yaml --template slide-mixed-a \
   --text 'Cách cài và kiểm tra một công cụ dòng lệnh' --video-settings '{"mixedProfile":"cli"}' --json
 ```
 
+### Let the length follow the source
+
+By default a Short lasts 120 to 180 seconds, whatever its source holds. Set `durationPolicy` to `content` to make the length follow the number of facts in the source, from 45 to 180 seconds:
+
+```sh
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --file ./inputs/bai.md --video-settings '{"durationPolicy":"content"}' --json
+```
+
+The script then lists its points with a quote from the source for each, and the kit checks every quote. A source with fewer than 3 facts returns `source_needs_review` before the kit calls AI. The result has `data.durationPolicy` with the number of facts and points, the target and measured lengths, and `outcome`. `accepted_off_target` means that the video is inside 45 to 180 seconds but not close to its target. The setting works with `short` and `short_series`, also in `generate --video-settings`. It is not available with `long`. Ad packs and templates with fixed pages keep their own length, up to 180 seconds.
+
 The Frame gallery shows a poster and motion from the pack itself. The **Chọn xoay vòng** (Pick in rotation) button selects one specific template in the group being shown. Studio saves `ID@VERSION` when you create a video or save a schedule, and reuses that choice at run time. To get a standalone preview page, run `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
 
 The `html-tour-generated` template accepts a topic, text, Markdown, or URL. Voice Kit generates static HTML following the pack's `tourTheme`, checks local resources, then asks for a camera plan that references the saved `data-tour-focus` regions. Chromium measures the focus regions in the snapshot. `resume` reuses the saved page if the camera phase needs to run again.

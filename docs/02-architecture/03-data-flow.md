@@ -44,6 +44,30 @@ sequenceDiagram
 | Frame AI pages and UI review | One AI call per frame, then per review batch, on up to `min(8, maxParallel)` workers. Each attempt records its `task`. | On resume every attempt with an unknown outcome is looked up and written into its own frame. If the Gateway cannot confirm one, the run waits for `resume --resend-unknown`. | [V27](../07-implementation/05-tasks/13-V27.md) · [Generate](../../src/pipeline/generate.mjs) |
 | Save the plan | `plan.json`, `script.md`, and `metadata.json`. | A wrong schema or asset reference blocks the plan commit. | [Artifact store](../../src/services/artifacts.mjs) |
 
+## Repair a script whose length follows its source
+
+With `durationPolicy: content`, each answer goes through the steps below before the plan is saved. The counters, the source text of the newest prompt, and the best plan so far are in `run.generation.durationPolicy`, so `resume` continues the same flow.
+
+```mermaid
+flowchart TD
+  A[AI answer] --> B{Content rules}
+  B -- broken --> C[Content repair]
+  C --> A
+  B -- hold --> D{Estimated length}
+  D -- outside the band, first time --> E[Duration repair without TTS]
+  E --> A
+  D -- otherwise --> F[TTS and measurement]
+  F --> G{Measured length}
+  G -- inside the band --> H[Commit: on_target]
+  G -- outside, a repair is left --> I[Keep the best plan, then repair]
+  I --> A
+  G -- outside, none left --> J{Kept plan?}
+  J -- yes --> K[Commit: accepted_off_target]
+  J -- no --> L[duration_out_of_range]
+```
+
+A duration repair repeats the plan call. A generated Tour also writes its page again, because the number of tiles limits the script. An AI Frame plan that is too short goes back to the plan step once; one that is too long goes to the story review. `generate` has no voice, so it stops after the estimate and records `not_measured`. [Content flow](../../src/pipeline/content-flow.mjs)
+
 ## Render the video
 
 Slide, HTML Tour, Frame, and Ads go through the same steps below; only the renderer differs.

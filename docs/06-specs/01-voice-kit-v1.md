@@ -121,6 +121,23 @@ A `tech24` snapshot has `provenance.trend` with `trendReportId`, `reportDigest`,
 
 A `weekly` digest is reserved by `weekly:<period>:<group>`, not by the URL of each article. So `--only-new` with `weekly` only skips articles already used by a `url` or `tech24` run. Articles that were in a previous weekly digest are not skipped.
 
+When `ai-profiles` returns `supportsContentDuration: true`, the kit accepts `durationPolicy` (`fixed` or `content`) in `--video-settings` of `run`, `generate`, `render`, and `prepare-voice`, and `--duration-policy fixed|content` in `collect` and `series plan`. A missing switch means `fixed`. `content` with `contentMode: long`, or another value, returns `invalid_video_settings`; another value of the flag returns `invalid_arguments`. Only `content` joins the idempotency payload of `collect` and `series plan`. The policy recorded in a run wins over the settings of a later `render` or `resume`.
+
+With `content`, a plan has `contentPoints` (1 to 10 items with `id`, `claim`, and `evidence`; a topic has no `evidence`), and its scenes have `pointIds`. Tour and Frame scenes also have `role`. An older kit rejects such plans. Results of commands that return a run have `data.durationPolicy`:
+
+| Field | Meaning |
+|---|---|
+| `policy` | `fixed` or `content`. Absent when the switch was not given. A `fixed` run has no other field. |
+| `sourceType`, `units` | `topic`, `digest`, `repo`, `cve`, or `article`, and the facts in the source text sent to AI. `units` is `null` for a topic. |
+| `maxPoints`, `points`, `coverage` | The most points allowed, the points of the plan, and their ratio. |
+| `evidence` | `verified`, or `unverified` for a topic, an edited draft, or an exempt template. |
+| `targetSpeechSeconds`, `estimatedSpeechSeconds` | Seconds of narration the points ask for, and the estimate from the word count. |
+| `speechSeconds`, `outroSeconds`, `totalSeconds` | Measured lengths, `null` until measured. |
+| `repairs` | `estimated`, `measured`, and `replans`. |
+| `outcome` | `on_target`, `accepted_off_target`, `not_measured`, or `not_applicable`. Absent while the run has no plan. |
+
+`collect --duration-policy content` adds `contentUnits` to every item and snapshot. An item that would be `ready` with fewer than 3 facts becomes `needs_review` with `provenance.reasonCode: insufficient_content`. `series plan --duration-policy content` asks for 3 to 8 key points per episode and sets each `targetSeconds` to `12 + 13 × max(3, keyPoints)`. [Length limits](../02-architecture/04-limits.md#video-length)
+
 When `ai-profiles` returns `supportsTrendFocus: true`, Studio can add `--trend-focus` to a trend run. Accepted values are `hook` (lead with impact), `example` (show a practical example), `discussion` (end with a question), and `follow_up` (develop a new angle). The CLI rejects arbitrary text and requires the report and topic flags. The focus contributes to request identity and the instruction is saved in the run's existing trend guidance. No channel identifiers or metrics enter the script prompt.
 
 `contentkit run` accepts `--trend-report <id|latest>` together with `--trend-topic <topicKey>`, for example `--trend-report latest --trend-topic ai/open-model`. The topic's keywords and angle are put into the editorial guidance part of the prompt and saved with the run so `resume` can reuse them. The two flags must be used together. When the topic is not in the report, `run` runs without guidance and returns the `trend_topic_not_found` warning. When the report has expired, `run` still uses the specified topic and also returns `trend_report_stale`. `run` warnings are in `data.warnings` of every successful result, including `rendered`, and are returned again when calling again with the same `--request-id` or when reading with `status` or `resume`. `collect` warnings are returned again when calling again with the same `--request-id`. Frame AI supports script guidance. Auto-generated Tour takes it only in the narration writing step, not in the page generation step. With those templates, `run` still runs and returns the `trend_topic_unsupported_template` warning.

@@ -1,7 +1,7 @@
 {
-  "kitSha": "e9024508e7376e733dc95f270467cca72e67b535",
+  "kitSha": "4555b0cc4e0084635448ea119040e87688f524ce",
   "styleId": "swiss",
-  "styleHash": "385a8a8c37ce15c132df4e72621ad479e0dd50a4de83a25ca24577435e35b297",
+  "styleHash": "d8bf6b147a84b0a860139f69a50cf95c7b8866fb405c6c9b38e7ee71fd184186",
   "command": "node scripts/compare-renders.mjs --capture fixtures/visual-golden/styles/swiss --style swiss --before <kitSha> --browser <chrome-headless-shell> --clip <clip>",
   "browser": "Google Chrome for Testing 158.0.8127.18",
   "size": {

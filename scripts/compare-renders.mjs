@@ -218,10 +218,12 @@ async function captureClips(tree, ref, clips, names, dir, browser, styleId) {
   const styleHash = styleId && sha256(await readFile(join(tree, 'runtime/styles', styleId, 'visual-style.json')).catch(() => {
     throw new CompareError(`The kit at ${ref} has no style ${styleId}`, 2);
   }));
-  const golden = await readJson(join(dir, 'golden.json')).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+  const stored = await readJson(join(dir, 'golden.json')).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+  // A set whose clips are all taken again is a new one.
+  const golden = stored?.frames.every(({ clip }) => names.includes(clip)) ? null : stored;
   const stale = golden && golden.styleHash !== styleHash ? golden.frames.filter(({ clip }) => !names.includes(clip)) : [];
   if (stale.length) throw new CompareError(`The style of ${dir} changed, so capture all its clips again: ${[...new Set(stale.map(({ clip }) => clip))].join(', ')}`, 2);
-  const frames = new Map(Object.keys(clips.clips).map((name) => [name, golden?.frames.filter(({ clip }) => clip === name) ?? []]));
+  const frames = new Map(Object.keys(clips.clips).map((name) => [name, stored?.frames.filter(({ clip }) => clip === name) ?? []]));
   await mkdir(dir, { recursive: true });
   for (const name of names) {
     const cleanups = [];

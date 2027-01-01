@@ -344,8 +344,7 @@ async function main([command, ...args], ctx) {
         });
       }
       validateVideoSettings({ overlayLayout: layout }, '--overlay-layout');
-      const config = await loadConfig(values.config);
-      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const config = await loadCliConfig(values.config, ctx);
       const template = await selectTemplate({
         template: requested, ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
       }, config);

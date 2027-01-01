@@ -13,6 +13,12 @@ const VIETNAM_OFFSET_MS = 7 * 3_600_000;
 const TIMEOUT_MS = 60_000;
 const BODY_LIMIT = 8_000_000;
 const HISTORY_DAYS = 180;
+const LOCK_TIMEOUT_MS = 10_000;
+// Google Trends gives whole scores of 0 to 100 relative to the largest keyword of the call. Below this level one
+// step of the score is a change of 20 percent or more.
+const MIN_SCORE = 5;
+// Transport errors in a row after which the network is taken as down.
+const MAX_LOST = 2;
 const CHANGE_DAYS = [7, 30, 90];
 const VIDEOS = 10;
 // Prices of the Live method in USD, read from dataforseo.com/pricing on 2027-01-01.
@@ -44,6 +50,9 @@ function keywordsOf(groups) {
   }
   return [...found].map(([seed, topicGroup]) => ({ seed, topicGroup }));
 }
+
+/** Endpoints that decode `%##` in a keyword and read `+` as a space take both characters encoded. */
+const encoded = (text) => text.replace(/%/g, '%25').replace(/\+/g, '%2B');
 
 /** What Google Ads takes: 80 characters, 10 words, no special symbols. */
 function volumeKeyword(seed) {
@@ -81,7 +90,8 @@ function change(points, end, days) {
     return values.reduce((sum, value) => sum + value, 0) / values.length;
   });
   const [current, previous] = means;
-  return current === null || previous === null ? null : Math.round((current / previous - 1) * 1000) / 10;
+  if (current === null || previous === null || Math.max(current, previous) < MIN_SCORE) return null;
+  return Math.round((current / previous - 1) * 1000) / 10;
 }
 
 function callsOf(settings, keywords, now) {
@@ -96,7 +106,7 @@ function callsOf(settings, keywords, now) {
 
   const volumeCalls = chunks(volume.entries, VOLUME_KEYWORDS).map((batch) => ({
     ...VOLUME,
-    task: { ...place, keywords: batch.map(([text]) => text) },
+    task: { ...place, keywords: batch.map(([text]) => encoded(text)) },
     read(result) {
       const found = new Map(result.map((item) => [String(item?.keyword).toLowerCase(), item?.search_volume]));
       return batch.flatMap(([text, seeds]) => (Number.isFinite(found.get(text))
@@ -127,7 +137,7 @@ function callsOf(settings, keywords, now) {
   }));
   const videoCalls = keywords.filter(({ seed }) => seed.length <= 700).map((keyword) => ({
     ...YOUTUBE,
-    task: { ...place, keyword: keyword.seed, block_depth: 20 },
+    task: { ...place, keyword: encoded(keyword.seed), block_depth: 20 },
     read(result) {
       return (result[0]?.items ?? [])
         .filter((item) => item?.type === 'youtube_video' && item.title && item.url)
@@ -158,7 +168,8 @@ function spendLedger(dir, now) {
       if (next === null) return false;
       await atomicWrite(path, json({ spentUsd: Math.max(0, next) / 1_000_000 }));
       return true;
-    }, { wait: true });
+    // A lock whose dead owner's PID now belongs to another program is never released.
+    }, { wait: true, signal: AbortSignal.timeout(LOCK_TIMEOUT_MS) });
   }
   return {
     /** Counts the estimate as spent before the call, so a lost answer stays counted. */
@@ -182,7 +193,7 @@ async function post(fetchImpl, { path, task }, authorization, signal) {
     body = await readResponse(response.body, BODY_LIMIT);
   } catch {
     // The text of a transport error is not repeated: it is not ours.
-    if (!response || response.ok) return { warning: warning('source_unavailable', 'DataForSEO could not be read') };
+    if (!response || response.ok) return { warning: warning('source_unavailable', 'DataForSEO could not be read'), lost: true };
   }
   let answer;
   try {
@@ -229,6 +240,7 @@ export async function collect({ config, fetchImpl, now }) {
   const warnings = skipped
     ? [warning('dataforseo_keyword_skipped', 'Some keywords hold characters or lengths DataForSEO refuses')] : [];
   let made = 0;
+  let lost = 0;
   try {
     for (const call of calls) {
       if (config.signal?.aborted) break;
@@ -242,7 +254,6 @@ export async function collect({ config, fetchImpl, now }) {
       }
       made += 1;
       const outcome = await post(fetchImpl, call, authorization, config.signal);
-      if (outcome.cost !== undefined) await ledger.settle(call.estimate, outcome.cost);
       if (outcome.warning) warnings.push(outcome.warning);
       if (outcome.result) {
         try {
@@ -251,7 +262,10 @@ export async function collect({ config, fetchImpl, now }) {
           warnings.push(warning('source_format_changed', 'DataForSEO answered in an unknown format'));
         }
       }
-      if (outcome.stop) break;
+      // Last, so an answer already paid for is kept when the ledger fails.
+      if (outcome.cost !== undefined) await ledger.settle(call.estimate, outcome.cost);
+      lost = outcome.lost ? lost + 1 : 0;
+      if (outcome.stop || lost >= MAX_LOST) break;
     }
   } catch {
     // Without a ledger the daily limit cannot be kept, so no further call is made.

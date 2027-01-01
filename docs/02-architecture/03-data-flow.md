@@ -124,7 +124,7 @@ The `--trends-config` file follows `trend-config.v1`. It lists the country (`geo
 | `own-performance` | Each topic in the `--performance` file; `title` is the `topicKey` | `views` |
 | `dataforseo` | Paid. Monthly search volume, the Google Trends change over 7, 30, and 90 days in percent, and the top YouTube videos (with `url`) of every seed keyword, within the [call and spend limits](../01-setup/08-config-reference.md#dataforseo) | `search_volume`, `trend_change_7d`, `trend_change_30d`, `trend_change_90d`, `view_count` |
 
-A trend change compares the mean of the last N days with the mean of the N days before. Without enough data in both windows there is no signal, and a Google Trends score of 0 counts as no data. `dataforseo` is not in the default list.
+A trend change compares the mean of the last N days with the mean of the N days before. Without enough data in both windows there is no signal, and a Google Trends score of 0 counts as no data. There is also no signal when the means of both windows are below 5 points of the 0 to 100 score, because one step there is a change of 20 percent or more. `dataforseo` sends `+` as `%2B` to the search volume and YouTube endpoints, and `%` as `%25` to the YouTube endpoint, so a keyword such as `c++` is searched as written. It stops after two transport errors in a row. `dataforseo` is not in the default list.
 
 An adapter runs only when its name is in the `adapters` list. So `--performance` has an effect only when the list includes `own-performance`.
 

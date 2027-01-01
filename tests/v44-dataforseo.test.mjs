@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -34,8 +35,11 @@ const series = (keywords, value) => Array.from({ length: 180 }, (_, index) => {
   return { date_from: day(age), date_to: day(age), missing_data: false, values: keywords.map((_k, column) => value(age, column)) };
 });
 
+/** DataForSEO decodes `%##` in a keyword and reads `+` as a space. */
+const decoded = (keyword) => decodeURIComponent(keyword.replace(/\+/g, ' '));
+
 const resultFor = (path, task, { value = (age) => (age < 7 ? 60 : 40), volume = () => 1000 } = {}) => {
-  if (path === VOLUME) return task.keywords.map((keyword) => ({ keyword: keyword.toLowerCase(), search_volume: volume(keyword) }));
+  if (path === VOLUME) return task.keywords.map((keyword) => ({ keyword: decoded(keyword).toLowerCase(), search_volume: volume(keyword) }));
   if (path === TRENDS) {
     return [{ items: [{ type: 'google_trends_graph', keywords: task.keywords, data: series(task.keywords, value) }] }];
   }
@@ -297,9 +301,74 @@ test('V44-B keywords the endpoints refuse are cleaned or skipped with a warning'
   const { fetchImpl, calls } = await fakeDataForSeo(t);
   const { config, options } = await project(t, { keywords: ['gpt-5', 'c++', 'what?'] });
   const data = await collectTrends(config, options, { fetchImpl });
-  assert.deepEqual(calls[0].task.keywords, ['gpt-5', 'c++']);
+  assert.deepEqual(calls[0].task.keywords, ['gpt-5', 'c%2B%2B']);
   assert.deepEqual(calls[1].task.keywords, ['gpt 5', 'what?']);
   assert.deepEqual(codes(data.warnings), ['dataforseo_keyword_skipped']);
   const titles = (await load(config, data.evidenceId)).signals.filter((signal) => signal.metric.name.startsWith('trend_')).map((signal) => signal.title);
   assert.ok(titles.includes('gpt-5'));
+});
+
+test('V44 I2: "+" and "%" are sent encoded to the endpoints that decode them', async (t) => {
+  const { fetchImpl, calls } = await fakeDataForSeo(t);
+  const { config, options } = await project(t, { keywords: ['c++', '100% ai'] });
+  const data = await collectTrends(config, options, { fetchImpl });
+  const youtube = calls.filter((call) => call.path === YOUTUBE).map((call) => call.task.keyword);
+  assert.deepEqual(youtube, ['c%2B%2B', '100%25 ai']);
+  assert.deepEqual(youtube.map(decoded), ['c++', '100% ai']);
+  assert.deepEqual(calls[0].task.keywords, ['c%2B%2B']);
+  const signals = (await load(config, data.evidenceId)).signals;
+  assert.deepEqual(signals.filter((signal) => signal.metric.name === 'search_volume').map((signal) => signal.title), ['c++']);
+});
+
+test('V44 I2: the 700 character limit counts the keyword as written', async (t) => {
+  const { fetchImpl, calls } = await fakeDataForSeo(t);
+  const { config, options } = await project(t, { keywords: ['+'.repeat(700), '+'.repeat(701)] });
+  await collectTrends(config, options, { fetchImpl });
+  assert.deepEqual(calls.filter((call) => call.path === YOUTUBE).map((call) => call.task.keyword), ['%2B'.repeat(700)]);
+});
+
+test('V44 a trend change between two windows below 5 points is no signal', async (t) => {
+  // Column 0 moves from 1 to 2. Column 1 rises from 2 to 60, which is real interest.
+  const { fetchImpl } = await fakeDataForSeo(t, { value: (age, column) => (age < 7 ? [2, 60] : [1, 2])[column] });
+  const { config, options } = await project(t);
+  const data = await collectTrends(config, options, { fetchImpl });
+  const signals = (await load(config, data.evidenceId)).signals.filter((signal) => signal.metric.name.startsWith('trend_'));
+  assert.deepEqual(signals.map((signal) => [signal.title, signal.metric.name]), [
+    ['chip', 'trend_change_7d'], ['chip', 'trend_change_30d'], ['chip', 'trend_change_90d'],
+  ]);
+});
+
+test('V44 an answer already paid for is kept when the ledger cannot be settled', async (t) => {
+  let path;
+  const { fetchImpl, calls } = await fakeDataForSeo(t, { reply: () => { writeFileSync(path, 'not json'); return false; } });
+  const { config, options } = await project(t);
+  path = ledger(config);
+  const data = await collectTrends(config, options, { fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.equal(data.signalCounts.dataforseo, 2);
+  assert.deepEqual(codes(data.warnings), ['dataforseo_ledger_unreadable']);
+});
+
+test('V44 a ledger lock that is never released ends in a warning', { timeout: 30_000 }, async (t) => {
+  const { fetchImpl, calls } = await fakeDataForSeo(t);
+  const { config, options } = await project(t);
+  // The owner is a live process, as when the PID of a dead collector was given to another program.
+  const lock = join(config.paths.trendsDir, 'dataforseo', 'spend.lock');
+  await mkdir(lock, { recursive: true });
+  const owner = join(lock, `${process.pid}-00000000-0000-0000-0000-000000000000`);
+  await writeFile(owner, '');
+  // Frees the lock after the test limit of the adapter, so a collector that waits for ever fails instead of hanging.
+  const rescue = setTimeout(() => rmSync(lock, { recursive: true, force: true }), 20_000);
+  t.after(() => clearTimeout(rescue));
+  const data = await collectTrends(config, options, { fetchImpl });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(codes(data.warnings), ['dataforseo_ledger_unreadable']);
+});
+
+test('V44 two lost answers in a row stop the adapter', async (t) => {
+  const { fetchImpl, calls } = await fakeDataForSeo(t, { reply: (_path, _task, res) => { res.destroy(); return true; } });
+  const { config, options } = await project(t, { keywords: ['a1', 'b2', 'c3'] });
+  const data = await collectTrends(config, options, { fetchImpl });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(codes(data.warnings), ['source_unavailable']);
 });

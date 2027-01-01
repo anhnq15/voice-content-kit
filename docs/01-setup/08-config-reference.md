@@ -82,7 +82,7 @@ ai:
 |---|---|---|
 | `tools.ffmpegBin` | `ffmpeg` | FFmpeg program. |
 | `tools.ffprobeBin` | `ffprobe` | FFprobe program. |
-| `tools.browserBin` | Found automatically in `PATH` | Chromium or Chrome Headless Shell. |
+| `tools.browserBin` | Found automatically in `PATH` | Chrome Headless Shell (recommended) or Chromium. See [Choose the browser](04-prepare-media.md#choose-the-browser). |
 | `tools.whisperBin` | `whisper-cli` | Whisper.cpp program for `word` captions. |
 | `tts.defaultProfileByLanguage.vi` | None | Default voice profile ID for Vietnamese. |
 | `tts.defaultProfileByMode.ads` | `ads-default` | Default voice profile ID for Ads video. |

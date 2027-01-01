@@ -31,7 +31,7 @@ export const Timeline: React.FC<{
 }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { COLORS, GLASS_STYLE, headingFont, bodyFont, pace, r, border, glow, lit, fadeUp, popIn, statusColor } = useTheme();
+  const { classic, COLORS, GLASS_STYLE, headingFont, bodyFont, pace, r, border, glow, lit, fadeUp, popIn, statusColor } = useTheme();
 
   // Total axis draw — the line grows from top to where the LAST item
   // dot lands, in lockstep with the dots popping in.
@@ -128,6 +128,7 @@ export const Timeline: React.FC<{
                     alignItems: "center",
                     justifyContent: "center",
                     fontSize: 22,
+                    color: classic ? undefined : COLORS.bg,
                     transformOrigin: "center center",
                     zIndex: 2,
                   }}

@@ -366,7 +366,8 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
 
   // What a branded run reports about its video (`data.brand`).
   const brandMedia = resolved.branded && { brand: {
-    label: resolved.label ?? '',
+    // A template that takes no label keeps the one of the profile in the report, next to brand_not_applied.
+    label: (resolved.support.label ? undefined : brand.label) ?? resolved.label ?? '',
     logo: drawnLogo && { x: drawnLogo.x, y: drawnLogo.y, source: drawnLogo.source },
     outro: outroInfo
       ? { source: resolved.outro.source, seconds: Number((outroInfo.outroFrames / props.renderer.fps).toFixed(3)), hasAudio: outroInfo.hasAudio }

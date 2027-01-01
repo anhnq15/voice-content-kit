@@ -75,6 +75,7 @@ test('V35-C: classic holds the values of the components before there were styles
         popover: 'rgba(15, 23, 42, 0.92)',
       },
       confetti: ['#F59E0B', '#EF4444', '#10B981', '#0EA5E9', '#A855F7', '#FBBF24', '#FFFFFF'],
+      paper: tokens.overrides.paper, // V36-C in tests/v36-paper-style.test.mjs
     },
   });
   assert.deepEqual(expandVisualStyle(tokens), tokens, 'expanding twice changes nothing');
@@ -431,7 +432,6 @@ test('V35-I: a template without a style surface accepts the setting and ignores 
   p.state.answer = (prompt) => (isPage(prompt) ? tourPage(8) : cameraAnswer({ points: 6, words: 150, seconds: 3.2 }));
   const source = { source: { kind: 'text', value: 'Nội dung tour.' }, language: 'vi' };
   const plans = {
-    'slide-mixed-a': slidePlan(bullets),
     'ads-vertical': await json(join(templatesDir, 'ads-vertical/examples/plan.json')),
     'frame-swiss-grid': framePlan,
     'html-tour-generated': null,
@@ -600,8 +600,9 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   const surfaces = templates.output.data.templates.map(({ id, styleSurface }) => [id, styleSurface]);
   assert.deepEqual(surfaces.filter(([, surface]) => surface), [
     ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['repo-card', 'slide'], ['slide-algorithm', 'slide'],
+    ['slide-mixed-a', 'paper'],
   ]);
-  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 37);
+  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 36);
 
   await t.test('V35-Q: the Studio fixtures match', async (sub) => {
     const [list, run] = await Promise.all(['styles-list.json', 'run.styled.json']

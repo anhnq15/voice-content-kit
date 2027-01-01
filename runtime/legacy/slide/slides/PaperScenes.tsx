@@ -1,25 +1,34 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import type { BulletsData, ComparisonData, TitleData, WorkflowData } from "../../schema";
-import { PAPER, paperCanvas } from "../paperTheme";
+import { usePaper } from "../paperTheme";
 import { useFocus, type EvidenceProps } from "./PaperEvidence";
 
-const reveal = (frame: number, index: number) => interpolate(frame, [8 + index * 12, 20 + index * 12], [0, 1], {
+const reveal = (frame: number, index: number, pace: number) => interpolate(frame, [(8 + index * 12) * pace, (20 + index * 12) * pace], [0, 1], {
   extrapolateLeft: "clamp", extrapolateRight: "clamp",
 });
 
-const PaperHeading: React.FC<{ text: string; focused?: boolean }> = ({ text, focused }) => (
-  <div style={{ fontSize: 59, lineHeight: 1.18, fontWeight: 850, marginBottom: 115, textDecoration: focused ? "underline" : undefined, textDecorationColor: PAPER.accent, textUnderlineOffset: 15 }}>{text}</div>
-);
+/** Entrance of the card at `index`: its opacity, and the rise of `shift` px that `fade` leaves out. */
+const useReveal = () => {
+  const frame = useCurrentFrame();
+  const { pace, moves } = usePaper();
+  return (index: number, shift = 28) => {
+    const visible = reveal(frame, index, pace);
+    return { opacity: visible, transform: moves ? `translateY(${(1 - visible) * shift}px)` : undefined };
+  };
+};
+
+const PaperHeading: React.FC<{ text: string; focused?: boolean }> = ({ text, focused }) => {
+  const { PAPER, headingFont } = usePaper();
+  return <div style={{ fontFamily: headingFont, fontSize: 59, lineHeight: 1.18, fontWeight: 850, marginBottom: 115, textDecoration: focused ? "underline" : undefined, textDecorationColor: PAPER.accent, textUnderlineOffset: 15 }}>{text}</div>;
+};
 
 const PaperCard: React.FC<{ text: string; index: number; sub?: string; focused?: boolean }> = ({ text, index, sub, focused }) => {
-  const frame = useCurrentFrame();
-  const visible = reveal(frame, index);
+  const { PAPER, paperCard } = usePaper();
+  const enter = useReveal();
   return <div style={{
-    border: `6px solid ${focused ? PAPER.accent : PAPER.ink}`, borderRadius: 24,
-    background: "#fff", boxShadow: `12px 13px 0 ${PAPER.accent}`,
-    padding: "29px 36px", minHeight: 125,
-    opacity: visible, transform: `translateY(${(1 - visible) * 28}px)`,
+    ...paperCard({ width: 6, radius: 24, shadow: [12, 13], focused }),
+    padding: "29px 36px", minHeight: 125, ...enter(index),
   }}>
     <div style={{ display: "flex", gap: 25, alignItems: "baseline", fontSize: 42, lineHeight: 1.2, fontWeight: 800 }}>
       <span style={{ color: PAPER.accent }}>{index + 1}.</span><span>{text}</span>
@@ -28,12 +37,13 @@ const PaperCard: React.FC<{ text: string; index: number; sub?: string; focused?:
   </div>;
 };
 
-const PaperLayout: React.FC<{ heading: string; children: React.ReactNode; focused?: boolean }> = ({ heading, children, focused }) => (
-  <AbsoluteFill style={{ ...paperCanvas, padding: "260px 80px 290px" }}>
+const PaperLayout: React.FC<{ heading: string; children: React.ReactNode; focused?: boolean }> = ({ heading, children, focused }) => {
+  const { paperCanvas } = usePaper();
+  return <AbsoluteFill style={{ ...paperCanvas, padding: "260px 80px 290px" }}>
     <PaperHeading text={heading} focused={focused} />
     <div style={{ display: "flex", flexDirection: "column", gap: 47 }}>{children}</div>
-  </AbsoluteFill>
-);
+  </AbsoluteFill>;
+};
 
 export const PaperBullets: React.FC<{ data: BulletsData } & EvidenceProps> = ({ data, focusText, captions, startFrame }) => {
   const focused = useFocus(focusText, captions, startFrame);
@@ -43,18 +53,17 @@ export const PaperBullets: React.FC<{ data: BulletsData } & EvidenceProps> = ({ 
 };
 
 export const PaperTitle: React.FC<{ data: TitleData } & EvidenceProps> = ({ data, sourceRef, focusText, captions, startFrame }) => {
-  const frame = useCurrentFrame();
+  const { PAPER, paperCanvas, paperCard, headingFont, border } = usePaper();
+  const enter = useReveal();
   const focused = useFocus(focusText, captions, startFrame);
-  const visible = reveal(frame, 0);
   const sourceUrl = sourceRef?.startsWith("https://") ? sourceRef.replace(/^https:\/\//, "").replace(/\/$/, "") : null;
-  const actionVisible = reveal(frame, 2);
   return <AbsoluteFill style={{ ...paperCanvas, padding: "320px 80px 280px" }}>
     {data.badge && <div style={{ color: PAPER.accent, fontSize: 35, fontWeight: 800, marginBottom: 60 }}>{data.badge}</div>}
-    <div style={{ fontSize: 82, lineHeight: 1.12, fontWeight: 900, opacity: visible, transform: `translateY(${(1 - visible) * 36}px)`, textDecoration: focused ? "underline" : undefined, textDecorationColor: PAPER.accent }}>{data.heading}</div>
-    {data.subheading && <div style={{ marginTop: 205, padding: "54px 52px", border: `5px solid ${PAPER.ink}`, borderLeft: `18px solid ${PAPER.accent}`, borderRadius: 24, background: "#fff", boxShadow: `14px 15px 0 ${PAPER.accent}`, opacity: actionVisible, transform: `translateY(${(1 - actionVisible) * 28}px)` }}>
+    <div style={{ fontFamily: headingFont, fontSize: 82, lineHeight: 1.12, fontWeight: 900, ...enter(0, 36), textDecoration: focused ? "underline" : undefined, textDecorationColor: PAPER.accent }}>{data.heading}</div>
+    {data.subheading && <div style={{ marginTop: 205, padding: "54px 52px", ...paperCard({ width: 5, radius: 24, shadow: [14, 15] }), borderLeft: `${border(18)}px solid ${PAPER.accent}`, ...enter(2) }}>
       <div style={{ color: PAPER.ink, fontSize: 46, lineHeight: 1.25, fontWeight: 750 }}>{data.subheading}</div>
     </div>}
-    {sourceUrl && <div style={{ marginTop: 245, opacity: reveal(frame, 4) }}>
+    {sourceUrl && <div style={{ marginTop: 245, opacity: enter(4).opacity }}>
       <div style={{ fontSize: 29, fontWeight: 850, color: PAPER.accent, letterSpacing: 3, marginBottom: 20 }}>MỞ NGUỒN ↗</div>
       <div style={{ fontSize: 38, fontWeight: 700, color: PAPER.ink, overflowWrap: "anywhere" }}>{sourceUrl}</div>
     </div>}
@@ -62,7 +71,8 @@ export const PaperTitle: React.FC<{ data: TitleData } & EvidenceProps> = ({ data
 };
 
 export const PaperWorkflow: React.FC<{ data: WorkflowData } & EvidenceProps> = ({ data, focusText, captions, startFrame }) => {
-  const frame = useCurrentFrame();
+  const { PAPER, paperCanvas, paperCard, r } = usePaper();
+  const enter = useReveal();
   const focused = useFocus(focusText, captions, startFrame);
   if (data.nodes.length > 6) return <PaperLayout heading={data.heading} focused={focused}>
     {data.nodes.map((node, index) => <PaperCard key={node.id} index={index} text={node.label} sub={node.sub} focused={focused} />)}
@@ -93,15 +103,14 @@ export const PaperWorkflow: React.FC<{ data: WorkflowData } & EvidenceProps> = (
           : `M 860 ${top(edge.fromIndex) + cardHeight / 2} H 946 V ${top(edge.toIndex) + cardHeight / 2} H 878`;
         const color = focused || edge.label === "fail" || edge.broken ? PAPER.accent : PAPER.ink;
         const labelY = adjacent ? (y1 + y2) / 2 + 11 : (top(edge.fromIndex) + top(edge.toIndex) + cardHeight) / 2;
-        return <g key={`${edge.from}-${edge.to}-${index}`} opacity={reveal(frame, Math.max(edge.fromIndex, edge.toIndex))}>
+        return <g key={`${edge.from}-${edge.to}-${index}`} opacity={enter(Math.max(edge.fromIndex, edge.toIndex)).opacity}>
           <path d={path} fill="none" stroke={color} strokeWidth={7} strokeLinejoin="round" markerEnd={`url(#${edge.label === "fail" || edge.broken ? "paper-workflow-fail" : "paper-workflow-arrow"})`} />
-          {edge.label && <g><rect x={loop ? 873 : 500} y={labelY - 29} width={edge.label.length * 20 + 27} height={43} rx={12} fill="#fff" /><text x={loop ? 884 : 511} y={labelY + 2} fill={color} fontSize={28} fontWeight={850}>{edge.label}</text></g>}
+          {edge.label && <g><rect x={loop ? 873 : 500} y={labelY - 29} width={edge.label.length * 20 + 27} height={43} rx={r(12)} fill={PAPER.card} /><text x={loop ? 884 : 511} y={labelY + 2} fill={color} fontSize={28} fontWeight={850}>{edge.label}</text></g>}
         </g>;
       })}
     </svg>
     {data.nodes.map((node, index) => {
-      const visible = reveal(frame, index);
-      return <div key={node.id} style={{ position: "absolute", left: 80, top: top(index), width: 780, height: cardHeight, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 24, border: `6px solid ${focused ? PAPER.accent : PAPER.ink}`, borderRadius: 24, background: "#fff", boxShadow: `12px 13px 0 ${PAPER.accent}`, padding: "20px 30px", opacity: visible, transform: `translateY(${(1 - visible) * 28}px)` }}>
+      return <div key={node.id} style={{ position: "absolute", left: 80, top: top(index), width: 780, height: cardHeight, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 24, ...paperCard({ width: 6, radius: 24, shadow: [12, 13], focused }), padding: "20px 30px", ...enter(index) }}>
         <span style={{ color: PAPER.accent, fontSize: 42, fontWeight: 850 }}>{index + 1}.</span>
         <div><div style={{ color: PAPER.ink, fontSize: count > 4 ? 34 : 40, lineHeight: 1.1, fontWeight: 800 }}>{node.label}</div>{node.sub && <div style={{ color: PAPER.muted, fontSize: 25, marginTop: 5 }}>{node.sub}</div>}</div>
       </div>;
@@ -110,12 +119,11 @@ export const PaperWorkflow: React.FC<{ data: WorkflowData } & EvidenceProps> = (
 };
 
 const ComparisonSide: React.FC<{ title: string; points: string[]; index: number; focused?: boolean }> = ({ title, points, index, focused }) => {
-  const frame = useCurrentFrame();
-  const visible = reveal(frame, index);
+  const { PAPER, paperCard } = usePaper();
+  const enter = useReveal();
   return <div style={{
-    flex: 1, border: `6px solid ${focused ? PAPER.accent : PAPER.ink}`, borderRadius: 24,
-    background: "#fff", boxShadow: `10px 10px 0 ${PAPER.accent}`,
-    padding: 30, opacity: visible, transform: `translateY(${(1 - visible) * 28}px)`,
+    flex: 1, ...paperCard({ width: 6, radius: 24, shadow: [10, 10], focused }),
+    padding: 30, ...enter(index),
   }}>
     <div style={{ fontSize: 42, fontWeight: 850, marginBottom: 45 }}>{title}</div>
     {points.map((point, pointIndex) => <div key={`${pointIndex}-${point}`} style={{ fontSize: 33, lineHeight: 1.3, marginBottom: 32 }}>

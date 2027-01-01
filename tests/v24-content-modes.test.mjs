@@ -763,6 +763,51 @@ test('V29-P: an AI Frame plan that measures too long goes back to the story revi
     ['duration_out_of_range', 'frame_plan_completed', 'duration_out_of_range', 'invalid_plan', 'frame_story_completed']);
 });
 
+test('V29-D: an AI Frame plan with a field the plan schema forbids is repaired in the plan step, before any page', async (t) => {
+  const good = framePlanAnswer({ points: 3, words: 128 });
+  const rejected = {
+    'long claim': [(plan) => { plan.contentPoints[0].claim = 'a'.repeat(210); }, /contentPoints\/0\/claim .*200/u],
+    'long evidence': [(plan) => { plan.contentPoints[0].evidence += ` ${'a'.repeat(600)}`; }, /contentPoints\/0\/evidence .*600/u],
+    'point id': [(plan) => {
+      plan.contentPoints.forEach((point, index) => { point.id = `s${index}`; });
+      plan.frames.slice(1, -1).forEach((frame, index) => { frame.pointIds = [`s${index}`]; });
+    }, /contentPoints\/0\/id must match pattern/u],
+    'extra key': [(plan) => { plan.contentPoints[0].source = 'x'; }, /contentPoints\/0\/source/u],
+    'four pointIds': [(plan) => { plan.frames[1].pointIds = ['p1', 'p2', 'p3', 'p1']; }, /frames\/1\/pointIds must NOT have more than 3/u],
+    'repeated pointIds': [(plan) => { plan.frames[1].pointIds = ['p1', 'p1']; }, /frames\/1\/pointIds must NOT have duplicate/u],
+    'pointIds as text': [(plan) => { plan.frames[1].pointIds = 'p1'; }, /frames\/1\/pointIds must be array/u],
+    'contentPoints as text': [(plan) => { plan.contentPoints = 'p1'; }, /contentPoints must be array/u],
+  };
+  for (const [name, [edit, expected]] of Object.entries(rejected)) {
+    const plan = JSON.parse(good);
+    edit(plan);
+    const { generate, prompts } = await contentProject(t, {
+      source: facts.slice(0, 3).join(' '), answer: frameAnswers([JSON.stringify(plan), good]),
+    });
+    const { error, stored } = await generate('frame-swiss-grid');
+    assert.ifError(error);
+    assert.deepEqual(stored.attempts.slice(0, 2).map(({ code }) => code), ['invalid_plan', 'frame_plan_completed'], name);
+    assert.match(prompts[1].split('PREVIOUS PLAN FAILED VALIDATION')[1], expected, name);
+    assert.equal(planCalls(prompts), 2, name);
+  }
+});
+
+test('V29-S: a Tour that failed on length writes its page again on resume', async (t) => {
+  let call = 0;
+  const project = await contentProject(t, {
+    answer: (prompt) => (isPage(prompt) ? tourPage(8) : cameraAnswer({ points: 6, words: 225, seconds: 185, tag: `v${++call}x` })),
+  });
+  const failed = await project.run('html-tour-generated');
+  assert.equal(failed.error.code, 'duration_out_of_range');
+  const before = project.prompts.length;
+  const app = project.appFor((prompt) => (isPage(prompt) ? tourPage(8, 'Mới') : cameraAnswer({ points: 6, words: 225, seconds: 90, tag: 'z' })));
+  const { error, record, stored } = await project.settle(() => app.resume(project.ids[0], { voiceOnly: true }));
+  assert.ifError(error);
+  assert.deepEqual(project.prompts.slice(before).map(isPage), [true, false]);
+  assert.equal(stored.generation.tourPage.html, tourPage(8, 'Mới'));
+  assert.deepEqual([record.outcome, record.repairs.measured], ['on_target', 2]);
+});
+
 test('V29-Q: an ad pack keeps its 45-second policy under content and has only the maximum length', async (t) => {
   const answers = () => frameAnswers([framePlanAnswer({ points: 3, words: 100, seconds: 46.1 })]);
   const html = frameHtml.replace('</body>', ['fashion', 'beauty', 'tech'].map((name) => `<img id="presenter-${name}" src="assets/presenter-${name}.png" alt="" style="position:absolute;left:240px;top:760px;width:240px;height:240px;object-fit:contain">`).join('') + '</body>');

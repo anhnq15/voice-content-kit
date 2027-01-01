@@ -94,6 +94,15 @@ test('V29-W: a CVE fact of 2 to 5 words is valid only when it is a whole line', 
   assert.equal(typeof matchEvidence('Severity: HIGH / CVSS 8.8', window, { sourceType: 'cve' }), 'object');
   assert.equal(matchEvidence('CVSS 8.8', window, { sourceType: 'cve' }), 'too_short');
   assert.equal(matchEvidence('Severity: HIGH / CVSS 8.8', window), 'too_short', 'other types need 6 words');
+
+  // A product line whose words also stand in the impact is its own passage, whatever its length.
+  for (const product of ['Acme Foo 1.0', 'Acme Foo Enterprise Gateway Server 1.0']) {
+    const impact = `${product} allows remote attackers to run code.`;
+    const record = `# CVE Advisory: CVE-2026-1\n\n## Impact Summary\n${impact}\n\n## Affected Products & Versions\n- ${product}`;
+    const [first, second] = [impact, `- ${product}`].map((evidence) => matchEvidence(evidence, record, { sourceType: 'cve' }));
+    assert.ok(second.start >= first.end, product);
+    assert.equal(evidenceOverlap(first, second, record), 0, product);
+  }
 });
 
 const template = (manifest = {}, extra = {}) => ({ manifest: { outputSchema: 'slide-plan/v1', promptFormat: 'legacy-slides', ...manifest }, ...extra });

@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { regularFile, resolveExecutable, runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
-import { ENV_LOCK_TOKEN } from '../host-lock.mjs';
+import { secretEnvNames } from '../../config/index.mjs';
 import { hashFile } from './store.mjs';
 import { voiceRuntime } from './voice.mjs';
 import { validate } from '../../contracts/index.mjs';
@@ -123,13 +123,9 @@ function normalizePublishMetaOverrides(raw) {
 
 export function mediaEnv(config, ai = config.ai) {
   const env = { ...config.env };
+  // `ai` can come from an older run, with names the config no longer has.
   const tokenKeys = [
-    config.ai.tokenEnv,
-    ai?.tokenEnv,
-    ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
-    ...Object.values(config.aiProfiles ?? {}).map((profile) => profile.tokenEnv),
-    config.source.firecrawl?.tokenEnv,
-    ENV_LOCK_TOKEN,
+    ...secretEnvNames(config), ai?.tokenEnv, ...(ai?.candidates ?? []).map((profile) => profile.tokenEnv),
   ];
   for (const key of tokenKeys) {
     if (key) delete env[key];

@@ -78,7 +78,7 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
   --trend-report latest --only-new --template my-editorial --json
 ```
 
-`--only-new` skips articles already reserved for that template and takes the next one. With `tech24` and `weekly`, this flag requires `--template`. The `cve` collector does not apply this flag. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
+`--only-new` skips articles already reserved for that template and takes the next one. With `tech24`, `weekly`, and `cve`, this flag requires `--template`. For `cve`, the key checked is the CVE ID. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
 
 ## Dedup
 

@@ -4,7 +4,8 @@ export const TRENDING_MIN_SECONDS = 150;
 export const TRENDING_LIMIT_SECONDS = 180;
 const TARGET_SECONDS = 165;
 const MIN_SCENES = 7;
-const MAX_SCENES = 14;
+/** Slide templates stop at the 12 slides that slideContentViolations accepts. */
+const maxScenes = (template) => (template?.manifest.promptFormat === 'legacy-slides' ? 12 : 14);
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
 const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
 const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
@@ -41,11 +42,11 @@ export function assertTrendingSource(source, template, video = false) {
   }
 }
 
-export function trendingPrompt(tempo, feedback, sourceText = '') {
+export function trendingPrompt(tempo, feedback, sourceText = '', template) {
   const targetWords = Math.round(TARGET_SECONDS * 2.5 * tempo);
   const commands = [...documentedCode(sourceText)].filter((line) => line.length <= 120 && shellCommand.test(line)).slice(0, 4);
   return [
-    `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${MAX_SCENES} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
+    `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${maxScenes(template)} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
     'Dùng dữ kiện từ nhiều đoạn README. Phải có cảnh workflow giải thích cơ chế và một tình huống dùng cụ thể. Nếu README có lệnh cài hoặc chạy, chép nguyên văn vào cảnh code. Nêu hạn chế có căn cứ khi nguồn đề cập.',
     ...(commands.length ? [
       `Chọn ít nhất một lệnh sau cho cảnh cài đặt hoặc chạy thử. Chép nguyên văn, kể cả tên gói và đối số mẫu: ${JSON.stringify(commands)}`,
@@ -120,8 +121,9 @@ function frameDataCommands(data) {
 
 export function validateTrendingPlan(plan, source, tempo, measuredRevision, template) {
   const { scenes } = plan;
-  if (scenes.length < MIN_SCENES || scenes.length > MAX_SCENES) {
-    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${MAX_SCENES} cảnh với các ý riêng biệt.`);
+  const max = maxScenes(template);
+  if (scenes.length < MIN_SCENES || scenes.length > max) {
+    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${max} cảnh với các ý riêng biệt.`);
   }
   const repository = source.provenance.repo?.displayName
     ?? source.sourceKey.slice('github:'.length);

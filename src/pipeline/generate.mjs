@@ -1123,7 +1123,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         signal?.throwIfAborted();
         const canRepairMore = !editorial && round < repairRounds;
         const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
-        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text) : '';
+        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text, template) : '';
         const modeGuidance = isSeriesEpisode
           ? episodePromptGuidance(
             { seriesTitle: seriesCtx.seriesTitle, episodeCount: seriesCtx.episodeTotal },

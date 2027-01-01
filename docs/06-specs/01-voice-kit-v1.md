@@ -72,6 +72,10 @@ preview-source reads up to 10 items from a URL or RSS. Collector sources are res
 
 `contentkit trends collect` runs the signal adapters and writes an evidence bundle following `trend-evidence.v1`. A failing adapter only produces a warning. The command returns `trend_no_signals` and writes no bundle when no adapter has signals. The same `--request-id` and the same parameters return the old bundle. The YouTube API key is read only from `CONTENTKIT_YOUTUBE_API_KEY` and does not appear in the bundle, logs, or a signal's `url`. [Flow and limits](../02-architecture/03-data-flow.md#collect-trend-signals)
 
+## V40 · Check the YouTube key
+
+`contentkit trends check-signal --source youtube-search` tests the key with one request and returns `status`, `usable`, `restriction`, `httpStatus`, `reason`, and `checkedAtUtc`. An unusable key is still `ok: true`; no conclusion is `signal_check_failed`. Clients look for `supportsSignalCheck: true` in `ai-profiles`. `trends collect` reports the same conclusions as `youtube_*` warnings. [Statuses and warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+
 ## V21 · Analyze trends
 
 `contentkit trends analyze --evidence-id <id>` sends the evidence bundle to the research agent through the AI Gateway and writes a report following `trend-report.v1`. The command also accepts `--overrides <file>` following `trend-overrides.v1`, `--previous-report <id|latest>`, and `--ai-account-policy <json>` in the same format as `generate` and `run`. `data` contains `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount`, and `warnings`. `digest` is the SHA-256 of the written report file.
@@ -118,7 +122,7 @@ Scoring rules:
 
 A `tech24` snapshot has `provenance.trend` with `trendReportId`, `reportDigest`, `score`, `matchedTopicKeys` (highest score first), and `matchedKeywords`. A `weekly` snapshot combines several articles, so each element in `provenance.items` has its own `trend`, while `provenance.trend` merges the topics of the whole digest. The `trend` part is not put into the prompt. The digests of the report and of the pin and block file are part of the idempotency payload, so if the same `--request-id` is used after the report has changed, the command returns a conflict error.
 
-`tech24` and `weekly` accept `--only-new`, which requires `--template ID` (without it they return `invalid_arguments`), and add `--chibi`, `--workflow-scope`, `--dedup-policy` when needed, like the `github-trending` collector. Already reserved articles are skipped during collection, recorded in `dropped` with the reason `already_used`, and the next article is taken instead. Without `--only-new`, the command does not read the history. This flag does not apply to the `cve` collector: the command accepts the flag and ignores it.
+`tech24`, `weekly`, and `cve` accept `--only-new`, which requires `--template ID` (without it they return `invalid_arguments`), and add `--chibi`, `--workflow-scope`, `--dedup-policy` when needed, like the `github-trending` collector. Already reserved articles and CVEs are skipped during collection, recorded in `dropped` with the reason `already_used`, and the next one is taken instead. Without `--only-new`, the command does not read the history. For `cve`, the key checked is the normalized CVE ID. The check runs after duplicate CVEs are merged and before `--limit` is applied.
 
 A `weekly` digest is reserved by `weekly:<period>:<group>`, not by the URL of each article. So `--only-new` with `weekly` only skips articles already used by a `url` or `tech24` run. Articles that were in a previous weekly digest are not skipped.
 

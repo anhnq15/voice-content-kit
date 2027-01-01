@@ -20,6 +20,8 @@ contentkit trends collect --config ./research.yaml --trends-config ./trends.json
   --research-workspace ./trend-research --json --request-id collect-2026-12-26
 ```
 
+   When `data.warnings` has a `youtube_*` code, check the key with `contentkit trends check-signal --config ./research.yaml --source youtube-search --json`. Fix the cause, then collect again with a new `--request-id`. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+
 2. Analyze that bundle.
 
 ```sh

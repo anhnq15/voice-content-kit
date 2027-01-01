@@ -96,8 +96,9 @@ Think of it like:
    no rounded corners exposing the body background as a black gap
    when the camera pans across the boundary. The explicit `w-[1080px]`
    is REQUIRED because the main wrapper no longer fixes child width.
-8. **Tile count:** at least 8 for a real video; typically ~15-25 for
-   a 2–3 minute script.
+8. **Tile count:** 8 to 14 tiles for a short video (2–3 minutes); **hard
+   maximum 14 tiles** unless a `CONTENT MODE: LONG VIDEO` block sets another
+   range.
 
 ## Design System (mandatory)
 

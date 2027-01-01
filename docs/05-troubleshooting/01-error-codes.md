@@ -71,6 +71,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
 | `trend_no_signals` | 4 | No `trends collect` adapter returned a signal. | Read `error.details.warnings` to see how each source failed, fix it, and rerun. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals) |
+| `signal_check_failed` | 4 | `trends check-signal` got no answer it can interpret, so nothing is known about the key. `error.details.cause` is `network` (no answer), `http` (HTTP 5xx), or `unexpected_response`. | Run the command again later. Do not replace the key because of this error. For `unexpected_response`, compare `error.details.httpStatus` with the [YouTube error list](https://developers.google.com/youtube/v3/docs/core_errors). |
 | `trend_evidence_not_found` | 3 | `trends analyze` cannot find `data/trends/<evidenceId>/evidence.json`. | Check `--evidence-id` and `--config`, or rerun `trends collect`. |
 | `trend_report_invalid` | 4 | The agent's answer is not exactly one valid JSON object, or the evidence cannot be traced. | Read `error.message`. Check that the evidence bundle is in `<workspace>/evidence/` and the skill is not outdated, then rerun. |
 | `trend_research_not_allowed` | 3 | The profile's workspace has not enabled `allow_research`. | Set `allow_research = true` for that workspace on the Gateway and restart it. |

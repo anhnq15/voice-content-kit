@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { createGateway } from '../adapters/ai.mjs';
-import { loadConfig } from '../config/index.mjs';
+import { detachSecretEnv, loadConfig } from '../config/index.mjs';
 import { createPipeline } from '../pipeline/generate.mjs';
 import { createSeriesPlanner } from '../pipeline/series-plan.mjs';
 import { createArtifactService } from '../services/artifacts.mjs';
@@ -30,7 +30,7 @@ import { createSourceService } from '../services/source.mjs';
 import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
 import { doctor } from './doctor.mjs';
 
-export { loadConfig, resolveTemplate };
+export { detachSecretEnv, loadConfig, resolveTemplate };
 export { readLegacyContent } from '../adapters/legacy/contents.mjs';
 export { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 export { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';

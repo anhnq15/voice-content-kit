@@ -6,7 +6,7 @@ import { cancelRender, continueRender, delayRender, staticFile } from "remotion"
 import classic from "../../styles/classic/visual-style.json";
 import { expandVisualStyle, fontStack, onPaper, styleHelpers } from "../../visual-style.mjs";
 
-type StyleFace = { family: string; weight: string; unicodeRange: string; src: string };
+type StyleFace = { family: string; weight: string; unicodeRange: string; src: string; sizeAdjust?: string };
 
 const styleOf = (tokens: any, paper = false) => ({
   tokens,
@@ -29,8 +29,8 @@ export const useVisualStyle = (): VisualStyle => useContext(VisualStyleContext);
 const loadFaces = (faces: StyleFace[]): void => {
   if (!faces.length) return;
   const handle = delayRender("Load the fonts of the visual style");
-  Promise.all(faces.map(({ family, weight, unicodeRange, src }) =>
-    new FontFace(family, `url(${staticFile(src)}) format("woff2")`, { weight, unicodeRange }).load().then(
+  Promise.all(faces.map(({ family, weight, unicodeRange, src, sizeAdjust }) =>
+    new FontFace(family, `url(${staticFile(src)}) format("woff2")`, { weight, unicodeRange, ...(sizeAdjust && { sizeAdjust }) } as FontFaceDescriptors).load().then(
       (face) => document.fonts.add(face),
       (error) => { throw new Error(`Font ${family} ${weight} could not be loaded from ${src}: ${error.message}`); },
     ))).then(() => continueRender(handle), cancelRender);

@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { opaque } from '../runtime/visual-style.mjs';
 import { atomicWrite, json, readBounded, sha256 } from '../src/services/files.mjs';
 import { builtInStyles, loadVisualStyle, PREVIEW_SURFACES, previewFile, STYLE_ID, styleProblems } from '../src/services/visual-styles.mjs';
 import { brandHit, formatStyle, LIBRARY_FONTS, scanDesigns } from './lib/design-style.mjs';
@@ -105,7 +106,7 @@ const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').r
 const PICTURES = { slide: 'Slide', paper: 'Slide giấy', tour: 'Tour' };
 
 function card({ id, title, mode, fonts, colors }, number) {
-  const swatches = [colors.background, colors.surface, colors.text, colors.accent, colors.accent2]
+  const swatches = [colors.background, opaque(colors.surface, colors.background), colors.text, colors.accent, colors.accent2]
     .map((color) => `<i style="background:${escape(color)}" title="${escape(color)}"></i>`).join('');
   const name = `${number ? `${number}. ` : ''}${escape(title)}`;
   return `<article class="card" data-style="${escape(id)}">

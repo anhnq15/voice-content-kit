@@ -20,7 +20,7 @@ import { PRESENTER_ZONE } from '../src/services/media/presenter-zone.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { auditTourTiles } from '../src/services/media/tour-audit.mjs';
 import { normalizeTourColors } from '../src/services/media/tour-colors.mjs';
-import { FONT_CATALOG, styleFontCss } from '../src/services/style-fonts.mjs';
+import { FONT_CATALOG, stageStyleFonts, styleFontCss } from '../src/services/style-fonts.mjs';
 import { builtInStyles, listVisualStyles, loadVisualStyle, PREVIEW_SURFACES, previewFile, styleProblems } from '../src/services/visual-styles.mjs';
 import { styleProject } from './support/style-project.mjs';
 
@@ -286,14 +286,16 @@ const tourSource = (await readFile(join(kit, 'fixtures/visual/mattpocock-skills/
 
 for (const id of [...PACKS, ...LIBRARY]) {
   test(`V39-G: texts of ${id} stay in their place in Slide and paper Slide`, { timeout: 1_800_000 }, async (t) => {
-    const size = { width: 1080, height: 1920, fps: 5 };
-    const p = await styleProject(t, { size });
     const { clips: all } = clips;
-    const clipList = [{ ...all['slide-a'], scenes: [...all['slide-a'].scenes, ...all['slide-b'].scenes] }, all['paper-a'], all['slide-repo']];
-    for (const clip of clipList) {
-      const chibi = clip.template === 'repo-card';
-      await p.app.renderPlan(slideClipPlan(clips, clip), await p.pack(clip.template), { videoSettings: { styleId: id }, ...(chibi && { chibi: true }) });
-      assert.deepEqual(misplaced(await p.probed(), clip.scenes, { width: size.width, bottom: chibi ? PRESENTER_ZONE.band.y : size.height }), [], clip.template);
+    const slides = { ...all['slide-a'], scenes: [...all['slide-a'].scenes, ...all['slide-b'].scenes].map((scene) => ({ ...scene, narration: `[SEC=2.5] ${scene.narration}` })) };
+    for (const [size, list] of [[{ width: 540, height: 960, fps: 10 }, [slides, all['paper-a']]], [{ width: 1080, height: 1920, fps: 10 }, [all['slide-repo']]]]) {
+      const p = await styleProject(t, { size });
+      for (const clip of list) {
+        // The presenter band is known only at the full size.
+        const chibi = clip.template === 'repo-card';
+        await p.app.renderPlan(slideClipPlan(clips, clip), await p.pack(clip.template), { videoSettings: { styleId: id }, ...(chibi && { chibi: true }) });
+        assert.deepEqual(misplaced(await p.probed(), clip.scenes, { width: size.width, bottom: chibi ? PRESENTER_ZONE.band.y : size.height }), [], clip.template);
+      }
     }
   });
 
@@ -353,6 +355,10 @@ test('V39-H: the one face of Bungee serves every weight without a false bold', {
   assert.ok(Math.abs(regular - fallback) > 10);
 
   const { tokens } = await loadVisualStyle('poster');
+  // Only capitals: at full size the tone marks of a second line touch the first one.
+  const [face] = await stageStyleFonts(tokens, await mkdtemp(join(shared, 'fonts-')));
+  assert.deepEqual([face.family, face.weight, face.sizeAdjust], ['Bungee', '100 900', '82%']);
+  assert.match(await styleFontCss(tokens), /"Bungee"[^}]*font-weight: 100 900[^}]*size-adjust: 82%/u);
   const p = await styleProject(t);
   const clip = clips.clips['slide-a'];
   await p.app.renderPlan(slideClipPlan(clips, clip), await p.pack(clip.template), { videoSettings: { styleId: 'poster' } });
@@ -485,8 +491,8 @@ test('V39-L: the sheet shows classic, the pack styles and three drafts', { timeo
 test('V39-M: a replay finds the page that a wider font breaks', { timeout: 300_000 }, async (t) => {
   const p = await styleProject(t);
   const page = (line) => `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Trang</title></head><body><main id="all-scenes">${[1, 2].map((tile) =>
-    `<section id="tile-${tile}" class="aspect-[9/16] w-[1080px] flex flex-col justify-center px-16 pt-16 pb-96"><h2 class="ds-title text-7xl">Trang ${tile}</h2><p class="text-5xl whitespace-nowrap">${tile === 2 ? line : 'Nội dung ngắn.'}</p></section>`).join('')}</main></body></html>`;
-  const pages = { 'run-plain': page('Một dòng ngắn.'), 'run-narrow': page('Một dòng chỉ vừa với phông chữ hẹp như lúc nó được viết') };
+    `<section id="tile-${tile}" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-96"><h2 class="ds-title text-7xl">Trang ${tile}</h2><p class="text-5xl whitespace-nowrap">${tile === 2 ? line : 'Nội dung ngắn.'}</p></section>`).join('')}</main></body></html>`;
+  const pages = { 'run-plain': page('Một dòng ngắn.'), 'run-narrow': page('Dòng này chỉ vừa khi phông chữ hẹp và gọn') };
   for (const [id, html] of Object.entries(pages)) {
     await mkdir(p.runDir(id), { recursive: true });
     await writeFile(join(p.runDir(id), 'run.json'), JSON.stringify({ id, attempts: [], generation: { styleId: 'swiss', styleHash: 'x', tourTheme: 'repo', tourPage: { html, sha256: sha256(html) } } }));

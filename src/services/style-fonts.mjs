@@ -11,11 +11,13 @@ const both = ['latin', 'vietnamese'];
 /**
  * Family -> @fontsource package and the weights the components use. Each needs `latin` and `vietnamese` files.
  * `singleWeight`: the family has one weight only. Its face serves every weight, so the browser adds no false bold.
+ * `sizeAdjust`: the glyphs are drawn smaller. Bungee has only capitals, whose stacked tone marks touch the line
+ * above at the line heights of the components.
  */
 export const FONT_CATALOG = {
   Arimo: { package: '@fontsource/arimo', weights: [400, 700], subsets: both },
   'Be Vietnam Pro': { package: '@fontsource/be-vietnam-pro', weights: [400, 700, 800, 900], subsets: both },
-  Bungee: { package: '@fontsource/bungee', weights: [400], subsets: both, singleWeight: true },
+  Bungee: { package: '@fontsource/bungee', weights: [400], subsets: both, singleWeight: true, sizeAdjust: '82%' },
   Inter: { package: '@fontsource/inter', weights: [400, 700, 900], subsets: both },
   'JetBrains Mono': { package: '@fontsource/jetbrains-mono', weights: [400, 700], subsets: both },
   Lora: { package: '@fontsource/lora', weights: [400, 700], subsets: both },
@@ -54,7 +56,7 @@ async function familyFaces(family) {
   return Promise.all(entry.weights.flatMap((weight) => entry.subsets.map(async (subset) => {
     const name = `${slug}-${subset}-${weight}-normal.woff2`;
     const { path, data } = await find(`files/${name}`);
-    return { file: path, face: { family, weight: entry.singleWeight ? '100 900' : String(weight), unicodeRange: ranges[subset], src: `kit-fonts/${name}`, sha256: sha256(data) } };
+    return { file: path, face: { family, weight: entry.singleWeight ? '100 900' : String(weight), unicodeRange: ranges[subset], src: `kit-fonts/${name}`, sha256: sha256(data), ...(entry.sizeAdjust && { sizeAdjust: entry.sizeAdjust }) } };
   })));
 }
 
@@ -72,7 +74,7 @@ export const styleFontHashes = async (tokens) => (await styleFaces(tokens)).map(
 export async function styleFontCss(tokens) {
   const faces = await Promise.all((await styleFaces(tokens)).map(async ({ file, face }) =>
     `@font-face { font-family: "${face.family}"; font-style: normal; font-weight: ${face.weight}; font-display: block; `
-    + `src: url("data:font/woff2;base64,${(await readFile(file)).toString('base64')}") format("woff2"); unicode-range: ${face.unicodeRange}; }`));
+    + `src: url("data:font/woff2;base64,${(await readFile(file)).toString('base64')}") format("woff2"); unicode-range: ${face.unicodeRange};${face.sizeAdjust ? ` size-adjust: ${face.sizeAdjust};` : ''} }`));
   return faces.join('\n');
 }
 

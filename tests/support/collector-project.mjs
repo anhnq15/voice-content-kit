@@ -7,13 +7,14 @@ import { stringify } from 'yaml';
 import { createApp, loadConfig } from '../../src/app/index.mjs';
 
 /** A clock for the source service: a sleep moves the time at once and lets the deadlines on its way expire. */
-export function fakeClock() {
+export function fakeClock({ date = Date.parse('2026-12-31T03:00:00Z') } = {}) {
   let now = 0;
   const deadlines = [];
   const sleeps = [];
   return {
     sleeps,
     now: () => now,
+    wall: () => date + now,
     deadline(signal, milliseconds) {
       const controller = new AbortController();
       deadlines.push({ at: now + milliseconds, controller });
@@ -38,9 +39,10 @@ export function fakeClock() {
 
 /**
  * A project in a temporary folder whose source service reads from `respond(url, signal)` instead of the
- * network. `respond` returns { status, type, body } or throws. `hits` lists the requested URLs.
+ * network. `respond` returns { status, type, body } or throws. `hits` lists the requested URLs. `fetch` stands in
+ * for the Gateway, and `settings` is more configuration.
  */
-export async function collectorProject(t, { respond, clock = fakeClock(), lookup, source } = {}) {
+export async function collectorProject(t, { respond, clock = fakeClock(), lookup, source, fetch, settings, env: extraEnv } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'contentkit-collector-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'inputs'));
@@ -51,11 +53,12 @@ export async function collectorProject(t, { respond, clock = fakeClock(), lookup
       transport: 'ai-cli-wrapper', baseUrl: 'http://127.0.0.1:1', workspaceId: 'test', provider: 'codex', tokenEnv: 'TEST_TOKEN', stream: false,
     } } },
     ...(source && { source }),
+    ...settings,
   }));
-  const env = { TEST_TOKEN: 'secret-token' };
+  const env = { TEST_TOKEN: 'secret-token', ...extraEnv };
   const config = await loadConfig(configPath, { cwd: root, env });
   const hits = [];
-  const app = createApp(config, { source: {
+  const app = createApp(config, { fetch, source: {
     clock,
     lookupFn: async (host) => {
       await lookup?.(host);

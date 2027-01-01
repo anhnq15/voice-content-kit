@@ -68,6 +68,47 @@ contentkit collect --config ./contentkit.yaml --collector github-trending \
 
 The collector reads the Trending page and each repo's README. By default, the command reads the 3 windows `daily`, `weekly`, and `monthly` and returns at most 5 repos. Add `--only-new` with `--template ID` to skip repos already reserved for that template. The `collector_fetch_failed` error means that every page failed to load.
 
+When the page shows how many stars a repo gained, the snapshot has `starsGained` and `starsWindow` (`daily`, `weekly`, or `monthly`) in `provenance.repo`.
+
+### Repos for an install guide
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector github-trending \
+  --angle repo-howto --workflow-scope studio-repo-howto --dedup-policy source_only \
+  --only-new --template slide-mixed-a --action run --limit 1 --json
+```
+
+`--angle repo-howto` returns only repos whose README has both an install and a run command. The script made from such a snapshot is an install guide, and `run` needs no extra flag for it. For a template ranking, add `--angle repo-howto` to `templates recommend`.
+
+- **Scope.** `--workflow-scope` is required and cannot be `default`. Use the same scope for `run`. It keeps install videos apart from introductions, so each repo can have one of both. Do not use this scope for a schedule that makes introductions.
+- **7-day rule.** A repo that got a video in another scope in the last 7 days is skipped. `--recent-days` takes 0 to 90, and 0 turns the rule off. Runs that are still open count; failed runs and script drafts do not. A video that was never published counts too, because the kit does not know about publishing.
+
+When nothing is left, `data.items` is empty and `provenance.shortfall.reason` is `no_angle_match`. `recentlyUsedCount` and `angleMismatchCount` in `provenance` tell how many repos each rule skipped.
+
+## Compare two GitHub repos
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector github-compare \
+  --only-new --template frame-compare-a-b --workflow-scope studio-source-only \
+  --dedup-policy source_only --json
+```
+
+The collector takes the first 20 repos of the weekly and daily Trending pages, reads their topics from the GitHub API, and returns one snapshot with the best pair. No GitHub token is needed. Two repos make a pair for one of two reasons, given in `provenance.pairReason`:
+
+- `shared_topic`: they share a specific topic such as `ocr`.
+- `contrast`: they share at least two broad topics such as `ai` and `mcp`, and the smaller or much younger one gained more stars.
+
+Both READMEs need at least 120 words. The snapshot has the kind `text`, so `repo-card`, `repo-tour`, and `repo-frame` cannot show it. The `frame-compare-a-b` templates fit best. A pair is made once, whatever the order on the page, and both repos can still have their own videos.
+
+Without a pair, the command succeeds with empty `data.items`, and `provenance.shortfall.reason` says why:
+
+| Reason | Meaning |
+|---|---|
+| `no_pair` | No two repos fit together today. |
+| `all_pairs_used` | Every pair already has a video in this scope. |
+| `readme_insufficient` | The READMEs of the pairs are too short. |
+| `repo_facts_unavailable` | The GitHub API gave facts for fewer than 2 repos. See `data.warnings`. |
+
 ## News and security vulnerabilities
 
 | Collector | Use for | Default time window | Default item count |

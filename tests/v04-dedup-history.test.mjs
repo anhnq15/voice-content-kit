@@ -946,3 +946,39 @@ test('V04 extra: fail closed on newer unsupported SQLite schema version during r
     checkDb.close();
   }
 });
+
+test('V32-H: recentRuns counts runs that have a video or may still get one', async (t) => {
+  const now = Date.now();
+  const day = 86_400_000;
+  const root = await mkdtemp(join(tmpdir(), 'contentkit-v32-h-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cases = [
+    ['failed', { status: 'failed' }, false],
+    ['draft', { status: 'completed' }, false],
+    ['dispatching', { status: 'dispatching' }, true],
+    ['cleaned', { status: 'cleaned', artifactId: 'artifact-1', created: now - 2 * day, updated: now }, true],
+    ['old', { status: 'completed', artifactId: 'artifact-2', created: now - 7 * day - 60_000, updated: now }, false],
+  ];
+  for (const [name, { status, artifactId = null, created = now, updated = created }, counts] of cases) {
+    const store = createHistoryStore(join(root, `${name}.db`));
+    const query = { sourceKey: 'github:acme/foo', sinceMs: now - 7 * day };
+    assert.deepEqual(store.recentRuns(query), [], 'a missing database has no rows');
+    store.reserve({ runId: name, sourceKey: 'github:acme/foo', templateId: 'repo-card', language: 'vi', workflowScope: 'studio-source-only' });
+    const db = new DatabaseSync(store.dbPath);
+    db.prepare('UPDATE run_history SET status = ?, artifact_id = ?, created_at = ?, updated_at = ?, reservation_active = 0')
+      .run(status, artifactId, new Date(created).toISOString(), new Date(updated).toISOString());
+    db.close();
+    const runs = (extra) => store.recentRuns({ ...query, ...extra }).map(({ runId }) => runId);
+    const expected = counts ? [name] : [];
+    assert.deepEqual(runs({ excludeWorkflowScope: 'studio-repo-howto' }), expected, name);
+    assert.deepEqual(runs({ workflowScope: 'studio-source-only' }), expected, name);
+    assert.deepEqual(runs({ excludeWorkflowScope: 'studio-source-only' }), [], name);
+    assert.deepEqual(runs({ workflowScope: 'other' }), [], name);
+    assert.deepEqual(runs({ sourceKey: 'github:acme/other' }), [], name);
+  }
+  const store = createHistoryStore(join(root, 'order.db'));
+  for (const runId of ['first', 'second']) {
+    store.reserve({ runId, sourceKey: 'github:acme/foo', templateId: runId, language: 'vi', workflowScope: 'a' });
+  }
+  assert.deepEqual(store.recentRuns({ sourceKey: 'github:acme/foo', sinceMs: now - day }).map(({ runId }) => runId), ['second', 'first']);
+});

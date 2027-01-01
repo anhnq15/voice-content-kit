@@ -48,9 +48,9 @@ const help = `contentkit <command>
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve|cve-weekly)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|github-compare|weekly|tech24|cve|cve-weekly)
           [--only-new --template ID --chibi true|false --chibi-profile PATH --workflow-scope SCOPE --dedup-policy POLICY]
-          [--windows daily,weekly,monthly] [--language LANG] [--limit N]
+          [--windows daily,weekly,monthly] [--language LANG] [--limit N] [--angle repo-howto [--recent-days N]]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID|auto] [--timezone TZ] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
@@ -584,6 +584,8 @@ async function main([command, ...args], ctx) {
       'duration-policy': string,
       'workflow-scope': string,
       'dedup-policy': string,
+      angle: string,
+      'recent-days': string,
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
@@ -679,6 +681,8 @@ async function main([command, ...args], ctx) {
     supportsTemplateRecommend: true,
     supportsSignalCheck: true,
     supportsWeeklyDigest: true,
+    supportsGithubCompare: true,
+    supportsRepoHowto: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -818,7 +822,10 @@ async function main([command, ...args], ctx) {
       let input;
       let normalizedPayload;
       if (isCollectorMode) {
-        if (values.collector === 'github-trending') {
+        if (values.collector !== 'github-trending' && (values.angle !== undefined || values['recent-days'] !== undefined)) {
+          throw new CliError('invalid_arguments', '--angle and --recent-days require --collector github-trending', { exitCode: 2, retryable: false });
+        }
+        if (['github-trending', 'github-compare'].includes(values.collector)) {
           if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
             throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
           }
@@ -833,7 +840,7 @@ async function main([command, ...args], ctx) {
             parsedLimit = Number.parseInt(values.limit.trim(), 10);
           }
           input = {
-            kind: 'github-trending',
+            kind: values.collector,
             ...(values.windows !== undefined ? { windows: values.windows } : {}),
             ...(values.language !== undefined ? { language: values.language } : {}),
             ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
@@ -844,6 +851,8 @@ async function main([command, ...args], ctx) {
             ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
             ...(profilePath && { chibiProfileHash: (await resolveChibiProfile(config, resolve(profilePath))).hash }),
             ...(values['only-new'] ? { onlyNew: true, workflowScope: values['workflow-scope'], dedupPolicy: values['dedup-policy'] } : {}),
+            ...(values.angle !== undefined ? { angle: values.angle, workflowScope: values['workflow-scope'] } : {}),
+            ...(values['recent-days'] !== undefined ? { recentDays: values['recent-days'] } : {}),
             ...(values['sort-order'] !== undefined ? { sortOrder: values['sort-order'] } : {}),
           };
           if (values['trend-report'] !== undefined || values.overrides !== undefined) {
@@ -853,7 +862,7 @@ async function main([command, ...args], ctx) {
           }
         } else {
           if (values.chibi !== undefined && (!values['only-new'] || !['true', 'false'].includes(values.chibi))) {
-            throw new CliError('invalid_arguments', '--chibi requires --collector github-trending or --only-new', { exitCode: 2, retryable: false });
+            throw new CliError('invalid_arguments', '--chibi requires --collector github-trending, github-compare or --only-new', { exitCode: 2, retryable: false });
           }
           const parsedCollector = await parseCollectorCliInput(values, config.cwd, config);
           input = parsedCollector.input;
@@ -864,6 +873,7 @@ async function main([command, ...args], ctx) {
           'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
           'feeds', 'period', 'timezone', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
           'only-new', 'chibi', 'workflow-scope', 'dedup-policy', 'sort-order', 'trend-report', 'overrides',
+          'angle', 'recent-days',
         ].filter((key) => values[key] !== undefined);
         if (collectorOnlyFlags.length > 0) {
           throw new CliError(

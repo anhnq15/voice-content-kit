@@ -24,6 +24,7 @@ import {
   normalizeWindows,
   parseGitHubTrendingHtml,
 } from '../services/collectors/github-trending.mjs';
+import { normalizeGitHubCompareInput } from '../services/collectors/github-compare.mjs';
 import { fitCollectionMeta } from '../services/collectors/common.mjs';
 import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
@@ -101,6 +102,9 @@ function normalizeCollectPayload(input, config) {
   if (input?.kind === 'github-trending') {
     return { kind: 'github-trending', ...normalizeGitHubTrendingInput(input, config) };
   }
+  if (input?.kind === 'github-compare') {
+    return { kind: 'github-compare', ...normalizeGitHubCompareInput(input, config) };
+  }
   if (input?.kind === 'file' || input?.kind === 'rss-file') {
     return { kind: input.kind, value: resolve(config.cwd, input.value) };
   }
@@ -112,7 +116,7 @@ export function createApp(config, dependencies = {}) {
   const artifacts = createArtifactService(config.paths.runsDir);
   const requests = createRequestIndex(config.paths.runsDir);
   const history = createHistoryStore(config);
-  const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved });
+  const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved, recentRuns: history.recentRuns });
   const cleanupService = createCleanupService(config, { artifacts, history });
   const gateway = createGateway(dependencies.fetch);
   const pipeline = createPipeline(config, {

@@ -181,21 +181,138 @@
     "snapshot": {
       "schemaVersion": 1,
       "snapshotId": "snap-v30-repo-pair",
-      "sourceKey": "github-compare:a/b+c/d",
-      "kind": "url",
+      "sourceKey": "github-compare:acme/foo+beta/bar",
+      "kind": "text",
       "state": "ready",
-      "sourceHash": "170ef24f4fb737ac82ff3396dbb984779bb6d029fe911315549a0f1579d7f857",
-      "sha256": "170ef24f4fb737ac82ff3396dbb984779bb6d029fe911315549a0f1579d7f857",
-      "textBytes": 148,
-      "fetchedAt": "2026-12-30T08:00:00.000Z",
+      "sourceHash": "da9b745d378d8a2722e32bff23465428fbe63876d6e9f5813457c6a0fd597998",
+      "sha256": "da9b745d378d8a2722e32bff23465428fbe63876d6e9f5813457c6a0fd597998",
+      "textBytes": 3715,
+      "fetchedAt": "2026-12-31T03:00:00.000Z",
       "reader": "github-readme",
       "provenance": {
-        "collector": "github-compare",
-        "fetchedAt": "2026-12-30T08:00:00.000Z",
+        "fetchedAt": "2026-12-31T03:00:00.000Z",
         "reader": "github-readme",
-        "title": "a/b and c/d"
+        "readerMode": "github-readme",
+        "collector": "github-compare",
+        "title": "acme/foo and beta/bar",
+        "sharedTopics": [
+          "ocr",
+          "pdf-parser"
+        ],
+        "pairScore": 25,
+        "pairReason": "shared_topic",
+        "contrasts": [
+          "newcomer"
+        ],
+        "repos": [
+          {
+            "owner": "acme",
+            "repo": "foo",
+            "displayName": "acme/foo",
+            "url": "https://github.com/acme/foo",
+            "language": "Python",
+            "stars": 12345,
+            "forks": 812,
+            "starsGained": 1251,
+            "starsWindow": "weekly",
+            "description": "Reads scanned PDF files.",
+            "topics": [
+              "python",
+              "pdf-parser",
+              "ocr"
+            ],
+            "license": "MIT",
+            "createdAt": "2026-09-02T03:00:00Z",
+            "pushedAt": "2026-12-30T03:00:00Z",
+            "readmeUrl": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md"
+          },
+          {
+            "owner": "beta",
+            "repo": "bar",
+            "displayName": "beta/bar",
+            "url": "https://github.com/beta/bar",
+            "language": "Python",
+            "stars": 30000,
+            "forks": 2100,
+            "starsGained": 430,
+            "starsWindow": "weekly",
+            "description": "Turns documents into text.",
+            "topics": [
+              "ocr",
+              "pdf-parser"
+            ],
+            "license": "MIT",
+            "createdAt": "2023-03-02T03:00:00Z",
+            "pushedAt": "2026-12-30T03:00:00Z",
+            "readmeUrl": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md"
+          }
+        ],
+        "citations": [
+          {
+            "url": "https://github.com/acme/foo",
+            "role": "repo",
+            "title": "acme/foo",
+            "excerpt": "Reads scanned PDF files."
+          },
+          {
+            "url": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md",
+            "role": "readme",
+            "excerpt": "# foo\n\nfoo reads scanned files and writes clean text for the whole team. foointro1 foointro2 foointro3 foointro4 foointro5 foointro6 foointro7 foointro8 foointro9 foointro10 foointro11 foointro12 foointro13 foointro14 foointro15 foointro16 foointro17 foointro18 foointro19 fooi..."
+          },
+          {
+            "url": "https://github.com/beta/bar",
+            "role": "repo",
+            "title": "beta/bar",
+            "excerpt": "Turns documents into text."
+          },
+          {
+            "url": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md",
+            "role": "readme",
+            "excerpt": "# bar\n\nbar reads scanned files and writes clean text for the whole team. barintro1 barintro2 barintro3 barintro4 barintro5 barintro6 barintro7 barintro8 barintro9 barintro10 barintro11 barintro12 barintro13 barintro14 barintro15 barintro16 barintro17 barintro18 barintro19 bari..."
+          },
+          {
+            "url": "https://github.com/trending?since=weekly",
+            "role": "trending-feed",
+            "window": "weekly"
+          },
+          {
+            "url": "https://github.com/trending?since=daily",
+            "role": "trending-feed",
+            "window": "daily"
+          }
+        ],
+        "windows": [
+          {
+            "window": "weekly",
+            "since": "weekly",
+            "language": null,
+            "url": "https://github.com/trending?since=weekly",
+            "finalUrl": "https://github.com/trending?since=weekly",
+            "fetchedAt": "2026-12-31T03:00:00.000Z",
+            "status": "ok",
+            "candidatesFound": 2,
+            "newCandidatesAdded": 2,
+            "duplicatesSkipped": 0
+          },
+          {
+            "window": "daily",
+            "since": "daily",
+            "language": null,
+            "url": "https://github.com/trending?since=daily",
+            "finalUrl": "https://github.com/trending?since=daily",
+            "fetchedAt": "2026-12-31T03:00:00.000Z",
+            "status": "ok",
+            "candidatesFound": 0,
+            "newCandidatesAdded": 0,
+            "duplicatesSkipped": 0
+          }
+        ],
+        "warnings": [],
+        "fallbackReason": null,
+        "reasonCode": null
       },
-      "text": "# a/b\n\na/b stores notes as plain files and syncs them between computers.\n\n# c/d\n\nc/d stores notes in one database and offers a web page for editing."
+      "text": "# Repository comparison: acme/foo and beta/bar\nShared topics: ocr, pdf-parser\nContrast: acme/foo is 120 days old and beta/bar is 1,400 days old; acme/foo gained 1,251 stars this week and beta/bar gained 430.\n\n=== REPOSITORY A: acme/foo ===\nDescription: Reads scanned PDF files.\nLanguage: Python\nStars: 12,345 (+1,251 this week)\nForks: 812\nLicense: MIT\nCreated (UTC): 2026-09-02T03:00:00Z\nLast push (UTC): 2026-12-30T03:00:00Z\n\n# foo\n\nfoo reads scanned files and writes clean text for the whole team. foointro1 foointro2 foointro3 foointro4 foointro5 foointro6 foointro7 foointro8 foointro9 foointro10 foointro11 foointro12 foointro13 foointro14 foointro15 foointro16 foointro17 foointro18 foointro19 foointro20 foointro21 foointro22 foointro23 foointro24 foointro25 foointro26 foointro27 foointro28 foointro29 foointro30 foointro31 foointro32 foointro33 foointro34 foointro35 foointro36 foointro37 foointro38 foointro39 foointro40.\n\n## Install\n\n```sh\nnpm install -g foo\nfoo init\n```\n\n## How it works\n\nfoo splits every page into blocks and sorts them by position. foostep1 foostep2 foostep3 foostep4 foostep5 foostep6 foostep7 foostep8 foostep9 foostep10 foostep11 foostep12 foostep13 foostep14 foostep15 foostep16 foostep17 foostep18 foostep19 foostep20 foostep21 foostep22 foostep23 foostep24 foostep25 foostep26 foostep27 foostep28 foostep29 foostep30 foostep31 foostep32 foostep33 foostep34 foostep35 foostep36 foostep37 foostep38 foostep39 foostep40.\n\n## Limits\n\nfoo needs at least eight gigabytes of memory for large files. foolimit1 foolimit2 foolimit3 foolimit4 foolimit5 foolimit6 foolimit7 foolimit8 foolimit9 foolimit10 foolimit11 foolimit12 foolimit13 foolimit14 foolimit15 foolimit16 foolimit17 foolimit18 foolimit19 foolimit20 foolimit21 foolimit22 foolimit23 foolimit24 foolimit25 foolimit26 foolimit27 foolimit28 foolimit29 foolimit30 foolimit31 foolimit32 foolimit33 foolimit34 foolimit35 foolimit36 foolimit37 foolimit38 foolimit39 foolimit40.\n\n=== REPOSITORY B: beta/bar ===\nDescription: Turns documents into text.\nLanguage: Python\nStars: 30,000 (+430 this week)\nForks: 2,100\nLicense: MIT\nCreated (UTC): 2023-03-02T03:00:00Z\nLast push (UTC): 2026-12-30T03:00:00Z\n\n# bar\n\nbar reads scanned files and writes clean text for the whole team. barintro1 barintro2 barintro3 barintro4 barintro5 barintro6 barintro7 barintro8 barintro9 barintro10 barintro11 barintro12 barintro13 barintro14 barintro15 barintro16 barintro17 barintro18 barintro19 barintro20 barintro21 barintro22 barintro23 barintro24 barintro25 barintro26 barintro27 barintro28 barintro29 barintro30 barintro31 barintro32 barintro33 barintro34 barintro35 barintro36 barintro37 barintro38 barintro39 barintro40.\n\n## Install\n\n```sh\nnpm install -g bar\nbar init\n```\n\n## How it works\n\nbar splits every page into blocks and sorts them by position. barstep1 barstep2 barstep3 barstep4 barstep5 barstep6 barstep7 barstep8 barstep9 barstep10 barstep11 barstep12 barstep13 barstep14 barstep15 barstep16 barstep17 barstep18 barstep19 barstep20 barstep21 barstep22 barstep23 barstep24 barstep25 barstep26 barstep27 barstep28 barstep29 barstep30 barstep31 barstep32 barstep33 barstep34 barstep35 barstep36 barstep37 barstep38 barstep39 barstep40.\n\n## Limits\n\nbar needs at least eight gigabytes of memory for large files. barlimit1 barlimit2 barlimit3 barlimit4 barlimit5 barlimit6 barlimit7 barlimit8 barlimit9 barlimit10 barlimit11 barlimit12 barlimit13 barlimit14 barlimit15 barlimit16 barlimit17 barlimit18 barlimit19 barlimit20 barlimit21 barlimit22 barlimit23 barlimit24 barlimit25 barlimit26 barlimit27 barlimit28 barlimit29 barlimit30 barlimit31 barlimit32 barlimit33 barlimit34 barlimit35 barlimit36 barlimit37 barlimit38 barlimit39 barlimit40.",
+      "collector": "github-compare"
     },
     "kinds": [
       "repo-compare"
@@ -264,45 +381,126 @@
   {
     "name": "cve-weekly",
     "snapshot": {
-      "schemaVersion": 1,
       "snapshotId": "snap-v30-cve-weekly",
-      "sourceKey": "cve-weekly:2026-W53",
+      "schemaVersion": 1,
+      "sourceKey": "cve-weekly:2026-w53",
       "kind": "text",
       "state": "ready",
-      "sourceHash": "8c3feab968b9b23802809cc1fe56448ec7e8cc248f4bde5a484fbb0eabd109a5",
-      "sha256": "8c3feab968b9b23802809cc1fe56448ec7e8cc248f4bde5a484fbb0eabd109a5",
-      "textBytes": 787,
-      "fetchedAt": "2026-12-30T08:00:00.000Z",
-      "reader": "mixed",
+      "sourceHash": "dccef818b1f365dc035e464599d06f50df8836164f72fb27c6aac63930df60e9",
+      "sha256": "dccef818b1f365dc035e464599d06f50df8836164f72fb27c6aac63930df60e9",
+      "textBytes": 1479,
+      "fetchedAt": "2027-01-04T02:30:00.000Z",
+      "reader": "json",
       "provenance": {
+        "fetchedAt": "2027-01-04T02:30:00.000Z",
+        "reader": "json",
+        "readerMode": "json",
         "collector": "cve-weekly",
-        "fetchedAt": "2026-12-30T08:00:00.000Z",
-        "reader": "mixed",
-        "title": "CVE Weekly: 2026-W53",
+        "periodId": "2026-W53",
+        "referenceTimeUtc": "2027-01-04T02:30:00.000Z",
+        "windowStartUtc": "2026-12-28T02:30:00.000Z",
+        "windowEndUtc": "2027-01-04T02:30:00.000Z",
+        "kevStartUtc": "2026-12-28T00:00:00.000Z",
+        "kevEndUtc": "2027-01-03T23:59:59.999Z",
+        "originalUrl": null,
+        "finalUrl": null,
         "items": [
           {
-            "title": "CVE-2026-3001: Example Product A",
-            "publishedAt": "2026-12-30T08:00:00.000Z"
+            "cveId": "CVE-2026-10003",
+            "title": "CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2026-10003",
+            "severity": "CRITICAL",
+            "cvssScore": 9.8,
+            "knownExploited": "2026-12-31"
           },
           {
-            "title": "CVE-2026-3002: Example Product B",
-            "publishedAt": "2026-12-30T08:00:00.000Z"
+            "cveId": "CVE-2020-10001",
+            "title": "CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.",
+            "publishedAt": "2020-03-02T09:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2020-10001",
+            "severity": "HIGH",
+            "cvssScore": 8.8,
+            "knownExploited": "2027-01-02"
           },
           {
-            "title": "CVE-2026-3003: Example Product C",
-            "publishedAt": "2026-12-30T08:00:00.000Z"
-          },
-          {
-            "title": "CVE-2026-3004: Example Product D",
-            "publishedAt": "2026-12-30T08:00:00.000Z"
-          },
-          {
-            "title": "CVE-2026-3005: Example Product E",
-            "publishedAt": "2026-12-30T08:00:00.000Z"
+            "cveId": "CVE-2026-10002",
+            "title": "CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "canonicalUrl": "https://nvd.nist.gov/vuln/detail/CVE-2026-10002",
+            "severity": "CRITICAL",
+            "cvssScore": 9.9,
+            "knownExploited": null
           }
-        ]
+        ],
+        "citations": [
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10003",
+            "role": "advisory",
+            "title": "CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway 1.2 does not check the host name of a request."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2026-10003",
+            "role": "remediation"
+          },
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-10001",
+            "role": "advisory",
+            "title": "CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.",
+            "publishedAt": "2020-03-02T09:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2020-10001",
+            "role": "remediation"
+          },
+          {
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-10002",
+            "role": "advisory",
+            "title": "CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.",
+            "publishedAt": "2026-12-30T10:00:00.000Z",
+            "publisher": "NVD",
+            "excerpt": "Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002."
+          },
+          {
+            "url": "https://vendor.example.test/patches/CVE-2026-10002",
+            "role": "remediation"
+          }
+        ],
+        "defensiveOnly": true,
+        "leadSourceKeys": [
+          "CVE-2026-10003",
+          "CVE-2020-10001",
+          "CVE-2026-10002"
+        ],
+        "stats": {
+          "received": 215,
+          "eligible": 4,
+          "needsReview": 1
+        },
+        "dropped": [
+          {
+            "reason": "needs_review",
+            "cveId": "CVE-2026-10009",
+            "missingFields": [
+              "remediationUrl"
+            ]
+          }
+        ],
+        "droppedCounts": {
+          "needs_review": 1
+        },
+        "fallbackReason": null,
+        "reasonCode": null
       },
-      "text": "# CVE Weekly: 2026-W53\n\n1. CVE-2026-3001: Example Product A\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Summary: A guest can read data that belongs to another account.\n\n2. CVE-2026-3002: Example Product B\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Summary: A guest can read data that belongs to another account.\n\n3. CVE-2026-3003: Example Product C\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Summary: A guest can read data that belongs to another account.\n\n4. CVE-2026-3004: Example Product D\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Summary: A guest can read data that belongs to another account.\n\n5. CVE-2026-3005: Example Product E\n   - Published (UTC): 2026-12-30T08:00:00.000Z\n   - Summary: A guest can read data that belongs to another account."
+      "text": "# Weekly CVE Recap: 2026-W53\nWindow (UTC): 2026-12-28T02:30:00.000Z to 2027-01-04T02:30:00.000Z\nNewly Exploited (UTC): 2026-12-28 to 2027-01-03\nReference Time (UTC): 2027-01-04T02:30:00.000Z\n\n## Selected Items (3)\n1. CVE-2026-10003: Example Gateway 1.2 does not check the host name of a request.\n   - Published (UTC): 2026-12-30T10:00:00.000Z\n   - Severity: CRITICAL / CVSS 9.8\n   - Known Exploited (CISA KEV): 2026-12-31\n   - Affected: example gateway_10003 < 2.0\n   - Fix: Apply the update of the vendor.\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2026-10003\n   - Summary: Example Gateway 1.2 does not check the host name of a request.\n\n2. CVE-2020-10001: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.\n   - Published (UTC): 2020-03-02T09:00:00.000Z\n   - Severity: HIGH / CVSS 8.8\n   - Known Exploited (CISA KEV): 2027-01-02\n   - Affected: example gateway_10001 < 2.0\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2020-10001\n   - Summary: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2020-10001.\n\n3. CVE-2026-10002: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002.\n   - Published (UTC): 2026-12-30T10:00:00.000Z\n   - Severity: CRITICAL / CVSS 9.9\n   - Affected: example gateway_10002 < 2.0\n   - URL: https://nvd.nist.gov/vuln/detail/CVE-2026-10002\n   - Summary: Example Gateway before 2.0 mishandles session tokens, which affects record CVE-2026-10002."
     },
     "kinds": [
       "cve-digest"

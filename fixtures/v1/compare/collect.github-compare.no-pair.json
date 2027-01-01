@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "requestId": "req-v32-no-pair",
+  "ok": true,
+  "data": {
+    "collector": "github-compare",
+    "items": [],
+    "dropped": [],
+    "warnings": [],
+    "provenance": {
+      "collector": "github-compare",
+      "candidates": 20,
+      "pairs": 0,
+      "shortfall": {
+        "requested": 1,
+        "ready": 0,
+        "reason": "no_pair"
+      }
+    }
+  }
+}

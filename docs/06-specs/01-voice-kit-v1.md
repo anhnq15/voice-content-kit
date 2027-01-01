@@ -21,7 +21,7 @@ V1 accepts file/text and URL/RSS. For URLs, use the existing HTTP reader, keep c
 
 Optional Chromium is used only when a public page depends on JavaScript. Run it under a resource lock and a separate temporary context. A network-layer policy blocks access to loopback, LAN, Tailscale, and internal ranges. The browser may navigate only over HTTP(S); the conditions apply to re-resolution, redirects, workers, and subrequests. The browser uses a separate profile with minimal permissions and receives no Gateway credentials. Keep a shared budget for the whole read and close the context on cancel. Web text is put into the prompt as a source, after which the plan must pass the schema. The URL, fetch time, and source passage must be traceable when reviewing news or CVEs. [OWASP on SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `weekly`, `tech24`, `cve`, and `cve-weekly` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
+Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `github-compare` puts two repositories into one source. `weekly`, `tech24`, `cve`, and `cve-weekly` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
 
 ## VCK-02. Dedup and AI recovery
 
@@ -100,7 +100,7 @@ Rules of `analyze`:
 
 ## V22 · Rank articles by trend
 
-`contentkit collect` can rank articles by a trend report when `sortOrder` is `trend_score`. Set this value with the `--sort-order trend_score` flag or the `sortOrder` key in `--collector-config`. Only `tech24` and `weekly` accept `trend_score`. The `cve`, `cve-weekly`, and `github-trending` collectors return `invalid_arguments` with the message `Unsupported sortOrder: trend_score`.
+`contentkit collect` can rank articles by a trend report when `sortOrder` is `trend_score`. Set this value with the `--sort-order trend_score` flag or the `sortOrder` key in `--collector-config`. Only `tech24` and `weekly` accept `trend_score`. The `cve`, `cve-weekly`, `github-trending`, and `github-compare` collectors return `invalid_arguments` with the message `Unsupported sortOrder: trend_score`.
 
 | `collect` flag | Meaning |
 |---|---|
@@ -206,6 +206,25 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 - **Too few CVEs.** The snapshot is `needs_review` with `no_items_in_window` for none and `insufficient_content` for one or two.
 - **`droppedCounts`.** `weekly` and `cve-weekly` return at most 100 `dropped` entries and count all of them by reason. When the record of a request would be over 64,000 bytes, any collector also shortens `dropped`, then the error texts and the entries of `sourceOutcomes`. `sourceOutcomesOmitted` gives the number of entries left out. The first answer and a repeated request are equal.
 - **Prompt.** A digest that does not fit gets the same space for each item. Its provenance in the prompt has only the collector, period, topic group, window, and fetch time.
+
+## V32 · Repository comparison and install guides
+
+`ai-profiles` returns `supportsGithubCompare: true` when `collect` has the `github-compare` collector, and `supportsRepoHowto: true` when it has `--angle`. An older kit answers both with `invalid_arguments`.
+
+- **Stars gained.** `provenance.repo` of a Trending snapshot has `starsGained` (integer) and `starsWindow` (`daily`, `weekly`, or `monthly`) when the page shows them. Otherwise both are absent.
+- **Pair key.** `github-compare:<a>+<b>`, where both are `owner/repo` in lower case and `a` sorts first. `a` is side A everywhere. `run` reserves only this key.
+- **`github-compare` result.** One item of the kind `text`, `dropped`, and `warnings`. `provenance` of the item has `sharedTopics`, `pairScore`, `pairReason` (`shared_topic` or `contrast`), `contrasts` (`underdog`, `newcomer`, `close_race`, `language`), and `repos` with the facts of side A and side B. `--limit` may only be 1, and the default windows are `weekly,daily`.
+- **No pair.** `items: []` with exit code 0. `provenance` of the result has `candidates`, `pairs`, and `shortfall.reason`: `no_pair`, `all_pairs_used`, `readme_insufficient`, or `repo_facts_unavailable`. Only `all_pairs_used` means used up. `dropped` has the reasons `already_used` and `readme_insufficient`.
+- **Warnings.** `github_rate_limited`, and `github_repo_unavailable` with the `sourceKey` of the repository.
+- **Plan checks.** The first two scenes and the last scene name both repositories, each one is named in at least 2 body scenes, and every line of a code scene is in the source. A broken rule is repaired like a broken schema, at least twice, and then the run fails with `invalid_plan`.
+
+`--angle repo-howto` works only with `github-trending` and needs `--workflow-scope` other than `default`. `--recent-days` takes 0 to 90 and defaults to 7.
+
+- **Snapshot.** It has the top-level field `angle: "repo-howto"`. `run`, `resume`, and draft edits read the angle from there, so they have no flag for it. The source key stays `github:<owner>/<repo>`.
+- **Commands.** The README must have an install and a run command, in one shell block or in separate ones, and at least one install command that fits a code line of 120 characters.
+- **7-day rule.** A repository is skipped when a run in another scope was created in the last `--recent-days` × 24 hours and has an artifact or the status `reserved`, `prepared`, `dispatching`, or `dispatch_unknown`.
+- **Result.** `provenance` has `recentlyUsedCount` and `angleMismatchCount` when they are not 0. With no item left, `shortfall.reason` is `no_angle_match`, unless every repository was already reserved in the scope.
+- **Plan check.** In a Slide plan, the first install command comes before the first run command.
 
 ## GitHub Trending with an uploaded Chibi profile
 

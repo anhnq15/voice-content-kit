@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { interpolate, spring } from "remotion";
 import type { SlideStatus } from "../schema";
 import { DEFAULT_STYLE_ID } from "../../visual-style.mjs";
+import { paperThemeOf } from "./paperTheme";
 import { useVisualStyle, type VisualStyle } from "./visual-style";
 
 // Every color, shape and entrance below comes from the visual style of the run
@@ -32,7 +33,8 @@ const build = (style: VisualStyle) => {
     pending: colors.warn,
   };
 
-  const GLASS_STYLE: CSSProperties = {
+  // On the paper sheet a card looks like the cards of the paper scenes.
+  const GLASS_STYLE: CSSProperties = style.paper ? paperThemeOf(style).paperCard({ width: 5, radius: 24, shadow: [12, 12] }) : {
     backgroundColor: COLORS.panel,
     // Inner-light: a thin highlight at the top-edge sells the glass
     // surface as a 3D plane catching ambient light. Combined with the

@@ -25,7 +25,7 @@ export const Quiz: React.FC<{
 }> = ({ data, captions, startFrame = 0 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, gloss, glow, fadeUp, popIn } = useTheme();
+  const { paper, COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, gloss, glow, fadeUp, popIn } = useTheme();
 
   // Pre-compute a canonical match string per option.
   const optionMatch = useMemo(() => {
@@ -111,6 +111,7 @@ export const Quiz: React.FC<{
                 boxShadow: isActive
                   ? `0 12px 36px 0 ${glow(0.45)}, inset 0 1px 0 0 ${gloss(0.1)}`
                   : undefined,
+                ...(paper && { boxShadow: GLASS_STYLE.boxShadow }),
                 outline: isActive
                   ? `${border(3)}px solid ${COLORS.accent}`
                   : undefined,

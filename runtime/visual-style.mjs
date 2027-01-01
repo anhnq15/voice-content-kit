@@ -113,6 +113,20 @@ export function expandVisualStyle(file) {
   return structuredClone(filled);
 }
 
+/**
+ * The tokens for a scene of the dark Slide that is drawn on the paper sheet: its core colors are those of
+ * `overrides.paper`. Paper has no light, so halos and highlights are off.
+ */
+export function onPaper(tokens) {
+  const { colors, shape, overrides } = tokens;
+  const { background, card, ink, muted, accent, onAccent, shadow } = overrides.paper;
+  return {
+    ...tokens, emphasis: 'flat', shape: { ...shape, shadow },
+    colors: { ...colors, background, surface: card, text: ink, muted, accent, accentEnd: accent, onAccent, line: alpha(ink, 0.14) },
+    overrides: { ...overrides, tint: ink, gloss: 0 },
+  };
+}
+
 // ------------------------------------------------------------- contrast ----
 
 /** Pairs a style must keep readable: { path, color, on: [backgrounds], minimum } of expanded tokens. */

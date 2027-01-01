@@ -3,7 +3,7 @@ import { useVisualStyle, type VisualStyle } from "./visual-style";
 
 // Kit: the paper Slide draws with `overrides.paper` of the visual style of the run. `classic` holds the
 // legacy colors. Positions, paddings, the 64px grid cell and the timing of a scene belong to the drawing.
-const build = (style: VisualStyle) => {
+export const paperThemeOf = (style: VisualStyle) => {
   const { tokens, r, border, shade } = style;
   const { fonts, motion, overrides } = tokens;
   const PAPER = overrides.paper;
@@ -44,12 +44,12 @@ const build = (style: VisualStyle) => {
   };
 };
 
-const themes = new WeakMap<VisualStyle, ReturnType<typeof build>>();
+const themes = new WeakMap<VisualStyle, ReturnType<typeof paperThemeOf>>();
 
 /** The visual style of the run in the terms of the paper scenes. */
 export const usePaper = () => {
   const style = useVisualStyle();
   let theme = themes.get(style);
-  if (!theme) themes.set(style, (theme = build(style)));
+  if (!theme) themes.set(style, (theme = paperThemeOf(style)));
   return theme;
 };

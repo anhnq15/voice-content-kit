@@ -13,7 +13,7 @@ import { stringify } from 'yaml';
 import { ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, resolveTemplate } from '../src/app/index.mjs';
 import { validate } from '../src/contracts/index.mjs';
 import {
-  checkOverlayLayout, normalizeOverlayLayout, overlayMode, overlayObstacles, prepareOverlayLayout, resolveOverlayLayout, templateOverlayMode,
+  checkOverlayLayout, normalizeOverlayLayout, overlayForRender, overlayMode, overlayObstacles, prepareOverlayLayout, resolveOverlayLayout, templateOverlayMode,
 } from '../src/services/media/overlay-layout.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { listTemplates, selectPresentation } from '../src/services/template.mjs';
@@ -143,6 +143,13 @@ test('V41-Q: a custom logo wins over logoFallback, which wins over the default',
   assert.deepEqual(overlayObstacles(zoned, resolveOverlayLayout(zoned).caption), [
     { x: 290, y: 1560, width: 750, height: 152 }, { x: 24, y: 1550, width: 240, height: 360 },
   ]);
+});
+
+test('V41: a centered default caption is drawn at most 540 px wide, a custom one uses its whole width', async () => {
+  for (const [id, chibi, lineWidth] of [['frame-swiss-grid', false, 540], ['frame-compare-a-b', true, 540], ['frame-chibi', true, 540], ['frame-ai', true, undefined]]) {
+    assert.equal(overlayForRender(await modeOf(id, chibi)).caption.lineWidth, lineWidth, id);
+  }
+  assert.equal(overlayForRender(await modeOf('frame-swiss-grid'), caption('top', 1400)).caption.lineWidth, undefined);
 });
 
 test('V41: a frame that is not 9:16 moves the defaults with its height and takes no custom position', () => {
@@ -375,12 +382,17 @@ test('V41-H: the longest page fits two lines in a 600 px caption in every style'
 
 test('V41-F and V41-I: defaults and a logo without a place store nothing', { timeout: 900_000 }, async (t) => {
   const p = await project(t);
-  const plan = await p.plan('plan.json', whitePlan(['Mặc định.']));
+  const plan = await p.plan('plan.json', whitePlan(['Câu phụ đề đủ dài để xuống hai']));
   await t.test('V41-F: the exact defaults and no value give the same render key and no data.overlayLayout', async () => {
     const args = ['--plan', plan, '--template', 'frame-ai', '--chibi', 'false'];
     const sent = await p.render([...args, ...settings({ overlayLayout: { ...caption('top', 1576), logo: { x: 840, y: 1680 } } })]);
     const none = await p.render(args);
     assert.equal(sent.run.video.checkpoints.render.key, none.run.video.checkpoints.render.key);
+    // The default area is 820 px wide, but its centered box has only ever been drawn up to 540 px.
+    for (const { captions } of [sent, none]) {
+      const { x, width, lines } = captions.at(-1).caption;
+      assert.deepEqual([Math.round(x), Math.round(width), lines], [270, 540, 2]);
+    }
     for (const { run, data } of [sent, none]) {
       assert.equal(run.video.settings.overlayLayout, undefined);
       assert.equal('overlayLayout' in data, false);

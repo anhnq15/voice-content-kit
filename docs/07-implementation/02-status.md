@@ -45,6 +45,8 @@ All 14 kit tasks of the [content lineup and visual plan](../../../content-studio
 
 Final test results: 807 passed, 0 failed, 1 skipped (Linux only) over the fast tier, all render files and the Frame library, with Chrome Headless Shell 158 on macOS; the package smoke test passed. The counts in the table were taken on the branch of each task.
 
+After the merge with channel insights, `debedd4` corrected the narration length estimate: it now counts text as it is spoken, so a CVE identifier no longer counts as one word and CVE-heavy scripts no longer fail under `durationPolicy: content`. Test results on that merge (`7b3547d`): 808 passed, 0 failed, 1 skipped (Linux only) over the fast tier and all render files; the package smoke test passed.
+
 | Task | What it adds | Commits | Evidence on macOS |
 |---|---|---|---|
 | [`V28`](05-tasks/14-V28.md) | CVE history check, CVE text filter, prompt limits | `5f473ed`, `f5b39ba`, `ba87a78`; merge `be5ee42` | `test:fast` 254 passed, 1 skipped; `v14` 37 passed |

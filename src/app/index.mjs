@@ -121,11 +121,14 @@ export function createApp(config, dependencies = {}) {
   });
   const series = createSeriesPlanner(config, { source, gateway, requests });
   async function collect(input, options = {}) {
-    const { requestId, correlationId, payloadOverride, signal, onEvent } = options;
+    const { requestId, correlationId, payloadOverride, signal, onEvent, durationPolicy } = options;
     if (!requestId) {
-      return source.collect(input, { signal, onEvent });
+      return source.collect(input, { signal, onEvent, durationPolicy });
     }
-    const payload = payloadOverride ?? normalizeCollectPayload(input, config);
+    const payload = {
+      ...(payloadOverride ?? normalizeCollectPayload(input, config)),
+      ...(durationPolicy === 'content' && { durationPolicy }),
+    };
     return requests.withRequest({
       requestId,
       command: 'collect',
@@ -154,7 +157,7 @@ export function createApp(config, dependencies = {}) {
           };
         }
       }
-      const result = await source.collect(input, { signal, onEvent });
+      const result = await source.collect(input, { signal, onEvent, durationPolicy });
       const { items, ...collectionMeta } = result;
       await updateState('completed', {
         snapshotIds: items.map((item) => item.snapshotId),

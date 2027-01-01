@@ -16,6 +16,7 @@ import { readChibiSnapshot, writeChibiSnapshot } from '../services/media/chibi-p
 import { CliError } from '../services/cli-v1.mjs';
 import { assertTrendingSource, durationInRange, usesTrendingEditorial } from '../services/trending-editorial.mjs';
 import { shortDurationInRange } from '../services/content-modes.mjs';
+import { contentBudget, contentDurationInRange, CONTENT_MAX_SECONDS, CONTENT_MIN_SECONDS, renderedDurationRecord } from '../services/content-duration.mjs';
 import { episodeDurationBounds, episodeDurationInRange } from '../services/series-store.mjs';
 
 export async function videoState({ settings, reference, referenceHash, presenter, music }, runDir) {
@@ -267,7 +268,16 @@ export async function resumeVideo(
         episodeIndex: run.generation.series.episodeIndex,
         episodeTotal: run.generation.series.episodeTotal,
       } : undefined);
-      if (effectiveMode === 'short_series' && seriesRef) {
+      // The policy the run was written under wins over the settings of this render.
+      const durationRecord = run.generation?.durationPolicy;
+      if ((durationRecord?.policy ?? settings.durationPolicy) === 'content') {
+        const applies = durationRecord ? durationRecord.outcome !== 'not_applicable'
+          : contentBudget({ template, source, units: null, editorial: usesTrendingEditorial(source, template) }).applies;
+        if (!contentDurationInRange(finalDuration, { applies })) {
+          throw new CliError('duration_out_of_range',
+            `Video đo được ${finalDuration.toFixed(1)} giây (yêu cầu ${applies ? `từ ${CONTENT_MIN_SECONDS} đến` : 'tối đa'} ${CONTENT_MAX_SECONDS} giây). Cần xem lại lời đọc hoặc tốc độ giọng.`, { exitCode: 3 });
+        }
+      } else if (effectiveMode === 'short_series' && seriesRef) {
         if (!episodeDurationInRange(finalDuration, seriesRef)) {
           const { minSeconds, maxSeconds } = episodeDurationBounds(seriesRef);
           throw new CliError('duration_out_of_range',
@@ -308,6 +318,12 @@ export async function resumeVideo(
       }
 
       if (run.schemaVersion === 1) run.schemaVersion = 2;
+      if (durationRecord?.policy === 'content') {
+        const speechSeconds = timing.totalFrames / timing.fps;
+        run.generation.durationPolicy = renderedDurationRecord(durationRecord, {
+          seconds: finalDuration, outroSeconds: Math.max(0, finalDuration - speechSeconds),
+        });
+      }
       run.artifactId = published.artifactId;
       Object.assign(video, {
         output,

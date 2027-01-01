@@ -10,6 +10,8 @@ import ipaddr from 'ipaddr.js';
 import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
+import { MIN_POINTS } from './content-duration.mjs';
+import { contentSourceType, countContentUnits } from './content-units.mjs';
 import { chromiumError, readInChromium } from './chromium-reader.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
 import { matchRssItem, parseFeedXml } from './rss.mjs';
@@ -483,10 +485,24 @@ export function formatSnapshotItem(snapshot) {
     sourceHash: snapshot.sourceHash ?? snapshot.sha256,
     textBytes: snapshot.textBytes ?? Buffer.byteLength(snapshot.text ?? '', 'utf8'),
     state: snapshot.state ?? 'ready',
+    ...(snapshot.contentUnits !== undefined && { contentUnits: snapshot.contentUnits }),
     fetchedAt: snapshot.fetchedAt ?? snapshot.provenance?.fetchedAt,
     reader: snapshot.reader ?? snapshot.provenance?.reader ?? snapshot.kind,
     provenance: snapshot.provenance,
   };
+}
+
+/**
+ * `collect --duration-policy content`: note how many facts the full text holds, and hold back a source with
+ * too few for a video. An earlier reason for review stays.
+ */
+function applyContentUnits(snapshot) {
+  snapshot.contentUnits = countContentUnits({ sourceType: contentSourceType(snapshot), text: snapshot.text });
+  if (snapshot.state === 'ready' && snapshot.contentUnits !== null && snapshot.contentUnits < MIN_POINTS) {
+    snapshot.state = 'needs_review';
+    snapshot.provenance.reasonCode = 'insufficient_content';
+  }
+  return snapshot;
 }
 
 function formatRssText(item) {
@@ -525,7 +541,7 @@ export function createSourceService(config, dependencies = {}) {
     }
   }
 
-  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true } = {}) {
+  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true, check } = {}) {
     signal?.throwIfAborted();
     const fetchedAt = new Date().toISOString();
     const chromium = config.source?.chromium;
@@ -768,11 +784,12 @@ export function createSourceService(config, dependencies = {}) {
 
     signal?.throwIfAborted();
     if (!persist) return snapshot;
+    check?.(snapshot);
     await writeVerifiedSnapshot(snapshotsDir, snapshot);
     return formatSnapshotItem(snapshot);
   }
 
-  async function collectRssFeedItems(parsed, { feedUrl = null, feedFile = null, signal } = {}) {
+  async function collectRssFeedItems(parsed, { feedUrl = null, feedFile = null, signal, check } = {}) {
     const items = [];
     for (const entry of parsed.items) {
       signal?.throwIfAborted();
@@ -781,6 +798,7 @@ export function createSourceService(config, dependencies = {}) {
           url: entry.link,
           rssItem: { ...entry, ...(feedUrl ? { feedUrl } : {}), ...(feedFile ? { feedFile } : {}) },
           signal,
+          check,
         });
         items.push(collected);
       } else {
@@ -815,6 +833,7 @@ export function createSourceService(config, dependencies = {}) {
           },
           text,
         };
+        check?.(snapshot);
         await writeVerifiedSnapshot(snapshotsDir, snapshot);
         items.push(formatSnapshotItem(snapshot));
       }
@@ -823,7 +842,7 @@ export function createSourceService(config, dependencies = {}) {
   }
 
   // Read only direct HTTP content. Never launch Chromium, AI or third-party readers during preview.
-  async function previewSource(input, { signal, select = false } = {}) {
+  async function previewSource(input, { signal, select = false, check } = {}) {
     const { kind, value, limit = 10, research, sourceRef, itemId, expectedDigest } = input;
     const invalid = () => { throw new CliError('invalid_arguments', 'Invalid source preview request', { exitCode: 2 }); };
     if (!select && research && !kind && !sourceRef) {
@@ -885,6 +904,7 @@ export function createSourceService(config, dependencies = {}) {
             ...(feed && { feedUrl: page.finalUrl }), fallbackReason: null, reasonCode: null,
             citations: [{ url: finalUrl || page.finalUrl, role: article ? 'article' : 'feed', excerpt: buildExcerpt(text) }] },
         };
+        check?.(snapshot);
         await writeVerifiedSnapshot(snapshotsDir, snapshot);
         return { items: [formatSnapshotItem(snapshot)] };
       }
@@ -898,11 +918,12 @@ export function createSourceService(config, dependencies = {}) {
     }
   }
 
-  async function collect(input, { signal, onEvent } = {}) {
+  async function collect(input, { signal, onEvent, durationPolicy } = {}) {
     signal?.throwIfAborted();
+    const check = durationPolicy === 'content' ? applyContentUnits : undefined;
     onEvent?.('collect.started');
     if (input.itemId !== undefined || input.expectedDigest !== undefined) {
-      const result = await previewSource(input, { signal, select: true });
+      const result = await previewSource(input, { signal, select: true, check });
       onEvent?.('collect.completed');
       return result;
     }
@@ -941,6 +962,7 @@ export function createSourceService(config, dependencies = {}) {
         },
         text,
       };
+      check?.(snapshot);
       await writeVerifiedSnapshot(snapshotsDir, snapshot);
       result = { items: [formatSnapshotItem(snapshot)] };
     } else if (input.kind === 'url') {
@@ -949,6 +971,7 @@ export function createSourceService(config, dependencies = {}) {
         rssItem: input.rssItem ?? null,
         rssFeed: input.rssFeed ?? null,
         signal,
+        check,
       });
       result = { items: [item] };
     } else if (input.kind === 'rss-url') {
@@ -961,6 +984,7 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectRssFeedItems(parsed, {
         feedUrl: canonicalizeUrl(page.finalUrl),
         signal,
+        check,
       });
     } else if (input.kind === 'rss-file') {
       const { candidate, content } = await readLocalInputFile(config, input.value, ['.xml', '.rss', '.atom'], 'RSS file');
@@ -968,6 +992,7 @@ export function createSourceService(config, dependencies = {}) {
       result = await collectRssFeedItems(parsed, {
         feedFile: basename(candidate),
         signal,
+        check,
       });
     } else if (input.kind === 'collector') {
       result = await runNewsCollector(input, {
@@ -1000,7 +1025,8 @@ export function createSourceService(config, dependencies = {}) {
           };
         },
         readLocalFile: (fileValue, allowedExts, label) => readLocalInputFile(config, fileValue, allowedExts, label),
-        writeSnapshot: (snapshot) => writeVerifiedSnapshot(snapshotsDir, snapshot),
+        // The collectors write a finished item before they list it, so both show the checked state.
+        writeSnapshot: (snapshot) => writeVerifiedSnapshot(snapshotsDir, check ? check(snapshot) : snapshot),
         formatSnapshotItem,
         classifyHttpError,
       });
@@ -1022,6 +1048,7 @@ export function createSourceService(config, dependencies = {}) {
         buildExcerpt,
         pageLimit: PAGE_LIMIT,
         minReadableChars: MIN_READABLE_CHARS,
+        check,
         signal,
         onEvent,
       });

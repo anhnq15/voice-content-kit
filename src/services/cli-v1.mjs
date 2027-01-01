@@ -286,12 +286,15 @@ export function formatRunStatusData(run, record = null) {
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
   const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
+  // The source window, the kept plan and the repair feedback stay inside the run.
+  const { window: _window, best: _best, feedback: _feedback, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
 
   return {
     runId,
     state,
     snapshotReady: Boolean(run),
     ...(run?.presentation && { presentation: run.presentation }),
+    ...(durationPolicy.policy && { durationPolicy }),
     ...(run?.generation?.trend?.warnings.length && { warnings: run.generation.trend.warnings }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),

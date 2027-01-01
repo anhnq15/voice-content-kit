@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Files that render real video or frames. A new test file is in the fast tier unless it is listed here.
-const render = /^v(05|1[0-6]|3[4-7]|41)-/;
+const render = /^(v(05|1[0-6]|3[4-7]|41)|render)-/;
 // Files too slow for one CI job; each reads TEST_SHARD itself.
 const shards = { v14: 3 };
 

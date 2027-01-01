@@ -93,6 +93,18 @@ When you create a Slide in Content Studio, go to **Thông số dựng video → 
 
 Set `tools.browserBin` to the path of the installed executable. For offline rendering, use the plan from a generated run or an example inside the template. Remotion serves the bundle to the browser over loopback. Keep loopback connections open when you cut external network access.
 
+### Choose the browser
+
+Chrome Headless Shell is the recommended browser. Full Chrome, including Chrome for Testing, also works. Its real window stays at 756×556 whatever the video size is, and it can capture a frame before the layers below that window are painted. Captions and logos near the bottom edge then disappear on some frames, more often with several render tabs. The kit therefore opens the browser with a window larger than the video (`windowFlags` in `runtime/render.mjs`).
+
+The fault and the fix were measured on macOS arm64 with Chrome 159 and Chrome for Testing 161. After you install or upgrade a full Chrome on a render host, check it from a source checkout of the kit. The test needs FFmpeg and takes about 30 seconds.
+
+```sh
+RENDER_WINDOW_BROWSER=/usr/local/bin/chromium node --test tests/render-window.test.mjs
+```
+
+A failure lists the frames that lost the caption or the logo. In that case set `tools.browserBin` to a `chrome-headless-shell`.
+
 ```sh
 contentkit render --config ./my-content/contentkit.yaml \
   --template editorial-vertical \

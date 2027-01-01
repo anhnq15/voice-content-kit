@@ -6,7 +6,6 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
-
   - src/services/media/overlay-layout.mjs
 last_verified: 2027-01-01
 ---

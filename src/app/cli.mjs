@@ -27,10 +27,12 @@ import {
 } from '../services/cli-v1.mjs';
 import { json, readBounded, sha256 } from '../services/files.mjs';
 import { frameGalleryPage } from '../services/media/frame-library.mjs';
-import { builtInTemplates, listTemplates, selectPresentation } from '../services/template.mjs';
+import { builtInTemplates, listTemplates, selectPresentation, selectTemplate } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { findReport, topicGuidance, TREND_FOCUS } from '../services/trends/scoring.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
+import { checkOverlayLayout, resolveOverlayLayout, templateChibi, templateOverlayMode } from '../services/media/overlay-layout.mjs';
+import { validateVideoSettings } from '../services/media/settings.mjs';
 import { validateContentModeOptions } from '../services/content-modes.mjs';
 
 const videoSettingsSchema = JSON.parse(readFileSync(new URL('../contracts/video-settings.v1.schema.json', import.meta.url), 'utf8'));
@@ -42,6 +44,7 @@ const help = `contentkit <command>
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
+  templates check-layout --template ID[@VERSION] [--chibi true|false] --overlay-layout JSON [--config PATH] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
@@ -300,7 +303,37 @@ async function main([command, ...args], ctx) {
       }
       return ctx.jsonMode ? { templates: list } : list;
     }
-    throw new Error('Expected templates list, check or preview');
+    if (action === 'check-layout') {
+      const values = options(flags, { ...configOption, template: string, chibi: string, 'overlay-layout': string, ...v1CommonOptions });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const requested = required(values, 'template');
+      if (values.chibi !== undefined && !['true', 'false'].includes(values.chibi)) {
+        throw new CliError('invalid_arguments', '--chibi must be true or false', { exitCode: 2, retryable: false });
+      }
+      const raw = required(values, 'overlay-layout');
+      let layout;
+      try {
+        layout = JSON.parse(raw);
+      } catch {
+        throw new CliError('overlay_layout_invalid', '--overlay-layout must be JSON', {
+          exitCode: 2, retryable: false, details: { field: 'overlayLayout' },
+        });
+      }
+      validateVideoSettings({ overlayLayout: layout }, '--overlay-layout');
+      const config = await loadConfig(values.config);
+      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const template = await selectTemplate({
+        template: requested, ...(values.chibi !== undefined && { presentation: { chibi: values.chibi === 'true' } }),
+      }, config);
+      const mode = templateOverlayMode(template);
+      const { violations, warnings } = checkOverlayLayout(mode, layout);
+      const unsupported = violations.some(({ code }) => code === 'template_unsupported');
+      return {
+        templateId: template.manifest.id, chibi: templateChibi(template), valid: !violations.length,
+        overlayLayout: unsupported ? null : resolveOverlayLayout(mode, layout), violations, warnings,
+      };
+    }
+    throw new Error('Expected templates list, check, check-layout or preview');
   }
 
   if (command === 'series') {
@@ -615,6 +648,7 @@ async function main([command, ...args], ctx) {
     supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
     supportsTrendOptions: true,
     supportsTrendFocus: true,
+    supportsOverlayLayout: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -1008,8 +1042,9 @@ async function main([command, ...args], ctx) {
     let videoSettings;
     if (values['video-settings'] !== undefined) {
       try {
-        videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
+        videoSettings = validateVideoSettings(JSON.parse(values['video-settings']), '--video-settings');
       } catch (error) {
+        if (error instanceof CliError) throw error;
         const isContentModeErr = /contentMode|targetMinutes|maxEpisodes/.test(error.message);
         throw new CliError(isContentModeErr ? 'invalid_video_settings' : 'invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
@@ -1042,6 +1077,15 @@ async function main([command, ...args], ctx) {
       ...(values.template !== undefined && { template: values.template }),
       ...(values['template-path'] !== undefined && { templatePath: values['template-path'] }),
     };
+    // A position the template cannot take is refused before the request ID is reserved. A known
+    // request ID goes on: its run has the position pinned.
+    if (videoSettings?.overlayLayout && ['run', 'render'].includes(command)
+      && !(providedRequestId && await app.requests.lookup(providedRequestId))) {
+      const target = values['run-id'] !== undefined ? { runId: values['run-id'] } : template;
+      if (target.runId || Boolean(target.template) !== Boolean(target.templatePath)) {
+        await app.checkOverlayLayout(target, videoSettings.overlayLayout);
+      }
+    }
     const musicFile = values['music-file'] && resolve(values['music-file']);
     if (musicFile) ctx.redaction.sensitivePaths.push(musicFile);
     const parsedEpisodeIndex = values['episode-index'] !== undefined ? Number(values['episode-index']) : undefined;

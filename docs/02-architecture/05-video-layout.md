@@ -4,6 +4,7 @@ type: reference
 audience: [dev]
 sources:
   - src/services/media/presenter-zone.mjs
+  - src/services/media/overlay-layout.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -11,7 +12,7 @@ sources:
   - runtime/frame-timeline.mjs
   - runtime/render.mjs
   - fixtures/visual-golden/README.md
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Layout and visuals in video rendering
@@ -28,7 +29,26 @@ All renderers (Slide, HTML Tour, Frame, and the Frame library) share one convent
 | `chibi` | x 24–264, y 1550–1910, size 240×360 | Where Chibi stands, in the bottom left corner. |
 | `caption` | x 290–1040, width 750, at most 2 lines | Captions move to the right of Chibi when Chibi is on. |
 
-On Frame AI pages without Chibi the caption is centered with its top edge at y 1576 (`FRAME_CAPTION_TOP`), just below the 360 px safe area where page content ends. The compare A/B packs and `frame-ads-chibi` with Chibi put the caption's bottom edge at y 1815. A centered ads Chibi may still have its shoes behind the caption.
+### Caption and logo position of Frame templates
+
+`src/services/media/overlay-layout.mjs` holds the default caption and logo of every Frame template mode (a template with Chibi on or off). A template can declare another default in `renderer.frame.overlayLayout.chibiOff` or `.chibiOn`; the built-in templates declare none.
+
+| Mode | Default caption |
+|---|---|
+| AI pages without Chibi | Top edge at y 1576, just below the 360 px safe area where page content ends, x 130–950 |
+| `frame-ai` and `repo-frame` with Chibi | Top edge at y 1560, x 290–1040 |
+| Compare A/B packs and `frame-ads-chibi` with Chibi | Bottom edge at y 1815, x 130–950. A centered ads Chibi may still have its shoes behind the caption. |
+| `frame-chibi`, `frame-logo-outro`, `frame-story-mascot` | Bottom edge at y 1560, 1590 (`reels`) or 1620 (`shorts`), following `captions.safeZoneProfile` of the plan or scene |
+
+The logo is a 180 px circle with its top left corner at (840, 1680). Only `frame-ai` and `repo-frame` have one.
+
+One run can use another place through `overlayLayout` in `--video-settings`, described in the [Voice Kit specification](../06-specs/01-voice-kit-v1.md#v41--caption-and-logo-position-of-frame-templates). The kit reserves 152 px for two caption lines and checks that box before any AI call:
+
+- A custom caption or logo that leaves the frame, covers the other one, or covers a Chibi with a fixed place stops the command with `overlay_layout_invalid`.
+- A place above the end of the page content, outside the area TikTok, Reels and Shorts leave free, or over one of the three places an ads Chibi can take is only a warning.
+- Two defaults that overlap are a warning too. On `frame-ai` and `repo-frame` the default caption box meets the logo.
+
+A default caption box that is centered is drawn at most 540 px wide, so longer text wraps to two lines. A custom caption uses the whole `width` it was given.
 
 Pages and slides are not shrunk to make room for Chibi. The content generation step knows that Chibi is on, so the prompt asks the AI to leave the bottom band empty and to give an `id` to elements that can be pointed at. Chibi's arrow runs from the hand to a point inside the measured box of that element. When the element is not visible, meaning it is hidden, fully transparent, smaller than a few pixels, or outside the frame, Chibi takes the `neutral` pose and no arrow is drawn.
 

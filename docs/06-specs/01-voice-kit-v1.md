@@ -6,7 +6,8 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
-last_verified: 2026-12-29
+  - src/services/media/overlay-layout.mjs
+last_verified: 2027-01-01
 ---
 
 # Voice Content Kit V1 specification
@@ -128,3 +129,40 @@ When `ai-profiles` returns `supportsTrendFocus: true`, Studio can add `--trend-f
 ## GitHub Trending with an uploaded Chibi profile
 
 For a video using an uploaded profile, pass the same JSON file to collection and rendering. Use `collect --collector github-trending --only-new --template repo-tour --chibi true --chibi-profile ./profile.json` with the same workflow scope and dedup policy as the run. The profile hash participates in the reservation lookup. A held source is skipped before fetching its README. Draft generation omits the file.
+
+## V41 · Caption and logo position of Frame templates
+
+`run`, `render --plan` and `render --run-id` accept `overlayLayout` in `--video-settings` when `ai-profiles` returns `supportsOverlayLayout: true`:
+
+```json
+{ "overlayLayout": {
+  "caption": { "anchor": "top", "y": 1500, "x": 130, "width": 820 },
+  "logo": { "x": 840, "y": 1700 }
+} }
+```
+
+| Field | Range | Meaning |
+|---|---|---|
+| `caption.anchor` | `top` or `bottom` | The edge that stays in place when the text has one or two lines. |
+| `caption.y` | 0–1920 | That edge, measured from the top of the 1080×1920 frame in both cases. |
+| `caption.x`, `caption.width` | 0–480, 600–1080 | The horizontal area. `x + width` is at most 1080. Below 800 px a caption page holds 6 words and 32 characters instead of 8 and 42. |
+| `logo.x`, `logo.y` | 0–900, 0–1740 | Top left corner of the 180 px logo. |
+
+Both parts are optional, and a given part needs all its fields. The value belongs to the Chibi mode of that run, so the caller keeps one value per mode. A part equal to the default is dropped. The rest is pinned in `video.settings.overlayLayout`: `resume` uses it, `render --run-id` keeps it when the field is missing, replaces it with a new value, and clears it with `{}`. A new position renders again without AI or synthesis.
+
+A wrong shape or a position the template cannot take returns `overlay_layout_invalid` (exit code 2) before the Gateway is called and before the request ID is reserved. `details` holds `field` for a wrong shape, otherwise `template`, `chibi` and `violations`. [Video layout](../02-architecture/05-video-layout.md#caption-and-logo-position-of-frame-templates) explains the checks.
+
+| Violation | Condition |
+|---|---|
+| `caption_outside_frame` | The reserved 152 px caption box leaves the frame. |
+| `caption_overlaps_logo` | The caption box meets the logo and at least one of them is custom. |
+| `caption_overlaps_presenter`, `logo_overlaps_presenter` | A custom element meets a Chibi with a fixed place. |
+| `template_unsupported` | The template is not a 9:16 Frame template. |
+
+Warnings never stop a run: `caption_over_content`, `logo_over_content`, `outside_safe_area` (with `platforms`), `logo_not_drawn` (the template has no logo, so the value is ignored), the presenter codes on `frame-ads-chibi`, and any overlap of two defaults.
+
+A run with a custom position returns `data.overlayLayout` from `run`, `render`, `resume` and `status`: the resolved `caption` and `logo`, each with `source` (`custom` or `default`), and `warnings` as a list of codes. `logo` is `null` when none is drawn. Other runs have no such field. When only a logo was sent and the template draws none, `data.warnings` has `{"code": "logo_not_drawn"}`.
+
+`templates check-layout --template ID [--chibi true|false] --overlay-layout JSON` checks a value without a run. It succeeds also when the position is refused: `data` holds `templateId`, `chibi`, `valid`, the resolved `overlayLayout` (`null` for an unsupported template), `violations` and `warnings`. Without `--chibi` it uses the default mode.
+
+Each 9:16 Frame entry of `templates list --details` has `overlayLayout` with the frame, caption, logo and safe area sizes, and one entry in `modes` per supported Chibi mode: the default caption and logo, the presenter boxes (`fixed: false` when a page picks one of them), `contentBottom` (`null` when unknown) and the warnings of the default.

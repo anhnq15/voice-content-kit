@@ -159,7 +159,7 @@ function LibraryPage({ page, seconds, designWidth, designHeight, scale, onBoxes 
   );
 }
 
-function BrandingOverlay({ seed, branding, assets, scale }) {
+function BrandingOverlay({ seed, branding, assets, position, scale }) {
   if (!branding?.enabled) return null;
   const avatarSrc = branding.avatarAssetId && assets[branding.avatarAssetId]
     ? staticFile(assets[branding.avatarAssetId])
@@ -168,7 +168,6 @@ function BrandingOverlay({ seed, branding, assets, scale }) {
   if (!avatarSrc && !label) return null;
   const pos = brandingPosition(seed);
   const avatarSize = 180 * scale;
-  const margin = 60 * scale;
   const watermarkStyle = {
     position: 'absolute',
     ...(pos.top !== undefined ? { top: typeof pos.top === 'number' ? pos.top * scale : pos.top } : {}),
@@ -194,8 +193,8 @@ function BrandingOverlay({ seed, branding, assets, scale }) {
           src={avatarSrc}
           style={{
             position: 'absolute',
-            bottom: margin,
-            right: margin,
+            left: position.x * scale,
+            top: position.y * scale,
             width: avatarSize,
             height: avatarSize,
             borderRadius: 9999,
@@ -257,7 +256,20 @@ function BuyCtaOverlay({ variant, active, localFrame, durationFrames, fps, scale
   );
 }
 
-function CaptionOverlay({ karaoke, options, scale }) {
+function CaptionOverlay({ karaoke, options, scale, probe, frame }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const node = probe && ref.current;
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    const words = [...node.children];
+    console.log(`contentkit-probe ${JSON.stringify({ frame, caption: {
+      x: box.left, y: box.top, width: box.width, height: box.height,
+      lines: new Set(words.map((word) => word.offsetTop)).size,
+      clipped: words.some((word) => word.offsetTop < 0 || word.offsetLeft < 0
+        || word.offsetTop + word.offsetHeight > node.clientHeight || word.offsetLeft + word.offsetWidth > node.clientWidth),
+    } })}`);
+  });
   if (!karaoke?.words?.length || !options.enabled) return null;
   const styles = {
     kinetic: { fontSize: 42, background: 'rgba(12,16,24,0.78)', textTransform: 'none', accent: '#ffd54f' },
@@ -273,17 +285,18 @@ function CaptionOverlay({ karaoke, options, scale }) {
 
   return (
     <div
+      ref={ref}
       data-style={options.style}
       data-safe-zone={options.safeZoneProfile}
       data-karaoke="true"
       style={{
         position: 'absolute',
-        // With Chibi in the presenter zone the caption moves into the band, right of it (PRESENTER_ZONE.caption).
-        left: options.left !== undefined ? options.left * scale : '50%',
+        // `fill` takes the whole area (right of Chibi); `shrink` hugs the text, centered in the area.
+        left: (options.fit === 'fill' ? options.x : options.x + options.width / 2) * scale,
         ...(options.topPx !== undefined ? { top: options.topPx * scale } : { bottom: options.bottomPx * scale }),
-        transform: options.left !== undefined ? 'none' : 'translateX(-50%)',
-        width: options.width !== undefined ? options.width * scale : 'fit-content',
-        maxWidth: options.width !== undefined ? options.width * scale : `min(${820 * scale}px, calc(100% - ${240 * scale}px))`,
+        transform: options.fit === 'fill' ? 'none' : 'translateX(-50%)',
+        width: options.fit === 'fill' ? options.width * scale : 'max-content',
+        maxWidth: options.boxWidth * scale,
         boxSizing: 'border-box',
         maxHeight,
         overflow: 'hidden',
@@ -539,17 +552,8 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const scripted = Boolean(frameConfig?.scripted);
   const hasChibi = Boolean(renderer?.chibi) && (!scripted || scenes.some(({ chibi }) => chibi));
   const zonePresenter = Boolean(hasChibi && scripted && presenterZone);
-  const captionOpts = captionPlacement(captions, {
-    zone: zonePresenter ? presenterZone : null,
-    captionBottom: library?.captionBottom ?? frameConfig?.captionBottom,
-    captionTop: frameConfig?.captionTop,
-  });
-  const karaoke = captions.enabled
-    ? karaokeCaption(cues, cue, sample, {
-        maxWords: zonePresenter ? 6 : 8,
-        maxChars: zonePresenter ? 32 : 42,
-      })
-    : null;
+  const captionOpts = captionPlacement(captions, frameConfig.overlay.caption, designHeight);
+  const karaoke = captions.enabled ? karaokeCaption(cues, cue, sample, captionOpts) : null;
   const brandingEnabled = window.overlay?.branding ?? frameConfig?.branding?.enabled ?? false;
   const branding = {
     ...frameConfig?.branding,
@@ -637,13 +641,13 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
           </AbsoluteFill>
         </Sequence>
       )}
-      <BrandingOverlay seed={window.id} branding={branding} assets={assets} scale={scale} />
+      <BrandingOverlay seed={window.id} branding={branding} assets={assets} position={frameConfig.overlay.logo} scale={scale} />
       {code && <pre style={{ position: 'absolute', left: '5%', right: '5%', top: '8%',
         margin: 0, padding: 24 * scale, borderRadius: 18 * scale, color: '#a9f4dc', background: '#071524ef',
         font: `${23 * scale}px/1.35 monospace`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {code.join('\n')}
       </pre>}
-      <CaptionOverlay karaoke={karaoke} options={captionOpts} scale={scale} />
+      <CaptionOverlay karaoke={karaoke} options={captionOpts} scale={scale} probe={probe} frame={frame} />
     </AbsoluteFill>
   );
 }

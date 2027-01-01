@@ -214,6 +214,10 @@ export function mergeFrameConfig(layerConfigs = []) {
       };
     }
     if (layer.vendor) merged.vendor = { ...merged.vendor, ...layer.vendor };
+    // Absent unless a pack declares it, so the rules digest of every other pack stays the same.
+    for (const [mode, parts] of Object.entries(layer.overlayLayout ?? {})) {
+      merged.overlayLayout = { ...merged.overlayLayout, [mode]: { ...merged.overlayLayout?.[mode], ...parts } };
+    }
   }
 
   // Chibi ads packs strictly disable outro regardless of inherited outro defaults.

@@ -285,6 +285,11 @@ export function formatRunStatusData(run, record = null) {
   const commandRequestId = run?.commandRequestId ?? record?.requestId;
   const correlationId = run?.correlationId ?? latestAttempt?.correlationId ?? record?.correlationId;
   const attemptId = latestAttempt?.id;
+  const overlay = run?.video?.settings?.overlayReport;
+  const warnings = [
+    ...(run?.generation?.trend?.warnings ?? []),
+    ...(overlay && !overlay.caption ? overlay.warnings.map((code) => ({ code })) : []),
+  ];
   const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
 
   return {
@@ -292,7 +297,9 @@ export function formatRunStatusData(run, record = null) {
     state,
     snapshotReady: Boolean(run),
     ...(run?.presentation && { presentation: run.presentation }),
-    ...(run?.generation?.trend?.warnings.length && { warnings: run.generation.trend.warnings }),
+    ...(warnings.length && { warnings }),
+    // Only a run with a custom position: everything else is drawn at the defaults.
+    ...(overlay?.caption && { overlayLayout: overlay }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

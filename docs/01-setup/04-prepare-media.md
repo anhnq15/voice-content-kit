@@ -339,6 +339,18 @@ contentkit run --config ./contentkit.yaml --template slide-mixed-a \
 
 The Frame gallery shows a poster and motion from the pack itself. The **Chọn xoay vòng** (Pick in rotation) button selects one specific template in the group being shown. Studio saves `ID@VERSION` when you create a video or save a schedule, and reuses that choice at run time. To get a standalone preview page, run `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
 
+Frame templates accept another caption or logo place for one run. Coordinates are pixels of the 1080×1920 frame. Check the place first, then send the same value as `overlayLayout`:
+
+```sh
+contentkit templates check-layout --config ./contentkit.yaml --template frame-swiss-grid \
+  --overlay-layout '{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}' --json
+contentkit run --config ./contentkit.yaml --template frame-swiss-grid \
+  --topic 'Cách đọc một biểu đồ' \
+  --video-settings '{"overlayLayout":{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}}' --json
+```
+
+`render --run-id` keeps the place of the run. Send a new value to move it, or `{"overlayLayout":{}}` to go back to the template's default.
+
 The `html-tour-generated` template accepts a topic, text, Markdown, or URL. Voice Kit generates static HTML following the pack's `tourTheme`, checks local resources, then asks for a camera plan that references the saved `data-tour-focus` regions. Chromium measures the focus regions in the snapshot. `resume` reuses the saved page if the camera phase needs to run again.
 
 ```sh

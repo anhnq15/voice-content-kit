@@ -39,6 +39,7 @@ import { mapLegacyTourPlan } from '../adapters/legacy/tour-plan.mjs';
 import { buildPublishMeta } from '../services/media/artifact-v1.mjs';
 import { planDisablesCaptions } from '../services/media/captions.mjs';
 import { hashFile } from '../services/media/store.mjs';
+import { prepareOverlayLayout } from '../services/media/overlay-layout.mjs';
 import { findBrowser, preflight } from '../services/media/settings.mjs';
 import {
   normalizeDedupPolicy,
@@ -1689,6 +1690,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...options,
           pinnedChibiProfile: run.video?.settings.chibiProfile,
           pinnedMusic: run.video?.settings.backgroundMusic,
+          pinnedOverlayLayout: run.video?.settings.overlayLayout,
           language: plan.narration?.language ?? 'vi',
           captionsDisabled: planDisablesCaptions(plan, template),
         });
@@ -1743,6 +1745,16 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     }
   }
 
+  /**
+   * Refuse an `overlayLayout` the template cannot take, before a request ID is reserved for it.
+   * `target` is `{ runId }` (the template snapshot of that run) or a template request.
+   */
+  async function checkOverlayLayout({ runId, ...request }, overlayLayout) {
+    if (!overlayLayout) return;
+    const template = runId ? (await artifacts.snapshots(await artifacts.load(runId))).template : await selectTemplate(request, config);
+    prepareOverlayLayout(template, overlayLayout);
+  }
+
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
@@ -1793,6 +1805,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    inspectContent, previewVoice, forkDraft, render, renderPlan, resume,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume, checkOverlayLayout,
   };
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { studioProfile } from '../services/studio-profiles.mjs';
-import { createSourceService } from '../services/source.mjs';
+import { createPublicFetch, createSourceService } from '../services/source.mjs';
 import { collectTrends } from '../pipeline/trends-collect.mjs';
 import { analyzeTrends } from '../pipeline/trends-analyze.mjs';
 import { listReports, readReport } from '../services/trends/report-store.mjs';
+import { checkYoutubeKey } from '../services/trends/youtube-api.mjs';
 import { checkWorkspaceSkill, installSkill } from '../services/trends/skill-install.mjs';
 import { readResponse } from '../adapters/http.mjs';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApp, loadConfig, normalizeDedupPolicy, normalizeWorkflowScope, resolveTemplate } from './index.mjs';
 import { validate } from '../contracts/index.mjs';
-import { listAiAccountProfiles, resolveAiAccountProfiles } from '../config/index.mjs';
+import { detachSecretEnv, listAiAccountProfiles, resolveAiAccountProfiles } from '../config/index.mjs';
 import {
   CliError,
   assertValidId,
@@ -23,6 +24,7 @@ import {
   formatRunStatusData,
   generateRequestId,
   isValidId,
+  sanitizeMessage,
   successEnvelope,
 } from '../services/cli-v1.mjs';
 import { json, readBounded, sha256 } from '../services/files.mjs';
@@ -54,6 +56,7 @@ const help = `contentkit <command>
           [--json] [--request-id ID] [--correlation-id ID]
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
+  trends check-signal --source youtube-search [--config PATH] [--json] [--request-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
           [--ai-account-policy JSON] [--research-workspace PATH] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
@@ -178,6 +181,29 @@ function parseDurationPolicy(value) {
   throw new CliError('invalid_arguments', '--duration-policy must be fixed or content', { exitCode: 2, retryable: false });
 }
 
+/** Load the config, register its secrets for redaction, then hide them from every child process. */
+async function loadCliConfig(path, ctx) {
+  const config = await loadConfig(path);
+  ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  detachSecretEnv(config);
+  return config;
+}
+
+/** Turn the first SIGINT or SIGTERM into an abort, until `release` is called. Only for commands that pass the signal on. */
+function listenForInterrupt() {
+  const abort = new AbortController();
+  const stop = () => abort.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return {
+    abort,
+    release() {
+      process.removeListener('SIGINT', stop);
+      process.removeListener('SIGTERM', stop);
+    },
+  };
+}
+
 function parseAiAccountPolicy(config, raw) {
   if (raw === undefined) return undefined;
   try {
@@ -260,8 +286,7 @@ async function main([command, ...args], ctx) {
     if (!['list', 'check'].includes(action)) throw new Error('Expected chibi list or chibi check');
     const values = options(flags, { ...configOption, ...v1CommonOptions, ...(action === 'check' && { profile: string }) });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const config = await loadCliConfig(values.config, ctx);
     if (action === 'list') return { profiles: await listChibiProfiles(config) };
     return resolveChibiProfile(config, required(values, 'profile'), { inspect: true });
   }
@@ -293,8 +318,7 @@ async function main([command, ...args], ctx) {
     if (action === 'list') {
       const values = options(flags, { ...configOption, details: boolean, ...v1CommonOptions });
       if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-      const config = await loadConfig(values.config);
-      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const config = await loadCliConfig(values.config, ctx);
       const list = await createApp(config).listTemplates({ details: values.details });
       if (values.details) {
         const voiceProfiles = Object.entries(config.tts?.profiles ?? {}).map(([id, profile]) => ({
@@ -356,10 +380,7 @@ async function main([command, ...args], ctx) {
       throw new CliError('invalid_arguments', 'Provide exactly one of --template or --template-path', { exitCode: 2 });
     }
     const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
-    const abortPlan = new AbortController();
-    const stopPlan = () => abortPlan.abort();
-    process.once('SIGINT', stopPlan);
-    process.once('SIGTERM', stopPlan);
+    const { abort, release } = listenForInterrupt();
     try {
       return await app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
         maxEpisodes,
@@ -368,12 +389,11 @@ async function main([command, ...args], ctx) {
         sourceKey: values['source-key'],
         requestId,
         correlationId,
-        signal: abortPlan.signal,
+        signal: abort.signal,
         onEvent: (stage) => emit?.(stage),
       });
     } finally {
-      process.removeListener('SIGINT', stopPlan);
-      process.removeListener('SIGTERM', stopPlan);
+      release();
     }
   }
 
@@ -381,6 +401,7 @@ async function main([command, ...args], ctx) {
     const [action, ...flags] = args;
     const definitions = {
       collect: { 'trends-config': string, performance: string, 'research-workspace': string, ...v1TrackedOptions },
+      'check-signal': { source: string, ...v1CommonOptions },
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
         'research-workspace': string, 'research-mode': string, 'timeout-seconds': string,
@@ -392,15 +413,20 @@ async function main([command, ...args], ctx) {
       'check-skill': { workspace: string, ...v1CommonOptions },
     };
     if (!Object.hasOwn(definitions, action)) {
-      throw new CliError('invalid_arguments', 'Expected trends collect, analyze, show, list, install-skill or check-skill', { exitCode: 2 });
+      throw new CliError('invalid_arguments', 'Expected trends collect, check-signal, analyze, show, list, install-skill or check-skill', { exitCode: 2 });
     }
     const values = options(flags, { ...configOption, ...definitions[action] });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
     const correlationId = values['correlation-id'] !== undefined
       ? assertValidId('correlation-id', values['correlation-id'])
       : undefined;
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    if (action === 'check-signal' && values.source !== 'youtube-search') {
+      throw new CliError('invalid_arguments', '--source must be youtube-search', { exitCode: 2 });
+    }
+    const config = await loadCliConfig(values.config, ctx);
+    if (action === 'check-signal') {
+      return checkYoutubeKey({ key: config.env.CONTENTKIT_YOUTUBE_API_KEY, fetchImpl: createPublicFetch() });
+    }
     const store = { dir: config.paths.trendsDir };
     if (action === 'show') {
       if (Boolean(values.id) === Boolean(values.latest)) {
@@ -470,8 +496,7 @@ async function main([command, ...args], ctx) {
           retryable: false,
         });
       }
-      const config = await loadConfig(values.config);
-      ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+      const config = await loadCliConfig(values.config, ctx);
       const app = createApp(config);
       const manifestPath = resolve(values.file);
       const manifest = JSON.parse((await readBounded(manifestPath, 16_000_000)).toString('utf8'));
@@ -493,8 +518,7 @@ async function main([command, ...args], ctx) {
       ...v1CommonOptions,
     });
     if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const config = await loadCliConfig(values.config, ctx);
     const app = createApp(config);
     return app.history.query({
       runId: values['run-id'],
@@ -608,8 +632,7 @@ async function main([command, ...args], ctx) {
 
   const emitProgress = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
 
-  const config = await loadConfig(values.config);
-  ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+  const config = await loadCliConfig(values.config, ctx);
   if (['validate-profile', 'profile-save', 'preview-source'].includes(command)) {
     let input;
     try {
@@ -639,6 +662,7 @@ async function main([command, ...args], ctx) {
     supportsTrendOptions: true,
     supportsTrendFocus: true,
     supportsContentDuration: true,
+    supportsSignalCheck: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -692,10 +716,7 @@ async function main([command, ...args], ctx) {
     return formatRunStatusData(run, record);
   }
 
-  const abort = new AbortController();
-  const stop = () => abort.abort();
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  const { abort, release } = listenForInterrupt();
   const onEvent = emitProgress
     ? (event) => emitProgress(event.stage ?? `run.${event.state}`, {
       runId: event.runId,
@@ -1404,8 +1425,7 @@ async function main([command, ...args], ctx) {
 
     return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
   } finally {
-    process.removeListener('SIGINT', stop);
-    process.removeListener('SIGTERM', stop);
+    release();
   }
 }
 
@@ -1434,7 +1454,7 @@ try {
     process.stdout.write(JSON.stringify(errorEnvelope(ctx.requestId, classified)) + '\n');
     process.exitCode = classified.exitCode;
   } else {
-    process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${error.message}\n`);
+    process.stderr.write(`${error.runId ? `Run ${error.runId}: ` : ''}${sanitizeMessage(error.message, ctx.redaction)}\n`);
     process.exitCode = (
       error instanceof CliError
       && (error.code?.startsWith('lock_') || ['cleanup', 'cleanup-orphans', 'discard-video'].includes(rawArgs[0]))

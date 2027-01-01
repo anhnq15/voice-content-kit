@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "requestId": "check-failed",
+  "ok": false,
+  "error": {
+    "code": "signal_check_failed",
+    "message": "YouTube could not be reached",
+    "retryable": true,
+    "details": {
+      "source": "youtube-search",
+      "cause": "network",
+      "httpStatus": null
+    }
+  }
+}

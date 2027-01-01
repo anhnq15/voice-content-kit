@@ -1,0 +1,25 @@
+{
+  "error": {
+    "code": 403,
+    "message": "The provided API key has an IP address restriction.",
+    "errors": [
+      {
+        "message": "The provided API key has an IP address restriction.",
+        "domain": "global",
+        "reason": "forbidden"
+      }
+    ],
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_IP_ADDRESS_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012"
+        }
+      }
+    ]
+  }
+}

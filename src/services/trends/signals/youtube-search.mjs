@@ -1,17 +1,17 @@
 import { stripHtmlToText } from '../../rss.mjs';
-import { SourceFormatError, failureWarning, makeSignal, mapLimit, notConfigured, readJson, seedsOf } from './shared.mjs';
+import { YoutubeApiError, youtubeRequest } from '../youtube-api.mjs';
+import { failureWarning, makeSignal, mapLimit, notConfigured, seedsOf } from './shared.mjs';
 
 const SOURCE = 'youtube-search';
-const API = 'https://www.googleapis.com/youtube/v3';
-// One search costs 100 of the default 10,000 daily quota units.
+// One search takes one of the 100 daily `search.list` calls of a Google Cloud project.
 const SEEDS_PER_GROUP = 2;
 const RESULTS = 10;
 const RECENT_MS = 7 * 86_400_000;
 
-async function itemsOf(fetchImpl, path, params) {
-  const data = await readJson(fetchImpl, `${API}/${path}?${new URLSearchParams(params)}`);
-  if (!Array.isArray(data?.items)) throw new SourceFormatError('Response has no items');
-  return data.items;
+function warningOf(error) {
+  return error instanceof YoutubeApiError && error.status
+    ? { source: SOURCE, code: `youtube_${error.status}`, message: error.message }
+    : failureWarning(SOURCE, error);
 }
 
 export async function collect({ config, fetchImpl, now }) {
@@ -20,16 +20,18 @@ export async function collect({ config, fetchImpl, now }) {
   const seeds = seedsOf(config, SEEDS_PER_GROUP);
   if (!seeds.length) return notConfigured(SOURCE, 'No seed keywords in the trends config');
 
+  let blocked = false; // A failure that every other keyword would repeat.
   const results = await mapLimit(seeds, 2, async ({ topicGroup, seed }) => {
+    if (blocked) return { videos: [] };
     try {
-      const found = (await itemsOf(fetchImpl, 'search', {
+      const found = (await youtubeRequest(fetchImpl, 'search', {
         part: 'snippet', type: 'video', order: 'viewCount', maxResults: String(RESULTS), regionCode: config.geo,
-        publishedAfter: new Date(now.getTime() - RECENT_MS).toISOString(), q: seed, key,
-      })).filter((item) => item?.id?.videoId && item.snippet?.title);
+        publishedAfter: new Date(now.getTime() - RECENT_MS).toISOString(), q: seed,
+      }, key)).filter((item) => item?.id?.videoId && item.snippet?.title);
       if (!found.length) return { videos: [] };
-      const statistics = await itemsOf(fetchImpl, 'videos', {
-        part: 'statistics', id: found.map((item) => item.id.videoId).join(','), key,
-      });
+      const statistics = await youtubeRequest(fetchImpl, 'videos', {
+        part: 'statistics', id: found.map((item) => item.id.videoId).join(','),
+      }, key);
       const views = new Map(statistics.map((item) => [item.id, Number.parseInt(item.statistics?.viewCount, 10)]));
       return { videos: found.map((item) => [item.id.videoId, makeSignal(SOURCE, now, {
         title: stripHtmlToText(item.snippet.title),
@@ -39,7 +41,8 @@ export async function collect({ config, fetchImpl, now }) {
         value: views.get(item.id.videoId),
       })]) };
     } catch (error) {
-      return { videos: [], warning: failureWarning(SOURCE, error) };
+      if (error.status && error.status !== 'rate_limited') blocked = true;
+      return { videos: [], warning: warningOf(error) };
     }
   });
   return {

@@ -1,0 +1,25 @@
+{
+  "error": {
+    "code": 403,
+    "message": "Permission denied: Consumer projects/123456789012 has been suspended.",
+    "errors": [
+      {
+        "message": "Permission denied: Consumer projects/123456789012 has been suspended.",
+        "domain": "global",
+        "reason": "accessNotConfigured"
+      }
+    ],
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "CONSUMER_SUSPENDED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012"
+        }
+      }
+    ]
+  }
+}

@@ -35,13 +35,13 @@ last_verified: 2027-01-01
 
 # Voice Content Kit implementation status
 
-As of 2027-01-01, `main` has [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; merged on the development machine, not deployed. `main` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.
+As of 2027-01-01, `main` has [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; deployed to `anhnq-sv` on 2027-01-01. `main` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.
 
-As of 2027-01-01, `main` has [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; merged on the development machine, not deployed. `main` of `social-publish-kit` has the matching schema copy. Deploy Studio and Publisher before this kit.
+As of 2027-01-01, `main` has [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; deployed to `anhnq-sv` on 2027-01-01. `main` of `social-publish-kit` has the matching schema copy. Deploy Studio and Publisher before this kit.
 
 ## Content lineup and visuals (`V28` to `V41`) · 2027-01-01
 
-All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented and merged into `main` on the development machine. They are not deployed to `anhnq-sv`. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
+All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented, merged into `main`, and deployed to `anhnq-sv` on 2027-01-01 as `0da914c`. No schedule uses the new options yet. `tests/render-window.test.mjs` also passes on that Ubuntu host with its own Chromium. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
 
 Final test results: 807 passed, 0 failed, 1 skipped (Linux only) over the fast tier, all render files and the Frame library, with Chrome Headless Shell 158 on macOS; the package smoke test passed. The counts in the table were taken on the branch of each task.
 
@@ -79,11 +79,11 @@ Two more changes came with these tasks:
 
 **Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. 
 
-The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-merge).
+The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-deploy).
 
 ## Summary up to 2026-12-31
 
-As of 2027-01-01 (on `main` as `503b940`, not deployed to `anhnq-sv`):
+As of 2027-01-01 (on `main` as `503b940`, deployed to `anhnq-sv`):
 - Added `src/services/media/speech-normalize.mjs` (`normalizeSpeechText`, `SPEECH_NORMALIZER_VERSION`, `SPOKEN_VERSION_PROMPT_GUIDANCE`) and wired it into `buildVoice` (`src/services/media/voice.mjs`) and voice cache keys (`src/pipeline/video.mjs`) so VieNeu reads dotted versions (`2.13.0` → `2 chấm 13 chấm 0`), version ranges (`6.0.0-8.4.3` → `6 chấm 0 chấm 0 đến 8 chấm 4 chấm 3`), slash-separated numeric versions (`xx/yy/zz` → `xx suyệt yy suyệt zz`), CVE IDs (`CVE-2026-162744` → `CVE 2026, 1 6 2 7 4 4`), and hyphenated technical IDs/filenames cleanly without spoken "gạch nối"/"gạch ngang"/"dash", while preserving original `plan.scenes[].narration` for on-screen captions.
 - Updated narration prompts across `src/services/generation.mjs`, `src/services/media/frame-ai.mjs` (`buildFrameNarrativeReviewPrompt`), and all 6 template prompts (`slide-mixed-a`, `editorial-vertical`, `html-tour-generated`, `repo-tour`, `frame-ai`, `repo-frame`) to forbid reciting long version lists or raw GHSA/hyphenated filenames aloud and summarize multi-version lists on screen instead.
 - Verified locally (`tests/speech-normalize.test.mjs`, `tests/v27-voice-part-cache.test.mjs`, `tests/docs-reference.test.mjs` **10/10**; `npm run test:fast` **247 pass / 0 fail / 1 Linux-only skip**) and verified spoken output directly against VieNeu's `vieneu_utils.phonemize_text.normalize_to_chunks_v3` on `anhnq-sv` using the live 2027-01-01 CVE run (`70a54a1e-1ef5-4f53-89ab-7e7024b200f1`).

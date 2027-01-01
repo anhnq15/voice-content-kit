@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // Compare short clips before and after a change of the renderer: the old tree is rendered twice as a control,
 // the working tree once, and every frame is compared by SSIM and by color (docs/02-architecture/05-video-layout.md).
+// `--capture` stores pictures of the old tree as golden frames and compares nothing (fixtures/visual-golden/README.md).
 //
 //   node scripts/compare-renders.mjs --before REF --browser PATH [--clip NAME[,NAME]] [--out DIR] | --list
+//   node scripts/compare-renders.mjs --capture DIR --before REF --browser PATH --clip NAME[,NAME] [--style ID]
 //
 // Exit 0: same picture. 1: a frame differs. 2: nothing was compared. 3: the two control renders differ.
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, join, resolve } from 'node:path';
+import { basename, delimiter, join, relative, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { diffImage } from '../tests/support/visual.mjs';
+import { legacyWindows } from '../runtime/legacy-timeline.mjs';
+import { TOUR_CAMERA_DEFAULTS } from '../runtime/tour-camera.mjs';
+import { sha256 } from '../src/services/files.mjs';
+import { compressPng, diffImage, extractFrames } from '../tests/support/visual.mjs';
 
 const exec = promisify(execFile);
 const kitRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -43,9 +48,27 @@ const resized = ({ width, height, fps }) => (yaml) => yaml
   .replace(/\bwidth: \d+/u, `width: ${width}`).replace(/\bheight: \d+/u, `height: ${height}`).replace(/\bfps: \d+/u, `fps: ${fps}`);
 
 /** Render one clip with the CLI and the test support of `tree`. Resolves to the video file, removed by `t.after`. */
-export async function renderClip(tree, clips, name, t) {
+export const renderClip = async (...args) => (await renderClipRun(...args)).video;
+
+/** Narration of a Tour tile in a golden picture. The 1.5 second browser intro covers the start of the first one. */
+const GOLDEN_TILE_SECONDS = 3;
+
+/** The scenes of a clip by ID, in the order of the video. */
+async function clipScenes({ kind, scenes, tiles }) {
+  return kind === 'tour' ? (await readJson(join(fixture, 'tour.legacy.json'))).segments.slice(0, tiles) : scenes;
+}
+
+/**
+ * As `renderClip`, with the whole result of the test support: `video`, `state` and `root`. `size` is
+ * GOLDEN_SIZE for golden pictures, which also show the tiles of a Tour longer; `styleId` is a visual style.
+ */
+export async function renderClipRun(tree, clips, name, t, size, styleId) {
   const clip = clips.clips[name];
-  const manifest = resized(clips.sizes[clip.kind]);
+  const args = [...(clip.args ?? []), ...(styleId ? ['--video-settings', JSON.stringify({ styleId })] : [])];
+  const resize = resized(size ?? clips.sizes[clip.kind]);
+  // A template without pictures of its own borrows those of another one.
+  const manifest = clip.assets ? (yaml) => `${resize(yaml)}assetsDir: assets\n` : resize;
+  const setup = clip.assets && ((pack) => cp(join(tree, 'templates', clip.assets, 'assets'), join(pack, 'assets'), { recursive: true }));
   const support = (file) => import(pathToFileURL(join(tree, 'tests/support', file)).href);
   let result;
   if (clip.kind === 'tour') {
@@ -64,7 +87,8 @@ export async function renderClip(tree, clips, name, t) {
           id, scene, role, motion, narration, caption, estSeconds, anchorTag: `s${index + 1}`, zoom: 'fit',
         })),
       },
-      sceneSeconds: {}, theme: clip.theme, template: clip.template, snapshot: await readJson(join(fixture, 'source.json')), manifest, args: clip.args,
+      sceneSeconds: size ? Object.fromEntries((await clipScenes(clip)).map(({ id }) => [id, GOLDEN_TILE_SECONDS])) : {},
+      theme: clip.theme, template: clip.template, snapshot: await readJson(join(fixture, 'source.json')), manifest, args,
     });
   } else {
     const { renderSlidePlan } = await support('slide-render.mjs');
@@ -75,10 +99,10 @@ export async function renderClip(tree, clips, name, t) {
       const pages = await Promise.all(frames.map(async ({ id }) => [id, await readFile(join(fixture, 'frame-pages', `${id}.html`), 'utf8')]));
       plan = { ...config, frames, browserIntro: clip.browserIntro, pages: Object.fromEntries(pages) };
     } else plan = slideClipPlan(clips, clip);
-    result = await renderSlidePlan(t, { plan, sceneSeconds: {}, template: clip.template, manifest, args: clip.args });
+    result = await renderSlidePlan(t, { plan, sceneSeconds: clip.seconds ?? {}, template: clip.template, manifest, setup, args });
   }
   if (result.code !== 0) throw new Error(`${name} could not be rendered in ${tree}: ${JSON.stringify(result.output.error)}\n${result.stderr.slice(-2000)}`);
-  return result.video;
+  return result;
 }
 
 // ------------------------------------------------------------ comparison ----
@@ -134,7 +158,7 @@ async function saveFrames(before, after, frame, dir, name) {
 /**
  * The kit takes the first `chromium` on PATH. A symlink to a browser does not start on macOS, so this is a script.
  * With partial raster Chromium reuses parts of older tiles, and two renders of the same code differ by up to 8 in
- * color. Without it they are equal to the bit.
+ * color. Without it they are equal to the bit. Resolves to the version of the browser.
  */
 async function useBrowser(browser, dir) {
   const file = await realpath(resolve(browser)).catch(() => null);
@@ -144,6 +168,7 @@ async function useBrowser(browser, dir) {
   await mkdir(dir);
   await writeFile(join(dir, 'chromium'), `#!/bin/sh\nexec '${file.replaceAll("'", "'\\''")}' --disable-partial-raster "$@"\n`, { mode: 0o755 });
   process.env.PATH = `${dir}${delimiter}${process.env.PATH}`;
+  return (await exec(file, ['--version'])).stdout.trim();
 }
 
 async function compareClip(tree, clips, name, outDir) {
@@ -169,9 +194,68 @@ async function compareClip(tree, clips, name, outDir) {
   }
 }
 
+// -------------------------------------------------------------- capture ----
+
+/** Size and frame rate of golden frames; `extractFrames` accepts no other size. */
+export const GOLDEN_SIZE = { width: 1080, height: 1920, fps: 10 };
+
+/** The last frame of each scene of a rendered clip before the next scene fades in: [{ scene, frame }]. */
+async function sceneEnds(root, runId, clip) {
+  const media = join(root, 'data/runs', runId, 'media');
+  const file = (await readdir(media, { recursive: true })).find((name) => basename(name) === 'timing.json');
+  // The cut of a Tour lies around the end of a tile, half of it before.
+  const lead = clip.kind === 'tour' ? Math.ceil(TOUR_CAMERA_DEFAULTS.transitionMs / 2000 * GOLDEN_SIZE.fps) : 0;
+  return legacyWindows(await clipScenes(clip), await readJson(join(media, file)))
+    .map(({ id, fromFrame, durationInFrames }) => ({ scene: id, frame: fromFrame + durationInFrames - 1 - lead }));
+}
+
+/**
+ * Golden frames of clips, drawn by `tree` at commit `ref`, as <dir>/<clip>-<scene>.png and golden.json.
+ * Pictures of other clips that are already in `dir` stay. A frame taken from another commit than the
+ * set has its own `kitSha`. With `styleId` the clips use that style, and the set records the hash of its file.
+ */
+async function captureClips(tree, ref, clips, names, dir, browser, styleId) {
+  const styleHash = styleId && sha256(await readFile(join(tree, 'runtime/styles', styleId, 'visual-style.json')).catch(() => {
+    throw new CompareError(`The kit at ${ref} has no style ${styleId}`, 2);
+  }));
+  const stored = await readJson(join(dir, 'golden.json')).catch((error) => { if (error.code === 'ENOENT') return null; throw error; });
+  // A set whose clips are all taken again is a new one.
+  const golden = stored?.frames.every(({ clip }) => names.includes(clip)) ? null : stored;
+  const stale = golden && golden.styleHash !== styleHash ? golden.frames.filter(({ clip }) => !names.includes(clip)) : [];
+  if (stale.length) throw new CompareError(`The style of ${dir} changed, so capture all its clips again: ${[...new Set(stale.map(({ clip }) => clip))].join(', ')}`, 2);
+  const frames = new Map(Object.keys(clips.clips).map((name) => [name, stored?.frames.filter(({ clip }) => clip === name) ?? []]));
+  await mkdir(dir, { recursive: true });
+  for (const name of names) {
+    const cleanups = [];
+    try {
+      const { video, root, state } = await renderClipRun(tree, clips, name, { after: (work) => cleanups.push(work) }, GOLDEN_SIZE, styleId);
+      const ends = await sceneEnds(root, state.id, clips.clips[name]);
+      const files = await extractFrames(video, ends.map(({ frame }) => frame), join(root, 'golden'));
+      for (const { file } of frames.get(name)) await rm(join(dir, file), { force: true });
+      frames.set(name, await Promise.all(ends.map(async ({ scene, frame }, index) => {
+        const file = `${name}-${scene}.png`;
+        await compressPng(files[index]);
+        await cp(files[index], join(dir, file));
+        return { clip: name, frame, file, note: `last frame of scene ${scene} before its transition`, ...(golden && golden.kitSha !== ref && { kitSha: ref }) };
+      })));
+      console.log(`${name}: ${ends.length} pictures`);
+    } finally {
+      for (const work of cleanups.reverse()) await work();
+    }
+  }
+  await writeFile(join(dir, 'golden.json'), `${JSON.stringify({
+    kitSha: golden?.kitSha ?? ref,
+    ...(styleId && { styleId, styleHash }),
+    command: `node scripts/compare-renders.mjs --capture ${relative(kitRoot, dir)}${styleId ? ` --style ${styleId}` : ''} --before <kitSha> --browser <chrome-headless-shell> --clip <clip>`,
+    browser, size: GOLDEN_SIZE, frames: [...frames.values()].flat(),
+  }, null, 2)}\n`);
+  return 0;
+}
+
 async function main(argv) {
   const { values } = parseArgs({ args: argv, options: {
     before: { type: 'string' }, browser: { type: 'string' }, clip: { type: 'string' }, out: { type: 'string' }, list: { type: 'boolean' },
+    capture: { type: 'string' }, style: { type: 'string' },
   } });
   const clips = await loadClips();
   if (values.list) {
@@ -182,6 +266,12 @@ async function main(argv) {
   const names = values.clip?.split(',') ?? Object.keys(clips.clips);
   const unknown = names.filter((name) => !Object.hasOwn(clips.clips, name));
   if (unknown.length) throw new CompareError(`Unknown clip: ${unknown.join(', ')}`, 2);
+
+  const captureDir = values.capture && resolve(values.capture);
+  if (captureDir && (!values.clip || names.some((name) => clips.clips[name].kind === 'frame'))) {
+    throw new CompareError('--capture needs --clip with Slide or Tour clips', 2);
+  }
+  if (values.style && !captureDir) throw new CompareError('--style needs --capture', 2);
 
   const git = (...args) => exec('git', ['-C', kitRoot, ...args], { maxBuffer: 16 * 1024 * 1024 });
   const ref = (await git('rev-parse', '--verify', `${values.before}^{commit}`).catch(() => { throw new CompareError(`Unknown commit: ${values.before}`, 2); })).stdout.trim();
@@ -203,9 +293,10 @@ async function main(argv) {
   process.once('SIGTERM', interrupted);
   try {
     await mkdir(process.env.TMPDIR);
-    await useBrowser(values.browser, join(work, 'bin'));
+    const browser = await useBrowser(values.browser, join(work, 'bin'));
     await git('worktree', 'add', '--detach', tree, ref);
     await symlink(await realpath(join(kitRoot, 'node_modules')), join(tree, 'node_modules'));
+    if (captureDir) return await captureClips(tree, ref, clips, names, captureDir, browser, values.style);
     const outDir = resolve(values.out ?? join(tmpdirBefore, 'contentkit-compare-frames'));
     const codes = [];
     for (const name of names) codes.push(await compareClip(tree, clips, name, outDir));

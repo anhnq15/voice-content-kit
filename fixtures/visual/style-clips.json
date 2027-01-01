@@ -282,6 +282,79 @@
       "template": "repo-frame",
       "frames": 2,
       "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": "352271", "forks": "29872", "durationSeconds": 1.5}
+    },
+    "paper-a": {
+      "kind": "slide",
+      "template": "slide-mixed-a",
+      "seconds": {"title": 7, "bullets": 6, "workflow": 6, "steps": 5, "comparison": 5},
+      "scenes": [
+        {"id": "title", "narration": "Cảnh này có một câu ngắn.", "role": "takeaway", "sourceRef": "https://github.com/mattpocock/skills", "layout": {"kind": "title", "heading": "Bốn bước phát hành", "subheading": "Từ bản nháp đến bản chính thức", "badge": "Quy trình"}},
+        {"id": "bullets", "narration": "Cảnh này có một câu ngắn.", "focusText": "câu ngắn", "layout": {"kind": "bullets", "heading": "Trạng thái các việc", "items": ["Đã kiểm thử", "Một câu ngắn được đọc", "Đang chờ duyệt", "Chưa bắt đầu"]}},
+        {"id": "workflow", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "workflow", "heading": "Luồng phát hành", "steps": [{"id": "write", "title": "Viết mã", "detail": "Sửa trên nhánh riêng"}, {"id": "test", "title": "Kiểm thử", "detail": "Chạy bộ kiểm thử"}, {"id": "review", "title": "Duyệt", "detail": "Một người đọc lại"}, {"id": "ship", "title": "Phát hành", "detail": "Đưa lên kho"}], "edges": [{"from": "write", "to": "test"}, {"from": "test", "to": "review", "label": "pass"}, {"from": "review", "to": "ship"}, {"from": "review", "to": "write", "label": "fail"}]}},
+        {"id": "steps", "narration": "Cảnh này có một câu ngắn.", "focusText": "câu ngắn", "layout": {"kind": "workflow", "heading": "Hai việc cần làm", "steps": [{"title": "Đọc tài liệu", "detail": "Mười phút"}, {"title": "Chạy thử", "detail": "Trên máy của bạn"}]}},
+        {"id": "comparison", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "comparison", "heading": "Trước và sau", "left": {"title": "Trước", "points": ["Chạy tay", "Dễ quên bước"]}, "right": {"title": "Sau", "points": ["Chạy tự động", "Có nhật ký"]}}}
+      ]
+    },
+    "paper-b": {
+      "kind": "slide",
+      "template": "slide-mixed-a",
+      "assets": "editorial-vertical",
+      "seconds": {"code": 4, "image": 2, "stat": 5, "chart": 5, "terminal": 4, "kinetic": 7, "sketch": 6},
+      "scenes": [
+        {"id": "code", "narration": "Cảnh này có một câu ngắn.", "focusText": "câu ngắn", "sourceRef": "docs/release.md", "layout": {"kind": "code", "heading": "Gọi hàm phát hành", "lang": "ts", "filename": "release.ts", "lines": ["// Chạy sau khi kiểm thử xong", "const version = \"2.1.0\";", "await release(version, 3);", "return true;"], "highlight": [3]}},
+        {"id": "image", "narration": "Cảnh này có một câu ngắn.", "sourceRef": "example.com", "layout": {"kind": "image", "heading": "Thẻ tên miền", "assetId": "domain-card", "alt": "Thẻ tên miền"}},
+        {"id": "stat", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stat", "heading": "Thời gian build", "value": 42.5, "unit": "%", "prefix": "-", "label": "Thời gian build giảm", "sub": "Đo trên 120 lần chạy", "tag": "Kết quả"}},
+        {"id": "chart", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "chart", "heading": "Số lần tải", "chart": "bar", "unit": "k", "items": [{"label": "Bản một", "value": 12}, {"label": "Bản hai", "value": 30}, {"label": "Bản ba", "value": 45}]}},
+        {"id": "terminal", "narration": "Cảnh này có một câu ngắn.", "sourceRef": "README.md", "layout": {"kind": "terminal", "heading": "Cài đặt bằng một lệnh", "command": "npx skills add mattpocock/skills", "output": ["Đang tải gói", "Đã cài 12 skill", "Xong sau 3 giây"], "highlight": 2}},
+        {"id": "kinetic", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "kinetic", "heading": "Điều cần nhớ", "phrases": ["Viết ít hơn", "Kiểm tra sớm hơn", "Phát hành những thay đổi nhỏ"]}},
+        {"id": "sketch", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "sketch", "heading": "Ba bước để bắt đầu", "steps": ["Tải mã nguồn", "Chạy bộ kiểm thử", "Gửi thay đổi"]}}
+      ]
+    },
+    "paper-c": {
+      "kind": "slide",
+      "template": "slide-mixed-a",
+      "seconds": {"screen": 2, "panel": 2, "phone-graph": 2, "array": 2, "pairs": 2},
+      "scenes": [
+        {"id": "screen", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Màn hình hiện kết quả", "keyword": "Kết quả", "action": "point", "prop": "screen", "payoff": "Mọi thứ nằm trên một màn hình"}},
+        {"id": "panel", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Xem lại từng dòng", "keyword": "Nhật ký", "action": "inspect", "prop": "panel", "panelKind": "history", "panelTitle": "Ba lần chạy", "panelLines": ["Lần một: lỗi", "Lần hai: chậm", "Lần ba: đạt"]}},
+        {"id": "phone-graph", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Theo dõi trên điện thoại", "keyword": "Trực tiếp", "action": "inspect", "prop": "phone-graph"}},
+        {"id": "array", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Tìm hai số trong mảng", "keyword": "Mảng", "action": "point", "prop": "array"}},
+        {"id": "pairs", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Thử mọi cặp số", "keyword": "Vét cạn", "action": "push", "prop": "pairs", "payoff": "Sáu cặp cho bốn số"}}
+      ]
+    },
+    "paper-d": {
+      "kind": "slide",
+      "template": "slide-mixed-a",
+      "seconds": {"lock": 2, "chart": 2, "document": 2, "gear": 2, "pointers": 2, "hashmap": 2},
+      "scenes": [
+        {"id": "lock", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Khoá quyền truy cập", "keyword": "Bảo mật", "action": "inspect", "prop": "lock"}},
+        {"id": "chart", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Số liệu đi lên", "keyword": "Tăng trưởng", "action": "celebrate", "prop": "chart", "payoff": "Tăng đều trong ba tháng"}},
+        {"id": "document", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Đọc tài liệu trước", "keyword": "Tài liệu", "action": "point", "prop": "document"}},
+        {"id": "gear", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Chỉnh lại cấu hình", "keyword": "Cấu hình", "action": "push", "prop": "gear"}},
+        {"id": "pointers", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Hai con trỏ gặp nhau", "keyword": "Con trỏ", "action": "inspect", "prop": "pointers"}},
+        {"id": "hashmap", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Tra một lần là thấy", "keyword": "Bảng băm", "action": "celebrate", "prop": "hashmap", "payoff": "Chỉ duyệt mảng một lần"}}
+      ]
+    },
+    "paper-e": {
+      "kind": "slide",
+      "template": "slide-mixed-a",
+      "seconds": {"quiz": 3, "timeline": 3, "logos": 2},
+      "scenes": [
+        {"id": "quiz", "narration": "A là npm install, B là npm publish.", "layout": {"kind": "quiz", "heading": "Lệnh nào cài gói?", "options": [{"key": "A", "text": "npm install"}, {"key": "B", "text": "npm publish"}, {"key": "C", "text": "npm outdated"}]}},
+        {"id": "timeline", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "timeline", "heading": "Các mốc phát hành", "items": [{"time": "2024", "label": "Bản đầu tiên", "sub": "Chạy trên macOS", "status": "ok"}, {"time": "2025", "label": "Bản thứ hai", "status": "pending"}, {"time": "2026", "label": "Bản thứ ba"}]}},
+        {"id": "logos", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "logos", "heading": "Công cụ đi kèm", "subheading": "Dùng trong dự án", "items": [{"label": "Node"}, {"label": "Remotion"}, {"label": "FFmpeg"}]}}
+      ]
+    },
+    "paper-dark": {
+      "kind": "slide",
+      "template": "slide-algorithm",
+      "seconds": {"title": 2, "terminal": 4, "sketch": 6, "stickman": 2},
+      "scenes": [
+        {"id": "title", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "title", "heading": "Tìm hai số", "subheading": "Có tổng bằng số cho trước"}},
+        {"id": "terminal", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "terminal", "heading": "Cài đặt bằng một lệnh", "command": "npx skills add mattpocock/skills", "output": ["Đang tải gói", "Đã cài 12 skill", "Xong sau 3 giây"], "highlight": 2}},
+        {"id": "sketch", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "sketch", "heading": "Ba bước để bắt đầu", "steps": ["Tải mã nguồn", "Chạy bộ kiểm thử", "Gửi thay đổi"]}},
+        {"id": "stickman", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "stickman", "heading": "Tra một lần là thấy", "keyword": "Bảng băm", "action": "point", "prop": "hashmap"}}
+      ]
     }
   }
 }

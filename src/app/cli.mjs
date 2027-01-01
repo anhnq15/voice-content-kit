@@ -48,7 +48,7 @@ const help = `contentkit <command>
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
   templates recommend --snapshot-id ID --candidates ID@VERSION,... [--angle KIND] [--recent ID@VERSION,...]
-          [--config PATH] [--json] [--request-id ID]
+          [--styles ID,...] [--recent-styles ID,...] [--config PATH] [--json] [--request-id ID]
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
   templates check-layout --template ID[@VERSION] [--chibi true|false] --overlay-layout JSON [--brand-logo auto|none]
           [--config PATH] [--json] [--request-id ID]
@@ -377,7 +377,8 @@ async function main([command, ...args], ctx) {
     }
     if (action === 'recommend') {
       const values = options(flags, {
-        ...configOption, 'snapshot-id': string, candidates: string, recent: string, angle: string, ...v1CommonOptions,
+        ...configOption, 'snapshot-id': string, candidates: string, recent: string, angle: string,
+        styles: string, 'recent-styles': string, ...v1CommonOptions,
       });
       if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
       const snapshotId = required(values, 'snapshot-id');
@@ -385,6 +386,8 @@ async function main([command, ...args], ctx) {
       const config = await loadCliConfig(values.config, ctx);
       return createApp(config).recommendTemplates({
         snapshotId, candidates, recent: values.recent ? values.recent.split(',') : [], angle: values.angle ?? null,
+        styles: values.styles === undefined ? null : values.styles.split(','),
+        recentStyles: values['recent-styles'] ? values['recent-styles'].split(',') : [],
       });
     }
     if (action === 'check-layout') {
@@ -769,6 +772,7 @@ async function main([command, ...args], ctx) {
     supportsBrandProfile: true,
     supportsVisualStyles: true,
     supportsGuidance: true,
+    supportsStyleRecommend: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 

@@ -1,0 +1,195 @@
+{
+  "kitSha": "f698cfab610bd9a353801f47376feb763b793d09",
+  "command": "node scripts/compare-renders.mjs --capture fixtures/visual-golden/paper/mixed-a --before <kitSha> --browser <chrome-headless-shell> --clip <clip>",
+  "browser": "Google Chrome for Testing 158.0.8127.18",
+  "size": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 10
+  },
+  "frames": [
+    {
+      "clip": "paper-a",
+      "frame": 76,
+      "file": "paper-a-title.png",
+      "note": "last frame of scene title before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 138,
+      "file": "paper-a-bullets.png",
+      "note": "last frame of scene bullets before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 200,
+      "file": "paper-a-workflow.png",
+      "note": "last frame of scene workflow before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 252,
+      "file": "paper-a-steps.png",
+      "note": "last frame of scene steps before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 307,
+      "file": "paper-a-comparison.png",
+      "note": "last frame of scene comparison before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 46,
+      "file": "paper-b-code.png",
+      "note": "last frame of scene code before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 68,
+      "file": "paper-b-image.png",
+      "note": "last frame of scene image before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 120,
+      "file": "paper-b-stat.png",
+      "note": "last frame of scene stat before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 172,
+      "file": "paper-b-chart.png",
+      "note": "last frame of scene chart before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 214,
+      "file": "paper-b-terminal.png",
+      "note": "last frame of scene terminal before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 286,
+      "file": "paper-b-kinetic.png",
+      "note": "last frame of scene kinetic before its transition"
+    },
+    {
+      "clip": "paper-b",
+      "frame": 351,
+      "file": "paper-b-sketch.png",
+      "note": "last frame of scene sketch before its transition"
+    },
+    {
+      "clip": "paper-c",
+      "frame": 26,
+      "file": "paper-c-screen.png",
+      "note": "last frame of scene screen before its transition"
+    },
+    {
+      "clip": "paper-c",
+      "frame": 48,
+      "file": "paper-c-panel.png",
+      "note": "last frame of scene panel before its transition"
+    },
+    {
+      "clip": "paper-c",
+      "frame": 70,
+      "file": "paper-c-phone-graph.png",
+      "note": "last frame of scene phone-graph before its transition"
+    },
+    {
+      "clip": "paper-c",
+      "frame": 92,
+      "file": "paper-c-array.png",
+      "note": "last frame of scene array before its transition"
+    },
+    {
+      "clip": "paper-c",
+      "frame": 117,
+      "file": "paper-c-pairs.png",
+      "note": "last frame of scene pairs before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 26,
+      "file": "paper-d-lock.png",
+      "note": "last frame of scene lock before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 48,
+      "file": "paper-d-chart.png",
+      "note": "last frame of scene chart before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 70,
+      "file": "paper-d-document.png",
+      "note": "last frame of scene document before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 92,
+      "file": "paper-d-gear.png",
+      "note": "last frame of scene gear before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 114,
+      "file": "paper-d-pointers.png",
+      "note": "last frame of scene pointers before its transition"
+    },
+    {
+      "clip": "paper-d",
+      "frame": 139,
+      "file": "paper-d-hashmap.png",
+      "note": "last frame of scene hashmap before its transition"
+    },
+    {
+      "clip": "paper-e",
+      "frame": 36,
+      "file": "paper-e-quiz.png",
+      "note": "last frame of scene quiz before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
+    },
+    {
+      "clip": "paper-e",
+      "frame": 68,
+      "file": "paper-e-timeline.png",
+      "note": "last frame of scene timeline before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
+    },
+    {
+      "clip": "paper-e",
+      "frame": 93,
+      "file": "paper-e-logos.png",
+      "note": "last frame of scene logos before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
+    },
+    {
+      "clip": "paper-dark",
+      "frame": 26,
+      "file": "paper-dark-title.png",
+      "note": "last frame of scene title before its transition"
+    },
+    {
+      "clip": "paper-dark",
+      "frame": 68,
+      "file": "paper-dark-terminal.png",
+      "note": "last frame of scene terminal before its transition"
+    },
+    {
+      "clip": "paper-dark",
+      "frame": 130,
+      "file": "paper-dark-sketch.png",
+      "note": "last frame of scene sketch before its transition"
+    },
+    {
+      "clip": "paper-dark",
+      "frame": 155,
+      "file": "paper-dark-stickman.png",
+      "note": "last frame of scene stickman before its transition"
+    }
+  ]
+}

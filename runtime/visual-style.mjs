@@ -35,6 +35,9 @@ export function opaque(color, background) {
   return toHex(front.slice(0, 3).map((value, index) => value * front[3] + back[index] * (1 - front[3])));
 }
 
+/** Hex of the opaque color at share `t` of the way from `a` to `b`. */
+export const mix = (a, b, t) => opaque(alpha(b, t), a);
+
 /** WCAG contrast of two opaque colors, 1 to 21. */
 export function contrast(a, b) {
   const [dark, light] = [a, b].map((color) => {
@@ -91,6 +94,27 @@ function tourDefaults({ id, mode, colors, overrides: { tint, backdrop } }) {
   };
 }
 
+/**
+ * `overrides.paper` of a style: the keys it sets and defaults for the others. A default that is made from
+ * another paper color follows the value the style set for that one.
+ */
+function paperTokens({ colors, code, shape }, { code: ownCode, terminal: ownTerminal, ...own } = {}) {
+  const base = {
+    background: colors.background, ink: colors.text, accent: colors.accent, onAccent: colors.onAccent, muted: colors.muted,
+    card: opaque(colors.surface, own.background ?? colors.background), ...own,
+  };
+  const { background, ink, accent, card } = base;
+  const block = opaque(code.background, background);
+  const terminal = { background: block, bar: opaque(code.bar, block), text: code.text, ...ownTerminal };
+  return {
+    ...base, grid: alpha(ink, 0.05), track: mix(card, ink, 0.08), active: mix(card, accent, 0.18), step: mix(card, accent, 0.10),
+    screen: mix(card, colors.accent2, 0.15), phone: mix(card, ink, 0.04), row: mix(card, ink, 0.04), idle: mix(card, ink, 0.12),
+    floor: mix(background, ink, 0.25), cast: ink, shadow: shape.shadow, ...own,
+    code: { background: block, text: code.text, gutter: code.comment, ...ownCode },
+    terminal: { edge: mix(terminal.background, terminal.text, 0.25), ...terminal },
+  };
+}
+
 /** Fill every optional key of a style file. The result is plain JSON of the same shape as the file. */
 export function expandVisualStyle(file) {
   const { colors, code, overrides = {} } = file;
@@ -101,11 +125,26 @@ export function expandVisualStyle(file) {
   };
   const defaults = overrideDefaults(style);
   const isGroup = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const { tour, ...rest } = overrides;
+  const { paper, tour, ...rest } = overrides;
   const filled = { ...style, overrides: Object.fromEntries(Object.entries({ ...defaults, ...rest })
     .map(([key, value]) => [key, isGroup(value) ? { ...defaults[key], ...value } : value])) };
   filled.overrides.tour = { ...tourDefaults(filled), ...tour };
+  filled.overrides.paper = paperTokens(style, paper);
   return structuredClone(filled);
+}
+
+/**
+ * The tokens for a scene of the dark Slide that is drawn on the paper sheet: its core colors are those of
+ * `overrides.paper`. Paper has no light, so halos and highlights are off.
+ */
+export function onPaper(tokens) {
+  const { colors, shape, overrides } = tokens;
+  const { background, card, ink, muted, accent, onAccent, shadow } = overrides.paper;
+  return {
+    ...tokens, emphasis: 'flat', shape: { ...shape, shadow },
+    colors: { ...colors, background, surface: card, text: ink, muted, accent, accentEnd: accent, onAccent, line: alpha(ink, 0.14) },
+    overrides: { ...overrides, tint: ink, gloss: 0 },
+  };
 }
 
 // ------------------------------------------------------------- contrast ----
@@ -137,19 +176,75 @@ function tourPairs({ colors, code, overrides: { tour } }) {
   ];
 }
 
+/** Backgrounds of the paper Slide that are made from `card` when a style does not set them. */
+const CARD_SHADES = ['active', 'step', 'phone', 'row'];
+
+/** As `contrastPairs`, for the paper Slide. `on` holds keys of the paper tokens. */
+function paperPairs({ overrides: { paper } }) {
+  const pair = (key, on, minimum) => ({ key, on, minimum });
+  const value = (key) => key.split('.').reduce((group, part) => group[part], paper);
+  return [
+    pair('ink', ['background', 'card', ...CARD_SHADES], 4.5),
+    pair('muted', ['background', 'card'], 4.5),
+    pair('code.text', ['code.background'], 4.5),
+    pair('terminal.text', ['terminal.background', 'terminal.bar'], 4.5),
+    pair('accent', ['background', 'card', 'code.background', 'terminal.background'], 3),
+    pair('onAccent', ['accent'], 3),
+    pair('code.gutter', ['code.background'], 3),
+  ].map(({ key, on, minimum }) => ({ key, color: value(key), on: on.map((ground) => [ground, value(ground)]), minimum }));
+}
+
+/**
+ * Contrast problems of the paper Slide. A color that fails on every background is at fault itself; otherwise
+ * the backgrounds it fails on are. A shade that only follows a failing `card` is not named.
+ */
+function paperProblems(tokens, own = {}) {
+  const problems = new Map();
+  for (const { key, color, on, minimum } of paperPairs(tokens)) {
+    const failing = on.map(([ground, value]) => [ground, contrast(color, value)]).filter(([, ratio]) => ratio < minimum);
+    const followsCard = (ground) => CARD_SHADES.includes(ground) && !Object.hasOwn(own, ground) && failing.some(([name]) => name === 'card');
+    const named = failing.length === on.length ? [[key, Math.min(...failing.map(([, ratio]) => ratio))]] : failing.filter(([ground]) => !followsCard(ground));
+    for (const [name, ratio] of named) {
+      const path = `overrides.paper.${name}`;
+      if (!(problems.get(path)?.ratio <= ratio)) problems.set(path, { path, color, ratio, minimum });
+    }
+  }
+  return [...problems.values()];
+}
+
+/** Every pair a style is checked for: { path, color, on: [backgrounds], minimum }[]. `file` is a style file. */
+export function stylePairs(file) {
+  const tokens = expandVisualStyle(file);
+  return [
+    ...contrastPairs(tokens), ...tourPairs(tokens),
+    ...paperPairs(tokens).map(({ key, color, on, minimum }) => ({ path: `overrides.paper.${key}`, color, on: on.map(([, value]) => value), minimum })),
+  ];
+}
+
 /** One `contrast` problem per color that is too close to a background, with its lowest ratio. */
 export function contrastProblems(file) {
   const tokens = expandVisualStyle(file);
-  const tooClose = (pairs) => pairs.flatMap(({ path, color, on, minimum }) => {
-    const lowest = Math.min(...on.map((background) => contrast(color, background)));
-    // Rounded down, so a value just under the limit is not reported as equal to it.
-    return lowest >= minimum ? [] : [{ color, problem: { path, reason: 'contrast', actual: Math.floor(lowest * 100) / 100, expected: minimum } }];
-  });
+  const tooClose = (pairs) => pairs.map(({ on, ...pair }) => ({ ...pair, ratio: Math.min(...on.map((background) => contrast(pair.color, background))) }))
+    .filter(({ ratio, minimum }) => ratio < minimum);
   const core = tooClose(contrastPairs(tokens));
-  // A Tour color taken from a core color that already failed is the same problem.
+  // A paper or Tour color taken from a core color that already failed is the same problem.
   const reported = new Set(core.map(({ color }) => color));
-  return [...core, ...tooClose(tourPairs(tokens)).filter(({ color }) => !reported.has(color))].map(({ problem }) => problem);
+  const derived = [...paperProblems(tokens, file.overrides?.paper), ...tooClose(tourPairs(tokens))].filter(({ color }) => !reported.has(color));
+  // Rounded down, so a value just under the limit is not reported as equal to it.
+  return [...core, ...derived].map(({ path, ratio, minimum }) => ({ path, reason: 'contrast', actual: Math.floor(ratio * 100) / 100, expected: minimum }));
 }
+
+// ---------------------------------------------------------------- fonts ----
+
+/** In the page of every renderer, with all Vietnamese letters. */
+const FALLBACK_FONT = 'Be Vietnam Pro';
+
+/**
+ * CSS font-family of a font of a style. A sign the font lacks comes from the bundled Be Vietnam Pro, never
+ * from the host. `generic` ends the list: a generic family, or the system fonts a component names for code.
+ */
+export const fontStack = (family, generic = 'sans-serif') =>
+  [...new Set([family, FALLBACK_FONT])].map((name) => `"${name}"`).concat(generic).join(', ');
 
 // -------------------------------------------------------------- helpers ----
 

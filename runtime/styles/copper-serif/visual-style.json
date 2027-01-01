@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "copper-serif",
+  "title": "Đồng cổ",
+  "description": "Nền đen, tiêu đề chữ có chân, nhấn màu đồng.",
+  "bestFor": ["news-explainer", "weekly-digest", "compare"],
+  "mode": "dark",
+  "colors": {
+    "background": "#000000",
+    "surface": "#030304",
+    "text": "#FFFFFF",
+    "muted": "#777A88",
+    "accent": "#CC9166",
+    "onAccent": "#000000",
+    "ok": "#34D399",
+    "fail": "#F87171",
+    "warn": "#FBBF24"
+  },
+  "chart": ["#CC9166", "#FFFFFF", "#60A5FA", "#F87171", "#34D399", "#C4B5FD", "#FBBF24", "#94A3B8"],
+  "code": {
+    "background": "#0F0F0F",
+    "text": "#FFFFFF",
+    "comment": "#777A88",
+    "string": "#34D399",
+    "keyword": "#CC9166",
+    "number": "#FBBF24",
+    "punctuation": "#777A88"
+  },
+  "fonts": {
+    "heading": "Playfair Display",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "glow",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

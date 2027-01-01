@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import { compile } from 'tailwindcss';
-import { alpha, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
+import { alpha, contrast, fontStack, mix, opaque, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
 import { styleFontCss } from '../style-fonts.mjs';
 
 const require = createRequire(import.meta.url);
@@ -16,6 +16,8 @@ const DS_CSS = new URL('../../../runtime/tour-design/ds.css', import.meta.url);
 const FONT_URL = /url\("[^"]*@fontsource\/be-vietnam-pro\/files\/([a-z0-9-]+\.woff2)"\)/g;
 export const TOUR_THEMES = Object.freeze(['repo', 'stat', 'terminal']);
 
+/** System fonts for code, as in ds.css. */
+const MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const tailwindDir = dirname(require.resolve('tailwindcss/package.json'));
 let designCss;
 
@@ -125,9 +127,12 @@ export async function styleTourCss(tokens) {
   const { colors, code, fonts, shape, emphasis, overrides: { title, tour } } = tokens;
   const { r } = styleHelpers(tokens);
   const gradient = (angle, ...stops) => `linear-gradient(${angle}, ${stops.join(', ')})`;
-  const stack = (family) => `"${family}", ui-sans-serif, system-ui, sans-serif`;
   // The summary line of the terminal tile must not look like its error line, which is `fail`.
   const summary = [code.string, code.keyword, code.text].find((color) => color.toLowerCase() !== colors.fail.toLowerCase());
+  // `ok` also has to read on a light page, so it can be too dark for the small text on a dark terminal tile.
+  const ground = opaque(code.background, tour.page[1]);
+  const terminalOk = Array.from({ length: 11 }, (_, step) => (step ? mix(colors.ok, code.text, step / 10) : colors.ok))
+    .find((color) => contrast(color, ground) >= 4.5) ?? colors.ok;
   const variables = {
     accent: colors.accent,
     'accent-rgb': rgbOf(colors.accent),
@@ -147,9 +152,9 @@ export async function styleTourCss(tokens) {
     fail: colors.fail,
     panel: tour.panel,
     'panel-edge': tour.panelEdge,
-    font: stack(fonts.body),
-    'font-heading': stack(fonts.heading),
-    mono: `${fonts.mono === 'system' ? '' : `"${fonts.mono}", `}ui-monospace, SFMono-Regular, Menlo, monospace`,
+    font: fontStack(fonts.body),
+    'font-heading': fontStack(fonts.heading),
+    mono: fonts.mono === 'system' ? MONO_STACK : fontStack(fonts.mono, MONO_STACK),
     tile: tour.tile,
     'tile-edge': tour.tileEdge,
     'title-flat': tour.ink,
@@ -161,7 +166,7 @@ export async function styleTourCss(tokens) {
     'term-dim': code.comment,
     'term-prompt': code.keyword,
     'term-tool': code.keyword,
-    'term-ok': colors.ok,
+    'term-ok': terminalOk,
     'term-ai': summary,
     'term-info': code.punctuation,
   };
@@ -173,6 +178,9 @@ export async function styleTourCss(tokens) {
     `${body('="terminal"')} { --ds-font: var(--ds-mono); --ds-font-heading: var(--ds-mono); }`,
     `html, body { background: radial-gradient(ellipse at top, ${tour.page[0]} 0%, ${tour.page[1]} 60%); }`,
     ...(shape.radius === 1 ? [] : await scaledCorners(r)),
+    // A gradient is cut off at the box of the text, which is lower than the stacked tone marks of some fonts.
+    // The variant of the terminal theme has no gradient and is more specific, so it stays.
+    ...(new Set(title.slide).size === 1 ? [`.ds-title { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: ${title.slide[0]}; }`] : []),
     // A mark without its own fill is black. In the layer of Tailwind's reset, so a class of the page wins.
     '@layer base { svg:not([fill]) { fill: currentColor; } }',
     ...(emphasis === 'flat' ? ['.ds-eyebrow::before { box-shadow: none; }', 'body[data-theme] .ds-stat { filter: none; }'] : []),

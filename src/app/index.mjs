@@ -197,7 +197,7 @@ export function createApp(config, dependencies = {}) {
     history,
     listTemplates: (options) => listTemplates(config, options),
     listStyles: () => listVisualStyles({ stylesDir }),
-    recommendTemplates: (input) => recommendTemplates(config, source, input),
+    recommendTemplates: (input) => recommendTemplates(config, source, input, { stylesDir }),
     doctor: () => doctor(config, dependencies.fetch),
   };
 }

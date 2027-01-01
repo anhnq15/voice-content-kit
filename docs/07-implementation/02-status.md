@@ -24,14 +24,62 @@ sources:
   - tests/v27-voice-part-cache.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
+  - tests/v30-content-profile.test.mjs
+  - tests/v33-trend-topic.test.mjs
+  - tests/v34-brand-profile.test.mjs
+  - tests/v35-visual-style.test.mjs
+  - tests/v41-overlay-layout.test.mjs
+  - tests/render-window.test.mjs
 last_verified: 2027-01-01
 ---
 
 # Voice Content Kit implementation status
 
-As of 2027-01-01, branch `feat/channel-insights` adds [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; not merged and not deployed. Open: `social-publish-kit` needs the new `publish-meta/v1` copy (it covers V42 and V43) and rejects the new sidecar until then.
+As of 2027-01-01, branch `feat/channel-insights` adds [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; not merged and not deployed. The branch `feat/channel-insights` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.
 
-As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; not merged and not deployed. Open: `social-publish-kit` still has the older `publish-meta/v1` schema and rejects the new sidecar, so its copy and the Studio contracts branch `sdd/voice-contracts` must be merged and deployed before this kit version.
+As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; not merged and not deployed. The branch `feat/channel-insights` of `social-publish-kit` has the matching schema copy. Deploy Studio and Publisher before this kit.
+
+## Content lineup and visuals (`V28` to `V41`) · 2027-01-01
+
+All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented on the branch `feat/content-lineup`. They are not deployed to `anhnq-sv`. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
+
+Final test results: @@TESTS-KIT@@. The counts in the table were taken on the branch of each task.
+
+| Task | What it adds | Commits | Evidence on macOS |
+|---|---|---|---|
+| [`V28`](05-tasks/14-V28.md) | CVE history check, CVE text filter, prompt limits | `5f473ed`, `f5b39ba`, `ba87a78`; merge `be5ee42` | `test:fast` 254 passed, 1 skipped; `v14` 37 passed |
+| [`V29`](05-tasks/15-V29.md) | Short length that follows the content | `a33d275`, `ec1c039`; merge `3395980` | `test:fast` 319 passed, 1 skipped; `v10`, `v11`, `v12` passed. `V29-H` not run |
+| [`V30`](05-tasks/16-V30.md) | Content profile and `templates recommend` | `99cb453`, `979e5d6`; merge `1270b2a` | `tests/v30-content-profile.test.mjs`: 20 labeled snapshots and the ranking cases pass |
+| [`V31`](05-tasks/17-V31.md) | Weekly digests, `cve-weekly`, even text budget | `ae71289`, `85de729`; merge `20862a5` | Digest and collector cases pass with a fake network and clock |
+| [`V32`](05-tasks/18-V32.md) | `github-compare` and the `repo-howto` angle | `9e9ac64`, `b3b0590`; merge `cf8685c` | Cases pass with a fixture of the GitHub hosts |
+| [`V33`](05-tasks/19-V33.md) | A series from a trend topic | `4b525bd`, `18665f9`; merge `da4bd58` | `test:fast` 435 passed, 1 skipped |
+| [`V34`](05-tasks/20-V34.md) | Channel logo, label, hashtags and end video | `8b2f515`, `0e9e1ae`; merges `11c306e`, `2d1220a` | `tests/v34-brand-profile.test.mjs` 33 passed, 1 skipped with Chrome Headless Shell |
+| [`V35`](05-tasks/21-V35.md) | Visual style files and dark Slide tokens | `3ddd624`, `09a3f32`, `e74d5bc`, `0935ea3`; merge `128a4ac` | 11 clips, 614 frames equal before and after in the `classic` style; 22 cases passed |
+| [`V36`](05-tasks/22-V36.md) | Paper Slide tokens and the heading fix | @@V36@@ | Eight clips equal before and after the token move. The heading fix then changes the quiz, timeline and logos scenes on purpose |
+| [`V37`](05-tasks/23-V37.md) | Generated Tour tokens | `4533fab`, `9e39028`, `8f3e08e`; merge `2212c60` | The `classic` page prompts are byte-identical to the earlier ones; rendered Tour cases pass |
+| [`V38`](05-tasks/24-V38.md) | The `swiss` style and style suggestions | @@V38@@ | Automated cases only. `V38-R`, ten real Tour pages, not run |
+| [`V39`](05-tasks/25-V39.md) | Three pack styles and six design library styles | @@V39@@ | Automated cases only |
+| [`V40`](05-tasks/26-V40.md) | YouTube key check, failure reasons, `series plan` crash fix | `9c6cc18`, `a034d7f`; merge `3529943` | `test:fast` 272 passed, 1 skipped; render tier 101 passed |
+| [`V41`](05-tasks/27-V41.md) | Caption and logo position per Frame template | `83196b0`, `731bc86`; merge `11c306e` | 9 clips, 1,670 frames, lowest SSIM 0.9991 against the earlier code; `test:frame-library` 48 passed |
+
+Two more changes came with these tasks:
+
+- `9bfb3ed` (merge `2725eb6`) lowers the minimum `targetSeconds` in `series-plan.v1` from 60 to 45. Studio has the same schema from its task `S36`.
+- `0f4d8ad` (merge `79b72df`) opens the render browser with a window larger than the video. Full Chrome used its default 756×556 window and could capture a frame before the caption and the logo near the bottom were painted. The fault and the fix were measured on macOS only.
+
+**Not run**
+
+- Any render on the Ubuntu host. Before the first render with this version, run the check in [Choose the browser](../01-setup/04-prepare-media.md#choose-the-browser) there.
+- Real AI answers, the real NVD, GitHub and YouTube APIs, and real feeds and trend links.
+- `V29-H`, which compares planned and measured lengths after seven days of real runs.
+- `V38-R`, the [measurement of ten real Tour pages](05-tasks/24-V38.md#measuring-real-tour-pages). It costs 20 to 60 AI calls and needs the owner's approval. Studio keeps new styles out of automatic selection for Tour until it passes.
+- A check of the logo place on a phone, under the buttons of TikTok and Reels ([`V34`](05-tasks/20-V34.md#open-point)).
+
+**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. With desktop Chrome, `V34-A` measured the caption of `html-tour-generated` at y 1700 instead of 1680, and the video hash comparison of `V35-H` failed once.
+
+The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-merge).
+
+## Summary up to 2026-12-31
 
 As of 2026-12-31 (`c83ae32`, deployed to `anhnq-sv` in `studio-cef8b2c-c83ae32-20261231T085414`):
 - `frameNarrativePolicy` (`src/services/media/frame-ai.mjs`) now respects explicit `contentMode` (`short` 120–180s, `long`, `short_series`, `editorial`) even when `adFilter: true` (retaining the 45s default only when no explicit duration mode is set) and `generate.mjs` runs early TTS duration validation right after the `plan` phase for `adFilter` templates so out-of-range drafts repair before `frame.html`/render.

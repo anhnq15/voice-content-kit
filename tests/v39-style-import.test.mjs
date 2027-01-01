@@ -20,6 +20,7 @@ import { PRESENTER_ZONE } from '../src/services/media/presenter-zone.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
 import { auditTourTiles } from '../src/services/media/tour-audit.mjs';
 import { normalizeTourColors } from '../src/services/media/tour-colors.mjs';
+import { styleTourCss } from '../src/services/media/tour-design.mjs';
 import { FONT_CATALOG, stageStyleFonts, styleFontCss } from '../src/services/style-fonts.mjs';
 import { builtInStyles, listVisualStyles, loadVisualStyle, PREVIEW_SURFACES, previewFile, styleProblems } from '../src/services/visual-styles.mjs';
 import { styleProject } from './support/style-project.mjs';
@@ -235,6 +236,18 @@ test('V39: brand words are found without case and marks', () => {
   }
 });
 
+test('V39: a file that is too large or has a long run of spaces does not stop the scan', async () => {
+  const source = join(shared, 'odd');
+  await mkdir(source);
+  await cp(join(fixtures, 'zorvex.md'), join(source, 'zorvex.md'));
+  await writeFile(join(source, 'large.md'), ' '.repeat(1_000_001));
+  await writeFile(join(source, 'spaces.md'), design({ colors: base }).replace('Quick Color Reference:', `Quick Color Reference:\n${' '.repeat(100_000)}`));
+  const started = performance.now();
+  const { counts, rejected } = await scan({ source, out: join(shared, 'scan-odd') });
+  assert.ok(performance.now() - started < 5_000);
+  assert.deepEqual([counts, rejected], [{ files: 3, accepted: 2, rejected: 1 }, [{ file: 'large.md', reason: 'too_large' }]]);
+});
+
 // --------------------------------------------------------------- styles ----
 
 /** Lowest contrast of each row of the table in the specification. */
@@ -265,6 +278,15 @@ test('V39-G: every style passes its checks and the pack styles have the contrast
     organic: { text: '10.38', muted: '5.01', accent: '3.22', accent2: '3.89', onAccent: '4.25', status: '3.08', chartAndCode: '3.54' },
   };
   for (const id of PACKS) assert.deepEqual(lowest(await json(join(builtInStyles, id, 'visual-style.json'))), expected[id], id);
+});
+
+test('V39: the success line of the terminal tile has a contrast of 4.5 in every style', async () => {
+  for (const { id } of listed.slice(1)) {
+    const { tokens } = await loadVisualStyle(id);
+    const color = /--ds-term-ok: (#[0-9A-F]{6});/iu.exec(await styleTourCss(tokens))[1];
+    assert.ok(contrast(color, tokens.code.background) >= 4.5, `${id}: ${color}`);
+    assert.equal(color === tokens.colors.ok, id !== 'organic', id);
+  }
 });
 
 /** The last frame of a scene in which it is alone, when everything is at rest. */

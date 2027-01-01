@@ -47,6 +47,8 @@ function shortColorList(lines) {
   const guide = section(lines, /^## Agent Prompt Guide/u);
   const end = guide.findIndex((line) => /Example Component Prompts/iu.test(line));
   return guide.slice(0, end < 0 ? undefined : end).flatMap((line) => {
+    // The pattern below is slow on a long run of spaces, and no entry is this long.
+    if (line.length > 500) return [];
     const [, label, value] = /^[\s*-]*([^:#]{2,60}?)\**\s*:\**\s*(.+)$/u.exec(line) ?? [];
     const color = value && hexOf(value);
     return color ? [{ label: label.trim().toLowerCase(), color }] : [];
@@ -171,6 +173,7 @@ const CUT = /\s*(?:\(.*\)|\b(?:var|variable|vf|thin|light|regular|book|medium|se
 /** The catalog family a font name stands for, or undefined. */
 export function catalogFamily(name, catalog = LIBRARY_FONTS) {
   const families = new Map(Object.keys(catalog).map((family) => [family.toLowerCase(), family]));
+  if (name.length > 200) return undefined;
   for (let rest = name.replace(/["'`]/gu, '').trim(); rest; ) {
     const family = families.get(rest.toLowerCase()) ?? families.get(SAME_WIDTHS.get(rest.toLowerCase())?.toLowerCase());
     const shorter = rest.replace(CUT, '');
@@ -301,13 +304,18 @@ export const formatStyle = (style) => `${JSON.stringify(style, null, 2)
 const ascending = (a, b) => (a < b ? -1 : Number(a > b));
 
 /**
- * Drafts and report of a library: `files` is { name, sha256, text }[] in any order.
+ * Drafts and report of a library: `files` is { name, sha256, text }[] in any order, without `text` when the file
+ * is too large to read.
  * Returns { drafts: Map of draft ID to style, report }. Equal input gives equal output.
  */
 export function scanDesigns(files, { catalog = LIBRARY_FONTS } = {}) {
   const accepted = [];
   const rejectedFiles = [];
   for (const { name, sha256, text } of [...files].sort((a, b) => ascending(a.name, b.name))) {
+    if (text === undefined) {
+      rejectedFiles.push({ file: name, reason: 'too_large' });
+      continue;
+    }
     const design = parseDesign(text);
     const { style, derived, problem } = design ? toVisualStyle(design, { catalog }) : { problem: { reason: 'format' } };
     if (style) accepted.push({ name, sha256, style, derived, brandWords: brandWords(design, name, catalog), colorNames: [...new Set(design.colors.map((color) => color.name))] });

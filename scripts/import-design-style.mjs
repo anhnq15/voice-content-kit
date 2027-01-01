@@ -86,6 +86,10 @@ export async function scan({ source, out }, { catalog = LIBRARY_FONTS } = {}) {
   const names = (await readdir(source, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith('.md')).map(({ name }) => name);
   const files = [];
   for (const name of names) {
+    if ((await lstat(join(source, name))).size > MAX_BYTES) {
+      files.push({ name });
+      continue;
+    }
     const data = await readBounded(join(source, name), MAX_BYTES);
     files.push({ name, sha256: sha256(data), text: data.toString('utf8') });
   }
@@ -246,8 +250,9 @@ export async function adopt({ draft, id, title, description, bestFor, provenance
 
 const COMMANDS = {
   scan: { required: ['source', 'out'], run: async ({ source, out }) => {
-    const { counts } = await scan({ source: resolve(source), out });
-    return `${counts.files} files, ${counts.accepted} drafts, ${counts.rejected} rejected: ${join(resolve(out), 'report.json')}`;
+    const { counts, rejected } = await scan({ source: resolve(source), out });
+    const skipped = rejected.filter(({ reason }) => reason === 'too_large').map(({ file }) => file);
+    return `${counts.files} files, ${counts.accepted} drafts, ${counts.rejected} rejected${skipped.length ? `, of which ${skipped.length} over ${MAX_BYTES} bytes (${skipped.join(', ')})` : ''}: ${join(resolve(out), 'report.json')}`;
   } },
   sheet: { required: ['styles', 'out', 'browser'], optional: ['pick'], run: ({ pick, ...rest }) => sheet({ ...rest, pick: pick?.split(',') }) },
   adopt: { required: ['draft', 'id', 'title', 'description', 'best-for', 'provenance', 'browser'],

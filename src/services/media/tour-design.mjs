@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import { compile } from 'tailwindcss';
-import { alpha, fontStack, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
+import { alpha, contrast, fontStack, mix, opaque, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
 import { styleFontCss } from '../style-fonts.mjs';
 
 const require = createRequire(import.meta.url);
@@ -129,6 +129,10 @@ export async function styleTourCss(tokens) {
   const gradient = (angle, ...stops) => `linear-gradient(${angle}, ${stops.join(', ')})`;
   // The summary line of the terminal tile must not look like its error line, which is `fail`.
   const summary = [code.string, code.keyword, code.text].find((color) => color.toLowerCase() !== colors.fail.toLowerCase());
+  // `ok` also has to read on a light page, so it can be too dark for the small text on a dark terminal tile.
+  const ground = opaque(code.background, tour.page[1]);
+  const terminalOk = Array.from({ length: 11 }, (_, step) => (step ? mix(colors.ok, code.text, step / 10) : colors.ok))
+    .find((color) => contrast(color, ground) >= 4.5) ?? colors.ok;
   const variables = {
     accent: colors.accent,
     'accent-rgb': rgbOf(colors.accent),
@@ -162,7 +166,7 @@ export async function styleTourCss(tokens) {
     'term-dim': code.comment,
     'term-prompt': code.keyword,
     'term-tool': code.keyword,
-    'term-ok': colors.ok,
+    'term-ok': terminalOk,
     'term-ai': summary,
     'term-info': code.punctuation,
   };

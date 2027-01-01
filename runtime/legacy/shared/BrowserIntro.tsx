@@ -10,35 +10,9 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { BrowserIntroConfig } from "../schema";
+import { shadows, useTheme } from "../slide/theme";
 
 type BrowserIntroTheme = "repo" | "stat" | "terminal";
-
-const THEME = {
-  repo: {
-    bg: "#080B16",
-    panel: "#11182B",
-    chrome: "#19233A",
-    accent: "#8B5CF6",
-    text: "#F8FAFC",
-    muted: "#94A3B8",
-  },
-  stat: {
-    bg: "#140A0A",
-    panel: "#211111",
-    chrome: "#311918",
-    accent: "#F97316",
-    text: "#FFF7ED",
-    muted: "#D6A68E",
-  },
-  terminal: {
-    bg: "#030A08",
-    panel: "#07130F",
-    chrome: "#0C2018",
-    accent: "#34D399",
-    text: "#ECFDF5",
-    muted: "#86A99C",
-  },
-} satisfies Record<BrowserIntroTheme, Record<string, string>>;
 
 export const browserIntroTheme = (theme: string): BrowserIntroTheme => {
   if (theme === "big-stat" || theme === "stat") return "stat";
@@ -91,7 +65,8 @@ const PagePreview: React.FC<{
   intro: BrowserIntroConfig;
   theme: BrowserIntroTheme;
 }> = ({ intro, theme }) => {
-  const palette = THEME[theme];
+  const { tokens, classic, headingFont } = useTheme();
+  const palette = tokens.overrides.browser[theme];
   if (intro.page) {
     const src = pageSource(intro.page);
     const isHtml = /\.html?(?:[?#].*)?$/i.test(intro.page);
@@ -135,6 +110,7 @@ const PagePreview: React.FC<{
         </div>
         <div
           style={{
+            fontFamily: classic ? undefined : headingFont,
             fontSize: 68,
             fontWeight: 900,
             lineHeight: 1.05,
@@ -159,7 +135,8 @@ export const BrowserIntro: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const theme = browserIntroTheme(rawTheme);
-  const palette = THEME[theme];
+  const { tokens, classic, bodyFont, mono, r, border, shade, lit, shadow } = useTheme();
+  const palette = tokens.overrides.browser[theme];
   const open = spring({
     frame,
     fps,
@@ -190,6 +167,8 @@ export const BrowserIntro: React.FC<{
         alignItems: "center",
         justifyContent: "center",
         opacity: exit,
+        // `classic` keeps the font of the page around it.
+        fontFamily: classic ? undefined : bodyFont,
       }}
     >
       <div
@@ -197,9 +176,9 @@ export const BrowserIntro: React.FC<{
           background: palette.panel,
           height: 1344,
           width: 1000,
-          borderRadius: 32,
-          boxShadow: `0 30px 80px rgba(0,0,0,0.65), 0 0 40px ${palette.accent}22`,
-          border: `1.5px solid ${palette.accent}44`,
+          borderRadius: r(32),
+          boxShadow: shadows(shadow(`0 30px 80px ${shade(0.65)}`), `0 0 40px ${lit(`${palette.accent}22`)}`),
+          border: `${border(1.5)}px solid ${palette.accent}44`,
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
@@ -224,7 +203,7 @@ export const BrowserIntro: React.FC<{
                 key={color}
                 style={{
                   background: color,
-                  borderRadius: 99,
+                  borderRadius: "50%",
                   height: 18,
                   width: 18,
                 }}
@@ -235,12 +214,12 @@ export const BrowserIntro: React.FC<{
             style={{
               alignItems: "center",
               background: `${palette.bg}CC`,
-              border: `1px solid ${palette.accent}44`,
-              borderRadius: 16,
+              border: `${border(1)}px solid ${palette.accent}44`,
+              borderRadius: r(16),
               color: palette.text,
               display: "flex",
               flex: 1,
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+              fontFamily: mono("ui-monospace, SFMono-Regular, Menlo, monospace"),
               fontSize: 22,
               height: 56,
               overflow: "hidden",
@@ -313,16 +292,13 @@ export const BrowserIntro: React.FC<{
                 alignItems: "center",
                 gap: 10,
                 padding: "16px 32px",
-                borderRadius: 20,
-                background: "rgba(15, 23, 42, 0.92)",
+                borderRadius: r(20),
+                background: tokens.overrides.browser.popover,
                 backdropFilter: "blur(20px)",
                 WebkitBackdropFilter: "blur(20px)",
-                border: `1.5px solid ${palette.accent}88`,
+                border: `${border(1.5)}px solid ${palette.accent}88`,
                 color: palette.text,
-                boxShadow:
-                  "0 20px 50px rgba(0,0,0,0.6), 0 0 30px " +
-                  palette.accent +
-                  "33",
+                boxShadow: shadows(shadow(`0 20px 50px ${shade(0.6)}`), `0 0 30px ${lit(`${palette.accent}33`)}`),
                 zIndex: 60,
                 minWidth: 380,
                 textAlign: "center",
@@ -357,7 +333,7 @@ export const BrowserIntro: React.FC<{
                       width="26"
                       height="26"
                       viewBox="0 0 24 24"
-                      fill="#FBBF24"
+                      fill={tokens.overrides.mark}
                     >
                       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                     </svg>

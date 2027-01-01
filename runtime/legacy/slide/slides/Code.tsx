@@ -5,15 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { CodeData, SlideTheme } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  slideAccent,
-} from "../theme";
+import type { CodeData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, useTheme } from "../theme";
 
 // ────────────────────────────────────────────────────────────────────
 // Code slide — monospaced block with line-by-line reveal and a tiny
@@ -112,22 +105,17 @@ const LANG_ALIAS: Record<string, string> = {
   plain: "plain",
 };
 
-// Token colours — chosen to read against a dark glass panel. Strings
+// Token colours come from `code` of the visual style. In `classic`, strings
 // = sand, comments = dim grey-blue, keywords = lavender, numbers =
 // peach, types/identifiers default to white.
-const SYNTAX = {
-  text: "#E2E8F0",
-  comment: "#6B7280",
-  string: "#FBBF24",
-  keyword: "#C4B5FD",
-  number: "#F87171",
-  punct: "#94A3B8",
-};
+type Syntax = Record<"text" | "comment" | "string" | "keyword" | "number" | "punctuation", string>;
+
+const MONO_STACK = "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace";
 
 // Tokenise one line. We strip out comment + string spans first (they
 // take precedence), then pass the remainder through a word/non-word
 // regex to colour keywords / numbers / punctuation.
-function tokenise(line: string, langKey: string): Token[] {
+function tokenise(line: string, langKey: string, syntax: Syntax): Token[] {
   const out: Token[] = [];
   // 1. Comment? Whole-line comment turns the entire line dim.
   // Different prefixes per language family.
@@ -145,14 +133,14 @@ function tokenise(line: string, langKey: string): Token[] {
   for (const p of prefixes) {
     const idx = line.indexOf(p);
     if (idx === 0) {
-      return [{ text: line, color: SYNTAX.comment, italic: true }];
+      return [{ text: line, color: syntax.comment, italic: true }];
     }
     if (idx > 0) {
       // Inline comment — colour the rest of the line.
-      out.push(...tokenise(line.slice(0, idx), langKey));
+      out.push(...tokenise(line.slice(0, idx), langKey, syntax));
       out.push({
         text: line.slice(idx),
-        color: SYNTAX.comment,
+        color: syntax.comment,
         italic: true,
       });
       return out;
@@ -167,20 +155,20 @@ function tokenise(line: string, langKey: string): Token[] {
   let m: RegExpExecArray | null;
   while ((m = stringRe.exec(line))) {
     if (m.index > last) {
-      out.push(...keywordPass(line.slice(last, m.index), langKey));
+      out.push(...keywordPass(line.slice(last, m.index), langKey, syntax));
     }
-    out.push({ text: m[0], color: SYNTAX.string });
+    out.push({ text: m[0], color: syntax.string });
     last = m.index + m[0].length;
   }
   if (last < line.length) {
-    out.push(...keywordPass(line.slice(last), langKey));
+    out.push(...keywordPass(line.slice(last), langKey, syntax));
   }
   return out;
 }
 
-function keywordPass(s: string, langKey: string): Token[] {
+function keywordPass(s: string, langKey: string, syntax: Syntax): Token[] {
   const set = KEYWORDS[langKey];
-  if (!set) return [{ text: s, color: SYNTAX.text }];
+  if (!set) return [{ text: s, color: syntax.text }];
   const tokens: Token[] = [];
   // Word boundary regex captures words AND non-word runs as a unit so
   // we never lose whitespace/punct.
@@ -190,12 +178,12 @@ function keywordPass(s: string, langKey: string): Token[] {
     if (m[1]) {
       tokens.push({
         text: m[1],
-        color: set.has(m[1]) ? SYNTAX.keyword : SYNTAX.text,
+        color: set.has(m[1]) ? syntax.keyword : syntax.text,
       });
     } else if (m[2]) {
-      tokens.push({ text: m[2], color: SYNTAX.number });
+      tokens.push({ text: m[2], color: syntax.number });
     } else if (m[3]) {
-      tokens.push({ text: m[3], color: SYNTAX.punct });
+      tokens.push({ text: m[3], color: syntax.punctuation });
     }
   }
   return tokens;
@@ -213,7 +201,6 @@ const Line: React.FC<{
   langKey: string;
   frame: number;
   fps: number;
-  accentRgb: string;
 }> = ({
   text,
   index,
@@ -223,16 +210,16 @@ const Line: React.FC<{
   langKey,
   frame,
   fps,
-  accentRgb,
 }) => {
+  const { tokens: { code: syntax }, COLORS, pace, still, r, border, accentAt } = useTheme();
   const delaySec = 0.25 + index * REVEAL_PER_LINE_SEC;
   const progress = spring({
-    frame: frame - Math.round(delaySec * fps),
+    frame: frame - Math.round(delaySec * pace * fps),
     fps,
     config: { damping: 18, stiffness: 140, mass: 0.7 },
-    durationInFrames: Math.round(REVEAL_DURATION_SEC * fps),
+    durationInFrames: Math.round(REVEAL_DURATION_SEC * pace * fps),
   });
-  const tokens = useMemo(() => tokenise(text, langKey), [text, langKey]);
+  const tokens = useMemo(() => tokenise(text, langKey, syntax), [text, langKey, syntax]);
 
   return (
     <div
@@ -241,20 +228,20 @@ const Line: React.FC<{
         display: "flex",
         alignItems: "baseline",
         opacity: progress * (dimmed ? 0.45 : 1),
-        transform: `translateX(${(1 - progress) * -18}px)`,
+        transform: still ? undefined : `translateX(${(1 - progress) * -18}px)`,
         background: highlighted
-          ? `linear-gradient(90deg, rgba(${accentRgb}, 0.18), rgba(${accentRgb}, 0))`
+          ? `linear-gradient(90deg, ${accentAt(0.18)}, ${accentAt(0)})`
           : undefined,
         borderLeft: highlighted
-          ? `4px solid rgb(${accentRgb})`
-          : "4px solid transparent",
+          ? `${border(4)}px solid ${COLORS.accent}`
+          : `${border(4)}px solid transparent`,
         padding: "4px 12px",
-        borderRadius: 6,
+        borderRadius: r(6),
       }}
     >
       <span
         style={{
-          color: SYNTAX.punct,
+          color: syntax.punctuation,
           opacity: 0.55,
           width: 56,
           flexShrink: 0,
@@ -282,13 +269,11 @@ const Line: React.FC<{
   );
 };
 
-export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
-  data,
-  theme,
-}) => {
+export const Code: React.FC<{ data: CodeData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { tokens, classic, COLORS, GLASS_STYLE, headingFont, bodyFont, mono, r, border, glow, accentAt, fadeUp } = useTheme();
+  const { code } = tokens;
   const langKey = LANG_ALIAS[data.lang] ?? "plain";
   const highlightSet = useMemo(
     () => new Set((data.highlight ?? []).map((n) => n - 1)),
@@ -308,7 +293,7 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 70,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -319,6 +304,7 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
           data-slide-el="heading"
           style={{
             ...fadeUp(frame, fps, 0),
+            fontFamily: headingFont,
             color: COLORS.text,
             fontWeight: 900,
             fontSize: 64,
@@ -339,17 +325,17 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
             alignItems: "center",
             gap: 12,
             padding: "10px 22px",
-            borderRadius: 12,
-            backgroundColor: "rgba(15, 23, 42, 0.85)",
-            border: `1px solid rgba(${accent.accentRgb}, 0.35)`,
-            color: COLORS.text,
-            fontFamily:
-              "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+            borderRadius: r(12),
+            backgroundColor: code.bar,
+            border: `${border(1)}px solid ${accentAt(0.35)}`,
+            // A light style can have dark code, so only `classic` uses the color of other texts here.
+            color: classic ? COLORS.text : code.text,
+            fontFamily: mono(MONO_STACK),
             fontWeight: 700,
             fontSize: 28,
             alignSelf: "flex-start",
             marginBottom: 12,
-            boxShadow: `0 0 24px rgba(${accent.accentRgb}, 0.25)`,
+            boxShadow: `0 0 24px ${glow(0.25)}`,
           }}
         >
           <span
@@ -357,8 +343,8 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
               width: 12,
               height: 12,
               borderRadius: "50%",
-              backgroundColor: accent.accent,
-              boxShadow: `0 0 12px rgba(${accent.accentRgb}, 0.8)`,
+              backgroundColor: COLORS.accent,
+              boxShadow: `0 0 12px ${glow(0.8)}`,
             }}
           />
           {data.filename}
@@ -370,15 +356,14 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
           ...fadeUp(frame, fps, 0.15),
           ...GLASS_STYLE,
           padding: "28px 24px",
-          borderRadius: 24,
-          backgroundColor: "rgba(10, 14, 28, 0.85)",
-          border: `1px solid rgba(${accent.accentRgb}, 0.22)`,
-          fontFamily:
-            "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
+          borderRadius: r(24),
+          backgroundColor: code.background,
+          border: `${border(1)}px solid ${accentAt(0.22)}`,
+          fontFamily: mono(MONO_STACK),
           fontSize,
           lineHeight: 1.45,
           fontWeight: 500,
-          color: SYNTAX.text,
+          color: code.text,
           overflow: "hidden",
         }}
       >
@@ -393,7 +378,6 @@ export const Code: React.FC<{ data: CodeData; theme?: SlideTheme }> = ({
             langKey={langKey}
             frame={frame}
             fps={fps}
-            accentRgb={accent.accentRgb}
           />
         ))}
       </div>

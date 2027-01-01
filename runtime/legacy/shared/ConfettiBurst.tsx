@@ -6,6 +6,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { generateConfetti } from "../slide/theme";
+import { useVisualStyle } from "../slide/visual-style";
 
 // ────────────────────────────────────────────────────────────────────
 // ConfettiBurst — frame-deterministic particle overlay used for
@@ -27,9 +28,11 @@ export const ConfettiBurst: React.FC<{
 }> = ({ seed, count = 38 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { tokens, r, lit } = useVisualStyle();
+  const colors: string[] = tokens.overrides.confetti;
   const pieces = React.useMemo(
-    () => generateConfetti(seed, count),
-    [seed, count],
+    () => generateConfetti(seed, count, colors),
+    [seed, count, colors],
   );
 
   // Initial pop — first ~0.2s the burst "explodes" outward at full
@@ -68,10 +71,10 @@ export const ConfettiBurst: React.FC<{
               width: p.size,
               height: p.size * 0.42,
               backgroundColor: p.color,
-              borderRadius: 2,
+              borderRadius: r(2),
               transform: `translate(-50%, -50%) rotate(${rot}deg)`,
               opacity,
-              boxShadow: `0 0 8px ${p.color}66`,
+              boxShadow: `0 0 8px ${lit(`${p.color}66`)}`,
             }}
           />
         );

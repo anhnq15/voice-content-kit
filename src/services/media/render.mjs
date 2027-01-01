@@ -10,6 +10,7 @@ import { resolveTourScenes } from './tour-pack.mjs';
 import { frameAiRender } from './frame-ai.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
+import { stageStyleFonts } from '../style-fonts.mjs';
 import { brandLogo, frameBranding, resolveBranding } from './brand-profile.mjs';
 import { captionObstacles, logoCorner, placeLogo } from './brand-layout.mjs';
 import { overlayForRender, resolveOverlayLayout, templateOverlayMode, withBrandLogo } from './overlay-layout.mjs';
@@ -56,6 +57,8 @@ const frameSources = [
 ];
 // Every composition shows a brand and can get an outro.
 const brandSources = ['./brand-profile.mjs', './brand-layout.mjs', './frame-audio.mjs'].map((name) => new URL(name, import.meta.url));
+// The slides and the overlays of Tour and Frame draw with a visual style.
+const styleSources = ['visual-style.mjs', 'styles/classic/visual-style.json'].map((name) => new URL(`../../../runtime/${name}`, import.meta.url));
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
@@ -100,7 +103,7 @@ export function assertRendererContract(settings, template) {
   }
 }
 
-export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style, overlayLayout, brand) {
+export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style, overlayLayout, brand, visualStyle) {
   const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
@@ -113,7 +116,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     verifyCaptions(captions, timeline, profile);
     return timeline;
   };
-  const resolved = resolveBranding({ template, plan, renderer, brand, style });
+  const resolved = resolveBranding({ template, plan, renderer, brand, style, visualStyle: visualStyle?.tokens });
   const branded = resolved.branded && renderer.composition === 'frame' ? frameBranding(resolved) : null;
   // frame-ai pages are prepared against the timeline; every other template reports a missing asset first.
   let measured = template.frameAi ? await measure() : null;
@@ -177,6 +180,8 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
     ...((template.tourTargets || template.tourPages || (['editorial-slides', 'frame'].includes(renderer.composition) && renderer.chibi))
       && { presenterZone: PRESENTER_ZONE }),
+    // Apart from `style` (label and presenter colors) and `visualStyle` (the kind of slides).
+    ...(visualStyle && { styleTokens: visualStyle.tokens }),
     brandResult: { resolved, logo: resolved.logo && logo },
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
     // Frame reads its branding from frameConfig. The others read this in a branded run.
@@ -268,7 +273,7 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 
 export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
-  const legacy = ['html-tour', 'editorial-slides', 'frame'].includes(composition) ? await legacySources() : [];
+  const legacy = ['html-tour', 'editorial-slides', 'frame'].includes(composition) ? [...await legacySources(), ...styleSources] : [];
   const sources = [entries[composition], repoCaptionSource, ...brandSources, ...extra, ...legacy];
   if (backgroundMusic && composition !== 'frame') {
     sources.push(new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
@@ -295,9 +300,9 @@ export async function stageOutro(template, outro, destDir) {
   return dest;
 }
 
-export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, brand, work, env, signal, version }) {
+export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, brand, visualStyle, work, env, signal, version }) {
   const { files, outro: _frameOutro, brandResult, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
-    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style, settings.overlayLayout, brand,
+    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style, settings.overlayLayout, brand, visualStyle,
   );
   const isFrame = props.renderer.composition === 'frame';
   const { resolved, logo: drawnLogo } = brandResult;
@@ -349,6 +354,7 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     if (sha256(data) !== template.hashes[template.assets[id]]) throw new Error(`Template asset changed: ${id}`);
     await writeFile(join(serve, 'public', file), data);
   }
+  if (visualStyle) props.styleFonts = await stageStyleFonts(visualStyle.tokens, join(serve, 'public'));
   if (chibiImages && props.renderer.chibi) {
     const slots = { neutralAssetId: 'neutral', pointLeftAssetId: 'point-left', pointRightAssetId: 'point-right' };
     for (const [key, id] of Object.entries(props.renderer.chibi)) {

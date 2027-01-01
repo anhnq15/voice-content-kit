@@ -13,7 +13,7 @@ import { AvatarOverlay } from "./AvatarOverlay";
 import { NarrationCaption } from "../NarrationCaption";
 import { SlideRenderer } from "./SlideRenderer";
 import { paperCanvas } from "./paperTheme";
-import { COLORS } from "./theme";
+import { useTheme } from "./theme";
 import type { SlideWindow } from "./timing";
 import { Watermark } from "../shared/Watermark";
 import defaultBranding from "../data/branding.json";
@@ -125,6 +125,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
   const introFrames = browserIntroFrames(config.browserIntro, config.fps);
   const bodyFrames = Math.max(introFrames, slidesTotalFrames) + endVideoFrames;
 
+  const { tokens, COLORS } = useTheme();
   const tpl = getSlideTemplate(config.template);
   const paperMode = config.visualStyle === "mixed" || config.visualStyle === "stickman";
 
@@ -164,7 +165,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
                 }}
               /> : null}
               <AbsoluteFill
-                style={{ backgroundColor: "rgba(8, 11, 22, 0.40)" }}
+                style={{ backgroundColor: tokens.overrides.backdrop.scrim }}
               />
               {/* Slow-drifting gradient blobs above the static photo so the
             backdrop is alive without competing with the slide content.

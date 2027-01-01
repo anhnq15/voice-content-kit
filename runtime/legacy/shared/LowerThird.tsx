@@ -6,8 +6,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { fontFamily } from "../slide/fonts";
-import { COLORS } from "../slide/theme";
+import { shadows, useTheme } from "../slide/theme";
 
 // ────────────────────────────────────────────────────────────────────
 // LowerThird — TV-style namecard that slides in from the left for
@@ -30,6 +29,7 @@ export const LowerThird: React.FC<{
 }> = ({ handle = "@anhnq41", tagline = "Tin tức công nghệ", bottom = 480 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { tokens, COLORS, bodyFont, r, border, tint, shade, halo, shadow } = useTheme();
   const showEndFrame =
     SHOW_FROM_FRAME + Math.round(SHOW_DURATION_SEC * fps);
   const hideEndFrame = showEndFrame + Math.round(HIDE_DURATION_SEC * fps);
@@ -61,22 +61,22 @@ export const LowerThird: React.FC<{
           bottom,
           transform: `translateX(${offset}px)`,
           opacity,
-          fontFamily,
+          fontFamily: bodyFont,
           display: "flex",
           alignItems: "center",
           gap: 14,
           padding: "14px 26px 14px 22px",
-          borderRadius: 16,
-          backgroundColor: "rgba(8, 11, 22, 0.78)",
-          border: "1px solid rgba(255,255,255,0.10)",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.45), 0 0 30px rgba(99, 102, 241, 0.20)",
+          borderRadius: r(16),
+          backgroundColor: tokens.overrides.overlay.card,
+          border: `${border(1)}px solid ${tint(0.1)}`,
+          boxShadow: shadows(shadow(`0 8px 24px ${shade(0.45)}`), `0 0 30px ${halo(0.2)}`),
         }}
       >
         <span
           style={{
             width: 6,
             height: 36,
-            borderRadius: 3,
+            borderRadius: r(3),
             background: COLORS.accentGradient,
           }}
         />

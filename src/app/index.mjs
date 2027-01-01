@@ -31,6 +31,7 @@ import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
 import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
 import { recommendTemplates } from '../services/template-recommend.mjs';
+import { listVisualStyles } from '../services/visual-styles.mjs';
 import { doctor } from './doctor.mjs';
 
 export { detachSecretEnv, loadConfig, resolveTemplate };
@@ -112,8 +113,10 @@ function normalizeCollectPayload(input, config) {
     ...(input?.itemId && { itemId: input.itemId, expectedDigest: input.expectedDigest }) };
 }
 
+/** `dependencies.stylesDir` replaces the folder of the built-in visual styles in tests. */
 export function createApp(config, dependencies = {}) {
-  const artifacts = createArtifactService(config.paths.runsDir);
+  const { stylesDir } = dependencies;
+  const artifacts = createArtifactService(config.paths.runsDir, { stylesDir });
   const requests = createRequestIndex(config.paths.runsDir);
   const history = createHistoryStore(config);
   const source = createSourceService(config, { ...dependencies.source, isReserved: history.isReserved, recentRuns: history.recentRuns });
@@ -124,6 +127,7 @@ export function createApp(config, dependencies = {}) {
     source,
     gateway,
     history,
+    stylesDir,
   });
   const series = createSeriesPlanner(config, { source, gateway, requests });
   async function collect(input, options = {}) {
@@ -192,6 +196,7 @@ export function createApp(config, dependencies = {}) {
     requests,
     history,
     listTemplates: (options) => listTemplates(config, options),
+    listStyles: () => listVisualStyles({ stylesDir }),
     recommendTemplates: (input) => recommendTemplates(config, source, input),
     doctor: () => doctor(config, dependencies.fetch),
   };

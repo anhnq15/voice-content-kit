@@ -130,7 +130,9 @@ export async function readPinnedStyle(runDir, { styleId, styleHash }, { stylesDi
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     const installed = await loadVisualStyle(styleId, { stylesDir }).catch(() => null);
-    if (installed?.hash !== styleHash) throw new Error(`Visual style snapshot is missing: ${styleId}`);
+    if (installed?.hash !== styleHash) {
+      throw Object.assign(new Error(`Visual style snapshot is missing: ${styleId}`), { code: 'visual_style_missing' });
+    }
     return installed;
   }
   if (sha256(bytes) !== styleHash) throw new Error(`Visual style snapshot integrity mismatch: ${styleId}`);

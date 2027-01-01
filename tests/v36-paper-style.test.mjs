@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { stringify } from 'yaml';
-import { contrast, expandVisualStyle, mix, opaque } from '../runtime/visual-style.mjs';
+import { contrast, expandVisualStyle, mix, onPaper, opaque } from '../runtime/visual-style.mjs';
 import { compareVideos, GOLDEN_SIZE, loadClips, renderClip, slideClipPlan } from '../scripts/compare-renders.mjs';
 import { createApp, ENV_LOCK_FILE, ENV_LOCK_STATE_DIR, loadConfig } from '../src/app/index.mjs';
 import { formatRunStatusData } from '../src/services/cli-v1.mjs';
@@ -90,6 +90,18 @@ test('V36-D: only the window dots are left as color literals in the paper files'
     const source = (await readFile(join(kit, 'runtime/legacy/slide', file), 'utf8')).replace(/\/\*[\s\S]*?\*\//gu, '').replace(/(^|[^:])\/\/.*$/gmu, '$1');
     const found = source.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|(['"])(?:white|black|transparent)\1/giu) ?? [];
     assert.deepEqual(found.map((value) => value.toUpperCase()), file === 'slides/Terminal.tsx' ? ['#EF4444', '#F59E0B', '#10B981'] : [], file);
+  }
+});
+
+test('V36-L: a dark scene on the sheet takes its colors from the paper tokens', async () => {
+  for (const [id, dir] of [['classic', builtInStyles], ['test-light', fixtureStyles]]) {
+    const file = await styleFile(id, dir);
+    const tokens = expandVisualStyle({ ...file, overrides: { ...file.overrides, paper: { ...file.overrides?.paper, ink: '#101010' } } });
+    const { colors, emphasis, overrides } = onPaper(tokens);
+    const { paper } = tokens.overrides;
+    assert.deepEqual([colors.background, colors.surface, colors.text, colors.muted, colors.accent, colors.onAccent],
+      [paper.background, paper.card, '#101010', paper.muted, paper.accent, paper.onAccent], id);
+    assert.deepEqual([emphasis, overrides.gloss, overrides.paper], ['flat', 0, paper], id);
   }
 });
 
@@ -296,6 +308,18 @@ for (const style of ['test-light', 'test-dark']) {
     }
   });
 }
+
+test('V36-L: headings and texts of quiz, timeline and logos are readable on the white sheet of classic', { timeout: 900_000 }, async (t) => {
+  const p = await project(t);
+  const { lines } = await p.renderClip('paper-e');
+  for (const { id, layout } of clips.clips['paper-e'].scenes) {
+    const texts = rest(lines, id).style.texts.filter(({ slideId }) => slideId === id);
+    const heading = texts.find(({ text }) => text === layout.heading);
+    assert.ok(textContrast(heading) >= 3, `${id} heading ${textContrast(heading)}`);
+    assert.ok(texts.length >= 7, `${id} measured ${texts.length} texts`);
+    for (const text of texts) assert.ok(textContrast(text) >= 4.5, `${id} "${text.text}" ${textContrast(text).toFixed(2)} ${JSON.stringify([text.colors, text.layers])}`);
+  }
+});
 
 test('V36-F: paper and dark Slides share the background of a style', { timeout: 900_000 }, async (t) => {
   const p = await project(t);

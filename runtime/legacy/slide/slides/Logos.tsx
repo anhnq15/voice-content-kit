@@ -28,7 +28,7 @@ const popDelay = (i: number) => 0.25 + i * 0.08;
 export const Logos: React.FC<{ data: LogosData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, glow, accentAt, shadow, fadeUp, popIn } = useTheme();
+  const { paper, COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, glow, accentAt, shadow, fadeUp, popIn } = useTheme();
   const cols = data.items.length <= 4 ? 2 : data.items.length <= 9 ? 3 : 4;
 
   return (
@@ -96,6 +96,7 @@ export const Logos: React.FC<{ data: LogosData }> = ({ data }) => {
               gap: 16,
               border: `${border(1)}px solid ${accentAt(0.25)}`,
               boxShadow: shadows(shadow(`0 8px 24px ${shade(0.3)}`), `0 0 28px ${glow(0.18)}`),
+              ...(paper && { border: GLASS_STYLE.border, boxShadow: GLASS_STYLE.boxShadow }),
               transformOrigin: "center center",
             }}
           >

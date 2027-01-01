@@ -150,19 +150,22 @@
       "clip": "paper-e",
       "frame": 36,
       "file": "paper-e-quiz.png",
-      "note": "last frame of scene quiz before its transition"
+      "note": "last frame of scene quiz before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
     },
     {
       "clip": "paper-e",
       "frame": 68,
       "file": "paper-e-timeline.png",
-      "note": "last frame of scene timeline before its transition"
+      "note": "last frame of scene timeline before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
     },
     {
       "clip": "paper-e",
       "frame": 93,
       "file": "paper-e-logos.png",
-      "note": "last frame of scene logos before its transition"
+      "note": "last frame of scene logos before its transition",
+      "kitSha": "084c14c708cbdef5403c4f71e687321d1e67839d"
     },
     {
       "clip": "paper-dark",

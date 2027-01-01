@@ -71,9 +71,9 @@ Changes from the legacy files:
   gives the legacy text for `classic`.
   In a style other than `classic`, a hero title of one color is drawn without a gradient, whose box cut the
   tails of letters in some fonts, and the cards of `slides/Quiz.tsx` keep the shadow of the other cards.
+  Text on the accent uses `onAccent`, and the heading over a photo in `ImageSlide.tsx` is always white.
 - On the paper sheet, `Quiz.tsx`, `Timeline.tsx` and `Logos.tsx` draw with the paper colors and cards
   (`PaperSurface` in `slide/visual-style.tsx`). Legacy drew their headings in white on the white sheet.
-  Text on the accent uses `onAccent`, and the heading over a photo in `ImageSlide.tsx` is always white.
 - `SlideTemplate` lost the fields `titleStyle`, `bodyStyle`, `accent` and `accentRgb`, which nothing read.
 - A run with `--brand-profile` or `--outro` passes its resolved brand. `EndCardCTA`
   is drawn only in runs without these flags, in `slide/index.tsx` and in

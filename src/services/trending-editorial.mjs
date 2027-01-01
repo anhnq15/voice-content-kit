@@ -4,11 +4,11 @@ export const TRENDING_MIN_SECONDS = 150;
 export const TRENDING_LIMIT_SECONDS = 180;
 const TARGET_SECONDS = 165;
 const MIN_SCENES = 7;
-/** Slide templates stop at the 12 slides that slideContentViolations accepts. */
-const maxScenes = (template) => (template?.manifest.promptFormat === 'legacy-slides' ? 12 : 14);
+/** The most scenes a template draws. Slide templates stop at the 12 slides that slideContentViolations accepts. */
+export const maxScenes = (template) => (template?.manifest.promptFormat === 'legacy-slides' ? 12 : 14);
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
-const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
-const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
+export const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
+export const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
 
 export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
 
@@ -42,11 +42,12 @@ export function assertTrendingSource(source, template, video = false) {
   }
 }
 
-export function trendingPrompt(tempo, feedback, sourceText = '', template) {
+/** With `content` the number of scenes and the length come from the content block of the prompt instead. */
+export function trendingPrompt(tempo, feedback, sourceText = '', template, { content = false } = {}) {
   const targetWords = Math.round(TARGET_SECONDS * 2.5 * tempo);
   const commands = [...documentedCode(sourceText)].filter((line) => line.length <= 120 && shellCommand.test(line)).slice(0, 4);
   return [
-    `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${maxScenes(template)} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
+    content ? 'Dựng bài giới thiệu repo, mở đầu bằng đúng tên repository.' : `Dựng bài giới thiệu repo 150 đến dưới 180 giây gồm ${MIN_SCENES}–${maxScenes(template)} cảnh. Với tốc độ đọc đã chọn, bắt đầu khoảng ${targetWords} tiếng lời đọc (đếm theo khoảng trắng).`,
     'Dùng dữ kiện từ nhiều đoạn README. Phải có cảnh workflow giải thích cơ chế và một tình huống dùng cụ thể. Nếu README có lệnh cài hoặc chạy, chép nguyên văn vào cảnh code. Nêu hạn chế có căn cứ khi nguồn đề cập.',
     ...(commands.length ? [
       `Chọn ít nhất một lệnh sau cho cảnh cài đặt hoặc chạy thử. Chép nguyên văn, kể cả tên gói và đối số mẫu: ${JSON.stringify(commands)}`,
@@ -55,7 +56,7 @@ export function trendingPrompt(tempo, feedback, sourceText = '', template) {
   ].join('\n');
 }
 
-function readmeSections(text) {
+export function readmeSections(text) {
   const sections = [];
   let section = [];
   let fence = '';
@@ -75,8 +76,8 @@ function readmeSections(text) {
 
 export function selectReadmeEvidence(text, capacity) {
   const points = Array.from(text);
-  if (points.length <= capacity) return { included: text, omitted: 0 };
   const sections = readmeSections(text);
+  if (points.length <= capacity) return { included: text, omitted: 0, sections };
   const ranked = sections.map((body, index) => {
     const heading = body.split('\n', 1)[0];
     const important = /^#{1,6}\s.*(?:install|setup|quick.start|usage|example|demo|limit|feature|workflow|how it works|cài đặt|ví dụ|giới hạn)/iu;
@@ -94,8 +95,11 @@ export function selectReadmeEvidence(text, capacity) {
     section.size = Array.from(section.excerpt).length;
     remaining -= section.size;
   }
+  selected.sort((a, b) => a.index - b.index);
   return {
-    included: selected.sort((a, b) => a.index - b.index).map(({ excerpt }) => excerpt).join('\n\n'),
+    included: selected.map(({ excerpt }) => excerpt).join('\n\n'),
+    // The excerpts themselves: reading them back from `included` would trip over a code fence cut in half.
+    sections: selected.map(({ excerpt }) => excerpt),
     omitted: points.length - selected.reduce((sum, { size }) => sum + size, 0),
   };
 }
@@ -119,11 +123,13 @@ function frameDataCommands(data) {
   return data && typeof data === 'object' ? Object.values(data).flatMap(frameDataCommands) : [];
 }
 
-export function validateTrendingPlan(plan, source, tempo, measuredRevision, template) {
+/** With `content` the fewest scenes follow the points of the plan, and the word count is not checked. */
+export function validateTrendingPlan(plan, source, tempo, measuredRevision, template, { content = false } = {}) {
   const { scenes } = plan;
   const max = maxScenes(template);
-  if (scenes.length < MIN_SCENES || scenes.length > max) {
-    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${MIN_SCENES}–${max} cảnh với các ý riêng biệt.`);
+  const min = content ? Math.max(3, plan.contentPoints?.length ?? 0) + 2 : MIN_SCENES;
+  if (scenes.length < min || scenes.length > max) {
+    throw new TrendingRevision(`Bản trước có ${scenes.length} cảnh. Hãy viết ${min}–${max} cảnh với các ý riêng biệt.`);
   }
   const repository = source.provenance.repo?.displayName
     ?? source.sourceKey.slice('github:'.length);
@@ -182,7 +188,7 @@ export function validateTrendingPlan(plan, source, tempo, measuredRevision, temp
   }
   const count = narration.reduce((sum, text) => sum + words(text), 0);
   const target = TARGET_SECONDS * 2.5 * tempo;
-  if (!measuredRevision && (count < target * 0.7 || count > target * 1.3)) {
+  if (!content && !measuredRevision && (count < target * 0.7 || count > target * 1.3)) {
     throw new TrendingRevision(`Bản trước có ${count} tiếng lời đọc. Viết khoảng ${Math.round(target)} tiếng, bám dữ kiện và tránh lặp ý.`);
   }
   return count;

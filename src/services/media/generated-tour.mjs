@@ -151,6 +151,12 @@ export async function generatedTourPage(html, { theme, repo, contentMode = 'shor
   return { pages, pageViewports, targets, tiles, viewport: pageViewports.get(tourPageId) };
 }
 
+/** Text of the first h1–h3 of the first tile; undefined when the tile has none. */
+export function tourHeadline(pages) {
+  const $ = load(pages.get(tourPageId) ?? '');
+  return $('[data-tour-tile]').first().find('h1, h2, h3').first().text().trim().replace(/\s+/gu, ' ') || undefined;
+}
+
 /** The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. */
 export function tourThemeFor(manifest, previousRuns = 0) {
   const themes = manifest.tourThemes?.length ? manifest.tourThemes : [manifest.tourTheme];
@@ -294,6 +300,7 @@ export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
       hashtags: [...new Set((legacy.tiktokHashtags ?? []).map((tag) => `#${String(tag).trim().replace(/^#/u, '')}`))],
     },
     camera: { padding: 0, transitionMs: 800, kenBurns: true },
+    ...(legacy.contentPoints !== undefined && { contentPoints: legacy.contentPoints }),
     ...repositoryIntro(legacy, repo),
     scenes: legacy.segments.map((segment, index) => {
       let id = sceneId(segment.id, `scene-${index + 1}`);
@@ -303,7 +310,7 @@ export function mapLegacyCameraPlan(legacy, template, { repo } = {}) {
         id, narration: segment.narration,
         ...(segment.caption && { caption: segment.caption }),
         ...(segment.scene && { group: String(segment.scene).slice(0, 100) }),
-        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus', 'chibi']
+        ...Object.fromEntries(['motion', 'emphasis', 'annotation', 'lineFocus', 'chibi', 'role', 'pointIds']
           .filter((key) => segment[key] !== undefined).map((key) => [key, segment[key]])),
         focus: { selector: `#${tileFor(segment)}` },
       };

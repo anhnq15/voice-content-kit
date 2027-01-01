@@ -107,7 +107,28 @@ function pruneLegacyDefinitions(definitions) {
   return definitions;
 }
 
-export function promptSchema(name, { chibi = false, presenter = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false } = {}) {
+/**
+ * `contentPoints`, `pointIds` and the Tour and Frame `role` are asked for only when the length of the
+ * video follows its source. Every other prompt keeps the schema it had without them.
+ */
+function applyContentFields(prompt, name, content) {
+  const scene = prompt.properties.scenes?.items.properties;
+  if (!prompt.properties.contentPoints || !scene) return;
+  const slide = schemas.get('slide-plan/v1').properties;
+  if (content) {
+    prompt.properties.contentPoints = structuredClone(slide.contentPoints);
+    prompt.required.push('contentPoints');
+    scene.pointIds = structuredClone(slide.scenes.items.properties.pointIds);
+    scene.role = structuredClone(slide.scenes.items.properties.role);
+    prompt.properties.scenes.items.required.push('role');
+  } else {
+    delete prompt.properties.contentPoints;
+    delete scene.pointIds;
+    if (name !== 'slide-plan/v1') delete scene.role;
+  }
+}
+
+export function promptSchema(name, { chibi = false, presenter = false, frameLibrary = false, repoCard = false, trendingFrame = false, slideStyle, trending = false, assets = true, generatedTour = false, content = false } = {}) {
   const schema = schemas.get(name);
   if (name === 'slide-plan/v1') {
     const prompt = structuredClone(schema);
@@ -121,6 +142,7 @@ export function promptSchema(name, { chibi = false, presenter = false, frameLibr
     // The hero skin, caption switch and browser intro come from the template and the source.
     for (const key of ['hero', 'captions', 'browserIntro']) delete prompt.properties[key];
     pruneLegacySlideFields(prompt);
+    applyContentFields(prompt, name, content);
     // The presenter cue of a scene exists only when the template draws Chibi.
     if (!presenter) delete prompt.properties.scenes.items.properties.chibi;
     const definitions = new Set(['id', 'text', 'shortText', ...kinds, ...(chibi ? ['flow'] : [])]);
@@ -136,6 +158,7 @@ export function promptSchema(name, { chibi = false, presenter = false, frameLibr
   const definitions = ['id', 'shortText', 'text'];
   if (name === 'content/v1') definitions.push('title', 'bullets', 'image');
   const prompt = structuredClone(schema);
+  applyContentFields(prompt, name, content);
   if (name === 'tour-plan/v1' && !chibi) {
     delete prompt.properties.scenes.items.properties.chibi;
     if (!generatedTour) delete prompt.definitions.box;

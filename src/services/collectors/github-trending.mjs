@@ -342,6 +342,7 @@ export async function collectGitHubTrending(input, ctx) {
     buildExcerpt,
     pageLimit,
     isReserved,
+    check,
     signal,
   } = ctx;
 
@@ -542,9 +543,11 @@ export async function collectGitHubTrending(input, ctx) {
         text,
       };
 
+      // Checked before it counts toward the limit, so the next repository takes the place of a thin one.
+      check?.(snapshot);
       await writeVerifiedSnapshot(snapshotsDir, snapshot);
       items.push(formatSnapshotItem(snapshot));
-      if (state === 'ready') readyCount += 1;
+      if (snapshot.state === 'ready') readyCount += 1;
     }
   }
 

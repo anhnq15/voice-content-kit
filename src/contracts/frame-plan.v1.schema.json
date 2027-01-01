@@ -9,6 +9,7 @@
     "language": { "const": "vi" },
     "narration": { "$ref": "urn:contentkit:slide-plan:v1#/properties/narration" },
     "metadata": { "$ref": "urn:contentkit:slide-plan:v1#/properties/metadata" },
+    "contentPoints": { "$ref": "urn:contentkit:slide-plan:v1#/properties/contentPoints" },
     "captions": {
       "oneOf": [
         { "type": "boolean" },
@@ -96,6 +97,8 @@
           "id": { "$ref": "#/definitions/id" },
           "narration": { "$ref": "#/definitions/text" },
           "caption": { "$ref": "#/definitions/text" },
+          "role": { "$ref": "urn:contentkit:slide-plan:v1#/properties/scenes/items/properties/role" },
+          "pointIds": { "$ref": "urn:contentkit:slide-plan:v1#/properties/scenes/items/properties/pointIds" },
           "captions": {
             "oneOf": [
               { "type": "boolean" },

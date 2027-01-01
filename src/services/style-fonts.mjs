@@ -9,6 +9,7 @@ const { resolve: resolvePackage } = createRequire(import.meta.url);
 
 /** Family -> @fontsource package and the weights the components use. Each needs `latin` and `vietnamese` files. */
 export const FONT_CATALOG = {
+  Arimo: { package: '@fontsource/arimo', weights: [400, 700], subsets: ['latin', 'vietnamese'] },
   'Be Vietnam Pro': { package: '@fontsource/be-vietnam-pro', weights: [400, 700, 800, 900], subsets: ['latin', 'vietnamese'] },
   'JetBrains Mono': { package: '@fontsource/jetbrains-mono', weights: [400, 700], subsets: ['latin', 'vietnamese'] },
 };

@@ -151,6 +151,18 @@ export function contrastProblems(file) {
   return [...core, ...tooClose(tourPairs(tokens)).filter(({ color }) => !reported.has(color))].map(({ problem }) => problem);
 }
 
+// ---------------------------------------------------------------- fonts ----
+
+/** In the page of every renderer, with all Vietnamese letters. */
+const FALLBACK_FONT = 'Be Vietnam Pro';
+
+/**
+ * CSS font-family of a font of a style. A sign the font lacks comes from the bundled Be Vietnam Pro, never
+ * from the host. `generic` ends the list: a generic family, or the system fonts a component names for code.
+ */
+export const fontStack = (family, generic = 'sans-serif') =>
+  [...new Set([family, FALLBACK_FONT])].map((name) => `"${name}"`).concat(generic).join(', ');
+
 // -------------------------------------------------------------- helpers ----
 
 /** Functions that apply shape, emphasis and the factors of a style to one value of a component. */

@@ -356,8 +356,7 @@ async function main([command, ...args], ctx) {
     const durationPolicy = parseDurationPolicy(values['duration-policy']);
     const requestId = values['request-id'] !== undefined ? assertValidId('request-id', values['request-id']) : undefined;
     if (requestId) ctx.requestId = requestId;
-    const config = await loadConfig(values.config);
-    ctx.redaction.secrets.push(...collectSecretsFromConfig(config));
+    const config = await loadCliConfig(values.config, ctx);
     const app = createApp(config);
     if (action === 'show') {
       const seriesId = required(values, 'series-id');

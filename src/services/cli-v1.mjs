@@ -316,7 +316,7 @@ export function formatRunStatusData(run, record = null) {
   ];
   const gatewayRunId = run?.gatewayRunId ?? latestAttempt?.gatewayRunId ?? latestAttempt?.requestId;
   // The source window, the kept plan and the repair feedback stay inside the run.
-  const { window: _window, best: _best, feedback: _feedback, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
+  const { window: _window, best: _best, feedback: _feedback, secondsPerWord: _pace, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
 
   const pinnedBrand = run?.generation?.brand;
   const drawn = run?.video?.settings?.brandReport;

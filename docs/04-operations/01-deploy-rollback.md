@@ -4,7 +4,7 @@ type: how-to
 audience: [ops]
 sources:
   - scripts/deploy-studio-server.sh
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Deploy and roll back on the Studio machine
@@ -37,6 +37,17 @@ The script packages the new build, installs dependencies, checks the DB schema, 
 ## Roll back
 
 If an error occurs after the unit has been switched, the script restores the old unit and restarts the previous build on its own. It prints `Restoring prior Studio unit` and exits with code 1.
+
+### Finish or abandon open runs first
+
+Before you roll the kit back, finish or abandon every open run, draft, and series made by the newer kit. An older kit may refuse the saved template or plan of such a run, so `resume` and `render` fail. The kit from before the content lineup (`edbff42`) refuses all of them, also those made without a new option. `status`, `history`, and dedup still work, and finished videos are not affected.
+
+1. Stop the schedules in Studio so no new run starts.
+2. Let open runs finish, and render the approved drafts you still need.
+3. Finish open series, or start them again after the rollback. A series made with the `content` duration policy cannot continue on that older kit.
+4. Abandon the rest. After the rollback, create the video again with `--rerender` if its source is still reserved.
+
+### Switch the version
 
 To roll back after a deploy has finished, use the old unit saved in the new build's configuration directory. Replace `ID` with the name in the `Deployed` line.
 

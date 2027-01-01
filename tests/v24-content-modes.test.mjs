@@ -45,7 +45,7 @@ if (args.includes('--check')) {
 const jobs = readFileSync(value('--test_list'), 'utf8').trim().split('\\n').map(JSON.parse);
 for (const { id, text } of jobs) {
   // Parse explicit duration marker like "[SEC=102.5]" so tests control exact measured seconds deterministically.
-  const match = /\\[SEC=([0-9.]+)\\]/.exec(text);
+  const match = /\\[SEC=([0-9.]+)\\]/.exec(text.replace(/[a-j](?=[a-j.]*\\])/g, (letter) => 'abcdefghij'.indexOf(letter)));
   const sec = match ? Number(match[1]) : 1.0;
   execFileSync('ffmpeg', [
     '-nostdin', '-v', 'error',
@@ -624,6 +624,73 @@ test('V29-G: the outro takes its seconds from the band, so 171 seconds of narrat
   assert.deepEqual([record.outcome, record.points, record.repairs.measured], ['on_target', 10, 1]);
   assert.equal(stored.attempts[1].code, 'duration_out_of_range');
   assert.ok(prompts.some((prompt) => /REPAIR RETRY[\s\S]*đo được 171\.\d giây/u.test(prompt)));
+});
+
+/** Every body scene of a slide answer names a CVE ID and a version, in place of two plain words. */
+const withCves = (answer) => {
+  const config = JSON.parse(answer);
+  config.slides.slice(1, -1).forEach((slide, index) => {
+    const words = slide.narration.split(' ');
+    words.splice(1, 2, `CVE-2026-16274${index}`, `8.4.${index}`);
+    slide.narration = words.join(' ');
+  });
+  return JSON.stringify(config);
+};
+
+test('I1: after a measurement, a shorter script is measured and not rejected by the estimate', async (t) => {
+  const { run, prompts } = await contentProject(t, {
+    source: facts.slice(0, 8).join(' '),
+    answer: inTurn(slideAnswer({ points: 8, words: 290, seconds: 213.8 }), slideAnswer({ points: 8, words: 165, seconds: 122, tag: 'b' }),
+      slideAnswer({ points: 8, words: 290, seconds: 213.8, tag: 'c' })),
+  });
+  const { error, record, syntheses, stored } = await run('slide-mixed-a');
+  assert.ifError(error);
+  assert.deepEqual([prompts.length, syntheses], [2, 2]);
+  assert.deepEqual(record.repairs, { estimated: 0, measured: 1, replans: 0 });
+  assert.equal(record.outcome, 'on_target');
+  near(record.totalSeconds, 122);
+  assert.match(prompts[0], /8 ý khoảng 290 tiếng/u);
+  assert.match(prompts[1], /8 ý khoảng 157 tiếng/u, 'the word target follows the pace that was measured');
+  assert.doesNotMatch(prompts[1], /khoảng 290 tiếng/u);
+  assert.equal(formatRunStatusData(stored).durationPolicy.secondsPerWord, undefined);
+});
+
+test('I1: an AI Frame story that was cut after a measurement is measured, not planned again', async (t) => {
+  const { run, prompts } = await contentProject(t, {
+    answer: frameAnswers([framePlanAnswer({ points: 6, words: 225, seconds: 165 })],
+      [storyAnswer(), storyAnswer(framePlanAnswer({ points: 6, words: 135, seconds: 92, tag: 'b' }))]),
+  });
+  const { error, record } = await run('frame-swiss-grid');
+  assert.ifError(error);
+  assert.equal(planCalls(prompts), 1);
+  assert.deepEqual(record.repairs, { estimated: 0, measured: 1, replans: 0 });
+  assert.equal(record.outcome, 'on_target');
+});
+
+test('I1: a draft full of CVE IDs and versions is estimated as spoken and shortened before a person approves it', async (t) => {
+  const { generate, prompts } = await contentProject(t, {
+    source: facts.slice(0, 8).join(' '),
+    answer: inTurn(withCves(slideAnswer({ points: 8, words: 290 })), withCves(slideAnswer({ points: 8, words: 165, tag: 'b' }))),
+  });
+  const { error, record } = await generate('slide-mixed-a');
+  assert.ifError(error);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /ước tính 17\d\.\d giây với 290 tiếng[\s\S]*quá dài/u);
+  assert.deepEqual([record.outcome, record.repairs.estimated], ['not_measured', 1]);
+  assert.ok(record.estimatedSpeechSeconds > 116 && record.estimatedSpeechSeconds < 145, String(record.estimatedSpeechSeconds));
+});
+
+test('I1: an AI that follows the word target of the prompt ends on target after one repair', async (t) => {
+  // The voice needs 0.55 seconds for each word of this writer, whatever the estimate says.
+  const script = (words, tag) => slideAnswer({ points: 6, words, seconds: words * 0.55, tag });
+  const { run, prompts } = await contentProject(t, {
+    answer: (prompt, call) => script(call === 1 ? 225 : Number(/6 ý cần khoảng 90 giây [^\n]*tức khoảng (\d+) tiếng/u.exec(prompt)[1]), `v${call}`),
+  });
+  const { error, record } = await run('slide-mixed-a');
+  assert.ifError(error);
+  assert.equal(prompts.length, 2);
+  assert.deepEqual([record.outcome, record.repairs.measured], ['on_target', 1]);
+  near(record.speechSeconds, 90);
 });
 
 test('V29-J: a source with fewer than 3 facts stops before any AI call', async (t) => {

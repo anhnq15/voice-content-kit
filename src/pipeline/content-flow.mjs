@@ -6,7 +6,7 @@ import { planWordCount } from '../services/content-modes.mjs';
 import {
   contentBudget, contentDurationFeedback, contentDurationGuidance, contentDurationInRange, contentPlanIssues,
   CONTENT_MAX_SECONDS, CONTENT_MIN_SECONDS, estimateSpeech, inSpeechBand, insufficientContentError,
-  MAX_DURATION_REPAIRS, MAX_ESTIMATED_REPAIRS, measurementRecord, MIN_POINTS, planSummary, speechTarget,
+  MAX_DURATION_REPAIRS, MAX_ESTIMATED_REPAIRS, measurementRecord, MIN_POINTS, planSummary, scriptSecondsPerWord, speechTarget, speechWords,
 } from '../services/content-duration.mjs';
 import { comparePlanViolations, isComparison, sourceGuidance } from '../services/compare-editorial.mjs';
 import { contentFacts, contentSourceType, countContentUnits, matchEvidence, normalizeEvidence } from '../services/content-units.mjs';
@@ -37,18 +37,19 @@ export function createContentFlow({
     : template.tourTargets && template.cameraPrompt ? 'tour-camera'
       : template.manifest.promptFormat === 'legacy-slides' ? 'slides' : 'scenes';
   const budgetFor = (units) => contentBudget({ template, source: snapshot, units, episode, editorial });
-  const policyFor = (points) => frameNarrativePolicy({ tempo, contentPoints: points });
+  const policyFor = (points) => frameNarrativePolicy({ tempo, contentPoints: points, secondsPerWord: record.secondsPerWord });
   const frameState = () => ({ pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) });
   const repairsUsed = () => record.repairs.estimated + record.repairs.measured;
   const canRepairDuration = () => repairsUsed() < MAX_DURATION_REPAIRS;
-  const canEstimate = () => canRepairDuration() && record.repairs.estimated < MAX_ESTIMATED_REPAIRS;
+  // Once the voice has measured a script of this run, a guess cannot overrule the next measurement.
+  const canEstimate = () => canRepairDuration() && !record.repairs.measured && record.repairs.estimated < MAX_ESTIMATED_REPAIRS;
 
   // ------------------------------------------------------------ prompts ----
 
   const guidanceFor = (budget, points) => [
     episode && episodePromptGuidance({ seriesTitle: series.seriesTitle, episodeCount: series.episodeTotal }, episode, { tempo, content: true }),
     sourceGuidance(snapshot, { editorial }),
-    contentDurationGuidance({ phase, budget, tempo, sourceType, points,
+    contentDurationGuidance({ phase, budget, tempo, sourceType, points, secondsPerWord: record.secondsPerWord,
       // The story review gets its correction through its own repair block.
       feedback: phase === 'frame-story' ? '' : record.feedback }),
     phase !== 'tour-page' && run.generation.trend?.guidance,
@@ -134,7 +135,10 @@ export function createContentFlow({
   const estimateNote = (plan) => {
     const points = plan?.contentPoints?.length;
     if (!points) return '';
-    return `Độ dài ước tính của bản trước là ${estimateSpeech(plan, tempo).toFixed(1)} giây cho ${points} ý; ${points} ý cần khoảng ${speechTarget(points)} giây.`;
+    const seconds = estimateSpeech(plan, tempo);
+    // A measured pace is better than an estimated one.
+    if (!record.repairs.measured) record.secondsPerWord = scriptSecondsPerWord(plan, seconds);
+    return `Độ dài ước tính của bản trước là ${seconds.toFixed(1)} giây cho ${points} ý; ${points} ý cần khoảng ${speechTarget(points)} giây, tức khoảng ${speechWords(speechTarget(points), tempo, record.secondsPerWord)} tiếng.`;
   };
 
   /** Facts of the source window that no point of the plan cites. */
@@ -150,10 +154,14 @@ export function createContentFlow({
     }).map((fact) => (['repo', 'digest', 'compare'].includes(sourceType) ? fact.split('\n', 1)[0] : fact));
   }
 
-  const feedbackFor = (kind, plan, speechSeconds, outroSeconds) => contentDurationFeedback({
-    kind, speechSeconds, outroSeconds, points: plan.contentPoints.length, maxPoints: record.maxPoints, words: planWordCount(plan), tempo,
-    facts: unusedFacts(plan),
-  });
+  /** The next prompt and its word targets use the pace of this script. */
+  function feedbackFor(kind, plan, speechSeconds, outroSeconds) {
+    record.secondsPerWord = scriptSecondsPerWord(plan, speechSeconds);
+    return contentDurationFeedback({
+      kind, speechSeconds, outroSeconds, points: plan.contentPoints.length, maxPoints: record.maxPoints, words: planWordCount(plan), tempo,
+      facts: unusedFacts(plan),
+    });
+  }
 
   // ----------------------------------------------------------- outcomes ----
 

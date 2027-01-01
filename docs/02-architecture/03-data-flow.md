@@ -54,7 +54,7 @@ flowchart TD
   B -- broken --> C[Content repair]
   C --> A
   B -- hold --> D{Estimated length}
-  D -- outside the band, first time --> E[Duration repair without TTS]
+  D -- outside the band, first time, nothing measured yet --> E[Duration repair without TTS]
   E --> A
   D -- otherwise --> F[TTS and measurement]
   F --> G{Measured length}

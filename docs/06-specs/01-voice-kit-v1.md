@@ -136,7 +136,7 @@ With `content`, a plan has `contentPoints` (1 to 10 items with `id`, `claim`, an
 | `sourceType`, `units` | `topic`, `digest`, `repo`, `cve`, or `article`, and the facts in the source text sent to AI. `units` is `null` for a topic. |
 | `maxPoints`, `points`, `coverage` | The most points allowed, the points of the plan, and their ratio. |
 | `evidence` | `verified`, or `unverified` for a topic, an edited draft, or an exempt template. |
-| `targetSpeechSeconds`, `estimatedSpeechSeconds` | Seconds of narration the points ask for, and the estimate from the word count. |
+| `targetSpeechSeconds`, `estimatedSpeechSeconds` | Seconds of narration the points ask for, and the estimate from the syllables the voice will read. |
 | `speechSeconds`, `outroSeconds`, `totalSeconds` | Measured lengths, `null` until measured. |
 | `repairs` | `estimated`, `measured`, and `replans`. |
 | `outcome` | `on_target`, `accepted_off_target`, `not_measured`, or `not_applicable`. Absent while the run has no plan. |

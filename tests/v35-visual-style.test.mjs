@@ -186,7 +186,7 @@ else {
   appendFileSync(join(__dirname, 'voice.log'), 'synthesized\\n');
   for (const line of readFileSync(value('--test_list'), 'utf8').trim().split('\\n')) {
     const { id, text } = JSON.parse(line);
-    const seconds = /\\[SEC=([0-9.]+)\\]/.exec(text)?.[1] ?? '1';
+    const seconds = /\\[SEC=([0-9.]+)\\]/.exec(text.replace(/[a-j](?=[a-j.]*\\])/g, (letter) => 'abcdefghij'.indexOf(letter)))?.[1] ?? '1';
     execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
       '-t', seconds, '-ar', '48000', '-ac', '1', join(value('--res_dir'), id + '.wav')]);
   }

@@ -80,6 +80,6 @@ Duration repairs with `content` are counted for the whole run, apart from the co
 
 | Repair | Limit |
 |---|---|
-| After an estimate from the word count, without TTS | 1 |
+| After an estimate from the syllables the voice will read, without TTS. Not used after a measurement | 1 |
 | After an estimate or a measurement together | 2 |
 | AI Frame going back from the story review to the plan | 1 |

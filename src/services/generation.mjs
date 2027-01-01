@@ -6,7 +6,7 @@ import { legacySlidesToPlan } from './legacy-slides.mjs';
 import { generatedTourPage, tourHeadline, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
-import { selectReadmeEvidence } from './trending-editorial.mjs';
+import { sourceWindow } from './source-window.mjs';
 import { CONTENT_MIN_TILES, HEADLINE_MAX_WORDS } from './content-duration.mjs';
 import { countWords } from './content-units.mjs';
 import { contentModePromptGuidance } from './content-modes.mjs';
@@ -43,17 +43,16 @@ function describeSlideSchema(schema) {
   ].join('\n');
 }
 
-// The prompt only needs who/when/where; raw URLs and per-item citations are already stored in the run snapshot.
+// The text of a digest already names the title, date and source of each item.
+const DIGEST_PROVENANCE = ['collector', 'periodId', 'topicGroup', 'windowStartUtc', 'windowEndUtc', 'fetchedAt'];
+
 const promptProvenance = (stored) => {
+  if (Array.isArray(stored?.items)) {
+    return Object.fromEntries(DIGEST_PROVENANCE.flatMap((key) => (stored[key] === undefined ? [] : [[key, stored[key]]])));
+  }
   // The ranking record of a trend_score collection is bookkeeping, not evidence for the script.
   const { trend, ...unranked } = stored ?? {};
-  const provenance = trend ? unranked : stored;
-  if (!Array.isArray(provenance?.items)) return provenance;
-  const { citations, ...rest } = provenance;
-  return {
-    ...rest,
-    items: provenance.items.map(({ title, publishedAt, publisher, canonicalUrl }) => ({ title, publishedAt, publisher, canonicalUrl })),
-  };
+  return trend ? unranked : stored;
 };
 
 /**
@@ -82,12 +81,10 @@ function assembleTourCameraPrompt(source, template, config, repairing, guidance)
 function withSource(intro, outro, source, config, fixedChars) {
   const capacity = config.maxPromptChars - (codePoints(intro).length + codePoints(outro).length - fixedChars);
   if (capacity <= 0) throw new Error('Tour instructions exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const included = text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted } = sourceWindow(source, capacity);
   const prompt = intro + included + outro;
   return { prompt, window: included, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: text.length - codePoints(included).length };
+    omittedSourceChars: omitted };
 }
 
 // The Vietnamese language directive legacy gen-config.mjs put before the slide prompt.
@@ -140,13 +137,10 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
   ].join('\n\n') + '\n\n';
   const capacity = config.maxPromptChars - (codePoints(intro).length - codePoints(fixed).length);
   if (capacity <= 0) throw new Error('Slide instructions exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
-  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted, sections } = sourceWindow(source, capacity, { editorial: Boolean(editorial) });
   const prompt = intro + included;
-  return { prompt, window: included, sections: evidence?.sections, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length };
+  return { prompt, window: included, sections, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+    omittedSourceChars: omitted };
 }
 
 /**
@@ -243,18 +237,15 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   ].join('\n\n') + '\n\n';
   const capacity = config.maxPromptChars - codePoints(intro).length;
   if (capacity <= 0) throw new Error('Template instructions, examples and source provenance exhaust the prompt budget');
-  const text = codePoints(source.text);
-  const evidence = editorial ? selectReadmeEvidence(source.text, capacity) : null;
-  const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
+  const { included, omitted, sections } = sourceWindow(source, capacity, { editorial: Boolean(editorial) });
   const prompt = intro + included;
   return {
     prompt,
     window: included,
-    sections: evidence?.sections,
+    sections,
     promptChars: codePoints(prompt).length,
     promptBytes: Buffer.byteLength(prompt),
-    omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length,
+    omittedSourceChars: omitted,
   };
 }
 

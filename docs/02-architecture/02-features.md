@@ -30,7 +30,7 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 
 | Command | What it does |
 |---|---|
-| `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `weekly`, `tech24`, or `cve` collector, then saves a snapshot. `tech24` and `weekly` can rank articles by a trend report. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
+| `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `weekly`, `tech24`, `cve`, or `cve-weekly` collector, then saves a snapshot. `tech24` and `weekly` can rank articles by a trend report. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
 | `contentkit generate` | Generates a plan, script, and metadata from a source or a snapshot. |
 | `contentkit run` | Generates content, then renders an MP4 in the same run. `--trend-topic` adds the keywords of a trend topic to the prompt. |
 | `contentkit status` | Reads status by `--run-id` or `--lookup-request-id`. |

@@ -6,10 +6,11 @@ import { readBounded } from '../files.mjs';
 import { loadTrend } from '../trends/scoring.mjs';
 import { validateSortOrder } from './common.mjs';
 import { collectCve, normalizeCveId, sanitizeDefensiveText } from './cve.mjs';
+import { collectCveWeekly } from './cve-weekly.mjs';
 import { collectTech24 } from './tech24.mjs';
 import { collectWeekly, normalizeWeeklySourceKey } from './weekly.mjs';
 
-export const SUPPORTED_COLLECTORS = Object.freeze(['weekly', 'tech24', 'cve']);
+export const SUPPORTED_COLLECTORS = Object.freeze(['weekly', 'tech24', 'cve', 'cve-weekly']);
 
 const COLLECTOR_CONFIG_LIMIT = 1_000_000;
 
@@ -23,6 +24,9 @@ export async function runNewsCollector(input, ctx) {
   }
   if (collector === 'cve') {
     return collectCve(input, ctx);
+  }
+  if (collector === 'cve-weekly') {
+    return collectCveWeekly(input, { ...ctx, collector });
   }
   throw new CliError(
     'invalid_arguments',
@@ -105,6 +109,7 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
     collector,
     ...(cliFeeds !== undefined ? { feeds: cliFeeds } : {}),
     ...(values.period !== undefined ? { periodId: values.period } : {}),
+    ...(values.timezone !== undefined ? { timezone: values.timezone } : {}),
     ...(values['topic-group'] !== undefined ? { topicGroup: values['topic-group'] } : {}),
     ...(referenceTimeUtc !== undefined ? { referenceTimeUtc } : {}),
     ...(values['window-start'] !== undefined ? { windowStartUtc: values['window-start'] } : {}),
@@ -124,8 +129,8 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
 
   delete input.trend; // only loadTrend fills it
   if (input.sortOrder === 'trend_score') {
-    // The CVE collector rejects the value here, before any report is read.
-    validateSortOrder(input.sortOrder, undefined, { trend: collector !== 'cve' });
+    // The CVE collectors reject the value here, before any report is read.
+    validateSortOrder(input.sortOrder, undefined, { trend: ['tech24', 'weekly'].includes(collector) });
     input.trend = await loadTrend(config, input);
   } else if (values['trend-report'] !== undefined || values.overrides !== undefined) {
     throw new CliError('invalid_arguments', '--trend-report and --overrides require sortOrder trend_score', {
@@ -139,6 +144,7 @@ export async function parseCollectorCliInput(values, cwd = process.cwd(), config
     collector,
     ...(configPath ? { collectorConfig: configPath } : {}),
     ...(input.periodId !== undefined ? { periodId: input.periodId } : {}),
+    ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
     ...(input.topicGroup !== undefined ? { topicGroup: input.topicGroup } : {}),
     ...(input.referenceTimeUtc !== undefined ? { referenceTimeUtc: input.referenceTimeUtc } : {}),
     ...(input.windowStartUtc !== undefined ? { windowStartUtc: input.windowStartUtc } : {}),
@@ -165,6 +171,7 @@ export {
   collectWeekly,
   collectTech24,
   collectCve,
+  collectCveWeekly,
   normalizeWeeklySourceKey,
   normalizeCveId,
   sanitizeDefensiveText,

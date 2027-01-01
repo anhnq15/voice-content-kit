@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { extname } from 'node:path';
 import ipaddr from 'ipaddr.js';
 import { CliError } from '../cli-v1.mjs';
-import { sha256 } from '../files.mjs';
+import { json, sha256 } from '../files.mjs';
 import { parseFeedXml } from '../rss.mjs';
 import { canonicalizeUrl, normalizeSourceText, SourceSecurityError } from '../source.mjs';
 import { checkTemplateCapability } from '../template.mjs';
@@ -143,6 +143,126 @@ export function isoWeekBoundsUtc(periodId) {
   };
 }
 
+const WEEK_MS = 7 * 86_400_000;
+
+/** `timeZone` when it is an IANA name. An offset such as +07:00 is not one. */
+export function validateTimezone(raw) {
+  const timeZone = raw ?? 'UTC';
+  try {
+    if (typeof timeZone !== 'string' || !/^[a-z]/iu.test(timeZone)) throw new RangeError('not a name');
+    new Intl.DateTimeFormat('en-US', { timeZone });
+  } catch {
+    throw new CliError('invalid_arguments', `--timezone must be an IANA time zone name: ${timeZone}`, { exitCode: 2, retryable: false });
+  }
+  return timeZone;
+}
+
+export const isAutoPeriod = (periodId) => typeof periodId === 'string' && periodId.trim().toLowerCase() === 'auto';
+
+/**
+ * `--period auto`: the seven days before the planned time, named after the ISO week that the middle of the
+ * window falls in, seen from `timeZone`.
+ */
+export function digestPeriod(input) {
+  const timeZone = validateTimezone(input.timezone);
+  const clock = resolveReferenceClock(input);
+  if (!clock.explicit) {
+    throw new CliError('invalid_arguments', '--period auto requires --now', { exitCode: 2, retryable: false });
+  }
+  if ([input.windowStartUtc, input.windowEndUtc, input.windowHours].some((value) => value !== undefined && value !== null && value !== '')) {
+    throw new CliError('invalid_arguments', '--period auto cannot be combined with --window-start, --window-end or --window-hours', {
+      exitCode: 2, retryable: false,
+    });
+  }
+  const startMs = clock.ms - WEEK_MS;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone, calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: 'numeric', day: 'numeric',
+  }).formatToParts(new Date(clock.ms - WEEK_MS / 2)).map(({ type, value }) => [type, Number(value)]));
+  const day = Date.UTC(parts.year, parts.month - 1, parts.day);
+  // The Thursday of a week decides which year the week belongs to.
+  const thursday = new Date(day + (3 - ((new Date(day).getUTCDay() + 6) % 7)) * 86_400_000);
+  const year = thursday.getUTCFullYear();
+  const week = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / WEEK_MS) + 1;
+  return {
+    periodId: `${year}-W${String(week).padStart(2, '0')}`,
+    startMs,
+    startIso: new Date(startMs).toISOString(),
+    endMs: clock.ms,
+    endIso: clock.iso,
+  };
+}
+
+// ------------------------------------------------- size of a collection ----
+
+const MAX_DROPPED = 100;
+const MAX_RECORD_BYTES = 64_000; // requests.mjs reads a record back up to 65,536 bytes
+const MAX_KEPT_ERROR_CHARS = 120;
+const DROP_ORDER = [['out_of_window'], ['limit_exceeded'], ['feed_limit_exceeded'], ['duplicate_url', 'duplicate_cve_merged']];
+
+/** Positions of `dropped` in the order they can be left out. One `already_used` entry always stays. */
+function removableDropped(dropped) {
+  const ranked = DROP_ORDER.flat();
+  const indexes = [...dropped.keys()].reverse();
+  const withReason = (test) => indexes.filter((index) => test(dropped[index].reason));
+  return [
+    ...DROP_ORDER.flatMap((reasons) => withReason((reason) => reasons.includes(reason))),
+    ...withReason((reason) => reason !== 'already_used' && !ranked.includes(reason)),
+    ...withReason((reason) => reason === 'already_used').slice(0, -1),
+  ];
+}
+
+function countReasons(dropped) {
+  const counts = {};
+  for (const { reason } of dropped) counts[reason] = (counts[reason] ?? 0) + 1;
+  return counts;
+}
+
+const without = (list, indexes) => {
+  const removed = new Set(indexes);
+  return list.filter((_, index) => !removed.has(index));
+};
+
+/** At most 100 dropped entries, and the number of all of them by reason. */
+export function capDropped(dropped) {
+  const excess = Math.max(0, dropped.length - MAX_DROPPED);
+  return { dropped: without(dropped, removableDropped(dropped).slice(0, excess)), droppedCounts: countReasons(dropped) };
+}
+
+/** Cuts `meta` until the request `record` that will hold it as `collectionMeta` can be read back. */
+export function fitCollectionMeta(record, meta) {
+  const fits = (collectionMeta) => Buffer.byteLength(json({ ...record, collectionMeta })) <= MAX_RECORD_BYTES;
+  if (fits(meta)) return meta;
+  const dropped = Array.isArray(meta.dropped) ? meta.dropped : [];
+  const outcomes = Array.isArray(meta.sourceOutcomes) ? meta.sourceOutcomes : [];
+  const droppedOrder = removableDropped(dropped);
+  const errors = [...outcomes.keys()].filter((index) => Array.from(outcomes[index].error ?? '').length > MAX_KEPT_ERROR_CHARS);
+  const indexes = [...outcomes.keys()].reverse();
+  const outcomeOrder = [...indexes.filter((index) => outcomes[index].ok === true), ...indexes.filter((index) => outcomes[index].ok !== true)];
+
+  const cut = (steps) => {
+    const entries = droppedOrder.slice(0, steps);
+    const short = new Set(errors.slice(0, Math.max(0, steps - droppedOrder.length)));
+    const omitted = outcomeOrder.slice(0, Math.max(0, steps - droppedOrder.length - errors.length));
+    return {
+      ...meta,
+      ...(entries.length && { dropped: without(dropped, entries), droppedCounts: meta.droppedCounts ?? countReasons(dropped) }),
+      ...((short.size || omitted.length) && {
+        sourceOutcomes: without(outcomes.map((outcome, index) => (short.has(index)
+          ? { ...outcome, error: Array.from(outcome.error).slice(0, MAX_KEPT_ERROR_CHARS).join('') } : outcome)), omitted),
+      }),
+      ...(omitted.length && { sourceOutcomesOmitted: omitted.length }),
+    };
+  };
+  let low = 1;
+  let high = droppedOrder.length + errors.length + outcomeOrder.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(cut(middle))) high = middle;
+    else low = middle + 1;
+  }
+  return cut(high);
+}
+
 export function validateLimit(raw, defaultLimit = 20) {
   if (raw === undefined || raw === null || raw === '') return defaultLimit;
   const parsed = typeof raw === 'number' ? raw : Number.parseInt(String(raw), 10);
@@ -208,7 +328,8 @@ export async function usedSourceCheck(input, { config, isReserved }) {
   if (!input.onlyNew) return () => false;
   // History is kept per template, so without one nothing would be skipped.
   if (!input.template) {
-    throw new CliError('invalid_arguments', '--only-new requires --template for the tech24, weekly and cve collectors', {
+    throw new CliError('invalid_arguments', `--only-new requires --template for the ${
+      input.collector === 'cve-weekly' ? 'cve-weekly collector' : 'tech24, weekly and cve collectors'}`, {
       exitCode: 2,
       retryable: false,
     });
@@ -311,6 +432,7 @@ export function normalizeFeedSpecs(rawFeeds) {
       format: typeof entry.format === 'string' ? entry.format.toLowerCase() : 'auto',
       topic: typeof entry.topic === 'string' && entry.topic.trim() ? entry.topic.trim() : null,
       fetchArticles: entry.fetchArticles,
+      maxItems: entry.maxItems, // used and checked by the weekly collector only
     };
   });
 }

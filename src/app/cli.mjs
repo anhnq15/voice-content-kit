@@ -48,11 +48,11 @@ const help = `contentkit <command>
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
-  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve)
+  collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|weekly|tech24|cve|cve-weekly)
           [--only-new --template ID --chibi true|false --chibi-profile PATH --workflow-scope SCOPE --dedup-policy POLICY]
           [--windows daily,weekly,monthly] [--language LANG] [--limit N]
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
-          [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
+          [--collector-config PATH] [--feeds URLS] [--period ID|auto] [--timezone TZ] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
           [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH] [--duration-policy fixed|content]
           [--json] [--request-id ID] [--correlation-id ID]
@@ -561,6 +561,7 @@ async function main([command, ...args], ctx) {
       'collector-config': string,
       feeds: string,
       period: string,
+      timezone: string,
       'topic-group': string,
       now: string,
       clock: string,
@@ -677,6 +678,7 @@ async function main([command, ...args], ctx) {
     supportsContentDuration: true,
     supportsTemplateRecommend: true,
     supportsSignalCheck: true,
+    supportsWeeklyDigest: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -860,7 +862,7 @@ async function main([command, ...args], ctx) {
       } else {
         const collectorOnlyFlags = [
           'windows', 'language', 'limit', 'trending-base-url', 'readme-base-url', 'template', 'action',
-          'feeds', 'period', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
+          'feeds', 'period', 'timezone', 'topic-group', 'now', 'clock', 'window-start', 'window-end', 'window-hours',
           'only-new', 'chibi', 'workflow-scope', 'dedup-policy', 'sort-order', 'trend-report', 'overrides',
         ].filter((key) => values[key] !== undefined);
         if (collectorOnlyFlags.length > 0) {

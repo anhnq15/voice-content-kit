@@ -28,7 +28,7 @@ import { mergeFrameConfig, resolveOutroRule } from './frame-pack.mjs';
 import { auditCompareABLayout, auditSplitPanelReadability } from './frame-layout-audit.mjs';
 import { bundledBeVietnamProCss, compileTailwindUtilities } from './tour-design.mjs';
 import { speechBand, speechTarget, speechWords } from '../content-duration.mjs';
-import { selectReadmeEvidence } from '../trending-editorial.mjs';
+import { sourceWindow } from '../source-window.mjs';
 
 const require = createRequire(import.meta.url);
 const gsapSource = readFileSync(require.resolve('gsap/dist/gsap.min.js'), 'utf8');
@@ -518,17 +518,6 @@ export const FRAME_AI_CODES = Object.freeze({
   reviewBatch: 'frame_review_batch_completed',
 });
 
-const sourceText = (source, budget, { editorial = false } = {}) => {
-  if (editorial) {
-    const evidence = selectReadmeEvidence(source.text, Math.max(0, budget));
-    if (!evidence.included) throw new Error('Prompt budget leaves no source text');
-    return { included: evidence.included, omitted: evidence.omitted, sections: evidence.sections };
-  }
-  const text = codePoints(source.text);
-  const included = text.slice(0, Math.max(0, budget)).join('').trimEnd();
-  if (!included) throw new Error('Prompt budget leaves no source text');
-  return { included, omitted: text.length - codePoints(included).length };
-};
 const sized = (prompt, omittedSourceChars = 0) => ({
   prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt), omittedSourceChars,
 });
@@ -587,7 +576,7 @@ export function assembleFramePlanPrompt(source, template, config, {
     + narrativeBudgetOverrideBlock(policy)
     + '\n\n## TEMPLATE.JSON\n' + JSON.stringify(frameAi.design.meta, null, 2)
     + '\n\n## AVAILABLE MEDIA ASSETS\n' + JSON.stringify([], null, 2);
-  const { included, omitted, sections } = sourceText(source, config.maxPromptChars, { editorial: Boolean(editorial) });
+  const { included, omitted, sections } = sourceWindow(source, config.maxPromptChars, { editorial: Boolean(editorial) });
   const stats = framePlanningStats(repoContext ? `${included}\n\n${repoContext}` : included, policy);
   const prompt = head + '\n\n## PLANNING STATS\n' + JSON.stringify(stats, null, 2) + '\n\n## INPUT.TXT\n' + included
     + '\n\nTARGET LANG: vi' + feedback;
@@ -808,7 +797,7 @@ export function assembleFrameStoryPrompt(source, config, generation, {
   guidance = '',
   editorial = false,
 } = {}) {
-  const { included, omitted } = sourceText(source, generation.maxPromptChars, { editorial });
+  const { included, omitted } = sourceWindow(source, generation.maxPromptChars, { editorial });
   const maxNarrationWords = policy?.narrationWordBudget ?? FRAME_NARRATION_WORD_BUDGET;
   const roleLimits = policy?.roleLimits ?? FRAME_ROLE_WORD_LIMITS;
   const prompt = repair

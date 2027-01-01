@@ -15,13 +15,13 @@ The specification covers source collection, dedup, video rendering, and artifact
 
 ## VCK-01. Sources and Lazy Reader
 
-Each adapter returns items with `sourceKey`, the original URL, the final URL if any, the source type, `fetchedAt`, the read method, `sourceHash`, and the length. GitHub repos use `github:<owner>/<repo>` in lowercase. CVE items use the identifier ID, weekly digests use the issue ID + topic group, URL articles use the checked canonical URL. Keep queries that change the content. The snapshot carries the cited URLs and the fallback reason. Collecting and extracting HTML to text do not call AI.
+Each adapter returns items with `sourceKey`, the original URL, the final URL if any, the source type, `fetchedAt`, the read method, `sourceHash`, and the length. GitHub repos use `github:<owner>/<repo>` in lowercase. CVE items use the identifier ID, weekly digests use the issue ID + topic group, the weekly CVE digest uses `cve-weekly:<ISO week>`, URL articles use the checked canonical URL. Keep queries that change the content. The snapshot carries the cited URLs and the fallback reason. Collecting and extracting HTML to text do not call AI.
 
 V1 accepts file/text and URL/RSS. For URLs, use the existing HTTP reader, keep checking DNS/IP before connecting, pin the IP, check every redirect, and keep the timeout, byte, and redirect limits. An available RSS feed provides the snippet if HTTP lacks the article. When both lack usable content, return `needs_review` with the reason and skip the AI step. HTTP `401/403` or a page that requires login leads to RSS or review. Firecrawl is an opt-in choice, off by default, and keeps compatible configuration for old callers. Before changing the read order of a configuration that has Firecrawl enabled, add a compatibility fixture and publish a migration.
 
 Optional Chromium is used only when a public page depends on JavaScript. Run it under a resource lock and a separate temporary context. A network-layer policy blocks access to loopback, LAN, Tailscale, and internal ranges. The browser may navigate only over HTTP(S); the conditions apply to re-resolution, redirects, workers, and subrequests. The browser uses a separate profile with minimal permissions and receives no Gateway credentials. Keep a shared budget for the whole read and close the context on cancel. Web text is put into the prompt as a source, after which the plan must pass the schema. The URL, fetch time, and source passage must be traceable when reviewing news or CVEs. [OWASP on SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `weekly`, `tech24`, and `cve` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
+Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `weekly`, `tech24`, `cve`, and `cve-weekly` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
 
 ## VCK-02. Dedup and AI recovery
 
@@ -100,7 +100,7 @@ Rules of `analyze`:
 
 ## V22 · Rank articles by trend
 
-`contentkit collect` can rank articles by a trend report when `sortOrder` is `trend_score`. Set this value with the `--sort-order trend_score` flag or the `sortOrder` key in `--collector-config`. Only `tech24` and `weekly` accept `trend_score`. The `cve` and `github-trending` collectors return `invalid_arguments` with the message `Unsupported sortOrder: trend_score`.
+`contentkit collect` can rank articles by a trend report when `sortOrder` is `trend_score`. Set this value with the `--sort-order trend_score` flag or the `sortOrder` key in `--collector-config`. Only `tech24` and `weekly` accept `trend_score`. The `cve`, `cve-weekly`, and `github-trending` collectors return `invalid_arguments` with the message `Unsupported sortOrder: trend_score`.
 
 | `collect` flag | Meaning |
 |---|---|
@@ -194,6 +194,18 @@ The rest are ordered by `score`. A template gets 100, 60, 40, or 20 points (`mat
 When every candidate is rejected, the command succeeds with `recommended: null` and `candidates: []`. A bad flag returns `invalid_arguments` with exit code 2. `snapshot_not_found`, `snapshot_corrupt`, and `snapshot_needs_review` return exit code 3, as in `run`.
 
 **Extension rule.** Ignore unknown keys in `data`, in each candidate, and in `settings`, and apply only the settings you know. New signals can appear without a new `version`; `version` rises when a rule changes the kinds of an existing snapshot.
+
+## V31 · Weekly digests
+
+`ai-profiles` returns `supportsWeeklyDigest: true` when `collect` has the `cve-weekly` collector, `--period auto`, `--timezone`, and `maxItems` for a feed. An older kit takes `auto` as a literal period name, so check the flag first.
+
+- **Period.** `--period auto` requires `--now`. The window is the 7 × 24 hours before it. `periodId` is the ISO week, in `--timezone`, of the day 84 hours before `--now`. It cannot be combined with `--window-start`, `--window-end`, or `--window-hours`.
+- **Source keys.** `cve-weekly:2026-w53`, and `weekly:2026-w53:ai` for `weekly --topic-group ai`. Keys are lower case.
+- **`--only-new`.** With `--period auto`, and always for `cve-weekly`, only the key of the digest is checked, before any request. A used key gives `items: []` and `dropped: [{ "reason": "already_used", "sourceKey": "…" }]` with exit code 0. With an explicit `--period`, `weekly` still skips used articles.
+- **`cve-weekly` result.** `periodId`, `window` with `referenceTimeUtc`, `windowStartUtc`, `windowEndUtc`, `kevStartUtc`, and `kevEndUtc`, one item, `dropped`, and `droppedCounts`. `provenance.leadSourceKeys` holds the first three CVE IDs in rank order, which are the source keys of the `cve` collector. `provenance.stats` has `received`, `eligible`, and `needsReview`. The kit reserves nothing for these CVEs.
+- **Too few CVEs.** The snapshot is `needs_review` with `no_items_in_window` for none and `insufficient_content` for one or two.
+- **`droppedCounts`.** `weekly` and `cve-weekly` return at most 100 `dropped` entries and count all of them by reason. When the record of a request would be over 64,000 bytes, any collector also shortens `dropped`, then the error texts and the entries of `sourceOutcomes`. `sourceOutcomesOmitted` gives the number of entries left out. The first answer and a repeated request are equal.
+- **Prompt.** A digest that does not fit gets the same space for each item. Its provenance in the prompt has only the collector, period, topic group, window, and fetch time.
 
 ## GitHub Trending with an uploaded Chibi profile
 

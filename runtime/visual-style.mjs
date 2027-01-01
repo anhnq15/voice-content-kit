@@ -1,0 +1,142 @@
+// Visual styles: one file of colors, fonts, shapes and motion (runtime/styles/<id>/visual-style.json)
+// that several renderers read. Pure JavaScript: Node and the Remotion bundle both import it.
+// src/services/visual-styles.mjs loads, checks and pins the files.
+
+/** The look of the kit without a style. It keeps today's values where a default would change the picture. */
+export const DEFAULT_STYLE_ID = 'classic';
+
+// --------------------------------------------------------------- colors ----
+
+const WHITE = '#FFFFFF';
+const BLACK = '#000000';
+
+/** [r, g, b, a] of `#RRGGBB` or `rgba(r, g, b, a)`. */
+function channels(color) {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/iu.exec(color);
+  if (hex) return [...hex.slice(1).map((part) => Number.parseInt(part, 16)), 1];
+  const parts = /^rgba\(([^)]+)\)$/u.exec(color)?.[1].split(',').map(Number);
+  if (parts?.length !== 4 || parts.some((part) => !Number.isFinite(part))) throw new Error(`Unknown color: ${color}`);
+  return parts;
+}
+
+const toHex = (rgb) => `#${rgb.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+/** A color at opacity `a`: 'rgba(r, g, b, a)'. Floating point noise of a factor is cut off. */
+export function alpha(color, a) {
+  return `rgba(${channels(color).slice(0, 3).join(', ')}, ${Number(a.toFixed(4))})`;
+}
+
+/** Hex of a translucent color on a background. */
+export function opaque(color, background) {
+  const [front, back] = [channels(color), channels(background)];
+  return toHex(front.slice(0, 3).map((value, index) => value * front[3] + back[index] * (1 - front[3])));
+}
+
+/** WCAG contrast of two opaque colors, 1 to 21. */
+export function contrast(a, b) {
+  const [dark, light] = [a, b].map((color) => {
+    const [r, g, blue] = channels(color).slice(0, 3)
+      .map((value) => value / 255).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * blue;
+  }).sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+// ------------------------------------------------------------ expansion ----
+
+/** What `overrides` holds when a style does not set it. `style` already has its optional core keys. */
+function overrideDefaults({ id, mode, colors, code }) {
+  const light = mode === 'light';
+  const { background, text, muted, accent, accentEnd, accent2, ok, warn } = colors;
+  const surface = opaque(colors.surface, background);
+  const palette = { bg: background, panel: surface, chrome: surface, accent, text, muted };
+  const blob = (color, a) => alpha(color, light ? a / 2 : a);
+  return {
+    tint: text, gloss: 0, shade: light ? 0.35 : 1, halo: accent, mark: accent,
+    title: { slide: [text, text, text], hero: [text, text, text], shadow: 0 },
+    backdrop: {
+      glow: background, blobs: [blob(accent, 0.18), blob(accent2, 0.12), blob(accent, 0.10)], photo: false, scrim: alpha(background, 0.40),
+    },
+    overlay: { caption: surface, card: surface },
+    hero: {
+      name: text, soft: text, muted, eyebrow: accent, eyebrowDot: accent, star: accent, chipAccent: accent, chipBase: accent, language: accent2,
+    },
+    terminal: {
+      background: code.background, tint: code.text, label: code.comment, text: code.text, prompt: code.keyword, ok: code.string,
+      comment: code.comment, title: [code.text, code.text, code.text],
+    },
+    browser: { repo: palette, stat: palette, terminal: palette, popover: surface },
+    confetti: [accent, accentEnd, accent2, ok, warn, text, accent],
+    // `classic` names no presenter color: Chibi keeps the accent of the video settings there.
+    ...(id !== DEFAULT_STYLE_ID && { presenter: accent }),
+  };
+}
+
+/** Fill every optional key of a style file. The result is plain JSON of the same shape as the file. */
+export function expandVisualStyle(file) {
+  const { colors, code, overrides = {} } = file;
+  const style = {
+    ...file,
+    colors: { ...colors, accentEnd: colors.accentEnd ?? colors.accent, accent2: colors.accent2 ?? colors.accent, line: colors.line ?? alpha(colors.text, 0.14) },
+    code: { ...code, bar: code.bar ?? code.background },
+  };
+  const defaults = overrideDefaults(style);
+  const isGroup = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  return structuredClone({
+    ...style,
+    overrides: Object.fromEntries(Object.entries({ ...defaults, ...overrides })
+      .map(([key, value]) => [key, isGroup(value) ? { ...defaults[key], ...value } : value])),
+  });
+}
+
+// ------------------------------------------------------------- contrast ----
+
+/** Pairs a style must keep readable: { path, color, on: [backgrounds], minimum } of expanded tokens. */
+function contrastPairs({ colors, chart, code }) {
+  const { background } = colors;
+  const grounds = [background, opaque(colors.surface, background)];
+  const codeGround = [opaque(code.background, background)];
+  const pair = (path, color, on, minimum) => ({ path, color, on, minimum });
+  return [
+    ...['text', 'muted'].map((key) => pair(`colors.${key}`, colors[key], grounds, 4.5)),
+    pair('code.text', code.text, codeGround, 4.5),
+    ...['accent', 'ok', 'fail', 'warn'].map((key) => pair(`colors.${key}`, colors[key], grounds, 3)),
+    pair('colors.onAccent', colors.onAccent, [colors.accent, colors.accentEnd], 3),
+    ...['comment', 'string', 'keyword', 'number', 'punctuation'].map((key) => pair(`code.${key}`, code[key], codeGround, 3)),
+    ...chart.map((color, index) => pair(`chart.${index}`, color, [background], 3)),
+  ];
+}
+
+/** One `contrast` problem per color that is too close to a background, with its lowest ratio. */
+export function contrastProblems(file) {
+  return contrastPairs(expandVisualStyle(file)).flatMap(({ path, color, on, minimum }) => {
+    const lowest = Math.min(...on.map((background) => contrast(color, background)));
+    // Rounded down, so a value just under the limit is not reported as equal to it.
+    return lowest >= minimum ? [] : [{ path, reason: 'contrast', actual: Math.floor(lowest * 100) / 100, expected: minimum }];
+  });
+}
+
+// -------------------------------------------------------------- helpers ----
+
+/** Functions that apply shape, emphasis and the factors of a style to one value of a component. */
+export function styleHelpers({ colors, shape, emphasis, overrides }) {
+  const glowing = (a) => (emphasis === 'flat' ? 0 : a);
+  return {
+    /** Corner radius. A pill (999) is square at factor 0 and round otherwise. */
+    r: (px) => (px === 999 ? (shape.radius === 0 ? 0 : px) : px * shape.radius),
+    /** Border width, at least 1. Factor 1 keeps the input. */
+    border: (px) => (shape.stroke === 1 ? px : Math.max(1, px * shape.stroke)),
+    /** Faint fills and lines. */
+    tint: (a) => alpha(overrides.tint, a),
+    /** White highlights. */
+    gloss: (a) => alpha(WHITE, a * overrides.gloss),
+    /** Black shadows. */
+    shade: (a) => alpha(BLACK, a * overrides.shade),
+    /** Accent light. */
+    glow: (a) => alpha(colors.accent, glowing(a)),
+    /** Light of bars and cards. */
+    halo: (a) => alpha(overrides.halo, glowing(a)),
+    /** Shadow of a card or badge: `soft` is the shadow the component draws today. */
+    shadow: (soft) => ({ soft, hard: `10px 10px 0 ${colors.line}`, none: 'none' })[shape.shadow],
+  };
+}

@@ -1,0 +1,241 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "description", "bestFor", "mode", "colors", "chart", "code", "fonts", "shape", "emphasis", "motion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^(?!auto$)[a-z][a-z0-9-]{1,39}$"
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^\\u0000-\\u001f\\u007f]*\\S[^\\u0000-\\u001f\\u007f]*$" },
+    "description": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\u0000-\\u001f\\u007f]*\\S[^\\u0000-\\u001f\\u007f]*$" },
+    "bestFor": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "enum": ["repo-intro", "repo-howto", "repo-compare", "compare", "news-brief", "news-data", "news-explainer", "cve-alert", "cve-digest", "weekly-digest"] }
+    },
+    "mode": { "enum": ["dark", "light"] },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["background", "surface", "text", "muted", "accent", "onAccent", "ok", "fail", "warn"],
+      "properties": {
+        "background": { "$ref": "#/definitions/hex" },
+        "surface": { "$ref": "#/definitions/color" },
+        "text": { "$ref": "#/definitions/hex" },
+        "muted": { "$ref": "#/definitions/hex" },
+        "accent": { "$ref": "#/definitions/hex" },
+        "accentEnd": { "$ref": "#/definitions/hex" },
+        "accent2": { "$ref": "#/definitions/hex" },
+        "onAccent": { "$ref": "#/definitions/hex" },
+        "line": { "$ref": "#/definitions/color" },
+        "ok": { "$ref": "#/definitions/hex" },
+        "fail": { "$ref": "#/definitions/hex" },
+        "warn": { "$ref": "#/definitions/hex" }
+      }
+    },
+    "chart": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": { "$ref": "#/definitions/hex" }
+    },
+    "code": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["background", "text", "comment", "string", "keyword", "number", "punctuation"],
+      "properties": {
+        "background": { "$ref": "#/definitions/color" },
+        "bar": { "$ref": "#/definitions/color" },
+        "text": { "$ref": "#/definitions/hex" },
+        "comment": { "$ref": "#/definitions/hex" },
+        "string": { "$ref": "#/definitions/hex" },
+        "keyword": { "$ref": "#/definitions/hex" },
+        "number": { "$ref": "#/definitions/hex" },
+        "punctuation": { "$ref": "#/definitions/hex" }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "body", "mono"],
+      "properties": {
+        "heading": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "mono": { "type": "string", "minLength": 1, "maxLength": 60 }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radius", "stroke", "shadow"],
+      "properties": {
+        "radius": { "type": "number", "minimum": 0, "maximum": 1.5 },
+        "stroke": { "type": "number", "minimum": 0.5, "maximum": 2 },
+        "shadow": { "enum": ["soft", "hard", "none"] }
+      }
+    },
+    "emphasis": { "enum": ["glow", "flat"] },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entrance", "pace"],
+      "properties": {
+        "entrance": { "enum": ["spring", "fade"] },
+        "pace": { "type": "number", "minimum": 0.5, "maximum": 1.5 }
+      }
+    },
+    "overrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tint": { "$ref": "#/definitions/hex" },
+        "gloss": { "type": "number", "minimum": 0, "maximum": 1 },
+        "shade": { "type": "number", "minimum": 0, "maximum": 1 },
+        "halo": { "$ref": "#/definitions/hex" },
+        "mark": { "$ref": "#/definitions/hex" },
+        "title": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slide": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/definitions/hex" }
+            },
+            "hero": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/definitions/hex" }
+            },
+            "shadow": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "backdrop": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "glow": { "$ref": "#/definitions/hex" },
+            "blobs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/definitions/color" }
+            },
+            "photo": { "type": "boolean" },
+            "scrim": { "$ref": "#/definitions/color" }
+          }
+        },
+        "overlay": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "caption": { "$ref": "#/definitions/color" },
+            "card": { "$ref": "#/definitions/color" }
+          }
+        },
+        "hero": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "$ref": "#/definitions/hex" },
+            "soft": { "$ref": "#/definitions/hex" },
+            "muted": { "$ref": "#/definitions/hex" },
+            "eyebrow": { "$ref": "#/definitions/hex" },
+            "eyebrowDot": { "$ref": "#/definitions/hex" },
+            "star": { "$ref": "#/definitions/hex" },
+            "chipAccent": { "$ref": "#/definitions/hex" },
+            "chipBase": { "$ref": "#/definitions/hex" },
+            "language": { "$ref": "#/definitions/hex" }
+          }
+        },
+        "terminal": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "background": { "$ref": "#/definitions/color" },
+            "tint": { "$ref": "#/definitions/hex" },
+            "label": { "$ref": "#/definitions/hex" },
+            "text": { "$ref": "#/definitions/hex" },
+            "prompt": { "$ref": "#/definitions/hex" },
+            "ok": { "$ref": "#/definitions/hex" },
+            "comment": { "$ref": "#/definitions/hex" },
+            "title": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "$ref": "#/definitions/hex" }
+            }
+          }
+        },
+        "browser": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bg", "panel", "chrome", "accent", "text", "muted"],
+              "properties": {
+                "bg": { "$ref": "#/definitions/hex" },
+                "panel": { "$ref": "#/definitions/hex" },
+                "chrome": { "$ref": "#/definitions/hex" },
+                "accent": { "$ref": "#/definitions/hex" },
+                "text": { "$ref": "#/definitions/hex" },
+                "muted": { "$ref": "#/definitions/hex" }
+              }
+            },
+            "stat": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bg", "panel", "chrome", "accent", "text", "muted"],
+              "properties": {
+                "bg": { "$ref": "#/definitions/hex" },
+                "panel": { "$ref": "#/definitions/hex" },
+                "chrome": { "$ref": "#/definitions/hex" },
+                "accent": { "$ref": "#/definitions/hex" },
+                "text": { "$ref": "#/definitions/hex" },
+                "muted": { "$ref": "#/definitions/hex" }
+              }
+            },
+            "terminal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bg", "panel", "chrome", "accent", "text", "muted"],
+              "properties": {
+                "bg": { "$ref": "#/definitions/hex" },
+                "panel": { "$ref": "#/definitions/hex" },
+                "chrome": { "$ref": "#/definitions/hex" },
+                "accent": { "$ref": "#/definitions/hex" },
+                "text": { "$ref": "#/definitions/hex" },
+                "muted": { "$ref": "#/definitions/hex" }
+              }
+            },
+            "popover": { "$ref": "#/definitions/color" }
+          }
+        },
+        "confetti": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": { "$ref": "#/definitions/hex" }
+        },
+        "presenter": { "$ref": "#/definitions/hex" }
+      }
+    }
+  },
+  "definitions": {
+    "hex": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(#[0-9A-Fa-f]{6}|rgba\\((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d), ?(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d), ?(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d), ?(0|1|0?\\.\\d{1,4}|1\\.0{1,4})\\))$"
+    }
+  }
+}

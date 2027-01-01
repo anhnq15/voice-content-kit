@@ -34,6 +34,7 @@ for (const [key, file] of [
   ['ai-account-policy/v1', './ai-account-policy.v1.schema.json'],
   ['config/v1', './config.v1.schema.json'],
   ['video-settings/v1', './video-settings.v1.schema.json'],
+  ['visual-style/v1', './visual-style.v1.schema.json'],
   ['template/v1', './template.v1.schema.json'],
   ['request/v1', './request.v1.schema.json'],
   ['event/v1', './event.v1.schema.json'],

@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "classic",
+  "title": "Cổ điển",
+  "description": "Nền tối, nhấn cam. Phong cách mặc định của kênh.",
+  "bestFor": [],
+  "mode": "dark",
+  "colors": {
+    "background": "#080B16",
+    "surface": "rgba(36, 42, 70, 0.62)",
+    "text": "#FFFFFF",
+    "muted": "#A0AEC0",
+    "accent": "#FF7A2F",
+    "accentEnd": "#FFB061",
+    "accent2": "#2DD4BF",
+    "onAccent": "#FFFFFF",
+    "line": "rgba(255, 255, 255, 0.12)",
+    "ok": "#10B981",
+    "fail": "#EF4444",
+    "warn": "#F59E0B"
+  },
+  "chart": ["#6366F1", "#A855F7", "#06B6D4", "#10B981", "#F59E0B", "#EF4444", "#0EA5E9", "#EC4899"],
+  "code": {
+    "background": "rgba(10, 14, 28, 0.85)",
+    "bar": "rgba(15, 23, 42, 0.85)",
+    "text": "#E2E8F0",
+    "comment": "#6B7280",
+    "string": "#FBBF24",
+    "keyword": "#C4B5FD",
+    "number": "#F87171",
+    "punctuation": "#94A3B8"
+  },
+  "fonts": { "heading": "Be Vietnam Pro", "body": "Be Vietnam Pro", "mono": "system" },
+  "shape": { "radius": 1, "stroke": 1, "shadow": "soft" },
+  "emphasis": "glow",
+  "motion": { "entrance": "spring", "pace": 1 },
+  "overrides": {
+    "tint": "#FFFFFF",
+    "gloss": 1,
+    "shade": 1,
+    "halo": "#6366F1",
+    "mark": "#FBBF24",
+    "title": {
+      "slide": ["#FFFFFF", "#AAB4C4", "#6F7888"],
+      "hero": ["#FFFFFF", "#AEB7C6", "#79828F"],
+      "shadow": 0.7
+    },
+    "backdrop": {
+      "glow": "#1A1F35",
+      "blobs": ["rgba(99, 102, 241, 0.28)", "rgba(168, 85, 247, 0.22)", "rgba(56, 189, 248, 0.18)"],
+      "photo": true,
+      "scrim": "rgba(8, 11, 22, 0.40)"
+    },
+    "overlay": { "caption": "rgba(36, 42, 70, 0.62)", "card": "rgba(8, 11, 22, 0.78)" },
+    "hero": {
+      "name": "#F4F7FB",
+      "soft": "#CDD6E3",
+      "muted": "#9AA3B2",
+      "eyebrow": "#F0A35A",
+      "eyebrowDot": "#FF8A3C",
+      "star": "#FFD479",
+      "chipAccent": "#F3A35A",
+      "chipBase": "#FF8C28",
+      "language": "#3B82F6"
+    },
+    "terminal": {
+      "background": "#0B0F17",
+      "tint": "#FFFFFF",
+      "label": "#8B93A3",
+      "text": "#CDD6E3",
+      "prompt": "#5EEAD4",
+      "ok": "#6EE7B7",
+      "comment": "#7E8696",
+      "title": ["#FFFFFF", "#AEB7C6", "#79828F"]
+    },
+    "browser": {
+      "repo": {
+        "bg": "#080B16", "panel": "#11182B", "chrome": "#19233A", "accent": "#8B5CF6", "text": "#F8FAFC", "muted": "#94A3B8"
+      },
+      "stat": {
+        "bg": "#140A0A", "panel": "#211111", "chrome": "#311918", "accent": "#F97316", "text": "#FFF7ED", "muted": "#D6A68E"
+      },
+      "terminal": {
+        "bg": "#030A08", "panel": "#07130F", "chrome": "#0C2018", "accent": "#34D399", "text": "#ECFDF5", "muted": "#86A99C"
+      },
+      "popover": "rgba(15, 23, 42, 0.92)"
+    },
+    "confetti": ["#F59E0B", "#EF4444", "#10B981", "#0EA5E9", "#A855F7", "#FBBF24", "#FFFFFF"]
+  }
+}

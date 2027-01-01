@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "test-light",
+  "title": "Thử sáng",
+  "description": "Nền sáng, nhấn xanh. Chỉ dùng trong kiểm thử.",
+  "bestFor": [],
+  "mode": "light",
+  "colors": {
+    "background": "#F4F1EA",
+    "surface": "#FFFFFF",
+    "text": "#1B1F24",
+    "muted": "#4A525C",
+    "accent": "#1D4E89",
+    "onAccent": "#FFFFFF",
+    "ok": "#11643F",
+    "fail": "#A32020",
+    "warn": "#7A4A00"
+  },
+  "chart": ["#1D4E89", "#7B2D8B", "#0B6470", "#11643F", "#7A4A00", "#A32020", "#3C3C9E", "#8A2C5A"],
+  "code": {
+    "background": "#FFFFFF",
+    "text": "#1B1F24",
+    "comment": "#5A626C",
+    "string": "#7A4A00",
+    "keyword": "#5B2A86",
+    "number": "#A32020",
+    "punctuation": "#4A525C"
+  },
+  "fonts": {
+    "heading": "JetBrains Mono",
+    "body": "Be Vietnam Pro",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "glow",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

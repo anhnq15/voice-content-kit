@@ -71,6 +71,10 @@ preview-source reads up to 10 items from a URL or RSS. Collector sources are res
 
 `contentkit trends collect` runs the signal adapters and writes an evidence bundle following `trend-evidence.v1`. A failing adapter only produces a warning. The command returns `trend_no_signals` and writes no bundle when no adapter has signals. The same `--request-id` and the same parameters return the old bundle. The YouTube API key is read only from `CONTENTKIT_YOUTUBE_API_KEY` and does not appear in the bundle, logs, or a signal's `url`. [Flow and limits](../02-architecture/03-data-flow.md#collect-trend-signals)
 
+## V40 · Check the YouTube key
+
+`contentkit trends check-signal --source youtube-search` tests the key with one request and returns `status`, `usable`, `restriction`, `httpStatus`, `reason`, and `checkedAtUtc`. An unusable key is still `ok: true`; no conclusion is `signal_check_failed`. Clients look for `supportsSignalCheck: true` in `ai-profiles`. `trends collect` reports the same conclusions as `youtube_*` warnings. [Statuses and warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+
 ## V21 · Analyze trends
 
 `contentkit trends analyze --evidence-id <id>` sends the evidence bundle to the research agent through the AI Gateway and writes a report following `trend-report.v1`. The command also accepts `--overrides <file>` following `trend-overrides.v1`, `--previous-report <id|latest>`, and `--ai-account-policy <json>` in the same format as `generate` and `run`. `data` contains `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount`, and `warnings`. `digest` is the SHA-256 of the written report file.

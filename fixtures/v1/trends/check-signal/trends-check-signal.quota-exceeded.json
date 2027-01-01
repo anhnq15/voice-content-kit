@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "requestId": "check-quota",
+  "ok": true,
+  "data": {
+    "source": "youtube-search",
+    "status": "quota_exceeded",
+    "usable": false,
+    "restriction": null,
+    "httpStatus": 403,
+    "reason": "quotaExceeded",
+    "checkedAtUtc": "2027-01-01T03:00:00.000Z"
+  }
+}

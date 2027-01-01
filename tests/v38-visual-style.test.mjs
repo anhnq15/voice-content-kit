@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { openBrowser } from '@remotion/renderer';
-import { fontStack } from '../runtime/visual-style.mjs';
+import { contrast, fontStack } from '../runtime/visual-style.mjs';
 import { GOLDEN_SIZE, loadClips, renderClipRun, slideClipPlan } from '../scripts/compare-renders.mjs';
 import { PREVIEW_BYTES, PREVIEW_SIZE } from '../scripts/style-preview.mjs';
 import { pageRow } from '../scripts/tour-style-report.mjs';
@@ -58,7 +58,8 @@ async function stylesWith(entries, { builtIn = false } = {}) {
 
 test('V38-A: swiss has no problem', async () => {
   assert.deepEqual(styleProblems(await styleFile('swiss'), { directory: 'swiss' }), []);
-  const { colors, overrides } = swiss.tokens;
+  const { colors, code, overrides } = swiss.tokens;
+  assert.ok(contrast(colors.ok, code.background) >= 4.5, 'the success line of a terminal is small text');
   assert.deepEqual([colors.background, colors.text, colors.accent, overrides.backdrop.photo], ['#F2F2F2', '#0A1E3D', '#9A7209', false]);
 });
 
@@ -274,6 +275,20 @@ test('V38-G: a changed style or picture is noticed', async () => {
   const [classic, changed] = await listVisualStyles({ stylesDir: dir });
   assert.deepEqual([typeof classic.previews.slide, classic.previews.paper, classic.previews.tour], ['string', null, null]);
   assert.deepEqual(changed.previews, { slide: null, paper: null, tour: null });
+});
+
+test('V38-G: the preview script takes the three pictures of a style from any folder', { timeout: 600_000 }, async () => {
+  const out = await mkdtemp(join(shared, 'taken-'));
+  const stylesDir = join(kit, 'fixtures/v1/visual-styles');
+  await exec(process.execPath, [join(kit, 'scripts/style-preview.mjs'), '--style', 'test-light', '--browser', await findBrowser(process.env), '--styles-dir', stylesDir, '--out', out]);
+  const { styleHash, files } = await json(join(out, 'test-light/previews.json'));
+  assert.equal(styleHash, sha256(await readFile(join(stylesDir, 'test-light/visual-style.json'))));
+  assert.deepEqual(Object.keys(files), PREVIEW_SURFACES.map(previewFile));
+  for (const [name, hash] of Object.entries(files)) {
+    const file = join(out, 'test-light', name);
+    assert.equal(sha256(await readFile(file)), hash);
+    assert.deepEqual(await imageSize(file), PREVIEW_SIZE);
+  }
 });
 
 test('V38-H: styles list has a hash and three pictures for each style', { timeout: 120_000 }, async (t) => {

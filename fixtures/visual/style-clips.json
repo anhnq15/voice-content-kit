@@ -281,7 +281,7 @@
       "kind": "frame",
       "template": "repo-frame",
       "frames": 2,
-      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": 352271, "forks": 29872, "durationSeconds": 1.5}
+      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": "352271", "forks": "29872", "durationSeconds": 1.5}
     }
   }
 }

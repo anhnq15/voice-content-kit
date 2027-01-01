@@ -5,7 +5,7 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { HtmlTourConfig } from "../schema.tour";
 import type { SlideWindow } from "../slide/timing";
 import { fontFamily } from "../slide/fonts";
-import { COLORS } from "../slide/theme";
+import { useTheme } from "../slide/theme";
 
 // Persistent "#N · owner/repo" tag rendered at the top of the frame
 // for every segment whose scene is `repo<N>` (and where the tour
@@ -60,6 +60,7 @@ export const RepoLabelOverlay: React.FC<{
   repoLabels: HtmlTourConfig["repoLabels"];
 }> = ({ segments, windows, repoLabels }) => {
   const frame = useCurrentFrame();
+  const { COLORS } = useTheme();
   const hit = pickLabel(segments, windows, repoLabels, frame);
   if (!hit) return null;
 

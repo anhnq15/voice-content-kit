@@ -411,12 +411,13 @@ function templateBranding(template, plan, renderer) {
 /**
  * What one render shows. Files of the run have `source: 'file'` and an asset ID that starts with
  * `brand:`, which no template asset ID can contain. `brand` is a pinned record or a read snapshot.
+ * `visualStyle` are the tokens of a visual style; a style without `backdrop.photo` hides the background.
  *   label       text; '' or undefined draws none
  *   logo        { source, assetId } or null
  *   background  { source, assetId } or null; dark Slide templates only
  *   outro       { source: 'file' | 'template' | 'none', assetId, entry }
  */
-export function resolveBranding({ template, plan, renderer = template.manifest.renderer, brand, style }) {
+export function resolveBranding({ template, plan, renderer = template.manifest.renderer, brand, style, visualStyle }) {
   const own = templateBranding(template, plan, renderer);
   const support = brandSupport(template.manifest, own.config ?? undefined);
   const pick = (key, allowed) => {
@@ -429,14 +430,17 @@ export function resolveBranding({ template, plan, renderer = template.manifest.r
   const setting = style?.brandLabel === '' && profileLabel !== undefined ? undefined : style?.brandLabel;
   const dark = renderer.composition === 'editorial-slides' && template.manifest.slideStyle !== 'mixed-a';
   const planOff = Boolean(brand) && plan?.outro?.enabled === false;
+  const background = pick('background', support.logo && dark);
+  const hidden = visualStyle?.overrides.backdrop.photo === false;
   return {
     branded: Boolean(brand),
     support,
     branding: own.branding,
     label: support.label ? setting ?? profileLabel ?? own.label : own.label,
     logo: pick('logo', support.logo),
-    background: pick('background', support.logo && dark),
+    background: hidden ? null : background,
     outro: (!planOff && pick('outro', support.outro)) || { source: 'none', assetId: null },
-    warnings: brand ? brandWarnings(brand, template.manifest, own.config ?? undefined) : [],
+    warnings: [...(brand ? brandWarnings(brand, template.manifest, own.config ?? undefined) : []),
+      ...(hidden && background?.source === 'file' ? ['background_hidden_by_style'] : [])],
   };
 }

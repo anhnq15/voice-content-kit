@@ -7,25 +7,25 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { TitleData } from "../../schema";
-import { fontFamily } from "../fonts";
-import { CONTENT_BOTTOM_SAFE, fadeUp } from "../theme";
+import { CONTENT_BOTTOM_SAFE, useTheme } from "../theme";
 import type { SlideTemplate } from "./types";
-import { CardFrame, Chip, Eyebrow, MONO, PlainFrame, silverTitle } from "./kit";
+import { CardFrame, Chip, Eyebrow, PlainFrame, useHeroTheme } from "./kit";
 
 const GitHubMark: React.FC<{ progress: number }> = ({ progress }) => {
+  const { gloss, shade } = useTheme();
   const rotate = interpolate(progress, [0, 1], [-12, 0]);
   return (
     <div
       style={{
         width: 150,
         height: 150,
-        borderRadius: 999,
+        borderRadius: "50%",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         background:
           "radial-gradient(circle at 36% 28%, #FFFFFF 0%, #D8DEE9 38%, #8B95A7 100%)",
-        boxShadow: `0 0 ${30 + progress * 45}px rgba(255,255,255,${0.12 + progress * 0.22}), 0 24px 70px rgba(0,0,0,0.48)`,
+        boxShadow: `0 0 ${30 + progress * 45}px ${gloss(0.12 + progress * 0.22)}, 0 24px 70px ${shade(0.48)}`,
         transform: `scale(${progress}) rotate(${rotate}deg)`,
       }}
     >
@@ -45,14 +45,15 @@ const GitHubMark: React.FC<{ progress: number }> = ({ progress }) => {
 const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { tokens: { overrides: { hero } }, MONO, silverTitle, bodyFont, pace, gloss, fadeUp } = useHeroTheme();
   const logoProgress = spring({
     frame,
     fps,
     config: { damping: 11, stiffness: 150, mass: 0.75 },
-    durationInFrames: Math.round(fps * 0.75),
+    durationInFrames: Math.round(fps * 0.75 * pace),
   });
   return (
-    <AbsoluteFill style={{ fontFamily, padding: 90, paddingBottom: CONTENT_BOTTOM_SAFE, justifyContent: "center" }}>
+    <AbsoluteFill style={{ fontFamily: bodyFont, padding: 90, paddingBottom: CONTENT_BOTTOM_SAFE, justifyContent: "center" }}>
       <div>
         <CardFrame>
           {data.repoPath ? (
@@ -73,24 +74,24 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
                   fontFamily: MONO,
                   fontSize: 38,
                   fontWeight: 800,
-                  color: "#F4F7FB",
+                  color: hero.name,
                   letterSpacing: -1,
                   textAlign: "center",
-                  textShadow: "0 0 26px rgba(255,255,255,0.22)",
+                  textShadow: `0 0 26px ${gloss(0.22)}`,
                 }}
               >
                 {data.repoPath}
               </div>
             </div>
           ) : null}
-          <div data-slide-el="heading" style={{ ...silverTitle, fontSize: 84, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.46 : 0) }}>{data.heading}</div>
+          <div data-slide-el="heading" style={{ ...silverTitle(), fontSize: 84, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.46 : 0) }}>{data.heading}</div>
           {data.subheading ? (
-            <div style={{ fontSize: 38, color: "#9AA3B2", lineHeight: 1.35, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.58 : 0.15) }}>{data.subheading}</div>
+            <div style={{ fontSize: 38, color: hero.muted, lineHeight: 1.35, marginBottom: 26, ...fadeUp(frame, fps, data.repoPath ? 0.58 : 0.15) }}>{data.subheading}</div>
           ) : null}
-          <div data-slide-el="stats" style={{ fontFamily: MONO, display: "flex", gap: 36, fontSize: 34, fontWeight: 700, color: "#CDD6E3", marginBottom: 28, ...fadeUp(frame, fps, data.repoPath ? 0.68 : 0.3) }}>
-            {data.language ? <span><span style={{ color: "#3B82F6" }}>●</span> {data.language}</span> : null}
-            {data.stars ? <span style={{ color: "#FFD479" }}>★ {data.stars}</span> : null}
-            {data.forks ? <span style={{ color: "#9AA3B2" }}>⑂ {data.forks}</span> : null}
+          <div data-slide-el="stats" style={{ fontFamily: MONO, display: "flex", gap: 36, fontSize: 34, fontWeight: 700, color: hero.soft, marginBottom: 28, ...fadeUp(frame, fps, data.repoPath ? 0.68 : 0.3) }}>
+            {data.language ? <span><span style={{ color: hero.language }}>●</span> {data.language}</span> : null}
+            {data.stars ? <span style={{ color: hero.star }}>★ {data.stars}</span> : null}
+            {data.forks ? <span style={{ color: hero.muted }}>⑂ {data.forks}</span> : null}
           </div>
           {data.badges?.length ? (
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap", ...fadeUp(frame, fps, data.repoPath ? 0.78 : 0.42) }}>
@@ -105,10 +106,6 @@ const Hero: React.FC<{ data: TitleData }> = ({ data }) => {
 
 export const repoCard: SlideTemplate = {
   key: "repo-card",
-  titleStyle: { fontFamily, ...silverTitle, fontSize: 84 },
-  bodyStyle: { fontFamily, color: "#9AA3B2", fontWeight: 500, fontSize: 40, lineHeight: 1.35 },
-  accent: "#FF7A2F",
-  accentRgb: "255, 122, 47",
   Frame: ({ children }) => <PlainFrame>{children}</PlainFrame>,
   Eyebrow,
   Chip,

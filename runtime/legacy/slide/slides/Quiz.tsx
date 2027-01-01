@@ -1,16 +1,8 @@
 import type { Caption } from "@remotion/captions";
 import React, { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import type { QuizData, SlideTheme } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  popIn,
-  slideAccent,
-} from "../theme";
+import type { QuizData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, useTheme } from "../theme";
 
 // Quiz slides now opt-in to showing which option is being narrated:
 // while the audio reads a token whose normalised text matches an
@@ -28,13 +20,12 @@ const normalise = (s: string): string =>
 
 export const Quiz: React.FC<{
   data: QuizData;
-  theme?: SlideTheme;
   captions?: Caption[];
   startFrame?: number;
-}> = ({ data, theme, captions, startFrame = 0 }) => {
+}> = ({ data, captions, startFrame = 0 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, gloss, glow, fadeUp, popIn } = useTheme();
 
   // Pre-compute a canonical match string per option.
   const optionMatch = useMemo(() => {
@@ -77,7 +68,7 @@ export const Quiz: React.FC<{
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 80,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -86,6 +77,7 @@ export const Quiz: React.FC<{
       <div
         style={{
           ...fadeUp(frame, fps, 0),
+          fontFamily: headingFont,
           color: COLORS.text,
           fontWeight: 900,
           fontSize: 80,
@@ -108,7 +100,7 @@ export const Quiz: React.FC<{
                 display: "flex",
                 alignItems: "center",
                 gap: 32,
-                borderRadius: 32,
+                borderRadius: r(32),
                 padding: "24px 32px",
                 // Active option lifts and gains an accent halo so the
                 // viewer's eye snaps to whichever option the voice is
@@ -117,27 +109,27 @@ export const Quiz: React.FC<{
                   ? "translateY(-6px) scale(1.02)"
                   : undefined,
                 boxShadow: isActive
-                  ? `0 12px 36px 0 rgba(${accent.accentRgb}, 0.45), inset 0 1px 0 0 rgba(255,255,255,0.10)`
+                  ? `0 12px 36px 0 ${glow(0.45)}, inset 0 1px 0 0 ${gloss(0.1)}`
                   : undefined,
                 outline: isActive
-                  ? `3px solid ${accent.accent}`
+                  ? `${border(3)}px solid ${COLORS.accent}`
                   : undefined,
               }}
             >
               <span
                 style={{
-                  color: COLORS.text,
-                  background: accent.accentGradient,
+                  color: COLORS.onAccent,
+                  background: COLORS.accentGradient,
                   fontWeight: 900,
                   fontSize: 48,
                   width: 84,
                   height: 84,
-                  borderRadius: 20,
+                  borderRadius: r(20),
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   flexShrink: 0,
-                  boxShadow: `0 4px 15px rgba(${accent.accentRgb}, 0.4)`,
+                  boxShadow: `0 4px 15px ${glow(0.4)}`,
                 }}
               >
                 {opt.key}

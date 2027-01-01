@@ -4,6 +4,7 @@ import { resolveExecutable } from '../adapters/process.mjs';
 import { atomicWrite, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
+import { styleFontHashes } from '../services/style-fonts.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
@@ -159,7 +160,7 @@ export async function resumeVideo(
       onVideoStage?.(state);
     };
 
-    const { template, source } = await artifacts.snapshots(run);
+    const { template, source, visualStyle } = await artifacts.snapshots(run);
     assertTrendingSource(source, template, true);
     try {
       // `draftPlan` prepares voice and captions for narration that is final before the plan is committed.
@@ -223,6 +224,7 @@ export async function resumeVideo(
         || await hashFile(musicPath, activeSignal) !== music.hash)) {
         throw new Error('Run background music snapshot hash mismatch');
       }
+      if (run.generation.styleHash && !visualStyle) throw new Error(`Visual style snapshot is missing: ${run.generation.styleId}`);
       await stage('render');
       const version = await renderVersion(composition, { backgroundMusic: Boolean(music) });
       const frameAiPageHashes = run.generation.frameAi?.pages
@@ -248,13 +250,14 @@ export async function resumeVideo(
         ...(music ? [music.hash, music.volume] : []),
         ...(brand ? [{ brand: brand.hash }] : []),
         ...(settings.overlayLayout ? [{ overlayLayout: settings.overlayLayout }] : []),
+        ...(visualStyle ? [{ visualStyle: [visualStyle.hash, await styleFontHashes(visualStyle.tokens)] }] : []),
         ...frameRenderKey,
       ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
           await buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings: { ...settings, captions: captionProfile },
-            brand, work, env, signal: activeSignal, version });
+            brand, visualStyle, work, env, signal: activeSignal, version });
         }, activeSignal), activeSignal);
 
       await stage('export');

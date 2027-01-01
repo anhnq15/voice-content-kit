@@ -6,16 +6,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { LogosData, SlideTheme } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  popIn,
-  slideAccent,
-} from "../theme";
+import type { LogosData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, shadows, useTheme } from "../theme";
 
 // ────────────────────────────────────────────────────────────────────
 // Logos slide — grid of brand chips. Used for "X tích hợp với Notion,
@@ -33,19 +25,16 @@ import {
 
 const popDelay = (i: number) => 0.25 + i * 0.08;
 
-export const Logos: React.FC<{ data: LogosData; theme?: SlideTheme }> = ({
-  data,
-  theme,
-}) => {
+export const Logos: React.FC<{ data: LogosData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, glow, accentAt, shadow, fadeUp, popIn } = useTheme();
   const cols = data.items.length <= 4 ? 2 : data.items.length <= 9 ? 3 : 4;
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 70,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -55,6 +44,7 @@ export const Logos: React.FC<{ data: LogosData; theme?: SlideTheme }> = ({
         <div
           style={{
             ...fadeUp(frame, fps, 0),
+            fontFamily: headingFont,
             color: COLORS.text,
             fontWeight: 900,
             fontSize: 76,
@@ -97,15 +87,15 @@ export const Logos: React.FC<{ data: LogosData; theme?: SlideTheme }> = ({
               ...popIn(frame, fps, popDelay(i)),
               ...GLASS_STYLE,
               aspectRatio: "1 / 1",
-              borderRadius: 28,
+              borderRadius: r(28),
               padding: 24,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
               gap: 16,
-              border: `1px solid rgba(${accent.accentRgb}, 0.25)`,
-              boxShadow: `0 8px 24px rgba(0,0,0,0.3), 0 0 28px rgba(${accent.accentRgb}, 0.18)`,
+              border: `${border(1)}px solid ${accentAt(0.25)}`,
+              boxShadow: shadows(shadow(`0 8px 24px ${shade(0.3)}`), `0 0 28px ${glow(0.18)}`),
               transformOrigin: "center center",
             }}
           >
@@ -117,7 +107,7 @@ export const Logos: React.FC<{ data: LogosData; theme?: SlideTheme }> = ({
                   height: "60%",
                   objectFit: "contain",
                   filter:
-                    "drop-shadow(0 4px 16px rgba(0,0,0,0.45))",
+                    `drop-shadow(0 4px 16px ${shade(0.45)})`,
                 }}
               />
             ) : (
@@ -128,14 +118,14 @@ export const Logos: React.FC<{ data: LogosData; theme?: SlideTheme }> = ({
                   width: "60%",
                   aspectRatio: "1 / 1",
                   borderRadius: "50%",
-                  background: accent.accentGradient,
-                  color: COLORS.text,
+                  background: COLORS.accentGradient,
+                  color: COLORS.onAccent,
                   fontWeight: 900,
                   fontSize: 64,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: `0 6px 20px rgba(${accent.accentRgb}, 0.5)`,
+                  boxShadow: `0 6px 20px ${glow(0.5)}`,
                 }}
               >
                 {item.label.charAt(0).toUpperCase()}

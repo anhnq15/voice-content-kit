@@ -314,3 +314,31 @@ A run with a brand returns `data.brand` from `run`, `generate`, `render`, `resum
 `logo` is `null` when none is drawn, and its `source` is `auto`, `custom` or `default`. `outro.source` is `file`, `template` or `none`; `none` has no other fields. `logo` and `outro` are absent until a video exists.
 
 The outro counts toward the total length. With `durationPolicy: content` the estimate before the voice step already counts it, so a 10-second outro leaves 106.5 to 170 seconds of narration for ten points.
+
+## V35 · Visual styles
+
+A visual style is one file of colors, fonts, shapes and motion. When `ai-profiles` returns `supportsVisualStyles: true`, `--video-settings` accepts `styleId`, `styles list` exists, and `templates list --details` has `styleSurface`.
+
+`styles list [--config PATH] [--json] [--request-id ID]` returns `data.styles`, with `classic` first and the rest sorted by ID:
+
+```json
+{ "styles": [ { "id": "classic", "title": "Cổ điển", "description": "Nền tối, nhấn cam. Phong cách mặc định của kênh.",
+  "mode": "dark", "bestFor": [], "fonts": { "heading": "Be Vietnam Pro", "body": "Be Vietnam Pro" },
+  "colors": { "background": "#080B16", "surface": "#191E34", "text": "#FFFFFF", "muted": "#A0AEC0", "accent": "#FF7A2F", "accent2": "#2DD4BF" } } ] }
+```
+
+`run`, `generate`, `render --plan` and `render --run-id` read `styleId`; `prepare-voice` ignores it. A missing value means `classic`. An unknown ID returns `visual_style_not_found` (exit code 2) before the source is fetched and before the request ID is reserved. `details` has `styleId` and `available`. `auto` belongs to Studio, so the kit refuses it too.
+
+`styleSurface` is `slide` for the dark Slide templates and `null` for every other template. A template with `null` accepts a valid `styleId` and ignores it, and its video equals one without the setting.
+
+`run`, `generate`, `render`, `resume` and `status` return these fields only when a `styleId` was sent:
+
+| Field | Value |
+|---|---|
+| `styleId` | The ID that was sent. |
+| `styleApplied` | `true` when the template draws with the style. |
+| `styleReason` | `template_unsupported`, only when `styleApplied` is `false`. |
+
+The file is copied to `references/style-<sha256>.json` of the run and recorded as `generation.styleId` and `generation.styleHash`. `resume`, `revise-draft` and `regenerate-draft` use this copy, and a changed copy stops the run. `render --run-id` without the setting keeps the style, and the same ID keeps the copy. Another ID replaces it, and `classic` removes it. A new style draws again without AI or synthesis. Explicit `classic` records only `generation.styleId`, and a template that ignores the style records only `generation.styleIgnored`.
+
+A style without a background photo hides the background of a brand profile and adds `background_hidden_by_style` to `data.brand.warnings`.

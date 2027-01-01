@@ -134,6 +134,10 @@ export function styleHelpers({ colors, shape, emphasis, overrides }) {
     shade: (a) => alpha(BLACK, a * overrides.shade),
     /** Accent light. */
     glow: (a) => alpha(colors.accent, glowing(a)),
+    /** The accent as a fill or a border, which `flat` keeps. */
+    accentAt: (a) => alpha(colors.accent, a),
+    /** Light in any other color. */
+    lit: (color) => (emphasis === 'flat' ? 'transparent' : color),
     /** Light of bars and cards. */
     halo: (a) => alpha(overrides.halo, glowing(a)),
     /** Shadow of a card or badge: `soft` is the shadow the component draws today. */

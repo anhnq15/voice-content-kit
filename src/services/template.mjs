@@ -15,6 +15,7 @@ import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
 import { slideTargetIds } from './slide-targets.mjs';
+import { templateStyleSurface } from './visual-styles.mjs';
 
 export const builtInTemplates = fileURLToPath(new URL('../../templates/', import.meta.url));
 const ASSET_LIMIT = 8_000_000;
@@ -612,6 +613,7 @@ export async function listTemplates(config, { details = false } = {}) {
         ...(libraryMeta && { framePreview: true }),
         ...(overlayLayout && { overlayLayout }),
         ...(renderer && { brand: brandSupport(entry.manifest) }),
+        styleSurface: templateStyleSurface(entry.manifest),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }

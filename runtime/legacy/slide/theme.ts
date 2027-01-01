@@ -1,172 +1,160 @@
 import type { CSSProperties } from "react";
 import { interpolate, spring } from "remotion";
-import type { SlideStatus, SlideTheme } from "../schema";
+import type { SlideStatus } from "../schema";
+import { DEFAULT_STYLE_ID } from "../../visual-style.mjs";
+import { useVisualStyle, type VisualStyle } from "./visual-style";
 
-export const COLORS = {
-  bg: "#080B16",
-  bgGradient: "radial-gradient(circle at 50% 50%, #1A1F35 0%, #080B16 100%)",
-  // Solid-ish frosted panel. Denser than a 5% white wash because we no
-  // longer use backdrop-filter (too expensive per-frame in headless
-  // Chromium); this reads as a glass card on its own over the dark bg.
-  panel: "rgba(36, 42, 70, 0.62)",
-  panelEdge: "rgba(255, 255, 255, 0.12)",
-  text: "#FFFFFF",
-  dim: "#A0AEC0",
-  accent: "#FF7A2F", // Brand orange
-  accentGradient: "linear-gradient(135deg, #FF7A2F 0%, #FFB061 100%)",
-  ok: "#10B981",
-  fail: "#EF4444",
-  pending: "#F59E0B", // Amber — pending/warning reads as yellow
+// Every color, shape and entrance below comes from the visual style of the run
+// (runtime/styles). Flat JS values rather than CSS variables: Remotion captures
+// computed styles per frame, and several layers mix the accent.
+const build = (style: VisualStyle) => {
+  const { tokens, border, gloss, shade, shadow } = style;
+  const { colors, fonts, motion, overrides } = tokens;
+  const { pace } = motion;
+  // `fade` keeps an entrance without its shift and scale.
+  const still = motion.entrance === "fade";
+
+  const COLORS = {
+    bg: colors.background,
+    bgGradient: `radial-gradient(circle at 50% 50%, ${overrides.backdrop.glow} 0%, ${colors.background} 100%)`,
+    // Solid-ish frosted panel. Denser than a 5% white wash because we no
+    // longer use backdrop-filter (too expensive per-frame in headless
+    // Chromium); this reads as a glass card on its own over the dark bg.
+    panel: colors.surface,
+    panelEdge: colors.line,
+    text: colors.text,
+    dim: colors.muted,
+    accent: colors.accent,
+    accentGradient: `linear-gradient(135deg, ${colors.accent} 0%, ${colors.accentEnd} 100%)`,
+    onAccent: colors.onAccent,
+    ok: colors.ok,
+    fail: colors.fail,
+    pending: colors.warn,
+  };
+
+  const GLASS_STYLE: CSSProperties = {
+    backgroundColor: COLORS.panel,
+    // Inner-light: a thin highlight at the top-edge sells the glass
+    // surface as a 3D plane catching ambient light. Combined with the
+    // existing drop-shadow it gives cards real depth without
+    // backdrop-filter (which is too expensive per-frame at 1080×1920).
+    backgroundImage: `linear-gradient(180deg, ${gloss(0.1)} 0%, ${gloss(0.02)} 8%, ${gloss(0)} 22%)`,
+    border: `${border(1)}px solid ${COLORS.panelEdge}`,
+    boxShadow: shadow(`0 8px 32px 0 ${shade(0.37)}, inset 0 1px 0 0 ${gloss(0.08)}`),
+  };
+
+  // Silver display gradient for hero titles. Mirrors --ds-title-grad in
+  // public/ds.css so SlideVideo titles match HtmlTour titles.
+  const [top, middle, bottom] = overrides.title.slide;
+  const TITLE_GRADIENT = `linear-gradient(180deg, ${top} 0%, ${middle} 55%, ${bottom} 100%)`;
+
+  const enter = (
+    frame: number,
+    fps: number,
+    delaySec: number,
+    durationSec: number,
+    config: { damping: number; stiffness: number; mass: number },
+  ): number =>
+    spring({
+      frame: frame - Math.round(delaySec * pace * fps),
+      fps,
+      config,
+      durationInFrames: Math.round(durationSec * pace * fps),
+    });
+
+  const fadeUp = (frame: number, fps: number, delaySec = 0): CSSProperties => {
+    const progress = enter(frame, fps, delaySec, 0.6, { damping: 12, stiffness: 100, mass: 0.8 });
+    return {
+      opacity: progress,
+      transform: still ? undefined : `translateY(${interpolate(progress, [0, 1], [30, 0])}px)`,
+    };
+  };
+
+  // Bouncy pop-in: scale + fade with a small overshoot. Used for items
+  // that need more "punch" than fadeUp — bullets, quiz options, badges.
+  // damping=8/stiffness=180 gives a clean overshoot at peak ~1.05 then
+  // settles in ~14 frames.
+  const popIn = (frame: number, fps: number, delaySec = 0): CSSProperties => {
+    const progress = enter(frame, fps, delaySec, 0.55, { damping: 8, stiffness: 180, mass: 0.7 });
+    return {
+      opacity: Math.min(1, progress * 1.5),
+      transform: still ? undefined : `scale(${interpolate(progress, [0, 1], [0.85, 1])})`,
+      transformOrigin: "left center",
+    };
+  };
+
+  // Slide-in from the left with fade. Good for items in a vertical list
+  // where horizontal motion reads more dynamic than vertical.
+  const slideInLeft = (frame: number, fps: number, delaySec = 0): CSSProperties => {
+    const progress = enter(frame, fps, delaySec, 0.55, { damping: 12, stiffness: 130, mass: 0.7 });
+    return {
+      opacity: progress,
+      transform: still ? undefined : `translateX(${interpolate(progress, [0, 1], [-60, 0])}px)`,
+    };
+  };
+
+  // Word-by-word cascade reveal. Returns the per-word style for a given
+  // word index. Each word gets a tiny fade+slide entrance that staggers
+  // by `perWordSec`. Used for the Title heading hook so the headline
+  // feels alive in the first ~1s.
+  const wordCascade = (
+    frame: number,
+    fps: number,
+    wordIndex: number,
+    startDelaySec = 0,
+    perWordSec = 0.08,
+  ): CSSProperties => {
+    const progress = enter(frame, fps, startDelaySec + wordIndex * perWordSec, 0.4, { damping: 14, stiffness: 160, mass: 0.6 });
+    return {
+      display: "inline-block",
+      opacity: progress,
+      transform: still ? undefined : `translateY(${interpolate(progress, [0, 1], [24, 0])}px)`,
+    };
+  };
+
+  const statusColor = (s: SlideStatus): string => {
+    if (s === "ok") return COLORS.ok;
+    if (s === "fail") return COLORS.fail;
+    if (s === "pending") return COLORS.pending;
+    return COLORS.text;
+  };
+
+  return {
+    ...style,
+    /** True for the look without a style, which keeps a few choices a style cannot make. */
+    classic: tokens.id === DEFAULT_STYLE_ID,
+    COLORS,
+    GLASS_STYLE,
+    TITLE_GRADIENT,
+    headingFont: fonts.heading as string,
+    bodyFont: fonts.body as string,
+    /** Factor for the delays and lengths a component computes itself. */
+    pace: pace as number,
+    still,
+    fadeUp,
+    popIn,
+    slideInLeft,
+    wordCascade,
+    statusColor,
+  };
 };
 
-// Why a flat lookup rather than CSS variables: Remotion captures
-// computed styles per frame in headless Chromium. CSS-var swaps work
-// but inject a layer of indirection that's harder to reason about
-// when several layers (entrance, hover, halo) mix the accent. Flat
-// JS values keep the per-slide theme one cheap object lookup.
-export type SlideAccent = {
-  accent: string;
-  accentGradient: string;
-  // RGB triplet of `accent` for use inside rgba() shadows/halos. Keeps
-  // rgba strings readable at the call site without parsing hex.
-  accentRgb: string;
+const themes = new WeakMap<VisualStyle, ReturnType<typeof build>>();
+
+/** The visual style of the run in the terms of the slide components. */
+export const useTheme = () => {
+  const style = useVisualStyle();
+  let theme = themes.get(style);
+  if (!theme) themes.set(style, (theme = build(style)));
+  return theme;
 };
 
-// Fixed-brand accent. Per the unified design system the per-slide
-// semantic recolor (breaking/release/tip/warning) is retired — every
-// theme key resolves to the single brand accent so videos read as one
-// channel. Functional ok/fail colors (COLORS.ok / COLORS.fail) still
-// carry good/bad meaning for ✓/✗ marks. Keys are retained so existing
-// `slide.theme` data stays valid.
-const BRAND_ACCENT: SlideAccent = {
-  accent: "#FF7A2F",
-  accentGradient: "linear-gradient(135deg, #FF7A2F 0%, #FFB061 100%)",
-  accentRgb: "255, 122, 47",
-};
-
-const ACCENT_THEMES: Record<SlideTheme, SlideAccent> = {
-  default: BRAND_ACCENT,
-  breaking: BRAND_ACCENT,
-  release: BRAND_ACCENT,
-  tip: BRAND_ACCENT,
-  warning: BRAND_ACCENT,
-};
-
-export const slideAccent = (theme?: SlideTheme): SlideAccent =>
-  ACCENT_THEMES[theme ?? "default"];
-
-export const GLASS_STYLE: CSSProperties = {
-  backgroundColor: COLORS.panel,
-  // Inner-light: a thin highlight at the top-edge sells the glass
-  // surface as a 3D plane catching ambient light. Combined with the
-  // existing drop-shadow it gives cards real depth without
-  // backdrop-filter (which is too expensive per-frame at 1080×1920).
-  backgroundImage:
-    "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 8%, rgba(255,255,255,0) 22%)",
-  border: `1px solid ${COLORS.panelEdge}`,
-  boxShadow:
-    "0 8px 32px 0 rgba(0, 0, 0, 0.37), inset 0 1px 0 0 rgba(255,255,255,0.08)",
-};
-
-// Silver display gradient for hero titles. Mirrors --ds-title-grad in
-// public/ds.css so SlideVideo titles match HtmlTour titles.
-export const TITLE_GRADIENT =
-  "linear-gradient(180deg, #FFFFFF 0%, #AAB4C4 55%, #6F7888 100%)";
+/** One box-shadow of several parts; `none` (a style without card shadows) is left out. */
+export const shadows = (...parts: string[]): string =>
+  parts.filter((part) => part !== "none").join(", ") || "none";
 
 // Slides occupy the top region; the caption band owns the bottom ~400px.
 export const CONTENT_BOTTOM_SAFE = 420;
-
-export const fadeUp = (
-  frame: number,
-  fps: number,
-  delaySec = 0,
-): CSSProperties => {
-  const progress = spring({
-    frame: frame - Math.round(delaySec * fps),
-    fps,
-    config: { 
-      damping: 12,
-      stiffness: 100,
-      mass: 0.8 
-    },
-    durationInFrames: Math.round(0.6 * fps),
-  });
-  
-  return {
-    opacity: progress,
-    transform: `translateY(${interpolate(progress, [0, 1], [30, 0])}px)`,
-  };
-};
-
-// Bouncy pop-in: scale + fade with a small overshoot. Used for items
-// that need more "punch" than fadeUp — bullets, quiz options, badges.
-// damping=8/stiffness=180 gives a clean overshoot at peak ~1.05 then
-// settles in ~14 frames.
-export const popIn = (
-  frame: number,
-  fps: number,
-  delaySec = 0,
-): CSSProperties => {
-  const progress = spring({
-    frame: frame - Math.round(delaySec * fps),
-    fps,
-    config: {
-      damping: 8,
-      stiffness: 180,
-      mass: 0.7,
-    },
-    durationInFrames: Math.round(0.55 * fps),
-  });
-  return {
-    opacity: Math.min(1, progress * 1.5),
-    transform: `scale(${interpolate(progress, [0, 1], [0.85, 1])})`,
-    transformOrigin: "left center",
-  };
-};
-
-// Slide-in from the left with fade. Good for items in a vertical list
-// where horizontal motion reads more dynamic than vertical.
-export const slideInLeft = (
-  frame: number,
-  fps: number,
-  delaySec = 0,
-): CSSProperties => {
-  const progress = spring({
-    frame: frame - Math.round(delaySec * fps),
-    fps,
-    config: { damping: 12, stiffness: 130, mass: 0.7 },
-    durationInFrames: Math.round(0.55 * fps),
-  });
-  return {
-    opacity: progress,
-    transform: `translateX(${interpolate(progress, [0, 1], [-60, 0])}px)`,
-  };
-};
-
-// Word-by-word cascade reveal. Returns the per-word style for a given
-// word index. Each word gets a tiny fade+slide entrance that staggers
-// by `perWordSec`. Used for the Title heading hook so the headline
-// feels alive in the first ~1s.
-export const wordCascade = (
-  frame: number,
-  fps: number,
-  wordIndex: number,
-  startDelaySec = 0,
-  perWordSec = 0.08,
-): CSSProperties => {
-  const delaySec = startDelaySec + wordIndex * perWordSec;
-  const progress = spring({
-    frame: frame - Math.round(delaySec * fps),
-    fps,
-    config: { damping: 14, stiffness: 160, mass: 0.6 },
-    durationInFrames: Math.round(0.4 * fps),
-  });
-  return {
-    display: "inline-block",
-    opacity: progress,
-    transform: `translateY(${interpolate(progress, [0, 1], [24, 0])}px)`,
-  };
-};
 
 // Pulse "ring" used by callout badges (e.g. the Comparison VS).
 // Returns the keyframe-equivalent style at `frame`. Period defaults
@@ -187,13 +175,6 @@ export const pulseRing = (
     transform: `scale(${scale})`,
     opacity,
   };
-};
-
-export const statusColor = (s: SlideStatus): string => {
-  if (s === "ok") return COLORS.ok;
-  if (s === "fail") return COLORS.fail;
-  if (s === "pending") return COLORS.pending;
-  return COLORS.text;
 };
 
 export const statusMark = (s: SlideStatus): string => {
@@ -246,16 +227,6 @@ export type ConfettiPiece = {
   startSec: number; // tiny per-piece launch jitter
 };
 
-const CONFETTI_COLORS = [
-  "#F59E0B",
-  "#EF4444",
-  "#10B981",
-  "#0EA5E9",
-  "#A855F7",
-  "#FBBF24",
-  "#FFFFFF",
-];
-
 const hash32 = (s: string): number => {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
@@ -275,7 +246,8 @@ const mulberry = (seed: number): (() => number) => {
 
 export const generateConfetti = (
   seed: string,
-  count = 38,
+  count: number,
+  colors: string[],
 ): ConfettiPiece[] => {
   const rnd = mulberry(hash32(seed));
   const out: ConfettiPiece[] = [];
@@ -289,7 +261,7 @@ export const generateConfetti = (
       vy: Math.sin(angle - Math.PI / 2) * speed,
       spin: (rnd() * 720) - 360,
       size: 10 + Math.floor(rnd() * 18),
-      color: CONFETTI_COLORS[Math.floor(rnd() * CONFETTI_COLORS.length)],
+      color: colors[Math.floor(rnd() * colors.length)],
       startSec: rnd() * 0.25,
     });
   }

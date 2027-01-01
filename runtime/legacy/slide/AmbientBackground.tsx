@@ -1,6 +1,7 @@
 import type { Caption } from "@remotion/captions";
 import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { useVisualStyle } from "./visual-style";
 
 // ────────────────────────────────────────────────────────────────────
 // Ambient background — slow-drifting gradient blobs
@@ -27,7 +28,6 @@ import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 // ────────────────────────────────────────────────────────────────────
 
 type Blob = {
-  color: string;
   size: number;       // px
   periodSec: number;  // full orbit duration
   cx: number;         // orbit centre x (% of width)
@@ -37,10 +37,10 @@ type Blob = {
   phase: number;      // 0..1 — offset within the loop
 };
 
+// The colors are `backdrop.blobs` of the visual style, in this order.
 const BLOBS: Blob[] = [
-  // Indigo accent blob — drifts top-left to top-right
+  // Accent blob — drifts top-left to top-right
   {
-    color: "rgba(99, 102, 241, 0.28)",
     size: 720,
     periodSec: 12,
     cx: 25,
@@ -49,9 +49,8 @@ const BLOBS: Blob[] = [
     ry: 6,
     phase: 0,
   },
-  // Purple-violet — slow figure-8-ish in the upper half
+  // Slow figure-8-ish in the upper half
   {
-    color: "rgba(168, 85, 247, 0.22)",
     size: 600,
     periodSec: 16,
     cx: 70,
@@ -60,9 +59,8 @@ const BLOBS: Blob[] = [
     ry: 10,
     phase: 0.33,
   },
-  // Cyan — bigger, slower, lower half
+  // Bigger, slower, lower half
   {
-    color: "rgba(56, 189, 248, 0.18)",
     size: 820,
     periodSec: 20,
     cx: 40,
@@ -78,6 +76,7 @@ export const AmbientBackground: React.FC<{
 }> = ({ captions }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const colors: string[] = useVisualStyle().tokens.overrides.backdrop.blobs;
 
   // Reactive multiplier: 1.0 baseline, swells up to 1.15 while
   // narration tokens are active. Previously this was a binary 1.0 /
@@ -124,7 +123,7 @@ export const AmbientBackground: React.FC<{
               width: b.size * intensity,
               height: b.size * intensity,
               transform: "translate(-50%, -50%)",
-              background: `radial-gradient(circle, ${b.color} 0%, rgba(0,0,0,0) 65%)`,
+              background: `radial-gradient(circle, ${colors[i]} 0%, rgba(0,0,0,0) 65%)`,
               filter: "blur(40px)",
               willChange: "left, top, width, height",
             }}

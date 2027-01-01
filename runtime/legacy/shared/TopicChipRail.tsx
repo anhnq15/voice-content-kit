@@ -5,8 +5,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { fontFamily } from "../slide/fonts";
-import { COLORS } from "../slide/theme";
+import { useTheme } from "../slide/theme";
 
 // ────────────────────────────────────────────────────────────────────
 // TopicChipRail — strip of topic/hashtag chips just under the
@@ -34,6 +33,7 @@ export const TopicChipRail: React.FC<{
 }> = ({ hashtags, totalFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { COLORS, bodyFont, r, border, tint } = useTheme();
 
   if (!hashtags || hashtags.length === 0) return null;
 
@@ -88,11 +88,11 @@ export const TopicChipRail: React.FC<{
               style={{
                 flexShrink: 0,
                 padding: "6px 18px",
-                borderRadius: 999,
-                backgroundColor: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.10)",
+                borderRadius: r(999),
+                backgroundColor: tint(0.06),
+                border: `${border(1)}px solid ${tint(0.1)}`,
                 color: COLORS.text,
-                fontFamily,
+                fontFamily: bodyFont,
                 fontWeight: 700,
                 fontSize: 22,
                 letterSpacing: "0.5px",

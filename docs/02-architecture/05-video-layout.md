@@ -7,6 +7,10 @@ sources:
   - src/services/media/overlay-layout.mjs
   - src/services/media/brand-layout.mjs
   - src/services/media/brand-profile.mjs
+  - src/services/visual-styles.mjs
+  - src/services/style-fonts.mjs
+  - runtime/visual-style.mjs
+  - scripts/compare-renders.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -123,6 +127,27 @@ The pack's sound effects follow the same timing. An effect located after the par
 
 Some packs have a CSS block `@media (prefers-reduced-motion: reduce)` that stops animations at their final state when the viewer turns on reduced motion. Chromium takes this preference from the render host, so a host with "Reduce motion" on (on macOS, System Settings > Accessibility > Display > Reduce motion) would render a static page. The kit rewrites this block to `@media not all` when building the pack page, so the video always has animation, regardless of what the render host has turned on.
 
+## Visual styles
+
+A visual style is `runtime/styles/<id>/visual-style.json`: colors, chart and code palettes, fonts, shape, emphasis and motion. [`visual-style.v1.schema.json`](../../src/contracts/visual-style.v1.schema.json) is the format. `classic` is the look without a style. `overrides` holds the colors of `classic` that do not follow from the core keys; other styles get defaults for them from the core.
+
+| Part | Role |
+|---|---|
+| `runtime/visual-style.mjs` | `expandVisualStyle` fills the optional keys. `styleHelpers` applies radius, border width, shadow and glow. Also color functions and contrast pairs. Used by Node and the bundle. |
+| `src/services/visual-styles.mjs` | Lists, loads and checks styles (`styleProblems`), pins one in a run and reads it back. `templateStyleSurface` says how a template uses a style. |
+| `runtime/legacy/slide/visual-style.tsx` | The React context. Without the props `styleTokens` and `styleFonts` it holds `classic`, so Tour and Frame overlays keep their look. |
+| `useTheme()` in `runtime/legacy/slide/theme.ts` | Colors, card style, fonts and entrance functions for the components. |
+
+Text needs a contrast of at least 4.5 and accents, status, code and chart colors at least 3. `styleProblems` checks this for every style except `classic`. A test runs it for each built-in style.
+
+**Effects of the keys:** `shape.radius` scales every corner; circles stay round. `shape.shadow` changes the shadow of cards. `emphasis: flat` removes colored light, but keeps accent fills and borders. `motion.entrance: fade` removes shift and scale from the entrances of slide content. `motion.pace` scales their delays and lengths. Scene transitions, captions, overlays and camera do not change.
+
+**Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal.
+
+**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900) and JetBrains Mono (400, 700). Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts).
+
+The render key has the hash of the style file and of its fonts, only for a style other than `classic`.
+
 ## Renderer version of a run
 
 Each run records the renderer contract version that the plan and pages were written for, in `video.settings.rendererContract`. The current versions are `editorial-slides` 2, `html-tour` 2, `frame` 2, and `ads-video` 1. Slide 2 draws with the legacy SlideVideo, Tour 2 uses 9:16 tile pages with the HtmlTour presentation layer, and Frame 2 uses a separate AI HTML page for each frame and Chibi in the presenter zone. Runs created before the version was recorded count as version 1.
@@ -161,5 +186,24 @@ Some frames carry a `knownDifference` field in `golden.json`. It marks places wh
 | `frame-ads-chibi` | 216 | The legacy demo page rotates through three sample campaigns, 4 seconds each. The kit shows only the campaign that the scene data selects. |
 | `frame-play-mode` | all three frames | On the legacy page, the background and A-roll layers write their timelines before `window.__timelines` is created, so they throw an error and stay frozen. The kit creates this variable first, so both layers run as designed. |
 | `vfx-text-cursor` | 38 | The kit types the text gradually at the template's `speed_cps`, while the legacy page shows the whole sentence from the start. |
+
+### Comparing two versions of the renderer
+
+Golden frames allow an SSIM of 0.90 and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
+
+```sh
+node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-shell> --clip slide-a
+```
+
+`--list` prints the clips of `fixtures/visual/style-clips.json`; without `--clip` all of them run. The tool renders the old version twice as a control and the working tree once. Every frame needs an SSIM of at least 0.99 and a difference of at most 4 in Y, U and V on a 135×240 copy. The second check finds a changed color, which SSIM misses.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Same picture. |
+| 1 | A frame differs. The worst frame of both versions and a difference image are saved in `--out`. |
+| 2 | Nothing was compared: wrong arguments, or a clip could not be rendered. |
+| 3 | The two control renders differ, so the result says nothing. |
+
+`--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames.
 
 How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

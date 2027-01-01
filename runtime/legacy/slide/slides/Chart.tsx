@@ -5,15 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { ChartData, SlideTheme } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  formatStatNumber,
-  slideAccent,
-} from "../theme";
+import type { ChartData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, formatStatNumber, useTheme } from "../theme";
 
 // ────────────────────────────────────────────────────────────────────
 // Chart slide — three kinds:
@@ -30,32 +23,27 @@ import {
 // across re-renders, which is what Remotion requires.
 // ────────────────────────────────────────────────────────────────────
 
-const PALETTE = [
-  "#6366F1",
-  "#A855F7",
-  "#06B6D4",
-  "#10B981",
-  "#F59E0B",
-  "#EF4444",
-  "#0EA5E9",
-  "#EC4899",
-];
+/** The color an item brings is chosen for the look of `classic`; every other style uses its own palette. */
+const useItemColors = () => {
+  const { tokens, classic } = useTheme();
+  return {
+    own: (color?: string): string | undefined => (classic ? color : undefined),
+    palette: (i: number): string => tokens.chart[i % tokens.chart.length],
+  };
+};
 
 const BAR_DELAY_BASE = 0.3;
 const BAR_DELAY_STEP = 0.12;
 
-export const Chart: React.FC<{ data: ChartData; theme?: SlideTheme }> = ({
-  data,
-  theme,
-}) => {
+export const Chart: React.FC<{ data: ChartData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, headingFont, bodyFont, fadeUp } = useTheme();
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: 70,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -64,6 +52,7 @@ export const Chart: React.FC<{ data: ChartData; theme?: SlideTheme }> = ({
       <div
         style={{
           ...fadeUp(frame, fps, 0),
+          fontFamily: headingFont,
           color: COLORS.text,
           fontWeight: 900,
           fontSize: 72,
@@ -76,21 +65,9 @@ export const Chart: React.FC<{ data: ChartData; theme?: SlideTheme }> = ({
       </div>
 
       {data.kind === "bar" ? (
-        <BarChart
-          data={data}
-          frame={frame}
-          fps={fps}
-          accentRgb={accent.accentRgb}
-          fallbackGradient={accent.accentGradient}
-        />
+        <BarChart data={data} frame={frame} fps={fps} />
       ) : data.kind === "line" ? (
-        <LineChart
-          data={data}
-          frame={frame}
-          fps={fps}
-          accent={accent.accent}
-          accentRgb={accent.accentRgb}
-        />
+        <LineChart data={data} frame={frame} fps={fps} />
       ) : (
         <DonutChart data={data} frame={frame} fps={fps} />
       )}
@@ -102,22 +79,23 @@ const BarChart: React.FC<{
   data: ChartData;
   frame: number;
   fps: number;
-  accentRgb: string;
-  fallbackGradient: string;
-}> = ({ data, frame, fps, fallbackGradient }) => {
+}> = ({ data, frame, fps }) => {
+  const { COLORS, pace, r, border, tint, glow, lit } = useTheme();
+  const { own, palette } = useItemColors();
   const max = Math.max(...data.items.map((i) => i.value), 0.0001);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {data.items.map((it, i) => {
         const fill = spring({
-          frame: frame - Math.round((BAR_DELAY_BASE + i * BAR_DELAY_STEP) * fps),
+          frame: frame - Math.round((BAR_DELAY_BASE + i * BAR_DELAY_STEP) * pace * fps),
           fps,
           config: { damping: 22, stiffness: 100, mass: 0.8 },
-          durationInFrames: Math.round(0.7 * fps),
+          durationInFrames: Math.round(0.7 * pace * fps),
         });
         const widthPct = (it.value / max) * 100 * fill;
         const animatedValue = it.value * fill;
-        const color = it.color ?? PALETTE[i % PALETTE.length];
+        const itemColor = own(it.color);
+        const color = itemColor ?? palette(i);
         return (
           <div key={i} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div
@@ -149,21 +127,21 @@ const BarChart: React.FC<{
               style={{
                 height: 28,
                 width: "100%",
-                backgroundColor: "rgba(255,255,255,0.06)",
-                borderRadius: 14,
+                backgroundColor: tint(0.06),
+                borderRadius: r(14),
                 overflow: "hidden",
-                border: "1px solid rgba(255,255,255,0.08)",
+                border: `${border(1)}px solid ${tint(0.08)}`,
               }}
             >
               <div
                 style={{
                   height: "100%",
                   width: `${widthPct}%`,
-                  background: it.color
-                    ? `linear-gradient(90deg, ${it.color}, ${it.color}cc)`
-                    : fallbackGradient,
-                  borderRadius: 14,
-                  boxShadow: `0 0 20px ${it.color ?? `rgba(${data.items[i].color ?? "255,122,47"}, 0.45)`}`,
+                  background: itemColor
+                    ? `linear-gradient(90deg, ${itemColor}, ${itemColor}cc)`
+                    : COLORS.accentGradient,
+                  borderRadius: r(14),
+                  boxShadow: `0 0 20px ${itemColor ? lit(itemColor) : glow(0.45)}`,
                 }}
               />
             </div>
@@ -178,9 +156,9 @@ const LineChart: React.FC<{
   data: ChartData;
   frame: number;
   fps: number;
-  accent: string;
-  accentRgb: string;
-}> = ({ data, frame, fps, accent, accentRgb }) => {
+}> = ({ data, frame, fps }) => {
+  const { COLORS, bodyFont, pace, tint, glow, accentAt } = useTheme();
+  const { palette } = useItemColors();
   const W = 920;
   const H = 600;
   const PAD = 60;
@@ -214,10 +192,10 @@ const LineChart: React.FC<{
   }, [points]);
 
   const draw = spring({
-    frame: frame - Math.round(0.3 * fps),
+    frame: frame - Math.round(0.3 * pace * fps),
     fps,
     config: { damping: 22, stiffness: 80, mass: 0.9 },
-    durationInFrames: Math.round(1.4 * fps),
+    durationInFrames: Math.round(1.4 * pace * fps),
   });
   const offset = pathLen * (1 - draw);
 
@@ -225,12 +203,12 @@ const LineChart: React.FC<{
     <svg width={W} height={H} style={{ display: "block", margin: "0 auto" }}>
       <defs>
         <linearGradient id="line-grad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor={accent} />
-          <stop offset="100%" stopColor="#A855F7" />
+          <stop offset="0%" stopColor={COLORS.accent} />
+          <stop offset="100%" stopColor={palette(1)} />
         </linearGradient>
         <linearGradient id="line-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={`rgba(${accentRgb}, 0.45)`} />
-          <stop offset="100%" stopColor={`rgba(${accentRgb}, 0)`} />
+          <stop offset="0%" stopColor={accentAt(0.45)} />
+          <stop offset="100%" stopColor={accentAt(0)} />
         </linearGradient>
       </defs>
       {/* gridlines (3) */}
@@ -241,7 +219,7 @@ const LineChart: React.FC<{
           x2={W - PAD}
           y1={PAD + innerH * g}
           y2={PAD + innerH * g}
-          stroke="rgba(255,255,255,0.08)"
+          stroke={tint(0.08)}
           strokeWidth={1}
         />
       ))}
@@ -264,7 +242,7 @@ const LineChart: React.FC<{
         strokeDasharray={pathLen}
         strokeDashoffset={offset}
         style={{
-          filter: `drop-shadow(0 0 12px rgba(${accentRgb}, 0.6))`,
+          filter: `drop-shadow(0 0 12px ${glow(0.6)})`,
         }}
       />
       {/* point markers, fade in with draw */}
@@ -277,16 +255,16 @@ const LineChart: React.FC<{
               cx={p.x}
               cy={p.y}
               r={10}
-              fill={accent}
-              stroke="#fff"
+              fill={COLORS.accent}
+              stroke={COLORS.text}
               strokeWidth={3}
             />
             <text
               x={p.x}
               y={p.y - 22}
               textAnchor="middle"
-              fill="#fff"
-              fontFamily={fontFamily}
+              fill={COLORS.text}
+              fontFamily={bodyFont}
               fontWeight={800}
               fontSize={26}
               style={{ fontVariantNumeric: "tabular-nums" }}
@@ -299,7 +277,7 @@ const LineChart: React.FC<{
               y={H - PAD + 36}
               textAnchor="middle"
               fill={COLORS.dim}
-              fontFamily={fontFamily}
+              fontFamily={bodyFont}
               fontWeight={600}
               fontSize={24}
             >
@@ -317,6 +295,8 @@ const DonutChart: React.FC<{
   frame: number;
   fps: number;
 }> = ({ data, frame, fps }) => {
+  const { COLORS, pace, r, tint, lit, fadeUp } = useTheme();
+  const { own, palette } = useItemColors();
   const total = data.items.reduce((acc, it) => acc + it.value, 0);
   const R = 200;
   const STROKE = 60;
@@ -328,10 +308,10 @@ const DonutChart: React.FC<{
     const fraction = it.value / Math.max(1, total);
     const segDelay = 0.3 + i * 0.18;
     const draw = spring({
-      frame: frame - Math.round(segDelay * fps),
+      frame: frame - Math.round(segDelay * pace * fps),
       fps,
       config: { damping: 22, stiffness: 90, mass: 0.8 },
-      durationInFrames: Math.round(0.6 * fps),
+      durationInFrames: Math.round(0.6 * pace * fps),
     });
     const length = C * fraction;
     const offset = -C * cumulative;
@@ -339,7 +319,7 @@ const DonutChart: React.FC<{
     return {
       label: it.label,
       value: it.value,
-      color: it.color ?? PALETTE[i % PALETTE.length],
+      color: own(it.color) ?? palette(i),
       length: length * draw,
       gap: C - length * draw,
       offset,
@@ -363,7 +343,7 @@ const DonutChart: React.FC<{
           <circle
             r={R}
             fill="none"
-            stroke="rgba(255,255,255,0.06)"
+            stroke={tint(0.06)}
             strokeWidth={STROKE}
           />
           {segments.map((s, i) => (
@@ -377,7 +357,7 @@ const DonutChart: React.FC<{
               strokeDasharray={`${s.length} ${s.gap}`}
               strokeDashoffset={s.offset}
               style={{
-                filter: `drop-shadow(0 0 10px ${s.color})`,
+                filter: `drop-shadow(0 0 10px ${lit(s.color)})`,
               }}
             />
           ))}
@@ -402,9 +382,9 @@ const DonutChart: React.FC<{
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 8,
+                borderRadius: r(8),
                 backgroundColor: s.color,
-                boxShadow: `0 0 12px ${s.color}`,
+                boxShadow: `0 0 12px ${lit(s.color)}`,
               }}
             />
             <span>{s.label}</span>

@@ -245,7 +245,10 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 
 `ai-profiles` returns `supportsTrendTopicSeries: true` when `collect` has the `trend-topic` collector with `--exclude-topics` and `series plan` reads the topic of its snapshot. An older kit answers the collector with `invalid_arguments`.
 
+`ai-profiles` returns `supportsTrendTopicGroups: true` when `--topic-group` of this collector takes several groups, and `trends analyze` takes `--topic-group` and `--audience`. An older kit answers all three with `invalid_arguments`.
+
 - **Flags.** `--trend-topic <topicKey|auto>` is required. `--trend-report` defaults to `latest`. `--topic-group` and `--exclude-topics` (1 to 50 keys) work only with `auto`, and `--recent-days` (0 to 90, default 30) only with `--only-new`. Flags for feeds, periods, windows, and sorting return `invalid_arguments`.
+- **Groups.** `--topic-group` takes one group or several separated by commas, without spaces. Several groups share one ranking: pinned topics first, then the higher score. The order and repeats do not matter for idempotency. One group gives the same payload as before.
 - **Source key.** `trend-topic:<topicKey>`, without a date. With `--only-new`, a topic is used when it has a video or an open run in the scope within `--recent-days`. Reservations are not checked.
 - **Result.** `topic` with `topicKey`, `topicGroup`, `label`, and `trendReportId`, one item of the kind `text`, `dropped`, and `warnings`. `provenance.links[]` has `url`, `status` (`used` or `rejected`), and `reason`. Links that were not needed are not listed.
 - **No topic.** `topic: null`, `items: []`, exit code 0, and `reason`: `no_topic`, `all_topics_used`, `all_topics_excluded`, or `trend_report_stale`. Each `dropped` entry has one of `excluded`, `already_used`, and `insufficient_links`.

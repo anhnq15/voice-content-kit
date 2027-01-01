@@ -172,9 +172,9 @@ contentkit trends analyze --config ./research.yaml --evidence-id ev_... \
 ```
 
 1. The command reads the evidence bundle at `data/trends/<evidenceId>/evidence.json`. With `--research-workspace`, it also checks the bundle copy and the skill in the workspace.
-2. The command builds a prompt shorter than 12,000 characters. The prompt names the skill, the path of the bundle in the workspace, the pin and block lists, and the `topicKey` values and labels of the previous report. The bundle content is not in the prompt. When the lists are too long, the prompt drops the tail, and pins and blocks are still applied to the answer.
+2. The command builds a prompt shorter than 12,000 characters. The prompt names the skill, the path of the bundle in the workspace, the groups and viewers of the channel, the pin and block lists, and the `topicKey` values and labels of the previous report. The viewers text is one quoted line marked as a description, not an instruction. The bundle content is not in the prompt. When the lists are too long, the prompt drops the tail, and pins and blocks are still applied to the answer.
 3. The command sends `POST /v1/runs` with `policy: "research"` and `output_schema`. Profiles are selected and failed over according to `ai.order`, `ai.strategy`, and `ai.failoverAllowlist`, as when generating content. `chat-completions` profiles are skipped because they have no workspace. Every `ai-cli-wrapper` profile used for this command, including fallback profiles, must point to the research workspace. With `--ai-account-policy`, the account, provider, model, and workspace come from the policy.
-4. The command truncates overlong text from the agent, checks the answer, applies pins and blocks, then writes `data/trends/reports/<trendReportId>.json`.
+4. The command truncates overlong text from the agent, checks the answer, removes unpinned topics outside the groups of the channel, applies pins and blocks, then writes `data/trends/reports/<trendReportId>.json`.
 
 A report stays valid for `trends.validityHours` hours. `trends show` and `trends list` read the files in `data/trends/reports/`.
 

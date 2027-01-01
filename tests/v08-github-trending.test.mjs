@@ -144,7 +144,8 @@ body{width:1080px;height:1920px;background:#f7f5ef;color:#111;font-family:sans-s
   const request = { source: { kind: 'snapshot', value: item.snapshotId }, language: 'vi' };
   await assert.rejects(app.generate({ ...request, template: 'editorial-chibi-vertical' }), /repo-card/);
   assert.equal(gw.getCalls(), 0);
-  const run = await app.generate({ ...request, template: 'repo-card' });
+  // The plan is written for tempo 1.5; a draft without a voice profile would be written for 1.
+  const run = await app.generate({ ...request, template: 'repo-card' }, { videoSettings: { tempo: 1.5 } });
   assert.equal(run.state, 'completed');
   assert.equal(gw.getCalls(), 2);
   assert.match(gw.dispatches[0].body.prompt, /npm install @org\/demo/);
@@ -1078,4 +1079,21 @@ test('V28-I the Trending scene range fits the template in the prompt and in the 
   assert.ok(validate(12, slide) > 0);
   assert.ok(validate(13, frame) > 0);
   assert.throws(() => validate(15, frame), /7–14 cảnh/u);
+});
+
+test('V29-G: github-trending with the content policy skips a thin README before it counts toward the limit', async (t) => {
+  const fixture = await createFixtureHttpServer(t, async ({ host, url, res }) => {
+    res.setHeader('Content-Type', host === 'github.com' ? 'text/html' : 'text/plain');
+    const body = 'Công cụ này đọc tệp cấu hình của dự án rồi ghi báo cáo cho nhóm. '.repeat(12);
+    const thin = `# Thin\n\n${body}`;
+    res.end(host === 'github.com'
+      ? renderTrendingHtml([{ owner: 'org', repo: 'thin', description: 'Thin repository' }, { owner: 'org', repo: 'full', description: 'Full repository' }])
+      : url.includes('/thin/') ? thin : `${thin}\n\n## Install\n\n\`\`\`sh\nnpm install full\n\`\`\`\n\n## How it works\n\n${body}`);
+  });
+  const project = await createTempProject(t);
+  const app = createApp(project.config, { source: { lookupFn: publicLookup, request: fixture.bridgeRequest } });
+  const shown = async (options) => (await app.collect({ kind: 'github-trending', limit: 1 }, options))
+    .items.map(({ sourceKey, state, contentUnits }) => [sourceKey, state, contentUnits]);
+  assert.deepEqual(await shown(), [['github:org/thin', 'ready', undefined]]);
+  assert.deepEqual(await shown({ durationPolicy: 'content' }), [['github:org/thin', 'needs_review', 1], ['github:org/full', 'ready', 3]]);
 });

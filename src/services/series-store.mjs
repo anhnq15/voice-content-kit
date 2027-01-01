@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { validate } from '../contracts/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { atomicWrite, json, readBounded } from './files.mjs';
+import { CONTENT_MAX_SECONDS, CONTENT_MIN_SECONDS } from './content-duration.mjs';
 import { SHORT_MAX_SECONDS, SHORT_MIN_SECONDS, SHORT_TARGET_SECONDS } from './content-modes.mjs';
 
 export const SERIES_ID_RE = /^ser_[A-Za-z0-9_-]{4,64}$/;
@@ -94,7 +95,9 @@ export async function readSeriesPlan(seriesDir, seriesId) {
   return validateSeriesPlan(JSON.parse(raw));
 }
 
-export function episodeDurationBounds({ episodeIndex, episodeTotal }) {
+/** With `content` every episode, the last one too, has the range of a Short that follows its source. */
+export function episodeDurationBounds({ episodeIndex, episodeTotal }, policy = 'fixed') {
+  if (policy === 'content') return { minSeconds: CONTENT_MIN_SECONDS, maxSeconds: CONTENT_MAX_SECONDS };
   const isFinal = episodeIndex >= episodeTotal;
   return {
     minSeconds: isFinal ? EPISODE_FINAL_MIN_SECONDS : SHORT_MIN_SECONDS,
@@ -121,7 +124,8 @@ export function episodeDurationFeedback(seconds, outroSeconds, words, { episodeI
     + `Bản trước có khoảng ${words} tiếng lời đọc, ${direction} về khoảng ${suggestedWords} tiếng.`;
 }
 
-export function episodePromptGuidance(plan, episode, { tempo = 1.3, phase = 'script', feedback = '' } = {}) {
+/** With `content` the block describes the episode only; contentDurationGuidance gives its length. */
+export function episodePromptGuidance(plan, episode, { tempo = 1.3, phase = 'script', feedback = '', content = false } = {}) {
   const { minSeconds, maxSeconds } = episodeDurationBounds({
     episodeIndex: episode.episodeIndex,
     episodeTotal: plan.episodeCount,
@@ -129,7 +133,7 @@ export function episodePromptGuidance(plan, episode, { tempo = 1.3, phase = 'scr
   const targetSeconds = Math.min(maxSeconds - 10, Math.max(minSeconds, episode.targetSeconds ?? SHORT_TARGET_SECONDS));
   const targetWords = Math.round(targetSeconds * 2.5 * tempo);
   const lines = [
-    phase === 'tour-page'
+    content ? `CHẾ ĐỘ SHORT DÀI TẬP — TẬP ${episode.episodeIndex}/${plan.episodeCount}.` : phase === 'tour-page'
       ? `CONTENT MODE: SHORT SERIES EPISODE ${episode.episodeIndex}/${plan.episodeCount} (strictly ${minSeconds}–${maxSeconds} seconds, hard maximum 14 tiles).`
       : `CHẾ ĐỘ SHORT DÀI TẬP — TẬP ${episode.episodeIndex}/${plan.episodeCount} (bắt buộc ${minSeconds}–${maxSeconds} giây, tối đa 3 phút; hướng tới ~${targetWords} tiếng lời đọc).`,
     `Series: ${plan.seriesTitle}`,

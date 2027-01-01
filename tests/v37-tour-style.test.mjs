@@ -488,6 +488,10 @@ test('V37-J: a finished Tour keeps the style its page was written for', { timeou
   const classic = await p.app.render(plain.id, styled('classic'));
   assert.equal(classic.video.checkpoints.render.key, plain.video.checkpoints.render.key);
   await assert.rejects(p.app.render(plain.id, styled('test-light')), conflict('classic', 'test-light'));
+  const styleFields = (data) => Object.entries(data).filter(([key]) => key.startsWith('style'));
+  const fixture = await json(join(kit, '../content-studio-ui/contracts/fixtures/v1/valid/content-lineup/run.styled-tour.json'))
+    .catch((error) => { if (error.code !== 'ENOENT') throw error; });
+  if (fixture) assert.deepEqual(styleFields(fixture.data), styleFields(formatRunStatusData(classic)), 'the Studio fixture');
   assert.equal((await p.app.status(light.id)).generation.styleId, 'test-light');
   assert.equal(p.state.prompts.length, asked, 'no Gateway call');
 });

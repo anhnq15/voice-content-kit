@@ -391,15 +391,15 @@ contentkit run --config ./contentkit.yaml --template html-tour-generated \
 
 ## Visual style
 
-Slide templates can draw with another visual style. List the styles, then send the ID as `styleId`:
+Slide templates and the generated HTML Tours can draw with another visual style. List the styles, then send the ID as `styleId`:
 
 ```sh
 contentkit styles list --config ./contentkit.yaml --json
 contentkit run --config ./contentkit.yaml --template editorial-vertical \
-  --topic 'Cách đọc một biểu đồ' --video-settings '{"styleId":"classic"}' --json
+  --topic 'Cách đọc một biểu đồ' --video-settings '{"styleId":"swiss"}' --json
 ```
 
-`classic` is the default look. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. Send another ID to replace it, or `classic` to go back to the default.
+`classic` is the default look. `swiss` has a light gray page, navy text and square cards, for news, comparisons and digests. `styles list` returns preview pictures of each style. `templates recommend` suggests one that fits a collected source. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. On a Slide, send another ID to replace it, or `classic` to go back to the default. A generated HTML Tour needs a new run for another style.
 
 ## Channel logo, label, hashtags and end video
 

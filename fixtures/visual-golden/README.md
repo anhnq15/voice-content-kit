@@ -30,6 +30,19 @@ node scripts/compare-renders.mjs --capture fixtures/visual-golden/paper/mixed-a 
 
 The command draws the clips with the source of `--before`, not with the working tree, so a change must be committed before its pictures can be taken. Pictures of clips that are not named stay as they are. `tests/v36-paper-style.test.mjs` compares each picture with an SSIM of at least 0.98. CI skips it, because code and terminal use the monospace font of the Mac.
 
+## Visual styles
+
+`styles/<id>/` shows a visual style other than `classic`. No older version of such a look exists, so these pictures record what a person approved. Each is the last frame of a scene or tile before the next one starts. `styles/swiss/` has 17: four dark Slide layouts from the clip `slide-a`, five from `slide-b`, five paper Slides from `paper-a` and three tiles from `tour-repo`.
+
+`golden.json` has the fields of the paper set, with `styleId` and `styleHash`, the SHA-256 of the style file. When the file changes, the test fails until you capture all clips again:
+
+```sh
+node scripts/compare-renders.mjs --capture fixtures/visual-golden/styles/swiss --style swiss --before <commit with the style file> \
+  --browser <chrome-headless-shell> --clip slide-a,slide-b,paper-a,tour-repo
+```
+
+`--style ID` sends `styleId` with every clip and works only with `--capture`. In a golden picture each tile of a Tour has three seconds of narration, because the browser intro covers the start of the first one. Look at each picture before you commit it. `tests/v38-visual-style.test.mjs` compares them with an SSIM of at least 0.98, and CI skips it.
+
 ## Use in tests
 
 `tests/support/visual.mjs` has three functions. `extractFrames(video, frames, outDir)` cuts the frames into 1080×1920 PNGs and rejects videos of a different size. `ssim(a, b)` reads the `All:` value from ffmpeg's `ssim` filter. `assertMatchesGolden(video, goldenDir, { threshold })` cuts exactly the frames in `golden.json` and compares them with the golden frames. When a frame is below the threshold, the function throws an error with the SSIM score and the path of the diff image created by the `blend=all_mode=difference` filter.

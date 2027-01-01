@@ -11,6 +11,7 @@ sources:
   - src/services/style-fonts.mjs
   - runtime/visual-style.mjs
   - scripts/compare-renders.mjs
+  - scripts/style-preview.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -141,6 +142,13 @@ A visual style is `runtime/styles/<id>/visual-style.json`: colors, chart and cod
 
 Text needs a contrast of at least 4.5 and accents, status, code and chart colors at least 3. `styleProblems` checks this for every style except `classic`. A test runs it for each built-in style.
 
+| Style | Look |
+|---|---|
+| `classic` | Dark page, orange accent, round glass cards, glow. The default. |
+| `swiss` | Light gray page, navy text, bronze accent, square cards with a hard shadow, no glow. From the Frame pack `frame-swiss-grid`. For news, comparisons and digests. |
+
+In `swiss` the accent is darker than the gold of the pack, which has a contrast of only 2.1 on the page. Use the accent for large text, icons and bars, not for body text. A style with a light page and a dark code box needs an accent, an `ok` and a `fail` that work on both, so these colors have little room.
+
 **Effects of the keys:** `shape.radius` scales every corner; circles stay round. `shape.shadow` changes the shadow of cards. `emphasis: flat` removes colored light, but keeps accent fills and borders. `motion.entrance: fade` removes shift and scale from the entrances of slide content. `motion.pace` scales their delays and lengths. Scene transitions, captions, overlays and camera do not change.
 
 **Paper:** `slide-mixed-a` draws on a sheet with a grid. The scenes `terminal`, `kinetic`, `sketch` and `stickman` look like paper in every Slide template. Their colors are in `overrides.paper`. In `classic` the sheet is white. In another style these colors follow from the core keys, so paper and dark Slides have the same background and differ in layout, cards and drawings. `overrides.paper.shadow: hard` draws the offset shadow in the accent. `motion` changes only the entrance of cards, and `emphasis` changes nothing, because paper has no halos.
@@ -149,7 +157,20 @@ A style never changes the stick figure and its props, the timing of `stickman`, 
 
 **Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal. `V36-D` in `tests/v36-paper-style.test.mjs` does the same for the paper files.
 
-**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900) and JetBrains Mono (400, 700). Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts).
+**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900), JetBrains Mono (400, 700) and Arimo (400, 700). A request for weight 800 or 900 of Arimo draws 700. Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts). In a style other than `classic`, `fontStack` puts Be Vietnam Pro after every font of the style, so a sign the font lacks does not come from the machine.
+
+### Preview pictures
+
+Each style directory has `preview-slide.jpg`, `preview-paper.jpg` and `preview-tour.jpg`, 540×960 and at most 150,000 bytes, and `previews.json` with their hashes, the hash of the style file, the kit commit and the browser. They ship with the kit, and `styles list` returns their paths. A picture that is missing or does not match its hash is `null` there.
+
+```sh
+node scripts/style-preview.mjs --style swiss --browser <chrome-headless-shell>
+```
+
+The script draws the text of `fixtures/visual/style-preview.json` in the real renderers and needs no AI. `--styles-dir DIR` takes styles from another folder, and `--out DIR` writes to `DIR/<id>/` instead of the style directory. Look at each picture before you commit it.
+
+- After a change of a style file, take its pictures again. `V38-G` in `tests/v38-visual-style.test.mjs` fails until you do.
+- After a change of a renderer that alters the look, run it with `--style all`. No test notices this case.
 
 ### Styles of a generated HTML Tour
 
@@ -195,6 +216,7 @@ The repo holds golden frames captured from videos rendered by the original Voice
 | HTML Tour `repo-tour`, fixture `mattpocock-skills` | `node --test tests/v10-html-tour.test.mjs` | 12 |
 | Frame `repo-frame`, fixture `mattpocock-skills` | `node --test tests/v11-frame-renderer.test.mjs` | 8 |
 | Paper Slide, six `paper-*` clips, drawn by an earlier version of the kit | `node --test tests/v36-paper-style.test.mjs` | 30, SSIM of at least 0.98 |
+| Style `swiss`: two dark Slide clips, one paper clip, one Tour clip | `node --test tests/v38-visual-style.test.mjs` | 17, SSIM of at least 0.98 |
 | 28 Frame library packs, each pack's `sample` data | `npm run test:frame-library` | 3 per pack, at 25%, 50%, and 90% of the duration |
 
 Set the environment variable `CONTENTKIT_VISUAL_OUT=<thư mục>` (a directory) when running the Slide, Tour, or Frame tests to keep the extracted frames and diff images after the test finishes.
@@ -211,7 +233,7 @@ Some frames carry a `knownDifference` field in `golden.json`. It marks places wh
 
 ### Comparing two versions of the renderer
 
-Golden frames allow an SSIM of 0.90 (0.98 for the paper set) and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
+Golden frames allow an SSIM of 0.90 (0.98 for the paper and style sets) and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
 
 ```sh
 node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-shell> --clip slide-a
@@ -228,6 +250,6 @@ node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-sh
 
 `--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames. The tool starts it with `--disable-partial-raster`; without this flag two renders of the same code can differ by up to 8 in color.
 
-`--capture DIR` stores pictures of the version at `--before` as golden frames and compares nothing. The paper set was made this way.
+`--capture DIR` stores pictures of the version at `--before` as golden frames and compares nothing. The paper set was made this way. With `--style ID` the clips use that style; this option works only with `--capture`. The `swiss` set was made this way.
 
 How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

@@ -1012,6 +1012,39 @@ test('V05-A05: same MP4 with 1 updated business metadata field produces a new ar
   );
 });
 
+test('V43-A V43-E V43-F: run with --guidance writes the digest and the IDs into publish-meta', async (t) => {
+  const prompts = [];
+  const gw = await createMockGateway(t, (body) => { prompts.push(body.prompt); return JSON.stringify(v1Plan); });
+  const proj = await createV05Project(t, { baseUrl: gw.baseUrl, defaultProfile: 'ads-default' });
+  const items = [
+    { guidanceId: 'eg_open', stage: 'script', text: 'Câu đầu nêu thẳng kết quả.' },
+    { guidanceId: 'eg_topic', stage: 'topic_selection', text: 'Ưu tiên chủ đề có số đo.' },
+    { guidanceId: 'eg_close', stage: 'script', text: 'Câu kết là một câu hỏi.' },
+  ];
+  const file = join(proj.root, 'guidance.json');
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 3, items }));
+  const digest = sha256Buffer(await readFile(file));
+  const send = () => runCli([
+    'run', '--config', proj.configPath, '--json', '--request-id', 'req-v43-f',
+    '--template-path', v1SlideDir, '--text', 'Nội dung nghiệm thu chỉ dẫn biên tập.',
+    '--voice-profile', 'ads-default', '--guidance', file,
+  ], { cwd: proj.root, env: proj.env });
+
+  const res = await send();
+  const { data } = assertValidV1Envelope(res.stdout, res.code);
+  assert.equal(data.state, 'rendered', res.stdout);
+  assert.ok(prompts[0].includes(items[0].text) && prompts[0].includes(items[2].text), 'V43-A script items');
+  assert.ok(!prompts[0].includes(items[1].text), 'V43-A topic_selection item');
+  assert.deepEqual([data.guidanceDigest, data.guidanceIds], [digest, ['eg_open', 'eg_close']]);
+  const { publishMeta } = await validatePublishedArtifact({ manifestPath: data.manifestPath, exportRoot: proj.exportRoot });
+  assert.deepEqual([publishMeta.guidanceDigest, publishMeta.guidanceIds], [digest, ['eg_open', 'eg_close']], 'V43-F');
+
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 4, items: items.slice(0, 1) }));
+  const other = await send();
+  assert.deepEqual([other.code, assertValidV1Envelope(other.stdout, other.code).error.code], [3, 'request_conflict'], 'V43-E');
+  assert.equal(prompts.length, 1);
+});
+
 test('V42-B: a publish-meta written before durationSeconds and narration still passes the schema', () => {
   const old = { schemaVersion: 1, title: 'Bản tin', description: 'Mô tả', hashtags: ['#AI'] };
   validate('publish-meta/v1', old);

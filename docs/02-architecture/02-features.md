@@ -33,14 +33,14 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 | Command | What it does |
 |---|---|
 | `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `github-compare`, `weekly`, `tech24`, `cve`, `cve-weekly`, or `trend-topic` collector, then saves a snapshot. `github-trending` can look for repositories for an install guide, and `github-compare` picks two repositories to compare. `tech24` and `weekly` can rank articles by a trend report, and `trend-topic` gathers the articles of one topic. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
-| `contentkit generate` | Generates a plan, script, and metadata from a source or a snapshot. |
-| `contentkit run` | Generates content, then renders an MP4 in the same run. `--trend-topic` adds the keywords of a trend topic to the prompt. |
+| `contentkit generate` | Generates a plan, script, and metadata from a source or a snapshot. `--guidance` adds the approved editorial guidance to the prompt. |
+| `contentkit run` | Generates content, then renders an MP4 in the same run. `--trend-topic` adds the keywords of a trend topic to the prompt, and `--guidance` the approved editorial guidance. |
 | `contentkit status` | Reads status by `--run-id` or `--lookup-request-id`. |
 | `contentkit resume` | Continues a run from a still-valid checkpoint. |
 | `contentkit history` | Looks up run history and dedup. `history import` imports history from a manifest. |
 | `contentkit trends collect` | Gathers trend signals from 7 sources into an evidence bundle. The command does not call AI. [How signals are collected](03-data-flow.md#collect-trend-signals) |
 | `contentkit trends check-signal` | Tests the YouTube API key with one request and reports why Google refuses it. Writes nothing to disk. [Check the YouTube key](03-data-flow.md#check-the-youtube-key) |
-| `contentkit trends analyze` | Sends the evidence bundle to the research agent through the AI Gateway, checks the answer, and writes a trend report. [How analysis works](03-data-flow.md#analyze-trends) |
+| `contentkit trends analyze` | Sends the evidence bundle to the research agent through the AI Gateway, checks the answer, and writes a trend report. `--guidance` adds the guidance for choosing topics. [How analysis works](03-data-flow.md#analyze-trends) |
 | `contentkit trends show` | Reads a trend report by `--id` or `--latest`. |
 | `contentkit trends list` | Lists trend reports, newest first. |
 | `contentkit trends install-skill` | Copies the `trend-research` skill into the research workspace. |

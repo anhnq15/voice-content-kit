@@ -29,6 +29,8 @@ last_verified: 2027-01-01
 
 # Voice Content Kit implementation status
 
+As of 2027-01-01, branch `feat/channel-insights` adds [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; not merged and not deployed. Open: `social-publish-kit` needs the new `publish-meta/v1` copy (it covers V42 and V43) and rejects the new sidecar until then.
+
 As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; not merged and not deployed. Open: `social-publish-kit` still has the older `publish-meta/v1` schema and rejects the new sidecar, so its copy and the Studio contracts branch `sdd/voice-contracts` must be merged and deployed before this kit version.
 
 As of 2026-12-31 (`c83ae32`, deployed to `anhnq-sv` in `studio-cef8b2c-c83ae32-20261231T085414`):

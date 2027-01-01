@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:content-studio:editorial-guidance:v1",
+  "title": "Editorial Guidance V1",
+  "description": "Approved editorial guidance that Studio passes to Voice Kit with --guidance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "revision",
+    "items"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guidanceId",
+          "stage",
+          "text"
+        ],
+        "properties": {
+          "guidanceId": {
+            "$ref": "#/$defs/guidanceId"
+          },
+          "stage": {
+            "$ref": "#/$defs/stage"
+          },
+          "text": {
+            "$ref": "#/$defs/guidanceText"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stage": {
+      "enum": [
+        "script",
+        "meta",
+        "topic_selection"
+      ]
+    },
+    "guidanceId": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^eg_[A-Za-z0-9_-]+$"
+    },
+    "guidanceText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "\\S"
+    }
+  }
+}

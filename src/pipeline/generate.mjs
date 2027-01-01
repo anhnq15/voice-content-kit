@@ -34,6 +34,7 @@ import {
 } from '../services/series-store.mjs';
 import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
 import { applyStyle, inheritedStyle, requestedStyle } from '../services/visual-styles.mjs';
+import { guidanceRecord } from '../services/guidance.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
@@ -1209,7 +1210,8 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
             { tempo, phase: 'tour-page' },
           )
           : '';
-        const combinedExtraGuidance = [ruleGuidance, modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
+        const combinedExtraGuidance = [ruleGuidance, modeGuidance, run.generation.trend?.guidance, run.generation.guidance?.text]
+          .filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
         if (frameStep && round === roundStart) {
           if (frameStep.kind === 'plan') emitFrameProgress('frame.plan', 'Đang lập kịch bản và bố cục từng cảnh Frame…');
@@ -1496,7 +1498,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     const visualStyle = await inheritedStyle(artifacts.runPath(parentRunId), parent.generation, { stylesDir });
     if (input === undefined) {
       return start(request, {
-        ...forkOptions, visualStyle, trend: parent.generation.trend,
+        ...forkOptions, visualStyle, trend: parent.generation.trend, pinnedGuidance: parent.generation.guidance,
         ...(parent.generation.brand && { brand: await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand) }),
         ...(inherited && { videoSettings: inherited }),
       }, false, { template, snapshot });
@@ -1551,6 +1553,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
           durationPolicy: content ? editedDurationRecord(parentRecord, edited, tempo) : { policy: 'fixed' } };
       }
       if (brand) child.generation = { ...child.generation, brand: await pinBrand(dir, brand) };
+      if (parent.generation.guidance) child.generation = { ...child.generation, guidance: parent.generation.guidance };
       child.generation = await applyStyle(dir, child.generation, visualStyle);
       child.artifacts = await artifacts.commit(child, attempt, edited, dir);
       child.state = 'completed';
@@ -1592,6 +1595,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     snapshot ??= await source(request.source, options);
     const editorial = usesTrendingEditorial(snapshot, template);
     const trend = options.trend && topicSupport(options.trend, template);
+    const guidance = options.pinnedGuidance ?? (options.guidance && guidanceRecord(options.guidance, template));
 
     const rawContentMode = media?.contentMode ?? options.videoSettings?.contentMode ?? request.contentMode ?? 'short';
     let seriesContext = null;
@@ -1736,6 +1740,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
         if (media?.mixedProfile) run.generation = { ...run.generation, mixedProfile: media.mixedProfile };
         // Pinned on the run, so a resume sends the same guidance.
         if (trend) run.generation = { ...run.generation, trend };
+        if (guidance) run.generation = { ...run.generation, guidance };
         run.ai = {
           ...candidates[0],
           ...(candidates.length > 1 ? { candidates } : {}),

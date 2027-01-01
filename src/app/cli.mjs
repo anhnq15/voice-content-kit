@@ -32,6 +32,7 @@ import { frameGalleryPage } from '../services/media/frame-library.mjs';
 import { builtInTemplates, listTemplates, selectPresentation, selectTemplate } from '../services/template.mjs';
 import { parseCollectorCliInput } from '../services/collectors/news-collectors.mjs';
 import { findReport, topicGuidance, TREND_FOCUS } from '../services/trends/scoring.mjs';
+import { loadGuidance } from '../services/guidance.mjs';
 import { isChibiProfilePath, listChibiProfiles, resolveChibiProfile } from '../services/media/chibi-profile.mjs';
 import { brandReport, checkBrand } from '../services/media/brand-profile.mjs';
 import { checkOverlayLayout, resolveOverlayLayout, templateChibi, templateOverlayMode, withBrandLogo } from '../services/media/overlay-layout.mjs';
@@ -71,7 +72,7 @@ const help = `contentkit <command>
           [--json] [--request-id ID] [--correlation-id ID]
   trends check-signal --source youtube-search [--config PATH] [--json] [--request-id ID]
   trends analyze [--config PATH] --evidence-id ID [--overrides PATH] [--previous-report ID|latest]
-          [--ai-account-policy JSON] [--research-workspace PATH] [--json] [--request-id ID] [--correlation-id ID]
+          [--ai-account-policy JSON] [--research-workspace PATH] [--guidance PATH] [--json] [--request-id ID] [--correlation-id ID]
   trends show [--config PATH] (--id ID | --latest) [--json] [--request-id ID]
   trends list [--config PATH] [--limit N] [--json] [--request-id ID]
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
@@ -87,7 +88,7 @@ const help = `contentkit <command>
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
            [--language vi] [--video-settings JSON] [--brand-profile DIR] [--outro PATH|none]
-           [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only] [--guidance PATH]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
@@ -97,7 +98,7 @@ const help = `contentkit <command>
       [--hide-captions | --show-captions] [--publish-meta PATH] [--output PATH]
       [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
       [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
-      [--trend-report ID|latest --trend-topic KEY [--trend-focus hook|example|discussion|follow_up]]
+      [--trend-report ID|latest --trend-topic KEY [--trend-focus hook|example|discussion|follow_up]] [--guidance PATH]
       [--json] [--request-id ID] [--correlation-id ID]
   render [--config PATH] (--run-id ID | --plan PATH (--template ID | --template-path PATH) [--chibi true|false])
          [--voice-profile ID] [--voice-ref PATH] [--chibi-profile ID|NAME|PATH] [--music-file PATH] [--video-settings JSON]
@@ -493,7 +494,7 @@ async function main([command, ...args], ctx) {
       'check-signal': { source: string, ...v1CommonOptions },
       analyze: {
         'evidence-id': string, overrides: string, 'previous-report': string, 'ai-account-policy': string,
-        'research-workspace': string, 'research-mode': string, 'timeout-seconds': string,
+        'research-workspace': string, 'research-mode': string, 'timeout-seconds': string, guidance: string,
         ...v1TrackedOptions,
       },
       show: { id: string, latest: boolean, ...v1CommonOptions },
@@ -550,6 +551,7 @@ async function main([command, ...args], ctx) {
         researchMode: values['research-mode'],
         timeoutSeconds,
         aiAccountPolicy: parseAiAccountPolicy(config, values['ai-account-policy']),
+        guidance: values.guidance === undefined ? undefined : await loadGuidance(resolve(values.guidance)),
       });
     }
     return collectTrends(config, {
@@ -667,9 +669,10 @@ async function main([command, ...args], ctx) {
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
-    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...brandOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions },
+    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...brandOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions,
+      guidance: string },
     run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions,
-      'trend-report': string, 'trend-topic': string, 'trend-focus': string },
+      'trend-report': string, 'trend-topic': string, 'trend-focus': string, guidance: string },
     render: {
       ...configOption,
       ...templateOptions,
@@ -765,6 +768,7 @@ async function main([command, ...args], ctx) {
     supportsOverlayLayout: true,
     supportsBrandProfile: true,
     supportsVisualStyles: true,
+    supportsGuidance: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -1444,6 +1448,8 @@ async function main([command, ...args], ctx) {
         exitCode: 2, retryable: false,
       });
     }
+    // A bad file is refused before the request ID is reserved and before any AI call.
+    if (values.guidance !== undefined) runOptions.guidance = await loadGuidance(resolve(values.guidance));
     const ranked = trendTopic ? await findReport(config, trendReport) : null;
     if (trendTopic) runOptions.trend = { topicKey: trendTopic, ...topicGuidance(ranked, trendTopic, Date.now(), trendFocus) };
 
@@ -1476,6 +1482,7 @@ async function main([command, ...args], ctx) {
       ...(validatedParentRunId !== undefined ? { parentRunId: validatedParentRunId } : {}),
       ...(trendTopic && { trendReport, trendTopic, trendReportDigest: ranked && sha256(json(ranked)) }),
       ...(trendFocus && { trendFocus }),
+      ...(runOptions.guidance && { guidanceDigest: runOptions.guidance.digest }),
     };
 
     let run;

@@ -54,6 +54,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
 | `invalid_arguments` | 2 | Wrong, missing, or conflicting arguments. | Read `error.message` to find the argument to fix. |
+| `invalid_argument` | 2 | The `--guidance` file is missing, is not JSON, or does not pass `editorial-guidance.v1`, for example a text over 300 characters. Nothing was sent to the AI. | Fix the field named in `error.message`. |
 | `invalid_json` | 2 | A JSON file or argument has a syntax error. | Fix the JSON. |
 | `invalid_ai_account_policy` | 2 | The `--ai-account-policy` value has the wrong format. | Compare with the account selection section in the [Gateway guide](../01-setup/03-configure-gateway.md#choose-an-account-within-a-provider). |
 | `invalid_plan` | 2 | An Ads plan chose a display style the pack does not allow. When the AI generates a bad plan, this code is in the run's attempt. | Choose a style the pack has, or regenerate the content. |
@@ -84,6 +85,8 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 
 | Warning | Meaning | Resolution |
 |---|---|---|
+| guidance_unsupported_template | `--guidance` on a template with a generated Tour page. The narration step takes the guidance; the page step does not. The run still continues. | Use a Slide template when the guidance must reach every step. |
+| guidance_truncated | The texts of the items for this command add up to more than 1,200 characters. The items after the first one that does not fit were left out. | Send fewer items, newest first. |
 | trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. `--collector trend-topic` still uses a named topic; with `auto` it returns no topic and gives this code as `reason`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
 | trend_report_unreadable | `collect` hit a corrupt report file, named in `source`, and skipped that file. The `run`, `trends show`, `trends list`, and `analyze` commands only print a warning to stderr. | Delete or restore the file in `data/trends/reports/`. |
 | trend_topic_not_found | `--trend-topic` is not in the report, so `run` ran without trend guidance. | Get the correct `topicKey` with `contentkit trends show --latest`. |
@@ -137,14 +140,14 @@ When the Gateway returns an HTTP error without its own code, the code has the fo
 |---|---|---|---|
 | `not_found` | 3 | The named run, request, or file does not exist. With `collect --collector trend-topic`, the trend report or the topic in it does not exist. | Check the ID and path. For a topic, list the keys with `contentkit trends show --latest`. |
 | `run_active` | 3 | Another process is handling this run. | Wait for that process to finish. |
-| `conflict` | 3 | `--request-id` was already used for a different command or content. | Use a new request ID. |
+| `conflict` | 3 | `--request-id` was already used for a different command or content. A call with `--guidance` returns `request_conflict` instead. | Use a new request ID. |
 | `unsupported_schema_version` | 3 | The history DB was created by a newer kit version. | Use the newer kit version. Do not edit the DB by hand. |
 | `content_unavailable` | 3 | The run has no plan yet or the content has been deleted. | Run `resume`, or create a new run if the content was deleted. |
 | `content_action_unsupported` | 3 | The operation is available only for Slide. | Use a Slide template. |
 | `voice_unavailable` | 3 | No WAV matches `--voice-key`. | Rerun `prepare-voice`. |
 | `profile_unavailable` | 4 | The Studio profile is missing a voice or AI route, or the version does not exist. | Run `validate-profile` to see the failing field. |
 | `revision_conflict` | 4 | The profile has been saved at a newer version. | Reload the profile, then save again. |
-| `request_conflict` | 4 | The request ID was already used to save a different profile. | Use a new request ID. |
+| `request_conflict` | 3 or 4 | Exit 3: a call with `--guidance` reused a request ID with another file, command or content. Exit 4: the request ID was already used to save a different profile. | Use a new request ID. |
 | `profile_capacity` | 4 | The profile file exceeds 4 MB. | Archive the old file and contact the kit owner. |
 
 ## Render lock

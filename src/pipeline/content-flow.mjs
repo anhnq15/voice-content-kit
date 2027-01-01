@@ -52,6 +52,7 @@ export function createContentFlow({
       // The story review gets its correction through its own repair block.
       feedback: phase === 'frame-story' ? '' : record.feedback }),
     phase !== 'tour-page' && run.generation.trend?.guidance,
+    phase !== 'tour-page' && run.generation.guidance?.text,
   ].filter(Boolean).join('\n\n');
 
   function build(budget, round) {

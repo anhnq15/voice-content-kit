@@ -311,6 +311,7 @@ export async function resumeVideo(
         sourceMp4: join(rendered.dir, 'video.mp4'),
         plan,
         publishMetaOverrides: settings.publishMeta ?? null,
+        guidance: run.generation.guidance,
         renderer,
         timing: publishTiming,
         tools,

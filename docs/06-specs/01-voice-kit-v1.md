@@ -147,6 +147,18 @@ When `ai-profiles` returns `supportsTrendFocus: true`, Studio can add `--trend-f
 
 `contentkit run` accepts `--trend-report <id|latest>` together with `--trend-topic <topicKey>`, for example `--trend-report latest --trend-topic ai/open-model`. The topic's keywords and angle are put into the editorial guidance part of the prompt and saved with the run so `resume` can reuse them. The two flags must be used together. When the topic is not in the report, `run` runs without guidance and returns the `trend_topic_not_found` warning. When the report has expired, `run` still uses the specified topic and also returns `trend_report_stale`. `run` warnings are in `data.warnings` of every successful result, including `rendered`, and are returned again when calling again with the same `--request-id` or when reading with `status` or `resume`. `collect` warnings are returned again when calling again with the same `--request-id`. Frame AI supports script guidance. Auto-generated Tour takes it only in the narration writing step, not in the page generation step. With those templates, `run` still runs and returns the `trend_topic_unsupported_template` warning.
 
+## V43 · Approved editorial guidance
+
+When `ai-profiles` returns `supportsGuidance: true`, `run`, `generate` and `trends analyze` accept `--guidance <file>`, a file that follows `editorial-guidance.v1`.
+
+- `run` and `generate` use the items of the stages `script` and `meta`; `trends analyze` uses `topic_selection`. The items go into one block headed `Chỉ dẫn biên tập đã duyệt`, one line each, after the trend guidance. A Frame AI run puts the block in the plan and narrative review prompts.
+- The block is editorial text. Its heading says that the rules of the template win, and the plan check and repair rounds are unchanged.
+- The texts of one command add up to at most 1,200 characters. The rest is left out with the warning `guidance_truncated`.
+- A generated Tour takes the block in the narration step and not in the page step, and returns `guidance_unsupported_template`.
+- A bad file returns `invalid_argument` before a request ID is reserved. The file digest is part of the request: the same `--request-id` with another file returns `request_conflict`.
+- The run pins the block. `resume`, `render`, `regenerate-draft` and `revise-draft` use the pinned one. `series plan` takes no flag; each episode takes it through its own `run`.
+- A run that used the guidance returns `guidanceDigest` (SHA-256 of the file) and `guidanceIds` in its result and in `publish-meta.json`. A file without an item for the command adds neither. [V43](../07-implementation/05-tasks/29-V43.md)
+
 ## V30 · Content profile and template recommendation
 
 When `ai-profiles` returns `supportsTemplateRecommend: true`, items of `collect` have a `profile`, `templates list --details` returns `bestFor` for every template, and the command `templates recommend` exists. An older kit answers the command with `invalid_arguments`.

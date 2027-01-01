@@ -48,6 +48,20 @@
         "minLength": 1
       }
     },
+    "guidanceDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "guidanceIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 128,
+        "pattern": "^eg_[A-Za-z0-9_-]+$"
+      }
+    },
     "byPlatform": {
       "type": "object",
       "additionalProperties": {

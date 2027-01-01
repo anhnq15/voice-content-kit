@@ -57,6 +57,7 @@ for (const [key, file] of [
   ['trend-report/v1', './trend-report.v1.schema.json'],
   ['topic-performance/v1', './topic-performance.v1.schema.json'],
   ['series-plan/v1', './series-plan.v1.schema.json'],
+  ['editorial-guidance/v1', './editorial-guidance.v1.schema.json'],
 ]) {
   const schema = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
   schemas.set(key, schema);

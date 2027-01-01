@@ -136,13 +136,16 @@ function HtmlTour(props) {
 /** Logo and label of a branded run, laid out for a 1080 px wide frame as in the generated Tours. */
 function TourBranding({ branding, windows, width, height }) {
   const scale = width / LEGACY_OUTPUT.w;
-  return <div style={{ position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: height / scale,
-    transformOrigin: '0 0', transform: `scale(${scale})` }}>
-    {branding.label ? windows.map(({ id, startFrame, endFrame }, index) => (
+  const layer = { position: 'absolute', left: 0, top: 0, width: LEGACY_OUTPUT.w, height: height / scale,
+    transformOrigin: '0 0', transform: `scale(${scale})` };
+  // A transformed layer blends its content only with itself, so the layer of the label repeats the blend mode of
+  // Watermark to reach the page. The logo has its own layer and keeps its colors.
+  return <>
+    <div style={{ ...layer, mixBlendMode: 'difference' }}>{branding.label ? windows.map(({ id, startFrame, endFrame }, index) => (
       <Sequence key={id} from={index && startFrame} durationInFrames={endFrame - (index && startFrame)}><Watermark seed={id} text={branding.label} /></Sequence>
-    )) : null}
-    {branding.avatar ? <AvatarOverlay src={branding.avatar} position={branding.logo} /> : null}
-  </div>;
+    )) : null}</div>
+    <div style={layer}>{branding.avatar ? <AvatarOverlay src={branding.avatar} position={branding.logo} /> : null}</div>
+  </>;
 }
 
 function StaticTour({ scenes, camera, timing, cues, renderer, assets, style, presenterZone, branding }) {

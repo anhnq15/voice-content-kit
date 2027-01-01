@@ -255,7 +255,8 @@ export async function checkBrand(config, { profileDir, outro, logo, background, 
     const raw = root && await readBounded(join(root, 'brand.json'), 16_000).catch((error) => error);
     if (!root || raw instanceof Error) {
       const unsafe = raw?.code === 'ELOOP' || /regular file/u.test(raw?.message ?? '');
-      problems.push(problem('profile', !root || ['ENOENT', 'ENOTDIR'].includes(raw.code) ? 'missing' : unsafe ? 'unsafe_path' : 'unreadable'));
+      problems.push(problem('profile', !root || ['ENOENT', 'ENOTDIR'].includes(raw.code) ? 'missing'
+        : unsafe ? 'unsafe_path' : /exceeds/u.test(raw.message) ? 'too_large' : 'unreadable'));
     } else {
       const parsed = parseManifest(raw.toString('utf8'));
       profile = parsed.profile;
@@ -348,6 +349,9 @@ export function assertPinnedBrand(record, requested) {
 const isAds = ({ outputSchema, renderer, frameAi }) => outputSchema === 'ads-plan/v1' || renderer?.composition === 'ads-video'
   || renderer?.frame?.variant === 'ads-chibi' || Boolean(frameAi?.adFilter);
 
+/** Only dark Slide templates draw a background picture. */
+const showsBackground = ({ renderer, slideStyle }) => renderer?.composition === 'editorial-slides' && slideStyle !== 'mixed-a';
+
 /** What a template can show. `config` is the merged Frame config of a pack with dependencies. */
 export function brandSupport(manifest, config = mergeFrameConfig([manifest.renderer?.frame])) {
   if (!manifest.renderer || isAds(manifest) || config.variant === 'ads-chibi') return { logo: false, label: false, outro: false };
@@ -362,9 +366,10 @@ export const brandLogo = (brand) => (!brand || brand.logo === undefined ? undefi
 export function brandWarnings(brand, manifest, config) {
   const support = brandSupport(manifest, config);
   const has = (...keys) => keys.some((key) => brand[key] !== undefined);
+  const background = support.logo && showsBackground(manifest) && has('background');
   const visible = has('label', 'logo', 'background', 'outro');
   const applied = visible
-    ? (support.logo && has('label', 'logo', 'background')) || (support.outro && has('outro'))
+    ? (support.logo && has('label', 'logo')) || background || (support.outro && has('outro'))
     : !isAds(manifest);
   return [...new Set([...brand.warnings, ...(applied ? [] : ['brand_not_applied'])])];
 }
@@ -428,9 +433,8 @@ export function resolveBranding({ template, plan, renderer = template.manifest.r
   // An empty setting cannot hide the label of a profile.
   const profileLabel = support.label ? brand?.label : undefined;
   const setting = style?.brandLabel === '' && profileLabel !== undefined ? undefined : style?.brandLabel;
-  const dark = renderer.composition === 'editorial-slides' && template.manifest.slideStyle !== 'mixed-a';
   const planOff = Boolean(brand) && plan?.outro?.enabled === false;
-  const background = pick('background', support.logo && dark);
+  const background = pick('background', support.logo && showsBackground(template.manifest));
   const hidden = visualStyle?.overrides.backdrop.photo === false;
   return {
     branded: Boolean(brand),

@@ -240,6 +240,7 @@ export async function resumeVideo(
         ...(settings.geometry ? [settings.geometry] : []),
         ...(settings.chibiProfile ? [settings.chibiProfile.hash] : []),
         ...(music ? [music.hash, music.volume] : []),
+        ...(settings.overlayLayout ? [{ overlayLayout: settings.overlayLayout }] : []),
         ...frameRenderKey,
       ]);
       const rendered = await checkpoint(join(dir, 'media'), 'render', renderKey, ['video.mp4', 'media.json'],

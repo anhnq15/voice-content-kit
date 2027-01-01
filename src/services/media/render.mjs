@@ -10,6 +10,7 @@ import { resolveTourScenes } from './tour-pack.mjs';
 import { frameAiRender } from './frame-ai.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
+import { overlayForRender, templateOverlayMode } from './overlay-layout.mjs';
 import { PRESENTER_ZONE } from './presenter-zone.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
@@ -41,6 +42,7 @@ const frameSources = [
   ...presenterSources,
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
+  new URL('./overlay-layout.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
@@ -93,7 +95,7 @@ export function assertRendererContract(settings, template) {
   }
 }
 
-export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style) {
+export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style, overlayLayout) {
   const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
@@ -114,6 +116,7 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
   const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
     : frameAi;
+  if (frame) frame.frameConfig.overlay = overlayForRender(templateOverlayMode(template, { plan }), overlayLayout);
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
   const assets = { ...ads?.assets };
   if (!ads) {
@@ -263,7 +266,7 @@ export async function stageVerifiedAsset(template, assetId, destDir) {
 
 export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, work, env, signal, version }) {
   const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
-    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style,
+    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style, settings.overlayLayout,
   );
   const isFrame = props.renderer.composition === 'frame';
   const repoOutroId = props.renderer.repoCard?.outroAssetId;

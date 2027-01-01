@@ -8,7 +8,8 @@ import { CliError } from './cli-v1.mjs';
 import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
-import { frameAiDesign, validateFrameAiPlan } from './media/frame-ai.mjs';
+import { frameAiDesign, framePresenter, validateFrameAiPlan } from './media/frame-ai.mjs';
+import { assertDeclaredOverlayLayout, overlayDetails } from './media/overlay-layout.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
 import { supportsTrendingEditorial } from './trending-editorial.mjs';
@@ -379,6 +380,12 @@ export async function resolveTemplate(path, { templateRoots = [], snapshotOnly =
     ...(adsPack && { adsPack }),
     ...(frameAi && { frameAi }),
   };
+  if (manifest.renderer?.composition === 'frame') {
+    assertDeclaredOverlayLayout({
+      manifest, presenter: frameAi?.design.presenter ?? frameLibrary?.presenter,
+      config: framePack?.config ?? mergeFrameConfig([manifest.renderer.frame]),
+    }, path);
+  }
   for (const example of manifest.examples ?? []) {
     const rawExample = await add(example, 240_000);
     try {
@@ -541,6 +548,24 @@ function presentationModes(manifest, library) {
   return { modes: optional ? [false, true] : [enabled], default: defaultChibi };
 }
 
+async function listedOverlayLayout(path, manifest, pack, modes, { paths }) {
+  if (manifest.renderer?.composition !== 'frame') return undefined;
+  let presenter = pack?.presenter;
+  let config = mergeFrameConfig([manifest.renderer.frame]);
+  // A pack that lacks a file it needs cannot be used, so it gets no positions; the list itself still works.
+  if (declaredFrameDeps(manifest).length) {
+    const template = await resolveTemplate(path, { templateRoots: paths.templateDirs }).catch(() => null);
+    if (!template) return undefined;
+    config = template.framePack.config;
+  } else if (manifest.frameAi && !pack) {
+    const meta = await localPackPath(path, `${manifest.frameAi.design}/template.json`)
+      .then((file) => readBounded(file, 128_000)).then(JSON.parse).catch(() => null);
+    if (!meta) return undefined;
+    presenter = framePresenter(meta);
+  }
+  return overlayDetails({ manifest, presenter, config, modes });
+}
+
 export async function listTemplates(config, { details = false } = {}) {
   const entries = new Map();
   const roots = new Set();
@@ -579,10 +604,12 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
+      const overlayLayout = await listedOverlayLayout(path, entry.manifest, pack, presentation.modes, config);
       entries.set(key, { id, version, inputs, languages, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
         ...(pack && { frameLibraryGroup: pack.presenter ?? 'standard' }),
         ...(libraryMeta && { framePreview: true }),
+        ...(overlayLayout && { overlayLayout }),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }

@@ -389,6 +389,18 @@ contentkit run --config ./contentkit.yaml --template html-tour-generated \
   --topic 'Cách kiểm tra kết quả của một phép tính' --json
 ```
 
+## Visual style
+
+Dark Slide templates can draw with another visual style. List the styles, then send the ID as `styleId`:
+
+```sh
+contentkit styles list --config ./contentkit.yaml --json
+contentkit run --config ./contentkit.yaml --template editorial-vertical \
+  --topic 'Cách đọc một biểu đồ' --video-settings '{"styleId":"classic"}' --json
+```
+
+`classic` is the default look. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. Send another ID to replace it, or `classic` to go back to the default.
+
 ## Channel logo, label, hashtags and end video
 
 A brand profile is a directory with `brand.json` and its files. One profile works with every template:

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "test-dark",
+  "title": "Thử tối",
+  "description": "Nền xanh lá đậm, nhấn vàng. Chỉ dùng trong kiểm thử.",
+  "bestFor": [],
+  "mode": "dark",
+  "colors": {
+    "background": "#0E1F17",
+    "surface": "rgba(40, 80, 60, 0.60)",
+    "text": "#F2F7F3",
+    "muted": "#B9C9BF",
+    "accent": "#F2D14B",
+    "onAccent": "#14201A",
+    "ok": "#7BE0A6",
+    "fail": "#FF9C9C",
+    "warn": "#FFC477"
+  },
+  "chart": ["#F2D14B", "#8FD3FF", "#7BE0A6", "#FF9C9C", "#FFC477", "#C9B6FF", "#F7A6D6", "#A8E6E0"],
+  "code": {
+    "background": "#0A1510",
+    "text": "#F2F7F3",
+    "comment": "#9DB0A4",
+    "string": "#F2D14B",
+    "keyword": "#C9B6FF",
+    "number": "#FF9C9C",
+    "punctuation": "#B9C9BF"
+  },
+  "fonts": {
+    "heading": "JetBrains Mono",
+    "body": "Be Vietnam Pro",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "glow",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

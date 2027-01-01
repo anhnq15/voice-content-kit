@@ -56,6 +56,15 @@ Changes from the legacy files:
     layer (Chibi of the presenter zone, `runtime/presenter.jsx`) and
     `captionBox` moves the caption right of the presenter
     (`PRESENTER_ZONE.caption`).
+- The colors, fonts, shapes and entrances of the slides and the shared overlays come from a visual style
+  (`runtime/styles/`, `slide/visual-style.tsx`). `classic` holds the legacy values, so the picture is
+  unchanged. `slide/theme.ts` computes `COLORS`, `GLASS_STYLE`, `TITLE_GRADIENT` and the entrance
+  functions inside `useTheme()`; `slideAccent` is gone, because every slide theme had the same accent.
+  These files read the theme: `NarrationCaption.tsx`, all files of `shared/`, `HtmlTour/RepoLabelOverlay.tsx`,
+  `slide/index.tsx`, `slide/AmbientBackground.tsx`, `slide/templates/*`, and the files of `slide/slides/`
+  except `EditorialScenes.tsx`, `PaperEvidence.tsx`, `PaperScenes.tsx`, `Stickman.tsx` and `Terminal.tsx`.
+  Text on the accent uses `onAccent`, and the heading over a photo in `ImageSlide.tsx` is always white.
+- `SlideTemplate` lost the fields `titleStyle`, `bodyStyle`, `accent` and `accentRgb`, which nothing read.
 - A run with `--brand-profile` or `--outro` passes its resolved brand. `EndCardCTA`
   is drawn only in runs without these flags, in `slide/index.tsx` and in
   `runtime/legacy-tour.jsx`. In a branded Slide run the clip also starts without the

@@ -7,6 +7,7 @@ import { resolveTemplate, selectPresentation } from './template.mjs';
 import { atomicWrite, json, readBounded, sha256 } from './files.mjs';
 import { attachGeneratedTour } from './media/generated-tour.mjs';
 import { withRunLock } from './lock.mjs';
+import { readPinnedStyle } from './visual-styles.mjs';
 
 const FINAL_FILES = ['plan.json', 'script.md', 'metadata.json'];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -18,7 +19,7 @@ export function canPurgeContent(run) {
     && run.attempts.every(({ state }) => state !== 'dispatch_unknown' && state !== 'dispatching');
 }
 
-export function createArtifactService(root) {
+export function createArtifactService(root, { stylesDir } = {}) {
   function runPath(id) {
     if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid run ID');
     return join(root, id);
@@ -104,7 +105,17 @@ export function createArtifactService(root) {
     return { ...template, frameAi: { ...template.frameAi, pages } };
   }
 
+  /** { source, template, visualStyle } of a run, each checked against its recorded hash. */
   async function snapshots(run) {
+    const visualStyle = await readPinnedStyle(runPath(run.id), run.generation, { stylesDir }).catch((error) => {
+      // Cleanup took the file of a cleaned run. Its content can still be read; a render asks again below.
+      if (run.state === 'cleaned' && error.code === 'visual_style_missing') return null;
+      throw error;
+    });
+    return { ...await contentSnapshots(run), visualStyle };
+  }
+
+  async function contentSnapshots(run) {
     const dir = runPath(run.id);
     const source = JSON.parse(await readBounded(join(dir, 'source.json'), 12_100_000));
     const pack = await resolveTemplate(join(dir, 'template'), { snapshotOnly: true });

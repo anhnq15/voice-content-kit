@@ -33,6 +33,7 @@ import {
   episodeScopeKey, readSeriesPlan,
 } from '../services/series-store.mjs';
 import { assertTemplateCapability, dedupPresentation, selectTemplate, validateTemplatePlan } from '../services/template.mjs';
+import { applyStyle, inheritedStyle, requestedStyle } from '../services/visual-styles.mjs';
 import { GatewayError } from '../adapters/ai.mjs';
 import { isLegacyAdsConfig, mapLegacyAdsPlan } from '../adapters/legacy/ads-plan.mjs';
 import { mapLegacyFramePlan } from '../adapters/legacy/frame-plan.mjs';
@@ -163,7 +164,7 @@ const withWarnings = (brand, template) => ({
   ...brand, warnings: brandWarnings(brand, template.manifest, template.framePack?.config),
 });
 
-export function createPipeline(config, { artifacts, source, gateway, history } = {}) {
+export function createPipeline(config, { artifacts, source, gateway, history, stylesDir } = {}) {
   function syncHistory(run, opts = {}) {
     if (!history || !run) return;
     history.syncRun(run, {
@@ -1490,9 +1491,10 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       ...(explicitContentMode !== undefined && { contentMode: explicitContentMode }),
       ...(targetMinutes !== undefined && { targetMinutes }),
     };
+    const visualStyle = await inheritedStyle(artifacts.runPath(parentRunId), parent.generation, { stylesDir });
     if (input === undefined) {
       return start(request, {
-        ...forkOptions, trend: parent.generation.trend,
+        ...forkOptions, visualStyle, trend: parent.generation.trend,
         ...(parent.generation.brand && { brand: await readBrandSnapshot(artifacts.runPath(parentRunId), parent.generation.brand) }),
         ...(inherited && { videoSettings: inherited }),
       }, false, { template, snapshot });
@@ -1547,6 +1549,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           durationPolicy: content ? editedDurationRecord(parentRecord, edited, tempo) : { policy: 'fixed' } };
       }
       if (brand) child.generation = { ...child.generation, brand: await pinBrand(dir, brand) };
+      child.generation = await applyStyle(dir, child.generation, visualStyle);
       child.artifacts = await artifacts.commit(child, attempt, edited, dir);
       child.state = 'completed';
     }, {
@@ -1565,6 +1568,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       ? undefined : resolveAiAccountProfiles(config, options.aiAccountPolicy);
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
+    // An unknown style is refused before the source is fetched. A draft made from a run brings that run's style.
+    const visualStyle = options.visualStyle ?? await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
@@ -1715,6 +1720,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
           ...(durationRecord && { durationPolicy: durationRecord }),
           ...(brand && { brand: await pinBrand(dir, withWarnings(brand, template)) }),
         };
+        run.generation = await applyStyle(dir, run.generation, visualStyle);
         if (editorial && modeOpts.contentMode !== 'long' && !seriesContext) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
@@ -1798,6 +1804,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         const plan = JSON.parse(await readBounded(join(artifacts.runPath(id), 'generation', 'plan.json'), 4_000_000));
         // Preparing a voice ignores the brand.
         if (!options.voiceOnly) assertPinnedBrand(run.generation.brand, await requestedBrand(config, options));
+        // Without the setting the run keeps its style; preparing a voice ignores it.
+        const visualStyle = options.voiceOnly ? undefined
+          : await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
         const media = await preflight(config, template, {
           ...options,
           brand: run.generation.brand,
@@ -1841,6 +1850,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               };
             }
             run.video = await videoState(media, artifacts.runPath(id));
+            run.generation = await applyStyle(artifacts.runPath(id), run.generation, visualStyle);
             await artifacts.save(run);
             const finalRun = await resumeVideo(run, artifacts, config, {
               ...options,
@@ -1869,6 +1879,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     prepareOverlayLayout(template, overlayLayout, { brandLogo: brandLogo(run ? run.generation.brand : brand) });
   }
 
+  /** Refuse an unknown `styleId` before a request ID is reserved for it. `target` is as in checkOverlayLayout. */
+  async function checkStyle({ runId, ...request }, styleId) {
+    if (styleId === undefined) return;
+    const run = runId && await artifacts.load(runId);
+    const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
+    await requestedStyle(template.manifest, styleId, { stylesDir, pinned: run?.generation });
+  }
+
   /** Read and check the brand of a command before its request ID is reserved. With `runId` it must be the run's own. */
   async function checkRequestedBrand({ runId } = {}, options = {}) {
     const brand = await requestedBrand(config, options);
@@ -1879,6 +1897,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
+    const visualStyle = await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
     const imported = template.frameAi && Array.isArray(input?.frames) ? await importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };
@@ -1902,6 +1921,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const id = await artifacts.prepare(snapshot, template, config, async (dir, run) => {
       run.video = await videoState(media, dir);
       if (brand) run.generation = { ...run.generation, brand: await pinBrand(dir, withWarnings(brand, template)) };
+      run.generation = await applyStyle(dir, run.generation, visualStyle);
       const attempt = { id: randomUUID(), state: 'completed', code: 'imported_plan',
         startedAt: new Date().toISOString(), promptChars: 0, promptBytes: 0, omittedSourceChars: 0 };
       run.attempts.push(attempt);
@@ -1928,6 +1948,6 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
   return {
     generate: (request, options = {}) => start(request, options, false),
     run: (request, options = {}) => start(request, options, true),
-    inspectContent, previewVoice, forkDraft, render, renderPlan, resume, checkOverlayLayout, checkBrand: checkRequestedBrand,
+    inspectContent, previewVoice, forkDraft, render, renderPlan, resume, checkOverlayLayout, checkStyle, checkBrand: checkRequestedBrand,
   };
 }

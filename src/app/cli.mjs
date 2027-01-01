@@ -52,6 +52,7 @@ const help = `contentkit <command>
   templates check-layout --template ID[@VERSION] [--chibi true|false] --overlay-layout JSON [--brand-logo auto|none]
           [--config PATH] [--json] [--request-id ID]
   brand check (--profile DIR | [--logo PATH] [--outro PATH] [--background PATH]) [--config PATH] [--json] [--request-id ID]
+  styles list [--config PATH] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
   collect [--config PATH] (--file PATH | --url URL | --rss-url URL | --rss-file PATH | --collector github-trending|github-compare|weekly|tech24|cve|cve-weekly|trend-topic)
@@ -305,6 +306,14 @@ async function main([command, ...args], ctx) {
     const config = await loadCliConfig(values.config, ctx);
     if (action === 'list') return { profiles: await listChibiProfiles(config) };
     return resolveChibiProfile(config, required(values, 'profile'), { inspect: true });
+  }
+
+  if (command === 'styles') {
+    const [action, ...flags] = args;
+    if (action !== 'list') throw new CliError('invalid_arguments', 'Expected styles list', { exitCode: 2, retryable: false });
+    const values = options(flags, { ...configOption, ...v1CommonOptions });
+    if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+    return { styles: await createApp(await loadCliConfig(values.config, ctx)).listStyles() };
   }
 
   if (command === 'brand') {
@@ -755,6 +764,7 @@ async function main([command, ...args], ctx) {
     supportsTrendTopicSeries: true,
     supportsOverlayLayout: true,
     supportsBrandProfile: true,
+    supportsVisualStyles: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
 
@@ -1205,10 +1215,11 @@ async function main([command, ...args], ctx) {
       : await app.checkBrand({ runId: values['run-id'] }, { brandProfile, outro, signal: abort.signal });
     // A position the template cannot take is refused before the request ID is reserved. A known
     // request ID goes on: its run has the position pinned.
-    if (videoSettings?.overlayLayout && ['run', 'render'].includes(command)
-      && !knownRequest) {
-      const target = values['run-id'] !== undefined ? { runId: values['run-id'] } : template;
-      if (target.runId || Boolean(target.template) !== Boolean(target.templatePath)) {
+    // The same goes for an unknown visual style.
+    const target = values['run-id'] !== undefined ? { runId: values['run-id'] } : template;
+    if (!knownRequest && (target.runId || Boolean(target.template) !== Boolean(target.templatePath))) {
+      if (command !== 'prepare-voice') await app.checkStyle(target, videoSettings?.styleId);
+      if (videoSettings?.overlayLayout && ['run', 'render'].includes(command)) {
         await app.checkOverlayLayout(target, videoSettings.overlayLayout, brand);
       }
     }

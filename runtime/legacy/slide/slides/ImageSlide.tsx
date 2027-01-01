@@ -8,8 +8,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { ImageData } from "../../schema";
-import { fontFamily } from "../fonts";
-import { COLORS, wordCascade } from "../theme";
+import { useTheme } from "../theme";
 import { imageMotion } from "../timing";
 
 // The image is held showing the whole picture (+ heading) for ~0.6s — same
@@ -27,6 +26,7 @@ export const ImageSlide: React.FC<{
 }> = ({ data, imgW, imgH, durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const { COLORS, headingFont, bodyFont, wordCascade } = useTheme();
   const dur = durationInFrames ?? fps * 6;
   const holdFrames = Math.round(0.3 * fps);
   // Unknown dimensions -> use the frame's (portrait) ratio so it safely
@@ -56,7 +56,7 @@ export const ImageSlide: React.FC<{
 
   return (
     <AbsoluteFill
-      style={{ backgroundColor: COLORS.bg, fontFamily, overflow: "hidden" }}
+      style={{ backgroundColor: COLORS.bg, fontFamily: bodyFont, overflow: "hidden" }}
     >
       {/* Blurred-edge fill — a heavily blurred, scaled-up copy of the
           image fills the entire frame so any letterbox bands inside
@@ -148,7 +148,9 @@ export const ImageSlide: React.FC<{
               top: 90,
               left: 80,
               right: 80,
-              color: COLORS.text,
+              fontFamily: headingFont,
+              // White in every style: it lies on the dark scrim over a photo.
+              color: "#FFFFFF",
               fontWeight: 900,
               fontSize: 84,
               lineHeight: 1.1,

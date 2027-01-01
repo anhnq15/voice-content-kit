@@ -1,7 +1,7 @@
 // src/shared/Watermark.tsx
 
 import React, { useMemo } from "react";
-import { fontFamily } from "../slide/fonts";
+import { useTheme } from "../slide/theme";
 import defaultBranding from "../data/branding.json";
 
 /**
@@ -24,6 +24,7 @@ export const Watermark: React.FC<{ seed: string; text?: string }> = ({
   seed,
   text = defaultBranding.label,
 }) => {
+  const { bodyFont } = useTheme();
   const hash = useMemo(() => {
     let h = 0;
     for (let i = 0; i < seed.length; i++) {
@@ -59,7 +60,7 @@ export const Watermark: React.FC<{ seed: string; text?: string }> = ({
         opacity: 0.18,
         fontSize: 28,
         fontWeight: 700,
-        fontFamily,
+        fontFamily: bodyFont,
         letterSpacing: 2,
         pointerEvents: "none",
         zIndex: 100,

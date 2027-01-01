@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { GatewayError } from '../adapters/ai.mjs';
 import { validate } from '../contracts/index.mjs';
+import { styleReport } from './visual-styles.mjs';
 
 export const REQUEST_ID_RE = /^\S{1,128}$/;
 const ERROR_CODE_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -337,6 +338,7 @@ export function formatRunStatusData(run, record = null) {
     // Only a run with a custom position: everything else is drawn at the defaults.
     ...(overlay?.caption && { overlayLayout: overlay }),
     ...(brand && { brand }),
+    ...styleReport(run?.generation),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

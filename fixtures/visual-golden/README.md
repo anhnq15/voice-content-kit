@@ -22,6 +22,10 @@ Each renderer has 8 frames: the middle of 6 scenes representing the layout types
 
 `tests/support/visual.mjs` has three functions. `extractFrames(video, frames, outDir)` cuts the frames into 1080×1920 PNGs and rejects videos of a different size. `ssim(a, b)` reads the `All:` value from ffmpeg's `ssim` filter. `assertMatchesGolden(video, goldenDir, { threshold })` cuts exactly the frames in `golden.json` and compares them with the golden frames. When a frame is below the threshold, the function throws an error with the SSIM score and the path of the diff image created by the `blend=all_mode=difference` filter.
 
+## Golden frames or the comparison tool
+
+Golden frames show that the kit still draws like the original Voice UI. They cover a few scene kinds and allow an SSIM of 0.90, so a small change of color passes. When you change the renderer and the picture must stay the same, run `scripts/compare-renders.mjs`. It renders a clip with the old and the new source on the same machine, compares every frame by SSIM and color, and stores no picture. [Video layout](../../docs/02-architecture/05-video-layout.md#comparing-two-versions-of-the-renderer) describes the command.
+
 ## Recapture the golden frames
 
 Recapture when the legacy UI changes, or when a fixture in `fixtures/visual/<case>/` changes content. The steps are as follows.

@@ -1,0 +1,287 @@
+{
+  "sizes": {
+    "slide": {"width": 540, "height": 960, "fps": 10},
+    "tour": {"width": 1080, "height": 1920, "fps": 10},
+    "frame": {"width": 1080, "height": 1920, "fps": 10}
+  },
+  "metadata": {"title": "So sánh hai bản dựng", "description": "Nội dung mẫu để so sánh hai bản dựng.", "hashtags": ["#SoSanh", "#KiemThu"]},
+  "clips": {
+    "slide-a": {
+      "kind": "slide",
+      "template": "editorial-vertical",
+      "scenes": [
+        {
+          "id": "title",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "title",
+            "heading": "Bốn bước phát hành",
+            "subheading": "Từ bản nháp đến bản chính thức",
+            "eyebrow": "Quy trình",
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}]
+          }
+        },
+        {
+          "id": "bullets",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "bullets",
+            "heading": "Trạng thái các việc",
+            "items": [
+              {"text": "Đã kiểm thử", "status": "ok"},
+              {"text": "Lỗi khi build", "status": "fail"},
+              {"text": "Đang chờ duyệt", "status": "pending"},
+              {"text": "Chưa bắt đầu", "status": "none"},
+              {"text": "Phương án một", "status": "none", "emoji": "A"},
+              {"text": "Có biểu tượng", "emoji": "🚀"}
+            ]
+          }
+        },
+        {
+          "id": "workflow",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "workflow",
+            "heading": "Luồng phát hành",
+            "steps": [
+              {"id": "build", "title": "Build", "detail": "Tạo gói cài đặt", "status": "ok"},
+              {"id": "test", "title": "Kiểm thử", "detail": "Chạy bộ kiểm thử", "status": "fail"},
+              {"id": "ship", "title": "Phát hành", "detail": "Đưa lên kho", "status": "pending"}
+            ],
+            "edges": [{"from": "build", "to": "test"}, {"from": "test", "to": "ship", "broken": true}]
+          }
+        },
+        {
+          "id": "code",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "code",
+            "heading": "Gọi hàm phát hành",
+            "lang": "ts",
+            "filename": "release.ts",
+            "lines": ["// Chạy sau khi kiểm thử xong", "const version = \"2.1.0\";", "await release(version, 3);", "return true;"],
+            "highlight": [3]
+          }
+        }
+      ]
+    },
+    "slide-b": {
+      "kind": "slide",
+      "template": "editorial-vertical",
+      "scenes": [
+        {
+          "id": "comparison",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "comparison",
+            "heading": "Trước và sau",
+            "left": {"title": "Trước", "points": ["Chạy tay", "Dễ quên bước"]},
+            "right": {"title": "Sau", "points": ["Chạy tự động", "Có nhật ký"]}
+          }
+        },
+        {
+          "id": "stat",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "stat",
+            "heading": "Thời gian build",
+            "value": 42.5,
+            "unit": "%",
+            "prefix": "-",
+            "label": "Thời gian build giảm",
+            "sub": "Đo trên 120 lần chạy",
+            "tag": "Kết quả"
+          }
+        },
+        {
+          "id": "bar",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "chart",
+            "heading": "Số lần tải",
+            "chart": "bar",
+            "unit": "k",
+            "items": [{"label": "Bản một", "value": 12}, {"label": "Bản hai", "value": 30, "color": "#123456"}, {"label": "Bản ba", "value": 45}]
+          }
+        },
+        {
+          "id": "line",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "chart",
+            "heading": "Theo từng tháng",
+            "chart": "line",
+            "items": [{"label": "T1", "value": 3}, {"label": "T2", "value": 8}, {"label": "T3", "value": 6}, {"label": "T4", "value": 12}]
+          }
+        },
+        {
+          "id": "donut",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "chart",
+            "heading": "Tỷ lệ ngôn ngữ",
+            "chart": "donut",
+            "items": [{"label": "TS", "value": 50}, {"label": "Go", "value": 30}, {"label": "Rust", "value": 20}]
+          }
+        }
+      ]
+    },
+    "slide-c": {
+      "kind": "slide",
+      "template": "editorial-vertical",
+      "scenes": [
+        {
+          "id": "quiz",
+          "narration": "A là npm install, B là npm publish.",
+          "layout": {
+            "kind": "quiz",
+            "heading": "Lệnh nào cài gói?",
+            "options": [{"key": "A", "text": "npm install"}, {"key": "B", "text": "npm publish"}, {"key": "C", "text": "npm outdated"}]
+          }
+        },
+        {
+          "id": "timeline",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "timeline",
+            "heading": "Các mốc phát hành",
+            "items": [
+              {"time": "2024", "label": "Bản đầu tiên", "sub": "Chạy trên macOS", "status": "ok"},
+              {"time": "2025", "label": "Bản thứ hai", "status": "pending"},
+              {"time": "2026", "label": "Bản thứ ba", "emoji": "🚀"}
+            ]
+          }
+        },
+        {
+          "id": "logos",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "logos",
+            "heading": "Công cụ đi kèm",
+            "subheading": "Dùng trong dự án",
+            "items": [{"label": "Node"}, {"label": "Remotion"}, {"label": "Ảnh", "assetId": "domain-card"}]
+          }
+        },
+        {
+          "id": "image",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {"kind": "image", "heading": "Thẻ tên miền", "assetId": "domain-card", "alt": "Thẻ tên miền"}
+        }
+      ]
+    },
+    "slide-repo": {
+      "kind": "slide",
+      "template": "repo-card",
+      "args": ["--chibi", "true"],
+      "hero": "repo-card",
+      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": 352271, "forks": 29872, "durationSeconds": 1.5},
+      "scenes": [
+        {
+          "id": "repo",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "repo",
+            "heading": "Bộ skill cho agent",
+            "repository": "mattpocock/skills",
+            "subheading": "Dùng hằng ngày",
+            "language": "Shell",
+            "stars": 352271,
+            "forks": 29872,
+            "eyebrow": "GitHub",
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}]
+          }
+        },
+        {
+          "id": "points",
+          "narration": "Cảnh này có một câu ngắn.",
+          "chibi": {"pose": "point-right", "highlight": {"targetId": "bullet-1"}},
+          "layout": {"kind": "bullets", "heading": "Điểm chính", "items": ["Cài bằng một lệnh", "Có tài liệu"]}
+        }
+      ]
+    },
+    "slide-stat": {
+      "kind": "slide",
+      "template": "editorial-vertical",
+      "hero": "big-stat",
+      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": 352271, "forks": 29872, "durationSeconds": 1.5},
+      "scenes": [
+        {
+          "id": "hero",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "title",
+            "heading": "Số sao tăng nhanh",
+            "eyebrow": "Con số",
+            "stat": {"value": "352k", "unit": "★", "label": "sao GitHub"},
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}]
+          }
+        },
+        {
+          "id": "after",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "title",
+            "heading": "Ba lý do",
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}],
+            "stat": {"value": "3"}
+          }
+        }
+      ]
+    },
+    "slide-terminal": {
+      "kind": "slide",
+      "template": "editorial-vertical",
+      "hero": "terminal",
+      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": 352271, "forks": 29872, "durationSeconds": 1.5},
+      "scenes": [
+        {
+          "id": "hero",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "title",
+            "heading": "Cài trong một lệnh",
+            "subheading": "Không cần cấu hình",
+            "command": "npx skills add",
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}]
+          }
+        },
+        {
+          "id": "after",
+          "narration": "Cảnh này có một câu ngắn.",
+          "layout": {
+            "kind": "title",
+            "heading": "Chạy thử ngay",
+            "command": "npx skills run",
+            "badges": [{"text": "Mã nguồn mở"}, {"text": "v2.1.0", "variant": "mono"}, {"text": "Mới", "variant": "accent"}]
+          }
+        }
+      ]
+    },
+    "slide-flow": {
+      "kind": "slide",
+      "template": "editorial-chibi-vertical",
+      "flow": {
+        "heading": "Tóm tắt qua API",
+        "steps": [
+          {"label": "Đầu vào", "title": "Biên bản họp", "detail": "Tuần này cần chốt lịch và gửi bản nháp cho nhóm."},
+          {"label": "Gửi đi", "title": "API nhận văn bản", "detail": "Tuần này cần chốt lịch và gửi bản nháp cho nhóm."},
+          {"label": "Trả về", "title": "Hai việc cần làm", "detail": "Chốt lịch · Gửi bản nháp"}
+        ]
+      },
+      "scenes": [
+        {"id": "input", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "flow", "step": 1}},
+        {"id": "send", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "flow", "step": 2}},
+        {"id": "result", "narration": "Cảnh này có một câu ngắn.", "layout": {"kind": "flow", "step": 3}}
+      ]
+    },
+    "tour-repo": {"kind": "tour", "template": "repo-tour", "theme": "repo", "tiles": 3},
+    "tour-stat": {"kind": "tour", "template": "repo-tour", "theme": "stat", "tiles": 3},
+    "tour-terminal": {"kind": "tour", "template": "repo-tour", "theme": "terminal", "tiles": 3},
+    "frame-intro": {
+      "kind": "frame",
+      "template": "repo-frame",
+      "frames": 2,
+      "browserIntro": {"url": "https://github.com/mattpocock/skills", "title": "mattpocock/skills", "stars": "352271", "forks": "29872", "durationSeconds": 1.5}
+    }
+  }
+}

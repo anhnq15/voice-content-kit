@@ -5,18 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { SlideTheme, WorkflowData } from "../../schema";
-import { fontFamily } from "../fonts";
-import {
-  COLORS,
-  CONTENT_BOTTOM_SAFE,
-  fadeUp,
-  GLASS_STYLE,
-  popIn,
-  slideAccent,
-  statusColor,
-  statusMark,
-} from "../theme";
+import type { WorkflowData } from "../../schema";
+import { CONTENT_BOTTOM_SAFE, statusMark, useTheme } from "../theme";
 
 type WorkflowNode = WorkflowData["nodes"][number];
 type WorkflowEdge = WorkflowData["edges"][number];
@@ -148,8 +138,6 @@ const ConnectorBlock: React.FC<{
   delaySec: number;
   frame: number;
   fps: number;
-  accentColor: string;
-  accentRgb: string;
 }> = ({
   fromRow,
   toRow,
@@ -157,9 +145,8 @@ const ConnectorBlock: React.FC<{
   delaySec,
   frame,
   fps,
-  accentColor,
-  accentRgb,
 }) => {
+  const { COLORS, pace, border, glow, popIn } = useTheme();
   const fromIdx = new Map(fromRow.map((n, i) => [n.id, i]));
   const toIdx = new Map(toRow.map((n, i) => [n.id, i]));
   const crossEdges = edges.filter(
@@ -170,13 +157,13 @@ const ConnectorBlock: React.FC<{
   // appear in unison, which reads as one "transition between rows"
   // instead of N independent animations.
   const draw = spring({
-    frame: frame - Math.round(delaySec * fps),
+    frame: frame - Math.round(delaySec * pace * fps),
     fps,
     config: { damping: 18, stiffness: 110, mass: 0.8 },
-    durationInFrames: Math.round(0.4 * fps),
+    durationInFrames: Math.round(0.4 * pace * fps),
   });
   const drawn = draw > 0.95;
-  const localSec = Math.max(0, frame / fps - delaySec - 0.4);
+  const localSec = Math.max(0, frame / fps - (delaySec + 0.4) * pace);
 
   return (
     <div
@@ -233,9 +220,9 @@ const ConnectorBlock: React.FC<{
                   cx={d.cx}
                   cy={d.cy}
                   r={4}
-                  fill={accentColor}
+                  fill={COLORS.accent}
                   style={{
-                    filter: `drop-shadow(0 0 6px rgba(${accentRgb}, 0.85))`,
+                    filter: `drop-shadow(0 0 6px ${glow(0.85)})`,
                   }}
                 />
               ))}
@@ -259,7 +246,7 @@ const ConnectorBlock: React.FC<{
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      border: `3px solid ${COLORS.fail}`,
+                      border: `${border(3)}px solid ${COLORS.fail}`,
                       transformOrigin: "center center",
                     }}
                   >
@@ -277,11 +264,10 @@ const ConnectorBlock: React.FC<{
 
 export const Workflow: React.FC<{
   data: WorkflowData;
-  theme?: SlideTheme;
-}> = ({ data, theme }) => {
+}> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const accent = slideAccent(theme);
+  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, fadeUp, popIn, statusColor } = useTheme();
 
   // Layered DAG layout from edges. When edges already encode a
   // branching structure (parallel agents, merge points), the workflow
@@ -312,7 +298,7 @@ export const Workflow: React.FC<{
   return (
     <AbsoluteFill
       style={{
-        fontFamily,
+        fontFamily: bodyFont,
         padding: PADDING_TOP,
         paddingBottom: CONTENT_BOTTOM_SAFE,
         justifyContent: "center",
@@ -328,6 +314,7 @@ export const Workflow: React.FC<{
           data-slide-el="heading"
           style={{
             ...fadeUp(frame, fps, 0),
+            fontFamily: headingFont,
             color: COLORS.text,
             fontWeight: 900,
             fontSize: 76,
@@ -360,8 +347,6 @@ export const Workflow: React.FC<{
                     delaySec={connectorDelay}
                     frame={frame}
                     fps={fps}
-                    accentColor={accent.accent}
-                    accentRgb={accent.accentRgb}
                   />
                 ) : null}
                 <div
@@ -383,8 +368,8 @@ export const Workflow: React.FC<{
                           ...popIn(frame, fps, rowDelay),
                           ...GLASS_STYLE,
                           width: cardW,
-                          borderLeft: `${compact ? COMPACT_BORDER_LEFT_W : FULL_BORDER_LEFT_W}px solid ${color}`,
-                          borderRadius: 32,
+                          borderLeft: `${border(compact ? COMPACT_BORDER_LEFT_W : FULL_BORDER_LEFT_W)}px solid ${color}`,
+                          borderRadius: r(32),
                           padding: compact ? COMPACT_PADDING : FULL_PADDING,
                           display: "flex",
                           alignItems: "center",
@@ -436,7 +421,7 @@ export const Workflow: React.FC<{
                             fontSize: compact ? COMPACT_MARK_FS : FULL_MARK_FS,
                             lineHeight: 1,
                             color,
-                            filter: "drop-shadow(0 0 10px rgba(0,0,0,0.2))",
+                            filter: `drop-shadow(0 0 10px ${shade(0.2)})`,
                             flexShrink: 0,
                           }}
                         >

@@ -29,24 +29,19 @@ export const SlideRenderer: React.FC<{
   captions?: Caption[];
   startFrame?: number;
 }> = ({ slide, visualStyle, durationInFrames, imageDims, captions, startFrame }) => {
-  // `slide.theme` is shared across many slide types (per-slide accent
-  // override). Each renderer that uses it accepts it as an optional
-  // prop and falls back to the indigo default when omitted.
-  const theme = slide.theme;
   switch (slide.type) {
     case "title":
-      return visualStyle === "mixed" ? <PaperTitle data={slide.data} sourceRef={slide.role === "takeaway" || slide.role === "cta" ? slide.scenePlan?.sourceRef : undefined} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Title data={slide.data} theme={theme} />;
+      return visualStyle === "mixed" ? <PaperTitle data={slide.data} sourceRef={slide.role === "takeaway" || slide.role === "cta" ? slide.scenePlan?.sourceRef : undefined} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Title data={slide.data} />;
     case "bullets":
-      return visualStyle === "mixed" ? <PaperBullets data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Bullets data={slide.data} theme={theme} />;
+      return visualStyle === "mixed" ? <PaperBullets data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Bullets data={slide.data} />;
     case "workflow":
-      return visualStyle === "mixed" ? <PaperWorkflow data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Workflow data={slide.data} theme={theme} />;
+      return visualStyle === "mixed" ? <PaperWorkflow data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Workflow data={slide.data} />;
     case "comparison":
-      return visualStyle === "mixed" ? <PaperComparison data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Comparison data={slide.data} theme={theme} />;
+      return visualStyle === "mixed" ? <PaperComparison data={slide.data} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} /> : <Comparison data={slide.data} />;
     case "quiz":
       return (
         <Quiz
           data={slide.data}
-          theme={theme}
           captions={captions}
           startFrame={startFrame}
         />
@@ -63,17 +58,17 @@ export const SlideRenderer: React.FC<{
       );
     case "code":
       if (visualStyle === "mixed") return <PaperCode data={slide.data} sourceRef={slide.scenePlan?.sourceRef} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} />;
-      return <Code data={slide.data} theme={theme} />;
+      return <Code data={slide.data} />;
     case "stat":
       if (visualStyle === "mixed") return <PaperStat data={slide.data} sourceRef={slide.scenePlan?.sourceRef} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} />;
-      return <Stat data={slide.data} theme={theme} />;
+      return <Stat data={slide.data} />;
     case "timeline":
-      return <Timeline data={slide.data} theme={theme} />;
+      return <Timeline data={slide.data} />;
     case "chart":
       if (visualStyle === "mixed") return <PaperChart data={slide.data} sourceRef={slide.scenePlan?.sourceRef} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} />;
-      return <Chart data={slide.data} theme={theme} />;
+      return <Chart data={slide.data} />;
     case "logos":
-      return <Logos data={slide.data} theme={theme} />;
+      return <Logos data={slide.data} />;
     case "stickman":
       return <Stickman data={slide.data} durationInFrames={durationInFrames ?? 120} focusText={slide.scenePlan?.focusText} captions={captions} startFrame={startFrame} />;
       case "terminal":

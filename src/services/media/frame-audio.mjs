@@ -35,15 +35,21 @@ export async function probeOutroVideo(outroFile, renderer, tools, { env, signal 
   );
   const parsed = JSON.parse(stdout);
   const streams = parsed.streams ?? [];
-  const video = streams.find(({ codec_type }) => codec_type === 'video');
+  const video = streams.find(({ codec_type, disposition }) => codec_type === 'video' && !disposition?.attached_pic);
   const audio = streams.find(({ codec_type }) => codec_type === 'audio');
   const durationSeconds = Number(video?.duration ?? parsed.format?.duration);
   if (!video || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 60) {
     throw new Error('Frame outro MP4 must contain a valid video stream with duration between 0 and 60 seconds');
   }
   const outroFrames = Math.max(1, Math.round(durationSeconds * renderer.fps));
-  return { outroFrames, hasAudio: Boolean(audio) };
+  const audioStart = Number(audio?.start_time ?? 0) - Number(parsed.format?.start_time ?? 0);
+  return { outroFrames, hasAudio: Boolean(audio), videoIndex: video.index, audioStart: Number.isFinite(audioStart) ? audioStart : 0 };
 }
+
+/** Resample the sound of an outro. Sound that starts late keeps its delay: the joins count samples from zero. */
+export const outroResample = (sampleRate, { audioStart = 0 } = {}) => (
+  `aresample=${sampleRate}${audioStart > 0.01 ? ':async=1:first_pts=0' : ''}`
+);
 
 /**
  * Build deterministic audio mixing plan (narration timing, BGM ducking windows, SFX cues).
@@ -185,15 +191,18 @@ export async function appendFrameOutro({
   if (!hasAudio) inputs.push('-f', 'lavfi', '-i', `anullsrc=r=${sampleRate}:cl=stereo`);
 
   const videoFormat = `scale=${width}:${height},setsar=1`;
-  const audioFormat = `aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo`;
-  const audioSegment = (input, samples, output) =>
-    `[${input}:a]${audioFormat},apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${output}]`;
+  // A frame that is not 9:16 shows the whole clip between black bars.
+  const outroFormat = Math.abs((width * 16) / (height * 9) - 1) <= 0.01 ? videoFormat
+    : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+  const audioFormat = 'aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const audioSegment = (input, samples, output, resample = `aresample=${sampleRate}`) =>
+    `[${input}:a]${resample},${audioFormat},apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${output}]`;
   const filters = [
     `[0:v]${videoFormat},trim=end_frame=${bodyFrames},setpts=PTS-STARTPTS[v0]`,
-    `[1:v]fps=${fps}:eof_action=pass,${videoFormat},tpad=stop_mode=clone:stop=${outroFrames},` +
+    `[1:${outroInfo.videoIndex ?? 'v'}]fps=${fps}:eof_action=pass,${outroFormat},tpad=stop_mode=clone:stop=${outroFrames},` +
       `trim=end_frame=${outroFrames},setpts=PTS-STARTPTS[v1]`,
     audioSegment(0, bodySamples, 'a0'),
-    audioSegment(hasAudio ? 1 : 2, outroSamples, 'a1'),
+    audioSegment(hasAudio ? 1 : 2, outroSamples, 'a1', outroResample(sampleRate, outroInfo)),
     `[v0][v1]concat=n=2:v=1:a=0,settb=1/${fps},setpts=N[v]`,
     '[a0][a1]concat=n=2:v=0:a=1,asetpts=N/SR/TB[a]',
   ];

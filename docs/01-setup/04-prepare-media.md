@@ -358,12 +358,53 @@ The script then lists its points with a quote from the source for each, and the 
 
 The Frame gallery shows a poster and motion from the pack itself. The **Chọn xoay vòng** (Pick in rotation) button selects one specific template in the group being shown. Studio saves `ID@VERSION` when you create a video or save a schedule, and reuses that choice at run time. To get a standalone preview page, run `contentkit templates preview --template frame-compare-a-b@1.0.0 --chibi false --json`.
 
+Frame templates accept another caption or logo place for one run. Coordinates are pixels of the 1080×1920 frame. Check the place first, then send the same value as `overlayLayout`:
+
+```sh
+contentkit templates check-layout --config ./contentkit.yaml --template frame-swiss-grid \
+  --overlay-layout '{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}' --json
+contentkit run --config ./contentkit.yaml --template frame-swiss-grid \
+  --topic 'Cách đọc một biểu đồ' \
+  --video-settings '{"overlayLayout":{"caption":{"anchor":"top","y":1400,"x":130,"width":820}}}' --json
+```
+
+`render --run-id` keeps the place of the run. Send a new value to move it, or `{"overlayLayout":{}}` to go back to the template's default.
+
 The `html-tour-generated` template accepts a topic, text, Markdown, or URL. Voice Kit generates static HTML following the pack's `tourTheme`, checks local resources, then asks for a camera plan that references the saved `data-tour-focus` regions. Chromium measures the focus regions in the snapshot. `resume` reuses the saved page if the camera phase needs to run again.
 
 ```sh
 contentkit run --config ./contentkit.yaml --template html-tour-generated \
   --topic 'Cách kiểm tra kết quả của một phép tính' --json
 ```
+
+## Channel logo, label, hashtags and end video
+
+A brand profile is a directory with `brand.json` and its files. One profile works with every template:
+
+```json
+{ "schemaVersion": 1, "label": "@anhnq41", "hashtags": ["devnguoilao", "anhnq41"],
+  "logo": "logo.webp", "outro": "outro.mp4", "background": "background.jpg" }
+```
+
+Each field except `schemaVersion` is optional, and at least one is needed. A missing field keeps what the template has. `null`, `""` or `[]` means "none". The file names are fixed:
+
+| File | Accepted |
+|---|---|
+| `logo.png`, `logo.webp` | Static image up to 2,000,000 bytes, sides 256–4096 px. Use a square: the logo is cut to a circle. |
+| `background.jpg`, `.png`, `.webp` | Up to 2,000,000 bytes, sides 540–4096 px. Only dark Slide templates show it. |
+| `outro.mp4` | Up to 8,000,000 bytes, 9:16, H.264 `yuv420p`, 540–2160 px wide, 1–10 seconds, 10–120 fps, no rotation metadata, at most one AAC or MP3 audio stream. |
+
+Check the profile, then use it:
+
+```sh
+contentkit brand check --config ./contentkit.yaml --profile ./brand --json
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --topic 'Cách đọc một biểu đồ' --brand-profile ./brand --json
+```
+
+`--outro ./other.mp4` replaces the end video for one run, with or without a profile, and `--outro none` leaves it out. The end video counts toward the length of the video, so a long one leaves less time for the narration.
+
+The kit copies the files into the run. `resume` and `render --run-id` keep that brand, and `render --run-id` with another one returns `brand_profile_conflict`. When you change a file, give it a new path if you also reuse request IDs: a request remembers paths, not contents.
 
 ## Optional background music
 

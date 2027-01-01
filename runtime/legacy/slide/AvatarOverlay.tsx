@@ -15,7 +15,8 @@ const MARGIN = 60;
 // entrance over ~0.6s prevents the "phụt ra" feel without delaying
 // presence — at frame ~0 the avatar is a tiny dot, at frame ~18 it
 // has settled at its final faded state.
-export const AvatarOverlay: React.FC<{ src: string }> = ({ src }) => {
+// Kit: `position` is the top left corner of a brand profile's logo; without it the corner stays.
+export const AvatarOverlay: React.FC<{ src: string; position?: { x: number; y: number } }> = ({ src, position }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const progress = spring({
@@ -47,7 +48,7 @@ export const AvatarOverlay: React.FC<{ src: string }> = ({ src }) => {
     <AbsoluteFill>
       <Img
         src={staticFile(src)}
-        style={{ ...base, bottom: MARGIN, right: MARGIN }}
+        style={{ ...base, ...(position ? { left: position.x, top: position.y } : { bottom: MARGIN, right: MARGIN }) }}
       />
     </AbsoluteFill>
   );

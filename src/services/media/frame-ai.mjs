@@ -23,7 +23,7 @@ import { load } from 'cheerio';
 import { auditPage } from '../../../runtime/layout-audit.mjs';
 import { frameCaptionDefaults, frameWindows, resolveChibiSegmentsForWindow } from '../../../runtime/frame-timeline.mjs';
 import { containsForbiddenChibiAdContent, containsForbiddenChibiAdHtml } from './chibi-ad-content.mjs';
-import { describeViolations, FRAME_CAPTION_TOP, PRESENTER_ZONE } from './presenter-zone.mjs';
+import { describeViolations, PRESENTER_ZONE } from './presenter-zone.mjs';
 import { mergeFrameConfig, resolveOutroRule } from './frame-pack.mjs';
 import { auditCompareABLayout, auditSplitPanelReadability } from './frame-layout-audit.mjs';
 import { bundledBeVietnamProCss, compileTailwindUtilities } from './tour-design.mjs';
@@ -377,6 +377,12 @@ function sanitizeDesignSourceForPrompt(source, sampleData) {
   return text;
 }
 
+/** The presenter a design draws in its own pages: the library pack's, else the one of its family. */
+export function framePresenter(meta, frameLibrary) {
+  return frameLibrary?.presenter
+    ?? (meta.family === 'compare-a-b' ? 'compare' : meta.family === 'ads-chibi' ? 'ads' : null);
+}
+
 /**
  * The design template a frame-ai pack writes in: template.json, the entry page,
  * compositions/, assets/, and bundled offline CSS/fonts.
@@ -436,8 +442,7 @@ export function frameAiDesign(manifest, files, { frameLibrary } = {}) {
   }
   const usesTailwind = /cdn\.tailwindcss\.com/iu.test(fullRaw)
     || allFiles.has(entry.replace(/\.html$/u, '-utilities.css'));
-  const presenter = frameLibrary?.presenter
-    ?? (meta.family === 'compare-a-b' ? 'compare' : meta.family === 'ads-chibi' ? 'ads' : null);
+  const presenter = framePresenter(meta, frameLibrary);
 
   return {
     root,
@@ -1533,9 +1538,10 @@ export function framePlanFromConfig(config, { chibi = false, pages, comparePrese
 
 /**
  * Render inputs of a frame-ai plan: one prepared, seekable page per scene page
- * and the Frame config (branding, captions, transitions, bgm, outro).
+ * and the Frame config (branding, captions, transitions, bgm, outro). `branded` is frameBranding()
+ * of a run with a brand and replaces the branding and outro of the template.
  */
-export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null } = {}) {
+export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null, branded = null } = {}) {
   const { pages, design } = template.frameAi;
   const presentationChibi = template.presentation?.chibi !== false;
   const pack = mergeFrameConfig([renderer.frame]);
@@ -1561,16 +1567,12 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
     }
   }
   const card = renderer.repoCard;
-  const branding = card
+  const branding = branded?.branding ?? (card
     ? { enabled: true, label: style?.brandLabel ?? card.label, avatarAssetId: card.avatarAssetId }
-    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) };
-  const outro = card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
+    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) });
+  const outro = branded ? branded.outro : card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
   const bgmEnabled = Boolean(pack.audio?.bgm?.enabled && pack.audio?.bgm?.assetId && template.assets?.[pack.audio.bgm.assetId]);
   const bgm = bgmEnabled ? { ...pack.audio.bgm } : null;
-  // Packs that draw their own presenter (compare, ads) put the caption at the bottom edge, clear of its body.
-  // Everywhere else it starts below the content, unless Chibi stands in the presenter zone.
-  const captionBottom = design.presenter && presentationChibi ? 105 : undefined;
-  const captionTop = captionBottom === undefined ? FRAME_CAPTION_TOP : undefined;
   return {
     scenes: plan.scenes,
     files,
@@ -1578,8 +1580,6 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
       variant: pack.variant,
       branding,
       captions: frameCaptionDefaults(plan.captions, pack.captions),
-      ...(captionBottom !== undefined && { captionBottom }),
-      ...(captionTop !== undefined && { captionTop }),
       transition: pack.transition,
       ...(pack.palette && { palette: pack.palette }),
       ...(pack.chibiLayout && { chibiLayout: pack.chibiLayout }),

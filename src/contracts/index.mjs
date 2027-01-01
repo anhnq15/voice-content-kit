@@ -70,7 +70,7 @@ export function validate(name, value, location = name) {
       const property = params.missingProperty ?? params.additionalProperty;
       return `${location}${instancePath}${property ? '/' + property : ''} ${message}`;
     });
-    throw new Error(errors.join('; '));
+    throw Object.assign(new Error(errors.join('; ')), { issues: check.errors });
   }
   return value;
 }

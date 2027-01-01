@@ -3,13 +3,16 @@ import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTemplatePlan } from '../template.mjs';
 import { resolveAdsPlan } from './ads-pack.mjs';
-import { appendFrameOutro, buildFrameAudioPlan, mixBackgroundMusic, mixFrameAudio, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
+import { appendFrameOutro, buildFrameAudioPlan, mixBackgroundMusic, mixFrameAudio, outroResample, probeFrameAudio, probeOutroVideo } from './frame-audio.mjs';
 import { frameLibrarySound, renderFrameLibrary } from './frame-library.mjs';
 import { FRAME_AVATAR_EXTENSIONS, resolveFrameScenes } from './frame-pack.mjs';
 import { resolveTourScenes } from './tour-pack.mjs';
 import { frameAiRender } from './frame-ai.mjs';
 import { runProcess } from '../../adapters/process.mjs';
 import { CliError } from '../cli-v1.mjs';
+import { brandLogo, frameBranding, resolveBranding } from './brand-profile.mjs';
+import { captionObstacles, logoCorner, placeLogo } from './brand-layout.mjs';
+import { overlayForRender, resolveOverlayLayout, templateOverlayMode, withBrandLogo } from './overlay-layout.mjs';
 import { PRESENTER_ZONE } from './presenter-zone.mjs';
 import { json, readBounded, sha256 } from '../files.mjs';
 import { verifyCaptions } from './captions.mjs';
@@ -41,6 +44,7 @@ const frameSources = [
   ...presenterSources,
   new URL('../../../runtime/frame-timeline.mjs', import.meta.url),
   new URL('./frame-pack.mjs', import.meta.url),
+  new URL('./overlay-layout.mjs', import.meta.url),
   new URL('./frame-audio.mjs', import.meta.url),
   new URL('./frame-library.mjs', import.meta.url),
   new URL('../../../runtime/frame-library-clock.js', import.meta.url),
@@ -49,6 +53,8 @@ const frameSources = [
   new URL('./tour-design.mjs', import.meta.url),
   new URL('./chibi-ad-content.mjs', import.meta.url),
 ];
+// Every composition shows a brand and can get an outro.
+const brandSources = ['./brand-profile.mjs', './brand-layout.mjs', './frame-audio.mjs'].map((name) => new URL(name, import.meta.url));
 const adsSources = [new URL('../../../runtime/ads-layout.mjs', import.meta.url), new URL('./ads-pack.mjs', import.meta.url)];
 const worker = fileURLToPath(new URL('../../../runtime/render.mjs', import.meta.url));
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
@@ -93,7 +99,7 @@ export function assertRendererContract(settings, template) {
   }
 }
 
-export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style) {
+export async function renderInputs(plan, template, wav, timing, captions, profile, geometry, chibiImages, style, overlayLayout, brand) {
   const renderer = { ...template.manifest.renderer, ...geometry };
   if (renderer?.kind !== 'remotion' || !Object.hasOwn(entries, renderer.composition)
     || ![renderer.width, renderer.height].every((n) => Number.isInteger(n) && n >= 2 && n <= 3840 && n % 2 === 0)
@@ -106,24 +112,36 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     verifyCaptions(captions, timeline, profile);
     return timeline;
   };
+  const resolved = resolveBranding({ template, plan, renderer, brand, style });
+  const branded = resolved.branded && renderer.composition === 'frame' ? frameBranding(resolved) : null;
   // frame-ai pages are prepared against the timeline; every other template reports a missing asset first.
   let measured = template.frameAi ? await measure() : null;
   const frameAi = template.frameAi
-    ? await frameAiRender(plan, template, renderer, style, { timing: measured, cues: captions.cues, chibiImages })
+    ? await frameAiRender(plan, template, renderer, style, { timing: measured, cues: captions.cues, chibiImages, branded })
     : null;
   const tour = template.tourPages ? resolveTourScenes(plan, template, 'render plan', { preparePages: true }) : null;
-  const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true })
+  const frame = template.framePack ? resolveFrameScenes(plan, template, 'render plan', { preparePages: true, branded })
     : frameAi;
+  let logo = null;
+  if (frame) {
+    const mode = withBrandLogo(templateOverlayMode(template, { plan }), brandLogo(brand));
+    frame.frameConfig.overlay = overlayForRender(mode, overlayLayout);
+    logo = { ...frame.frameConfig.overlay.logo, source: 'default', ...resolveOverlayLayout(mode, overlayLayout).logo };
+    if (logo.source === 'auto' && mode.autoContentBottom !== null && logo.y < mode.autoContentBottom) logo.warning = 'logo_over_content';
+  } else if (resolved.logo) {
+    // Slides and generated Tours are laid out for 1080x1920 whatever the output size is.
+    const height = template.tourPages && !template.tourTargets ? Math.round(renderer.height * 1080 / renderer.width) : 1920;
+    logo = resolved.logo.source === 'template' ? { ...logoCorner(height), source: 'default' } : { ...placeLogo(captionObstacles({
+      composition: renderer.composition, generatedTour: Boolean(template.tourTargets), chibi: Boolean(renderer.chibi), height,
+    }), { height }), source: 'auto' };
+  }
   const ads = template.adsPack ? resolveAdsPlan(plan, template, 'render plan') : null;
   const assets = { ...ads?.assets };
   if (!ads) {
     const imageIds = new Set(Object.values(renderer.chibi ?? {}));
-    if (renderer.repoCard) {
-      imageIds.add(renderer.repoCard.backgroundAssetId);
-      imageIds.add(renderer.repoCard.avatarAssetId);
-    }
-    if (frame?.frameConfig.branding?.avatarAssetId) {
-      imageIds.add(frame.frameConfig.branding.avatarAssetId);
+    for (const image of [resolved.background, resolved.logo]) {
+      if (image?.source === 'template') imageIds.add(image.assetId);
+      else if (image) assets[image.assetId] = `kit-assets/brand-${image.assetId.slice(6)}.${image.entry.format}`;
     }
     for (const { layout } of (tour || frame) ? [] : plan.scenes) {
       if (layout.kind === 'image') imageIds.add(layout.assetId);
@@ -158,7 +176,14 @@ export async function renderInputs(plan, template, wav, timing, captions, profil
     ...(tour && { ...tour, camera: tour.camera ?? plan.camera }),
     ...((template.tourTargets || template.tourPages || (['editorial-slides', 'frame'].includes(renderer.composition) && renderer.chibi))
       && { presenterZone: PRESENTER_ZONE }),
+    brandResult: { resolved, logo: resolved.logo && logo },
     ...(template.tourTargets && { generatedTour: true, ...legacyTourProps(plan, renderer, assets, style) }),
+    // Frame reads its branding from frameConfig. The others read this in a branded run.
+    ...(resolved.branded && !frame && !ads && { branding: {
+      branded: true, label: resolved.label ?? '',
+      ...(resolved.logo && { avatar: assets[resolved.logo.assetId], logo: { x: logo.x, y: logo.y } }),
+      ...(resolved.background && { background: assets[resolved.background.assetId] }),
+    } }),
     ...(frame && { ...frame, audioPlan, sfxAssetIds: [...new Set(audioPlan.sfx.map(({ assetId }) => assetId))] }),
     ...(template.frameLibrary && !template.frameAi && renderFrameLibrary(template, frame.scenes, measured, captions.cues, chibiImages)),
     ...(ads && { ads: ads.ads }),
@@ -193,11 +218,11 @@ async function muxWithOutroAudio({ video, wav, outroPath, outroInfo, timing, out
   const { sampleRate, totalSamples: bodySamples, fps } = timing;
   const totalSamples = Math.round((timing.totalFrames + outroInfo.outroFrames) * sampleRate / fps);
   const outroSamples = totalSamples - bodySamples;
-  const format = `aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo`;
-  const segment = (input, samples, label) => `[${input}:a]${format},apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${label}]`;
+  const segment = (input, samples, label, resample = `aresample=${sampleRate}`) =>
+    `[${input}:a]${resample},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB[${label}]`;
   await runProcess(tools.ffmpegBin, ['-nostdin', '-v', 'error', '-y', '-i', video, '-i', wav,
     ...(outroInfo.hasAudio ? ['-i', outroPath] : ['-f', 'lavfi', '-i', `anullsrc=r=${sampleRate}:cl=stereo`]),
-    '-filter_complex', [segment(1, bodySamples, 'a0'), segment(2, outroSamples, 'a1'), '[a0][a1]concat=n=2:v=0:a=1[a]'].join(';'),
+    '-filter_complex', [segment(1, bodySamples, 'a0'), segment(2, outroSamples, 'a1', outroResample(sampleRate, outroInfo)), '[a0][a1]concat=n=2:v=0:a=1[a]'].join(';'),
     '-map', '0:v:0', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', String(sampleRate),
     '-movflags', '+faststart', output], { cwd: work, env, signal, label: 'Mux Tour narration and end card' });
 }
@@ -243,9 +268,9 @@ export async function probeVideo(file, renderer, timing, tools, { env, signal })
 export async function renderVersion(composition = 'editorial-slides', { backgroundMusic = false } = {}) {
   const extra = { 'editorial-slides': slideSources, 'html-tour': tourSources, frame: frameSources, 'ads-video': adsSources }[composition] ?? [];
   const legacy = ['html-tour', 'editorial-slides', 'frame'].includes(composition) ? await legacySources() : [];
-  const sources = [entries[composition], repoCaptionSource, ...extra, ...legacy];
+  const sources = [entries[composition], repoCaptionSource, ...brandSources, ...extra, ...legacy];
   if (backgroundMusic && composition !== 'frame') {
-    sources.push(new URL('./frame-audio.mjs', import.meta.url), new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
+    sources.push(new URL('../../../runtime/frame-timeline.mjs', import.meta.url));
   }
   return keyFor([rendererVersion, ...await Promise.all(sources.map((source) => hashFile(source))), await hashFile(worker)]);
 }
@@ -261,12 +286,20 @@ export async function stageVerifiedAsset(template, assetId, destDir) {
   return dest;
 }
 
-export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, work, env, signal, version }) {
-  const { files, outro, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
-    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style,
+/** Write the outro a resolved brand names into `destDir`: the file of the run, or the template's verified asset. */
+export async function stageOutro(template, outro, destDir) {
+  if (outro.source === 'template') return stageVerifiedAsset(template, outro.assetId, destDir);
+  const dest = join(destDir, 'brand-outro.mp4');
+  await writeFile(dest, outro.entry.data);
+  return dest;
+}
+
+export async function buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings, brand, work, env, signal, version }) {
+  const { files, outro: _frameOutro, brandResult, bgm, sfxAssetIds, audioPlan, ...props } = await renderInputs(
+    plan, template, wav, timing, captions, settings.captions, settings.geometry, chibiImages, settings.style, settings.overlayLayout, brand,
   );
   const isFrame = props.renderer.composition === 'frame';
-  const repoOutroId = props.renderer.repoCard?.outroAssetId;
+  const { resolved, logo: drawnLogo } = brandResult;
   if (musicPath && audioPlan) {
     audioPlan.bgm = { ...audioPlan.bgm, enabled: false, assetId: null };
     audioPlan.duckExpression = null;
@@ -286,10 +319,10 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
       await probeFrameAudio(path, settings.tools, { env, signal });
       stagedAudio.set(id, path);
     }
-    if (outro?.enabled && outro.assetId) {
-      stagedOutro = await stageVerifiedAsset(template, outro.assetId, frameMediaDir);
-      outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
-    }
+  }
+  if (resolved.outro.source !== 'none') {
+    stagedOutro = await stageOutro(template, resolved.outro, frameMediaDir ?? work);
+    outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
   }
 
   const key = keyFor([1, version, ...(template.frameLibrary ? [] : [template.hash])]);
@@ -307,6 +340,10 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
   const publicDir = join(serve, 'public', 'kit-assets');
   await mkdir(publicDir, { recursive: true });
   for (const [id, file] of Object.entries(props.assets)) {
+    if (id.startsWith('brand:')) {
+      await writeFile(join(serve, 'public', file), resolved[id.slice(6)].entry.data);
+      continue;
+    }
     const data = template.files.get(template.assets[id]);
     if (sha256(data) !== template.hashes[template.assets[id]]) throw new Error(`Template asset changed: ${id}`);
     await writeFile(join(serve, 'public', file), data);
@@ -327,6 +364,15 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     for (const [id, html] of files) await writeFile(join(htmlDir, id + '.html'), html);
   }
 
+  // What a branded run reports about its video (`data.brand`).
+  const brandMedia = resolved.branded && { brand: {
+    label: resolved.label ?? '',
+    logo: drawnLogo && { x: drawnLogo.x, y: drawnLogo.y, source: drawnLogo.source },
+    outro: outroInfo
+      ? { source: resolved.outro.source, seconds: Number((outroInfo.outroFrames / props.renderer.fps).toFixed(3)), hasAudio: outroInfo.hasAudio }
+      : { source: 'none' },
+    warnings: [...resolved.warnings, ...(drawnLogo?.warning ? [drawnLogo.warning] : [])],
+  } };
   const input = join(work, 'props.json');
   const silent = join(work, 'video-only.mp4');
   const output = join(work, 'video.mp4');
@@ -340,17 +386,13 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     }
     return probeVideo(output, props.renderer, probeTiming, settings.tools, { env, signal });
   };
-  if (repoOutroId) {
-    stagedOutro = await stageVerifiedAsset(template, repoOutroId, frameMediaDir ?? work);
-    outroInfo = await probeOutroVideo(stagedOutro, props.renderer, settings.tools, { env, signal });
-  }
   // A generated Tour and the slides draw their end card (outro video + EndCardCTA) inside the composition,
   // as legacy HtmlTour and SlideVideo did.
   const endCardInside = Boolean((props.generatedTour || props.renderer.composition === 'editorial-slides') && outroInfo);
   if (endCardInside) {
     const src = `kit-assets/outro${extname(stagedOutro).toLowerCase()}`;
     await cp(stagedOutro, join(serve, 'public', src));
-    props.outro = { src, frames: outroInfo.outroFrames };
+    props.outro = { src, frames: outroInfo.outroFrames, ...(resolved.branded && { plain: true }) };
   }
   await writeFile(input, json({ ...props, style: settings.style }));
   // The caller's setting wins over the host's CONTENTKIT_RENDER_CONCURRENCY; the worker caps both at the CPU count.
@@ -404,8 +446,9 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
       bodyDurationSeconds: timing.totalFrames / props.renderer.fps,
       outroFrames: outroInfo?.outroFrames ?? 0,
       outroApplied: Boolean(outroInfo),
-      outroAssetId: outroInfo ? (repoOutroId ?? outro?.assetId) : null,
+      outroAssetId: outroInfo ? resolved.outro.assetId : null,
       audioMix: audioPlan,
+      ...brandMedia,
     }));
     await rm(frameMediaDir, { recursive: true, force: true });
   } else {
@@ -432,8 +475,9 @@ export async function buildRender({ plan, template, wav, timing, captions, chibi
     const probe = await probeOutput(probeTiming);
     await writeFile(join(work, 'media.json'), json({
       ...probe,
-      ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: repoOutroId,
+      ...(outroInfo && { outroApplied: true, outroFrames: outroInfo.outroFrames, outroAssetId: resolved.outro.assetId,
         bodyFrames: timing.totalFrames, bodyDurationSeconds: timing.totalFrames / props.renderer.fps }),
+      ...brandMedia,
     }));
   }
   await rm(serve, { recursive: true });

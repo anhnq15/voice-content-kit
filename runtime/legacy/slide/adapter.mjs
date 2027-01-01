@@ -88,13 +88,14 @@ export function legacySlideData(layout, assets, plan) {
 }
 
 /**
- * planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle })
+ * planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle, branding })
  * → { config, windows, slidesTotalFrames, endVideoFrames, captions, imageDims }
  *
  * `plan` is the render plan (scenes, metadata, flow, hero, captions, browserIntro).
- * Branding (label, avatar, background) comes from renderer.repoCard and the run style.
+ * Branding (label, avatar, background) comes from renderer.repoCard and the run style, or from
+ * `branding`, the resolved brand of a branded run.
  */
-export function planToSlideProps(plan, renderer, style = {}, { timing, cues = [], assets = {}, outro, slideStyle } = {}) {
+export function planToSlideProps(plan, renderer, style = {}, { timing, cues = [], assets = {}, outro, slideStyle, branding } = {}) {
   const card = renderer.repoCard;
   const label = style.brandLabel ?? card?.label;
   const windows = legacyWindows(plan.scenes, timing).map(({ fromFrame, durationInFrames }) => ({ fromFrame, durationInFrames }));
@@ -105,7 +106,7 @@ export function planToSlideProps(plan, renderer, style = {}, { timing, cues = []
     title: plan.metadata.title,
     fps: renderer.fps,
     captions: { enabled: plan.captions !== false && cues.length > 0 },
-    branding: defined({
+    branding: branding ? { ...branding, endVideo: outro?.src } : defined({
       label: label || undefined,
       avatar: card ? assets[card.avatarAssetId] : undefined,
       background: card ? assets[card.backgroundAssetId] : undefined,

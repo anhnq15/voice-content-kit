@@ -102,7 +102,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode or `maxEpisodes` outside `short_series` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
 | `series_not_found` | 3 | No stored `series-plan/v1` exists for the given `--series-id`. | Run `contentkit series plan` first or check the `seriesId`. |
 | `series_plan_invalid` | 4 | AI series plan failed `series-plan/v1` schema or episode ordering invariants after repair rounds. | Retry `contentkit series plan` or lower `--max-episodes`. |
-| `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load. | Rerun when the network is stable. |
+| `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load, or `cve-weekly` could not read all pages of NVD. | Rerun when the network is stable. For NVD, see `details.reason` and `details.startIndex`. |
 | `snapshot_not_found` | 3 | No snapshot with the given ID. | Get `snapshotId` again from the `collect` result. |
 | `snapshot_corrupt` | 3 | The snapshot is corrupt or its hash is wrong. | Rerun `collect`. |
 | `snapshot_needs_review` | 3 | The snapshot lacks content, so it is not sent to the AI. | See `details.reasonCode`, then choose a source with enough content. |

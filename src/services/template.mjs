@@ -488,16 +488,18 @@ function layoutTexts(layout) {
 }
 
 /**
- * The per-slide rules of the legacy slide prompts: 6–12 slides, headings of at
- * most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
+ * The per-slide rules of the legacy slide prompts: `minSlides` to 12 slides, headings
+ * of at most 9 words, at most 5 bullets of at most 12 words, never 3 consecutive
  * slides of one type, `punch` on at most a third of the slides, and a number
  * kept on one line with its unit. Returns one Vietnamese line per broken rule.
  */
-export function slideContentViolations(plan) {
+export function slideContentViolations(plan, { minSlides = 4 } = {}) {
   const { scenes } = plan;
   const issues = [];
   const at = (index) => `cảnh ${index + 1} (${scenes[index].id})`;
-  if (scenes.length < 6 || scenes.length > 12) issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ 6 đến 12 slide.`);
+  if (scenes.length < minSlides || scenes.length > 12) {
+    issues.push(`Kịch bản có ${scenes.length} slide. Luật: từ ${minSlides} đến 12 slide.`);
+  }
   for (const [index, { layout }] of scenes.entries()) {
     if (layout.heading && words(layout.heading) > 9) {
       issues.push(`${at(index)}: tiêu đề "${layout.heading}" có ${words(layout.heading)} từ. Luật: tiêu đề tối đa 9 từ.`);

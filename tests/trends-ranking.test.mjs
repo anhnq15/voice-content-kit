@@ -404,15 +404,13 @@ test('V22-G templates that cannot take the topic guidance warn and still run', a
   assert.deepEqual(await warnings('editorial-vertical', '44444444-4444-4444-8444-444444444444'), []);
 });
 
-test('V22-D --only-new needs a template for news collectors, and CVE keeps ignoring it', async (t) => {
+test('V22-D --only-new needs a template for news collectors and CVE', async (t) => {
   const { root } = await project(t);
-  for (const [collector, extra] of [['tech24', []], ['weekly', ['--period', '2026-W52', '--topic-group', 'ai']]]) {
+  for (const [collector, extra] of [['tech24', []], ['weekly', ['--period', '2026-W52', '--topic-group', 'ai']], ['cve', []]]) {
     const result = await collect(root, [...extra, '--only-new'], collector);
     assert.equal(result.error?.code, 'invalid_arguments', JSON.stringify(result));
     assert.match(result.error.message, /--only-new requires --template/);
   }
-  const cve = await collect(root, ['--only-new'], 'cve');
-  assert.equal(cve.ok, true, JSON.stringify(cve));
 });
 
 // Golden values below were recorded from the code before V22.

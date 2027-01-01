@@ -407,7 +407,7 @@ test('V35-G: an unknown style is refused before anything starts', { timeout: 120
       if (styleId === 'Classic') assert.equal(output.error.code, 'invalid_arguments', requestId);
       else {
         assert.equal(output.error.code, 'visual_style_not_found', requestId);
-        assert.deepEqual(output.error.details, { styleId, available: ['classic', 'swiss'] });
+        assert.deepEqual(output.error.details, { styleId, available: ['classic', 'copper-serif', 'electric', 'mint-pop', 'night-coral', 'organic', 'phosphor', 'plum-serif', 'poster', 'signal-orange', 'swiss'] });
       }
       assert.equal(await p.app.requests.lookup(requestId), null, `${requestId} is not reserved`);
     }

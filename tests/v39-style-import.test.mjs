@@ -285,7 +285,7 @@ test('V39: the success line of the terminal tile has a contrast of 4.5 in every 
     const { tokens } = await loadVisualStyle(id);
     const color = /--ds-term-ok: (#[0-9A-F]{6});/iu.exec(await styleTourCss(tokens))[1];
     assert.ok(contrast(color, tokens.code.background) >= 4.5, `${id}: ${color}`);
-    assert.equal(color === tokens.colors.ok, id !== 'organic', id);
+    assert.equal(color === tokens.colors.ok, contrast(tokens.colors.ok, tokens.code.background) >= 4.5, id);
   }
 });
 

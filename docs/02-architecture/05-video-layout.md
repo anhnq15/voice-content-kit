@@ -205,7 +205,7 @@ In `classic` the page paints its own background, as the prompt tells it to, and 
 
 The themes `repo`, `stat` and `terminal` still choose which components the AI prefers. In another style all three use its fonts and colors; `stat` keeps its glow only with `emphasis: glow`, and `terminal` keeps monospace text and the flat title in the color of the text.
 
-The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. Where `colors.ok` has less than 4.5 there, as in `organic`, the success line is mixed toward `code.text` until it has 4.5. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
+The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. Where `colors.ok` has less than 4.5 there, as in `organic` and `mint-pop`, the success line is mixed toward `code.text` until it has 4.5. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
 
 `overrides.tour` of a style file holds the page colors (`page`, `ink`, `dim`, `accentText`, `accent2Text`, `panel`, `panelEdge`, `tile`, `tileEdge`) and the colors of the camera (`focus`, `star`, `pulse`, `vignette`, `shutter`). `classic` sets only the camera. The cut between tiles passes through `shutter`, which is the background by default, so a light page does not flash black. The mask and card over photos, the `fx-glow` ring and the arrow of the cursor have fixed colors.
 

@@ -4,6 +4,7 @@ import { DEFAULT_FAILOVER_ALLOWLIST, resolveAiAccountProfiles, tokenFor } from '
 import { CONFIG_STOP_ERRORS } from '../services/attempts.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { SERIES_DEFAULT_MAX_EPISODES, SERIES_MAX_EPISODES, SERIES_MIN_EPISODES } from '../services/content-modes.mjs';
+import { MIN_POINTS, speechTarget } from '../services/content-duration.mjs';
 import { resolveSourceHash, resolveSourceKey } from '../services/history-store.mjs';
 import { readSeriesPlan, seriesPlanPath, validateSeriesPlan, writeSeriesPlan } from '../services/series-store.mjs';
 import { selectTemplate } from '../services/template.mjs';
@@ -12,7 +13,7 @@ import { selectAiCandidates } from './generate.mjs';
 const MAX_SOURCE_CHARS = 9000;
 const REPAIR_ROUNDS = 2;
 
-function buildSeriesPlanPrompt({ source, template, maxEpisodes, feedback = '' }) {
+function buildSeriesPlanPrompt({ source, template, maxEpisodes, content = false, feedback = '' }) {
   const text = Array.from(source.text ?? '').slice(0, MAX_SOURCE_CHARS).join('').trimEnd();
   const lines = [
     'Bạn là biên tập viên lập dàn ý cho chuỗi video ngắn (Short Series, mỗi tập tối đa 3 phút / 180 giây).',
@@ -25,11 +26,13 @@ function buildSeriesPlanPrompt({ source, template, maxEpisodes, feedback = '' })
     '  - "episodeIndex": số nguyên 1..episodeCount',
     '  - "title": tiêu đề tập có gắn "(Tập k/N)"',
     '  - "focusSummary": tóm tắt trọng tâm riêng của tập (không lặp tập khác)',
-    '  - "keyPoints": mảng 1–8 ý chính cụ thể từ nguồn',
+    content ? '  - "keyPoints": mảng 3–8 ý chính cụ thể và khác nhau từ nguồn, mỗi ý là một dữ kiện riêng; tập không đủ 3 ý thì gộp với tập khác'
+      : '  - "keyPoints": mảng 1–8 ý chính cụ thể từ nguồn',
     '  - "sourceExcerpts": mảng 0–8 trích đoạn ngắn từ nguồn cho tập này',
     '  - "openingBridge": null đối với Tập 1; chuỗi ngắn nối tiếp từ tập trước đối với Tập 2..N',
     '  - "closingHook": câu dẫn sang tập sau (hoặc CTA kết series ở Tập cuối)',
-    '  - "targetSeconds": số nguyên 120–170 cho Tập 1..N-1, 60–170 cho Tập cuối (tuyệt đối <= 180).',
+    content ? '  - "targetSeconds": bằng 12 + 13 × số keyPoints của tập (từ 51 đến 116).'
+      : '  - "targetSeconds": số nguyên 120–170 cho Tập 1..N-1, 60–170 cho Tập cuối (tuyệt đối <= 180).',
     `Mẫu video dự kiến: ${template.manifest.id}@${template.manifest.version}`,
     ...(feedback ? [`[SỬA BẢN TRƯỚC — BẢN TRƯỚC BỊ TỪ CHỐI]\n${feedback}\nHãy xuất lại toàn bộ JSON hợp lệ.`] : []),
     '[SOURCE START]',
@@ -39,7 +42,7 @@ function buildSeriesPlanPrompt({ source, template, maxEpisodes, feedback = '' })
   return lines.join('\n\n');
 }
 
-function normalizeAiSeriesDraft(raw, { seriesId, sourceKey, sourceHash, templateId, maxEpisodes }) {
+function normalizeAiSeriesDraft(raw, { seriesId, sourceKey, sourceHash, templateId, maxEpisodes, content = false }) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new CliError('series_plan_invalid', 'AI series plan must be a JSON object', { exitCode: 4 });
   }
@@ -65,7 +68,8 @@ function normalizeAiSeriesDraft(raw, { seriesId, sourceKey, sourceHash, template
       sourceExcerpts: Array.isArray(ep?.sourceExcerpts) ? ep.sourceExcerpts : [],
       openingBridge: ep?.openingBridge ?? null,
       closingHook: ep?.closingHook,
-      targetSeconds: ep?.targetSeconds,
+      // With the content policy the number follows the key points, whatever the AI wrote.
+      targetSeconds: content && Array.isArray(ep?.keyPoints) ? speechTarget(Math.max(MIN_POINTS, ep.keyPoints.length)) : ep?.targetSeconds,
     })),
   });
 }
@@ -79,6 +83,7 @@ export function createSeriesPlanner(config, { source, gateway, requests }) {
         retryable: false,
       });
     }
+    const content = options.durationPolicy === 'content';
     const template = await selectTemplate(request, config);
     const snapshot = await source(request.source, options);
     const sourceKey = resolveSourceKey(snapshot, options.sourceKey);
@@ -119,7 +124,7 @@ export function createSeriesPlanner(config, { source, gateway, requests }) {
         let feedback = '';
         for (let round = 0; round <= REPAIR_ROUNDS; round++) {
           options.signal?.throwIfAborted();
-          const prompt = buildSeriesPlanPrompt({ source: snapshot, template, maxEpisodes, feedback });
+          const prompt = buildSeriesPlanPrompt({ source: snapshot, template, maxEpisodes, content, feedback });
           let result;
           try {
             result = await gateway({
@@ -147,6 +152,7 @@ export function createSeriesPlanner(config, { source, gateway, requests }) {
               sourceHash,
               templateId: templateRef,
               maxEpisodes,
+              content,
             });
             const planPath = await writeSeriesPlan(config.paths.seriesDir, plan);
             return {
@@ -180,6 +186,7 @@ export function createSeriesPlanner(config, { source, gateway, requests }) {
       sourceHash,
       templateId: templateRef,
       maxEpisodes,
+      ...(content ? { durationPolicy: 'content' } : {}),
       ...(options.aiAccountPolicy ? { aiAccountPolicy: options.aiAccountPolicy } : {}),
     };
     return requests.withRequest({

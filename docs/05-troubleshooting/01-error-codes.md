@@ -97,10 +97,10 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | `source_blocked` | 4 | `preview-source` or item selection hit a URL that is not allowed. | Choose another public source. |
 | `source_unavailable` | 4 | The selected source cannot be read. | Retry later or choose another source. |
 | `source_changed` | 4 | The content changed after the preview. | Rerun `preview-source` and select the item again. |
-| `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. | Choose another repo. |
+| `source_needs_review` | 3 | The README does not have enough facts for a GitHub Trending video. With `durationPolicy: content`, the source, or the part of it that fits the prompt, has fewer than 3 facts; `details` then holds `reasonCode: insufficient_content`, `sourceType`, and `units`. | Choose another repo or a longer source, or use `durationPolicy: fixed`. |
 | `trending_needs_review` | 3 | The script or duration of the GitHub Trending video still fails after the repair attempts. | Review the script and voice speed, or start a new run. |
-| `duration_out_of_range` | 3 | The measured narration/video duration for `short` mode is outside 120–180 seconds after repair attempts. | Adjust the narration length, voice tempo, or switch `contentMode` to `long` or `short_series`. |
-| `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode or `maxEpisodes` outside `short_series` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
+| `duration_out_of_range` | 3 | The measured narration/video duration for `short` mode is outside its range after the repair attempts: 120–180 seconds, or 45–180 seconds with `durationPolicy: content`. | Adjust the narration length, voice tempo, or switch `contentMode` to `long` or `short_series`. |
+| `invalid_video_settings` | 2 | Invalid `videoSettings` combination (for example `targetMinutes` outside `long` mode `maxEpisodes` outside `short_series` mode, or `durationPolicy: content` with `long` mode). | Supply valid `contentMode` and mode-specific options matching `video-settings.v1.schema.json`. |
 | `series_not_found` | 3 | No stored `series-plan/v1` exists for the given `--series-id`. | Run `contentkit series plan` first or check the `seriesId`. |
 | `series_plan_invalid` | 4 | AI series plan failed `series-plan/v1` schema or episode ordering invariants after repair rounds. | Retry `contentkit series plan` or lower `--max-episodes`. |
 | `collector_fetch_failed` | 4 | Every GitHub Trending page failed to load. | Rerun when the network is stable. |

@@ -3,10 +3,12 @@ import { parsePlanText } from '../adapters/ai.mjs';
 import { promptSchema } from '../contracts/index.mjs';
 import { slideContentViolations, validateTemplatePlan } from './template.mjs';
 import { legacySlidesToPlan } from './legacy-slides.mjs';
-import { generatedTourPage, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
+import { generatedTourPage, tourHeadline, mapGeneratedTourPlan, mapLegacyCameraPlan, tourOutline, tourViewport } from './media/generated-tour.mjs';
 import { describeViolations } from './media/presenter-zone.mjs';
 import { assertTourLayout } from './media/tour-audit.mjs';
 import { selectReadmeEvidence } from './trending-editorial.mjs';
+import { CONTENT_MIN_TILES, HEADLINE_MAX_WORDS } from './content-duration.mjs';
+import { countWords } from './content-units.mjs';
 import { contentModePromptGuidance } from './content-modes.mjs';
 import { SLIDE_TARGET_PATTERNS } from './slide-targets.mjs';
 
@@ -84,7 +86,7 @@ function withSource(intro, outro, source, config, fixedChars) {
   const included = text.slice(0, capacity).join('').trimEnd();
   if (!included) throw new Error('Prompt budget leaves no source text');
   const prompt = intro + included + outro;
-  return { prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+  return { prompt, window: included, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
     omittedSourceChars: text.length - codePoints(included).length };
 }
 
@@ -143,15 +145,17 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
   const included = evidence?.included ?? text.slice(0, capacity).join('').trimEnd();
   if (!included) throw new Error('Prompt budget leaves no source text');
   const prompt = intro + included;
-  return { prompt, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
+  return { prompt, window: included, sections: evidence?.sections, promptChars: codePoints(prompt).length, promptBytes: Buffer.byteLength(prompt),
     omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length };
 }
 
 /**
  * `editorial` switches the prompt to the GitHub Trending contract. `guidance` (a trend topic) is
- * only extra editorial text in the same place.
+ * only extra editorial text in the same place. `content` asks for the points of the source. Besides
+ * the prompt and its size, every assembler returns `window`, the exact source text it holds, and
+ * `sections` when that text was picked from a README.
  */
-export function assemblePrompt(source, template, config, repairing, editorial = '', guidance = '') {
+export function assemblePrompt(source, template, config, repairing, editorial = '', guidance = '', { content = false } = {}) {
   if (template.tourTargets && template.cameraPrompt) {
     return assembleTourCameraPrompt(source, template, config, repairing, guidance);
   }
@@ -168,7 +172,7 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   const schema = promptSchema(template.manifest.outputSchema, {
     slideStyle: template.manifest.slideStyle, trending: Boolean(editorial), assets: template.assetIds.size > 0,
     generatedTour: Boolean(template.manifest.tourTheme),
-    chibi, presenter, frameLibrary: Boolean(library), repoCard: Boolean(renderer?.repoCard), trendingFrame,
+    chibi, presenter, frameLibrary: Boolean(library), repoCard: Boolean(renderer?.repoCard), trendingFrame, content,
   });
   if (library) {
     const scene = schema.properties.scenes.items;
@@ -246,13 +250,31 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
   const prompt = intro + included;
   return {
     prompt,
+    window: included,
+    sections: evidence?.sections,
     promptChars: codePoints(prompt).length,
     promptBytes: Buffer.byteLength(prompt),
     omittedSourceChars: evidence?.omitted ?? text.length - codePoints(included).length,
   };
 }
 
-export function decodePlan(text, template, { repo } = {}) {
+/** Only a run whose length follows its source keeps the points; a stray answer cannot change any other plan. */
+function withoutContentFields(plan, template) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return plan;
+  const { contentPoints, ...rest } = plan;
+  const list = Array.isArray(plan.scenes) ? 'scenes' : 'slides';
+  if (!Array.isArray(plan[list])) return rest;
+  const slide = template.manifest.outputSchema === 'slide-plan/v1';
+  return { ...rest, [list]: plan[list].map((scene) => {
+    if (!scene || typeof scene !== 'object' || Array.isArray(scene)) return scene;
+    const { pointIds, ...fields } = scene;
+    if (!slide) delete fields.role;
+    return fields;
+  }) };
+}
+
+/** With `content` a mapped plan that breaks the slide rules is attached to the error as `plan`. */
+export function decodePlan(text, template, { repo, content = false } = {}) {
   let plan;
   try {
     plan = parsePlanText(text);
@@ -262,7 +284,8 @@ export function decodePlan(text, template, { repo } = {}) {
   if (template.tourTargets && Array.isArray(plan?.segments)) {
     plan = mapLegacyCameraPlan(plan, template, { repo: template.manifest.repoMode ? repo : undefined });
   }
-  if (template.manifest.promptFormat === 'legacy-slides' && Array.isArray(plan?.slides)) return decodeLegacySlides(plan, template);
+  if (!content && template.manifest.outputSchema !== 'ads-plan/v1') plan = withoutContentFields(plan, template);
+  if (template.manifest.promptFormat === 'legacy-slides' && Array.isArray(plan?.slides)) return decodeLegacySlides(plan, template, content);
   return validateTemplatePlan(template, template.tourTargets ? mapGeneratedTourPlan(plan, template) : plan, 'response');
 }
 
@@ -271,15 +294,17 @@ export function decodePlan(text, template, { repo } = {}) {
  * per-slide rules of the legacy prompt. Every broken rule is one line of the
  * error, which the repair round hands back to the AI.
  */
-function decodeLegacySlides(answer, template) {
+function decodeLegacySlides(answer, template, content) {
   const { plan, unmapped } = legacySlidesToPlan(answer);
   const overflow = unmapped.filter(({ path, value }) => Array.isArray(value) && /\.(nodes|items|lines|points|options)$/u.test(path))
     .map(({ scene, path, value }) => `${scene}: ${path} has ${value.length} item(s) more than the slide can show. Shorten the list.`);
   if (overflow.length) throw new Error(overflow.join('\n'));
   validateTemplatePlan(template, plan, 'response');
   // The other slide prompts allow 4 slides for a thin source; the algorithm prompt asks for at least 6.
-  const issues = slideContentViolations(plan, template.manifest.slideStyle === 'algorithm' ? { minSlides: 6 } : {});
-  if (issues.length) throw new Error(issues.join('\n'));
+  // With content points the number of slides follows the points, which contentPlanViolations checks.
+  const issues = slideContentViolations(plan, content ? { minSlides: 1 }
+    : template.manifest.slideStyle === 'algorithm' ? { minSlides: 6 } : {});
+  if (issues.length) throw Object.assign(new Error(issues.join('\n')), content && { plan });
   return plan;
 }
 
@@ -343,7 +368,7 @@ export function assembleTourPagePrompt(
  * tile is also measured in Chromium; text past the tile edge, or into the
  * presenter band while Chibi is on, raises layout_violation for a repair round.
  */
-export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short' } = {}) {
+export async function decodeTourPage(text, template, { theme, audit, repo, contentMode = 'short', content = false } = {}) {
   // The legacy page prompt answers with the raw document; the kit envelope is { html }.
   const raw = /^\s*(?:```(?:html)?\s*)?<!doctype html/iu.test(text)
     ? text.trim().replace(/^```(?:html)?\s*/iu, '').replace(/```\s*$/u, '').trim() : null;
@@ -354,6 +379,16 @@ export async function decodeTourPage(text, template, { theme, audit, repo, conte
     contentMode,
     ...(template.manifest.repoMode && { repo: repo ?? {} }),
   });
+  if (content) {
+    // The camera phase cannot change the page, so what its plan is held to is checked here.
+    if (page.tiles.length < CONTENT_MIN_TILES) {
+      throw new Error(`Tour page has ${page.tiles.length} tiles. It requires ${CONTENT_MIN_TILES} to 14 tiles`);
+    }
+    const headline = tourHeadline(page.pages);
+    if (headline && countWords(headline) > HEADLINE_MAX_WORDS) {
+      throw new Error(`Tiêu đề của tile đầu tiên có ${countWords(headline)} từ. Luật: tối đa ${HEADLINE_MAX_WORDS} từ.`);
+    }
+  }
   if (audit?.browserExecutable) await assertTourLayout(page, audit);
   return payload.html;
 }

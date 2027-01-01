@@ -52,7 +52,7 @@ const help = `contentkit <command>
           [--trending-base-url URL] [--readme-base-url URL] [--template ID] [--action ACTION]
           [--collector-config PATH] [--feeds URLS] [--period ID] [--topic-group GROUP]
           [--now ISO] [--clock ISO] [--window-start ISO] [--window-end ISO] [--window-hours N]
-          [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH]
+          [--sort-order ORDER] [--trend-report ID|latest] [--overrides PATH] [--duration-policy fixed|content]
           [--json] [--request-id ID] [--correlation-id ID]
   trends collect [--config PATH] [--trends-config PATH] [--performance PATH] [--research-workspace PATH]
           [--json] [--request-id ID] [--correlation-id ID]
@@ -64,7 +64,7 @@ const help = `contentkit <command>
   trends install-skill [--config PATH] --workspace PATH [--json] [--request-id ID]
   series plan [--config PATH] (--template ID[@VERSION] | --template-path PATH)
           (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-          [--max-episodes 2..10] [--ai-account-policy JSON] [--source-key KEY]
+          [--max-episodes 2..10] [--duration-policy fixed|content] [--ai-account-policy JSON] [--source-key KEY]
           [--json] [--request-id ID] [--correlation-id ID]
   series show [--config PATH] --series-id ID [--json] [--request-id ID]
   preview-source | validate-profile | profile-save --json [--config PATH] [--request-id ID] < input.json
@@ -73,7 +73,7 @@ const help = `contentkit <command>
   ai-profiles [--config PATH] [--json] [--request-id ID]
   generate [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
            (--text TEXT | --topic TOPIC | --file PATH | --url URL | --snapshot-id ID)
-           [--language vi] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
+           [--language vi] [--video-settings JSON] [--ai-account-policy JSON] [--workflow-scope SCOPE] [--dedup-policy default|source_only]
            [--source-key KEY] [--rerender [--rerender-reason TEXT] [--parent-run-id ID]]
            [--json] [--request-id ID] [--correlation-id ID]
   run [--config PATH] (--template ID[@VERSION] | --template-path PATH) [--chibi true|false]
@@ -172,6 +172,13 @@ function required(values, key) {
   const value = values[key];
   if (!value) throw new Error(`--${key} is required`);
   return value;
+}
+
+/** `fixed` is the same as no flag, so both give the same request payload. */
+function parseDurationPolicy(value) {
+  if (value === undefined || value === 'fixed') return undefined;
+  if (value === 'content') return value;
+  throw new CliError('invalid_arguments', '--duration-policy must be fixed or content', { exitCode: 2, retryable: false });
 }
 
 /** Load the config, register its secrets for redaction, then hide them from every child process. */
@@ -333,6 +340,7 @@ async function main([command, ...args], ctx) {
       plan: {
         ...sourceOptions,
         'max-episodes': string,
+        'duration-policy': string,
         'source-key': string,
         ...v1TrackedOptions,
       },
@@ -345,9 +353,11 @@ async function main([command, ...args], ctx) {
       throw new CliError('invalid_arguments', 'Expected series plan or show', { exitCode: 2 });
     }
     const values = options(flags, { ...configOption, ...definitions[action] });
+    const durationPolicy = parseDurationPolicy(values['duration-policy']);
+    const requestId = values['request-id'] !== undefined ? assertValidId('request-id', values['request-id']) : undefined;
+    if (requestId) ctx.requestId = requestId;
     const config = await loadCliConfig(values.config, ctx);
     const app = createApp(config);
-    const requestId = ctx.jsonMode ? (values['request-id'] ? assertValidId('request-id', values['request-id']) : undefined) : values['request-id'];
     if (action === 'show') {
       const seriesId = required(values, 'series-id');
       return app.showSeries(seriesId);
@@ -373,6 +383,7 @@ async function main([command, ...args], ctx) {
     try {
       return await app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
         maxEpisodes,
+        durationPolicy,
         aiAccountPolicy,
         sourceKey: values['source-key'],
         requestId,
@@ -555,12 +566,13 @@ async function main([command, ...args], ctx) {
       'only-new': boolean,
       'chibi-profile': string,
       chibi: string,
+      'duration-policy': string,
       'workflow-scope': string,
       'dedup-policy': string,
       ...v1TrackedOptions,
     },
     'ai-profiles': { ...configOption, ...v1CommonOptions },
-    generate: { ...configOption, ...profileFlags, ...sourceOptions, ...dedupOptions, ...v1TrackedOptions },
+    generate: { ...configOption, ...profileFlags, ...sourceOptions, 'video-settings': string, ...dedupOptions, ...v1TrackedOptions },
     run: { ...configOption, ...profileFlags, ...sourceOptions, ...mediaOptions, ...dedupOptions, ...v1TrackedOptions,
       'trend-report': string, 'trend-topic': string, 'trend-focus': string },
     render: {
@@ -648,6 +660,7 @@ async function main([command, ...args], ctx) {
     supportsAccountTargets: config.ai.transport === 'ai-cli-wrapper',
     supportsTrendOptions: true,
     supportsTrendFocus: true,
+    supportsContentDuration: true,
     supportsSignalCheck: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };
@@ -757,6 +770,7 @@ async function main([command, ...args], ctx) {
     }
 
     if (command === 'collect') {
+      const durationPolicy = parseDurationPolicy(values['duration-policy']);
       const profilePath = values['chibi-profile'];
       if (profilePath !== undefined && (values.collector !== 'github-trending' || !values['only-new']
           || values.chibi !== 'true' || !values.template || !isChibiProfilePath(profilePath))) {
@@ -861,6 +875,7 @@ async function main([command, ...args], ctx) {
       const collected = await app.collect(input, {
         requestId: providedRequestId,
         correlationId,
+        durationPolicy,
         ...(normalizedPayload ? { payloadOverride: normalizedPayload } : {}),
         signal: abort.signal,
         onEvent: onCollectEvent,
@@ -1041,14 +1056,15 @@ async function main([command, ...args], ctx) {
       try {
         videoSettings = validate('video-settings/v1', JSON.parse(values['video-settings']), '--video-settings');
       } catch (error) {
-        const isContentModeErr = /contentMode|targetMinutes|maxEpisodes/.test(error.message);
+        const isContentModeErr = /contentMode|targetMinutes|maxEpisodes|durationPolicy/.test(error.message);
         throw new CliError(isContentModeErr ? 'invalid_video_settings' : 'invalid_arguments', error.message, { exitCode: 2, retryable: false });
       }
     }
     if (values['content-mode'] !== undefined) {
       videoSettings = { ...videoSettings, contentMode: values['content-mode'] };
     }
-    if (videoSettings && ('contentMode' in videoSettings || 'targetMinutes' in videoSettings || 'maxEpisodes' in videoSettings)) {
+    if (videoSettings && ('contentMode' in videoSettings || 'targetMinutes' in videoSettings || 'maxEpisodes' in videoSettings
+        || 'durationPolicy' in videoSettings)) {
       validateContentModeOptions(videoSettings);
     }
     if (values['hide-captions'] && values['show-captions']) {
@@ -1311,7 +1327,7 @@ async function main([command, ...args], ctx) {
         ...(videoSettings && { videoSettings }),
         ...(publishMetaPath !== undefined ? { publishMetaPath } : {}),
         output: values.output ? resolve(values.output) : null,
-      } : {}),
+      } : { ...(values['video-settings'] !== undefined && { videoSettings }) }),
       ...(validatedWorkflowScope !== undefined ? { workflowScope: validatedWorkflowScope } : {}),
       ...(validatedDedupPolicy !== undefined ? { dedupPolicy: validatedDedupPolicy } : {}),
       ...(values['source-key'] !== undefined ? { sourceKey: values['source-key'] } : {}),

@@ -17,6 +17,7 @@ import {
 } from '../src/app/index.mjs';
 import { validate } from '../src/contracts/index.mjs';
 import { sha256 } from '../src/services/files.mjs';
+import { facts } from './support/content-plans.mjs';
 
 const cliPath = fileURLToPath(new URL('../src/app/cli.mjs', import.meta.url));
 const fixturePlan = JSON.parse(await readFile(new URL('../fixtures/m0/slide/plan.json', import.meta.url), 'utf8'));
@@ -594,4 +595,37 @@ test('V03 extra: security violations stop immediately without RSS fallback and p
     source({ kind: 'snapshot', value: 'snap-partial' }),
     (err) => err.code === 'snapshot_corrupt' && err.exitCode === 3,
   );
+});
+
+test('V29-G: collect --duration-policy content counts facts and holds back a source with fewer than 3', async (t) => {
+  const proj = await createTempProject(t);
+  await writeFile(join(proj.root, 'inputs', 'thin.md'), facts.slice(0, 2).join(' '));
+  await writeFile(join(proj.root, 'inputs', 'full.md'), facts.slice(0, 4).join(' '));
+  await writeFile(join(proj.root, 'inputs', 'empty.md'), ' ');
+  await writeFile(join(proj.root, 'inputs', 'feed.xml'), `<rss version="2.0"><channel><title>Feed</title>${
+    [2, 3].map((count) => `<item><title>Bài ngắn</title><guid>g${count}</guid><description>${facts.slice(0, count).join(' ')}</description></item>`).join('')
+  }</channel></rss>`);
+  const collect = async (...flags) => {
+    const result = await runCli(['collect', '--config', proj.configPath, '--json', ...flags], { cwd: proj.root, env: proj.env });
+    return assertValidV1Envelope(result.stdout, result.code);
+  };
+  const shown = ({ data }) => data.items.map(({ state, contentUnits, provenance }) => [state, contentUnits, provenance.reasonCode]);
+  const content = ['--duration-policy', 'content'];
+  const thin = ['--file', 'inputs/thin.md'];
+  assert.deepEqual(shown(await collect(...thin)), [['ready', undefined, null]]);
+  assert.deepEqual(shown(await collect(...thin, '--duration-policy', 'fixed')), [['ready', undefined, null]]);
+  const held = await collect(...thin, ...content, '--request-id', 'v29-g');
+  assert.deepEqual(shown(held), [['needs_review', 2, 'insufficient_content']]);
+  assert.deepEqual(shown(await collect('--file', 'inputs/full.md', ...content)), [['ready', 4, null]]);
+  assert.deepEqual(shown(await collect('--file', 'inputs/empty.md', ...content)), [['needs_review', 0, 'empty_file']], 'an earlier reason stays');
+  assert.deepEqual(shown(await collect('--rss-file', 'inputs/feed.xml', ...content)).map(([state]) => state), ['needs_review', 'ready']);
+
+  // The policy is part of the request: a repeat needs the same flag, and `fixed` is the same as none.
+  assert.equal((await collect(...thin, ...content, '--request-id', 'v29-g')).data.items[0].snapshotId, held.data.items[0].snapshotId);
+  assert.equal((await collect(...thin, '--request-id', 'v29-g')).error.code, 'conflict');
+  const plain = await collect(...thin, '--request-id', 'v29-g2');
+  assert.equal((await collect(...thin, '--duration-policy', 'fixed', '--request-id', 'v29-g2')).data.items[0].snapshotId, plain.data.items[0].snapshotId);
+  const snapshot = JSON.parse(await readFile(join(proj.snapshotsDir, `${held.data.items[0].snapshotId}.json`), 'utf8'));
+  assert.equal(snapshot.contentUnits, 2);
+  assert.equal(snapshot.provenance.contentUnits, undefined);
 });

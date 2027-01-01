@@ -176,18 +176,18 @@ export function legacySlidesToPlan(config) {
   if (!Array.isArray(config.slides) || config.slides.length === 0) throw new Error('legacy slide config needs slides[]');
   const { list, add } = tracker();
   const metadata = metadataOf(config);
-  add.rest(null, '', config, [...SETTINGS, 'tiktokMetadata', 'title', 'slides', 'template', 'captions', 'browserIntro']);
+  add.rest(null, '', config, [...SETTINGS, 'tiktokMetadata', 'title', 'slides', 'template', 'captions', 'browserIntro', 'contentPoints']);
   if (text(config.title) && text(config.title) !== metadata.title) add(null, 'title', config.title);
   const intro = config.browserIntro;
   for (const key of ['page', 'loadingPage', 'favicon']) if (intro?.[key]) add(null, `browserIntro.${key}`, intro[key]);
   const scenes = config.slides.map((slide, index) => {
     const id = toId(slide.id, `scene-${index + 1}`);
     if (id !== slide.id) add(slide.id, 'id', slide.id);
-    add.rest(slide.id, '', slide, ['id', 'type', 'narration', 'data', 'role', 'motion', 'theme', 'scenePlan', ...SLIDE_SETTINGS,
+    add.rest(slide.id, '', slide, ['id', 'type', 'narration', 'data', 'role', 'pointIds', 'motion', 'theme', 'scenePlan', ...SLIDE_SETTINGS,
       ...(slide.caption === slide.narration ? ['caption'] : [])]);
     add.rest(slide.id, 'scenePlan', slide.scenePlan, ['focusText', 'sourceRef', ...PLAN_NOTES]);
     return defined({
-      id, narration: slide.narration, role: slide.role, motion: slide.motion, theme: slide.theme,
+      id, narration: slide.narration, role: slide.role, pointIds: slide.pointIds, motion: slide.motion, theme: slide.theme,
       focusText: slide.scenePlan?.focusText, sourceRef: slide.scenePlan?.sourceRef, layout: slideLayout(slide, add),
     });
   });
@@ -195,6 +195,7 @@ export function legacySlidesToPlan(config) {
     schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata,
     hero: config.template, captions: config.captions?.enabled,
     browserIntro: intro && defined({ url: intro.url, title: intro.title, stars: intro.stars, forks: intro.forks, durationSeconds: intro.durationSeconds }),
+    contentPoints: config.contentPoints,
     scenes,
   });
   return { plan, unmapped: list };

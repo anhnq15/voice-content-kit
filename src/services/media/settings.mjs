@@ -140,6 +140,7 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     contentMode: preferences.contentMode,
     targetMinutes: preferences.targetMinutes,
     maxEpisodes: preferences.maxEpisodes,
+    durationPolicy: preferences.durationPolicy,
   });
   const { width, height, fps } = preferences;
   const geometry = { ...(width && { width, height }), ...(fps && { fps }) };
@@ -246,12 +247,14 @@ export async function preflight(config, template, { voiceProfile, voiceRef, chib
     ...(explicitContentMode !== undefined && { explicitContentMode }),
     ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
     ...(contentModeConfig.maxEpisodes !== undefined && { maxEpisodes: contentModeConfig.maxEpisodes }),
+    ...(contentModeConfig.durationPolicy !== undefined && { durationPolicy: contentModeConfig.durationPolicy }),
     settings: {
       ...(!musicFile && pinnedMusic && { backgroundMusic: { ...pinnedMusic, volume } }),
       ...(!chibiProfile && pinnedChibiProfile && { chibiProfile: pinnedChibiProfile }),
       contentMode: contentModeConfig.contentMode,
       ...(explicitContentMode !== undefined && { explicitContentMode }),
       ...(contentModeConfig.targetMinutes !== undefined && { targetMinutes: contentModeConfig.targetMinutes }),
+      ...(contentModeConfig.durationPolicy !== undefined && { durationPolicy: contentModeConfig.durationPolicy }),
       profile: selected,
       renderer: template.manifest.renderer.composition,
       rendererContract: rendererContractFor(template),

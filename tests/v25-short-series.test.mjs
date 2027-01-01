@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { createApp, loadConfig } from '../src/app/index.mjs';
+import { cameraAnswer, facts, tourPage } from './support/content-plans.mjs';
 import { validateSeriesPlan } from '../src/services/series-store.mjs';
 
 const REPO_TEMPLATES = fileURLToPath(new URL('../templates', import.meta.url));
@@ -192,6 +193,51 @@ test('V25-A & V25-B: planSeries repairs invalid JSON/count on active provider an
   const shown = await app.showSeries(first.seriesId);
   assert.equal(shown.seriesId, first.seriesId);
   assert.equal(shown.episodes.length, 3);
+});
+
+test('V29-R: a content series gets targetSeconds from its key points and accepts 55-second episodes', async (t) => {
+  const { dir, config } = await setupSeriesProject(t);
+  await writeFile(join(dir, 'inputs', 'deep-dive.txt'), facts.join(' '));
+  const keyPoints = [5, 2, 3];
+  const draft = JSON.parse(makeSeriesDraft(3));
+  draft.episodes.forEach((episode, index) => { episode.keyPoints = Array.from({ length: keyPoints[index] }, (_, point) => `Ý ${index + 1}.${point + 1}`); });
+  const prompts = [];
+  const app = createApp(config, {
+    fetch: async (_url, init) => {
+      const { prompt } = JSON.parse(init.body);
+      prompts.push(prompt);
+      const answer = prompt.includes('[SOURCE START]') ? JSON.stringify(draft)
+        : prompt.includes('Page phase.') ? tourPage(5) : cameraAnswer({ points: 3, words: 135, seconds: 55 });
+      return Response.json({ run_id: `gw-${prompts.length}`, provider: 'antigravity', text: answer });
+    },
+  });
+  const source = { kind: 'file', value: 'inputs/deep-dive.txt' };
+  const plan = (options) => app.planSeries({ source, template: 'html-tour-generated', language: 'vi' }, { maxEpisodes: 5, requestId: 'req-v29-r', ...options });
+  const planned = await plan({ durationPolicy: 'content' });
+  assert.deepEqual(planned.plan.episodes.map(({ targetSeconds }) => targetSeconds), [77, 51, 51]);
+  assert.match(prompts[0], /mảng 3–8 ý chính/u);
+  assert.equal((await plan({ durationPolicy: 'content' })).seriesId, planned.seriesId);
+  assert.equal(prompts.length, 1);
+  await assert.rejects(plan({}), { code: 'conflict' });
+
+  const episode = async (episodeIndex, durationPolicy) => {
+    let id;
+    const result = await app.run({ source, template: 'html-tour-generated', language: 'vi' }, {
+      videoSettings: { contentMode: 'short_series', durationPolicy }, seriesId: planned.seriesId, episodeIndex, voiceOnly: true,
+      workflowScope: `v29-${durationPolicy}`, onPrepared: (value) => { id = value; },
+    }).catch((error) => error);
+    return { result, record: (await app.status(id)).generation.durationPolicy };
+  };
+  for (const index of [1, 3]) {
+    const { result, record } = await episode(index, 'content');
+    assert.equal(result.state, 'voice_prepared', result.message);
+    assert.deepEqual([record.outcome, record.points, record.maxPoints], ['on_target', 3, 3], `episode ${index}`);
+    assert.match(prompts.at(-1), new RegExp(`TẬP ${index}/3`, 'u'));
+    assert.doesNotMatch(prompts.at(-1), /bắt buộc (?:120|60)–180 giây/u);
+    const fixed = await episode(index, 'fixed');
+    assert.equal(fixed.result.code, 'duration_out_of_range', `episode ${index}`);
+    assert.deepEqual(fixed.record, { policy: 'fixed' });
+  }
 });
 
 test('V25-C, V25-D & V25-E: episodes 1..3 share sourceKey without dedup collision, enforce per-episode duration gates, and block duplicate episode re-run', async (t) => {

@@ -1,6 +1,8 @@
 import { CliError } from './cli-v1.mjs';
 
 export const CONTENT_MODES = Object.freeze(['short', 'long', 'short_series']);
+/** `fixed` keeps one length range per mode; `content` lets the length follow the facts of the source. */
+export const DURATION_POLICIES = Object.freeze(['fixed', 'content']);
 export const SHORT_MIN_SECONDS = 120;
 export const SHORT_MAX_SECONDS = 180;
 export const SHORT_TARGET_SECONDS = 150;
@@ -24,8 +26,22 @@ export function normalizeContentMode(value) {
   });
 }
 
-export function validateContentModeOptions({ contentMode, targetMinutes, maxEpisodes } = {}) {
+export function validateContentModeOptions({ contentMode, targetMinutes, maxEpisodes, durationPolicy } = {}) {
   const mode = normalizeContentMode(contentMode);
+  if (durationPolicy !== undefined) {
+    if (!DURATION_POLICIES.includes(durationPolicy)) {
+      throw new CliError('invalid_video_settings', `durationPolicy must be one of: ${DURATION_POLICIES.join(', ')}`, {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+    if (durationPolicy === 'content' && mode === 'long') {
+      throw new CliError('invalid_video_settings', 'durationPolicy content is not available when contentMode is long', {
+        exitCode: 2,
+        retryable: false,
+      });
+    }
+  }
   if (targetMinutes !== undefined) {
     if (mode !== 'long') {
       throw new CliError('invalid_video_settings', 'targetMinutes is only allowed when contentMode is long', {
@@ -58,6 +74,7 @@ export function validateContentModeOptions({ contentMode, targetMinutes, maxEpis
     contentMode: mode,
     ...(mode === 'long' ? { targetMinutes: targetMinutes ?? LONG_DEFAULT_TARGET_MINUTES } : {}),
     ...(mode === 'short_series' ? { maxEpisodes: maxEpisodes ?? SERIES_DEFAULT_MAX_EPISODES } : {}),
+    ...(durationPolicy !== undefined ? { durationPolicy } : {}),
   };
 }
 

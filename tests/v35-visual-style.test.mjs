@@ -407,13 +407,13 @@ test('V35-G: an unknown style is refused before anything starts', { timeout: 120
       if (styleId === 'Classic') assert.equal(output.error.code, 'invalid_arguments', requestId);
       else {
         assert.equal(output.error.code, 'visual_style_not_found', requestId);
-        assert.deepEqual(output.error.details, { styleId, available: ['classic'] });
+        assert.deepEqual(output.error.details, { styleId, available: ['classic', 'swiss'] });
       }
       assert.equal(await p.app.requests.lookup(requestId), null, `${requestId} is not reserved`);
     }
   }
   await assert.rejects(p.app.run({ source: { kind: 'text', value: 'Một nguồn.' }, language: 'vi', template: 'editorial-vertical' }, styled('nope')),
-    ({ code, details }) => code === 'visual_style_not_found' && details.available.join() === 'classic,test-dark,test-light');
+    ({ code, details }) => code === 'visual_style_not_found' && details.available.join() === 'classic,swiss,test-dark,test-light');
   assert.equal(p.state.prompts.length, 0);
   assert.deepEqual((await readdir(p.runDir('')).catch(() => [])).filter((name) => /^[0-9a-f]{8}-/u.test(name)), []);
   assert.equal(p.app.history.countTemplateRuns('editorial-vertical'), 0, 'no reservation');

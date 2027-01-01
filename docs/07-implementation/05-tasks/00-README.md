@@ -52,5 +52,6 @@ These tasks belong to the [channel insights plan](../../../../content-studio-ui/
 
 - [V42. Video length and scene narration in publish-meta](28-V42.md)
 - [V43. Approved editorial guidance](29-V43.md)
+- [V44. DataForSEO signal adapter](30-V44.md)
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

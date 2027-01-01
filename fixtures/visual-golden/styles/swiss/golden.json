@@ -1,0 +1,116 @@
+{
+  "kitSha": "e9024508e7376e733dc95f270467cca72e67b535",
+  "styleId": "swiss",
+  "styleHash": "385a8a8c37ce15c132df4e72621ad479e0dd50a4de83a25ca24577435e35b297",
+  "command": "node scripts/compare-renders.mjs --capture fixtures/visual-golden/styles/swiss --style swiss --before <kitSha> --browser <chrome-headless-shell> --clip <clip>",
+  "browser": "Google Chrome for Testing 158.0.8127.18",
+  "size": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 10
+  },
+  "frames": [
+    {
+      "clip": "slide-a",
+      "frame": 16,
+      "file": "slide-a-title.png",
+      "note": "last frame of scene title before its transition"
+    },
+    {
+      "clip": "slide-a",
+      "frame": 28,
+      "file": "slide-a-bullets.png",
+      "note": "last frame of scene bullets before its transition"
+    },
+    {
+      "clip": "slide-a",
+      "frame": 40,
+      "file": "slide-a-workflow.png",
+      "note": "last frame of scene workflow before its transition"
+    },
+    {
+      "clip": "slide-a",
+      "frame": 55,
+      "file": "slide-a-code.png",
+      "note": "last frame of scene code before its transition"
+    },
+    {
+      "clip": "slide-b",
+      "frame": 16,
+      "file": "slide-b-comparison.png",
+      "note": "last frame of scene comparison before its transition"
+    },
+    {
+      "clip": "slide-b",
+      "frame": 28,
+      "file": "slide-b-stat.png",
+      "note": "last frame of scene stat before its transition"
+    },
+    {
+      "clip": "slide-b",
+      "frame": 40,
+      "file": "slide-b-bar.png",
+      "note": "last frame of scene bar before its transition"
+    },
+    {
+      "clip": "slide-b",
+      "frame": 52,
+      "file": "slide-b-line.png",
+      "note": "last frame of scene line before its transition"
+    },
+    {
+      "clip": "slide-b",
+      "frame": 67,
+      "file": "slide-b-donut.png",
+      "note": "last frame of scene donut before its transition"
+    },
+    {
+      "clip": "tour-repo",
+      "frame": 32,
+      "file": "tour-repo-repo-intro.png",
+      "note": "last frame of scene repo-intro before its transition"
+    },
+    {
+      "clip": "tour-repo",
+      "frame": 64,
+      "file": "tour-repo-engineering-problems.png",
+      "note": "last frame of scene engineering-problems before its transition"
+    },
+    {
+      "clip": "tour-repo",
+      "frame": 99,
+      "file": "tour-repo-skill-workflow.png",
+      "note": "last frame of scene skill-workflow before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 76,
+      "file": "paper-a-title.png",
+      "note": "last frame of scene title before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 138,
+      "file": "paper-a-bullets.png",
+      "note": "last frame of scene bullets before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 200,
+      "file": "paper-a-workflow.png",
+      "note": "last frame of scene workflow before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 252,
+      "file": "paper-a-steps.png",
+      "note": "last frame of scene steps before its transition"
+    },
+    {
+      "clip": "paper-a",
+      "frame": 307,
+      "file": "paper-a-comparison.png",
+      "note": "last frame of scene comparison before its transition"
+    }
+  ]
+}

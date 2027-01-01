@@ -26,12 +26,15 @@ const spoken = (text) => `[SEC=${SECONDS}] ${text}`;
 
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
-/** A page as the AI writes it. A Tour needs two tiles; the picture shows the first. */
+/**
+ * A page as the AI writes it for `classic`, which asks for this background. In every other style the kit removes
+ * it. A Tour needs two tiles; the picture shows the first.
+ */
 function tourPage({ eyebrow, heading, path, lines, note }) {
   const tile = (id, content) => `<section id="${id}" class="aspect-[9/16] w-[1080px] flex flex-col justify-center items-start px-16 pt-16 pb-96 gap-10 rounded-none">${content}</section>`;
   const dots = ['#ff5f57', '#febc2e', '#28c840'].map((color) => `<span class="ds-term__dot" style="background:${color}"></span>`).join('');
   const rows = lines.map(([kind, text]) => `<p class="ds-term__line ds-term__line--${kind}">${kind === 'cmd' ? '<span class="ds-term__ps1">$ </span>' : ''}${escape(text)}</p>`).join('');
-  return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${escape(heading)}</title></head><body><main id="all-scenes">${
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${escape(heading)}</title><style>body { background: radial-gradient(ellipse at top, #1C1917 0%, #0B0F1A 60%); }</style></head><body><main id="all-scenes">${
     tile('tile-1', `<span class="ds-eyebrow text-4xl">${escape(eyebrow)}</span><h2 id="t1-h" class="ds-title text-8xl max-w-full break-words">${escape(heading)}</h2>`
       + `<div class="ds-term w-full"><div class="ds-term__bar">${dots}<span class="ds-term__path">${escape(path)}</span></div><div class="ds-term__scr flex flex-col gap-1">${rows}</div></div>`
       + `<p class="ds-body text-4xl">${escape(note)}</p>`)
@@ -64,7 +67,7 @@ async function previewPictures(styleId, { stylesDir, browser, content }) {
     });
     const brandProfile = join(project.root, 'brand');
     await mkdir(brandProfile);
-    await writeFile(join(brandProfile, 'brand.json'), JSON.stringify({ schemaVersion: 1, label: null, hashtags: [], logo: null, outro: null, background: null }));
+    await writeFile(join(brandProfile, 'brand.json'), JSON.stringify({ schemaVersion: 1, label: '', hashtags: [], logo: null, outro: null, background: null }));
     const options = { videoSettings: { styleId, captions: 'disabled' }, brandProfile };
     const files = new Map();
     for (const surface of PREVIEW_SURFACES) {

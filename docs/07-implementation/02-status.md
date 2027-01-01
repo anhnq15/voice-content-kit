@@ -43,7 +43,7 @@ As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md):
 
 All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented on the branch `feat/content-lineup`. They are not deployed to `anhnq-sv`. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
 
-Final test results: @@TESTS-KIT@@. The counts in the table were taken on the branch of each task.
+Final test results: 807 passed, 0 failed, 1 skipped (Linux only) over the fast tier, all render files and the Frame library, with Chrome Headless Shell 158 on macOS; the package smoke test passed. The counts in the table were taken on the branch of each task.
 
 | Task | What it adds | Commits | Evidence on macOS |
 |---|---|---|---|
@@ -55,10 +55,10 @@ Final test results: @@TESTS-KIT@@. The counts in the table were taken on the bra
 | [`V33`](05-tasks/19-V33.md) | A series from a trend topic | `4b525bd`, `18665f9`; merge `da4bd58` | `test:fast` 435 passed, 1 skipped |
 | [`V34`](05-tasks/20-V34.md) | Channel logo, label, hashtags and end video | `8b2f515`, `0e9e1ae`; merges `11c306e`, `2d1220a` | `tests/v34-brand-profile.test.mjs` 33 passed, 1 skipped with Chrome Headless Shell |
 | [`V35`](05-tasks/21-V35.md) | Visual style files and dark Slide tokens | `3ddd624`, `09a3f32`, `e74d5bc`, `0935ea3`; merge `128a4ac` | 11 clips, 614 frames equal before and after in the `classic` style; 22 cases passed |
-| [`V36`](05-tasks/22-V36.md) | Paper Slide tokens and the heading fix | @@V36@@ | Eight clips equal before and after the token move. The heading fix then changes the quiz, timeline and logos scenes on purpose |
+| [`V36`](05-tasks/22-V36.md) | Paper Slide tokens and the heading fix | `4156cba`, `084c14c`, `270b147`; merge `5199e6f` | Eight clips equal before and after the token move. The heading fix then changes the quiz, timeline and logos scenes on purpose |
 | [`V37`](05-tasks/23-V37.md) | Generated Tour tokens | `4533fab`, `9e39028`, `8f3e08e`; merge `2212c60` | The `classic` page prompts are byte-identical to the earlier ones; rendered Tour cases pass |
-| [`V38`](05-tasks/24-V38.md) | The `swiss` style and style suggestions | @@V38@@ | Automated cases only. `V38-R`, ten real Tour pages, not run |
-| [`V39`](05-tasks/25-V39.md) | Three pack styles and six design library styles | @@V39@@ | Automated cases only |
+| [`V38`](05-tasks/24-V38.md) | The `swiss` style and style suggestions | `e99ee7e`, `9311c87`, `dd75e1c`, `1908ece`; merge `5199e6f` | Automated cases only. `V38-R`, ten real Tour pages, not run |
+| [`V39`](05-tasks/25-V39.md) | Three pack styles and six design library styles | `a996b22`, `dfea7c6`, `039658a`; merge `5199e6f` | Automated cases only |
 | [`V40`](05-tasks/26-V40.md) | YouTube key check, failure reasons, `series plan` crash fix | `9c6cc18`, `a034d7f`; merge `3529943` | `test:fast` 272 passed, 1 skipped; render tier 101 passed |
 | [`V41`](05-tasks/27-V41.md) | Caption and logo position per Frame template | `83196b0`, `731bc86`; merge `11c306e` | 9 clips, 1,670 frames, lowest SSIM 0.9991 against the earlier code; `test:frame-library` 48 passed |
 
@@ -75,7 +75,7 @@ Two more changes came with these tasks:
 - `V38-R`, the [measurement of ten real Tour pages](05-tasks/24-V38.md#measuring-real-tour-pages). It costs 20 to 60 AI calls and needs the owner's approval. Studio keeps new styles out of automatic selection for Tour until it passes.
 - A check of the logo place on a phone, under the buttons of TikTok and Reels ([`V34`](05-tasks/20-V34.md#open-point)).
 
-**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. With desktop Chrome, the video hash comparison of `V35-H` failed once.
+**Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. 
 
 The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-merge).
 

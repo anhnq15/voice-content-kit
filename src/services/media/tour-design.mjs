@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import { compile } from 'tailwindcss';
-import { alpha, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
+import { alpha, fontStack, rgbOf, styleHelpers } from '../../../runtime/visual-style.mjs';
 import { styleFontCss } from '../style-fonts.mjs';
 
 const require = createRequire(import.meta.url);
@@ -16,6 +16,8 @@ const DS_CSS = new URL('../../../runtime/tour-design/ds.css', import.meta.url);
 const FONT_URL = /url\("[^"]*@fontsource\/be-vietnam-pro\/files\/([a-z0-9-]+\.woff2)"\)/g;
 export const TOUR_THEMES = Object.freeze(['repo', 'stat', 'terminal']);
 
+/** System fonts for code, as in ds.css. */
+const MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const tailwindDir = dirname(require.resolve('tailwindcss/package.json'));
 let designCss;
 
@@ -125,7 +127,6 @@ export async function styleTourCss(tokens) {
   const { colors, code, fonts, shape, emphasis, overrides: { title, tour } } = tokens;
   const { r } = styleHelpers(tokens);
   const gradient = (angle, ...stops) => `linear-gradient(${angle}, ${stops.join(', ')})`;
-  const stack = (family) => `"${family}", ui-sans-serif, system-ui, sans-serif`;
   // The summary line of the terminal tile must not look like its error line, which is `fail`.
   const summary = [code.string, code.keyword, code.text].find((color) => color.toLowerCase() !== colors.fail.toLowerCase());
   const variables = {
@@ -147,9 +148,9 @@ export async function styleTourCss(tokens) {
     fail: colors.fail,
     panel: tour.panel,
     'panel-edge': tour.panelEdge,
-    font: stack(fonts.body),
-    'font-heading': stack(fonts.heading),
-    mono: `${fonts.mono === 'system' ? '' : `"${fonts.mono}", `}ui-monospace, SFMono-Regular, Menlo, monospace`,
+    font: fontStack(fonts.body),
+    'font-heading': fontStack(fonts.heading),
+    mono: fonts.mono === 'system' ? MONO_STACK : fontStack(fonts.mono, MONO_STACK),
     tile: tour.tile,
     'tile-edge': tour.tileEdge,
     'title-flat': tour.ink,

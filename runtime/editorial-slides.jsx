@@ -73,8 +73,15 @@ function measureStyle() {
   return { texts, cards };
 }
 
-/** Render probe for the visible slide and caption layout, with the drawn style when the run has one. */
-function SlideProbe({ styled }) {
+/** State of the parts that follow the narration, whatever the style: [slideId, name, text, attributes of its shapes]. */
+function measureMotion() {
+  const shape = (node) => ['transform', 'd'].map((name) => node.getAttribute(name));
+  return Array.from(document.querySelectorAll('[data-motion]'), (node) => [node.closest('[data-slide-id]').dataset.slideId, node.dataset.motion,
+    node.textContent, [node, ...node.querySelectorAll('*')].map(shape).filter((values) => values.some(Boolean))]);
+}
+
+/** Render probe for the visible slide, its caption layout, the drawn style and the parts that follow the narration. */
+function SlideProbe() {
   const frame = useCurrentFrame();
   useLayoutEffect(() => {
     const kinds = Array.from(document.querySelectorAll('[data-slide-kind]'), (node) => ({
@@ -88,7 +95,7 @@ function SlideProbe({ styled }) {
         lines: word.firstElementChild.getClientRects().length,
       })),
     }));
-    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds, captions, ...(styled && { style: measureStyle() }) })}`);
+    console.log(`contentkit-probe ${JSON.stringify({ frame, slides: kinds, captions, style: measureStyle(), motion: measureMotion() })}`);
   });
   return null;
 }
@@ -169,7 +176,7 @@ function Slides(props) {
         captionBox={zone ? CHIBI_CAPTION_BOX : CAPTION_BOX}
         renderKitSlide={(slide) => (slide.type === 'flow' ? <FlowSlide flow={slide.data} step={slide.data.step} /> : undefined)} />
     </div>
-    {probe ? <SlideProbe styled={Boolean(styleTokens)} /> : null}
+    {probe ? <SlideProbe /> : null}
   </AbsoluteFill>
   </VisualStyleProvider>;
 }

@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import classic from "../../styles/classic/visual-style.json";
-import { expandVisualStyle, styleHelpers } from "../../visual-style.mjs";
+import { expandVisualStyle, fontStack, styleHelpers } from "../../visual-style.mjs";
 
 type StyleFace = { family: string; weight: string; unicodeRange: string; src: string };
 
@@ -12,7 +12,7 @@ const styleOf = (tokens: any) => ({
   tokens,
   ...styleHelpers(tokens),
   /** The family for code and labels. `stack` is the component's own list of system fonts. */
-  mono: (stack: string): string => (tokens.fonts.mono === "system" ? stack : `"${tokens.fonts.mono}", ${stack}`),
+  mono: (stack: string): string => (tokens.fonts.mono === "system" ? stack : fontStack(tokens.fonts.mono, stack)),
 });
 
 export type VisualStyle = ReturnType<typeof styleOf>;

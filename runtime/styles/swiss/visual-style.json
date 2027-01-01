@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "swiss",
+  "title": "Lưới Thụy Sĩ",
+  "description": "Nền xám sáng, chữ xanh than, nhấn vàng đồng, góc vuông.",
+  "bestFor": ["news-explainer", "news-data", "compare", "repo-compare", "cve-digest", "weekly-digest"],
+  "mode": "light",
+  "colors": {
+    "background": "#F2F2F2",
+    "surface": "#FFFFFF",
+    "text": "#0A1E3D",
+    "muted": "#4A5A75",
+    "accent": "#9A7209",
+    "accent2": "#0A1E3D",
+    "onAccent": "#FFFFFF",
+    "line": "rgba(10, 30, 61, 0.1)",
+    "ok": "#1B7A43",
+    "fail": "#CC291F",
+    "warn": "#A85A00"
+  },
+  "chart": ["#0A1E3D", "#9A7209", "#3F6FA8", "#C0271D", "#1B7A43", "#6B5B95", "#5E6B7D", "#B0532A"],
+  "code": {
+    "background": "#0A1E3D",
+    "text": "#F2F2F2",
+    "comment": "#8FA0BA",
+    "string": "#D4A017",
+    "keyword": "#8FC1F2",
+    "number": "#F0A08A",
+    "punctuation": "#B8C4D6"
+  },
+  "fonts": {
+    "heading": "Arimo",
+    "body": "Arimo",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0,
+    "stroke": 1,
+    "shadow": "hard"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "fade",
+    "pace": 0.6
+  }
+}

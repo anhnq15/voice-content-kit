@@ -155,7 +155,8 @@ When `ai-profiles` returns `supportsTemplateRecommend: true`, items of `collect`
 
 ```sh
 contentkit templates recommend --snapshot-id ID --candidates a@1.0.0,b@1.0.0 \
-  [--angle KIND] [--recent a@1.0.0,b@1.0.0] [--config PATH] [--json] [--request-id ID]
+  [--angle KIND] [--recent a@1.0.0,b@1.0.0] \
+  [--styles ID,ID] [--recent-styles ID,ID] [--config PATH] [--json] [--request-id ID]
 ```
 
 | Flag | Rule |
@@ -163,6 +164,7 @@ contentkit templates recommend --snapshot-id ID --candidates a@1.0.0,b@1.0.0 \
 | `--candidates` | 1 to 20 unique `ID@VERSION` values, separated by commas |
 | `--recent` | 0 to 10 `ID@VERSION` values, newest first. Repeats are allowed; only the first 3 places count, and the version is ignored. |
 | `--angle` | One of the ten kinds. It moves to the front when the profile holds it; otherwise it is ignored and `angle.applied` is `false`. |
+| `--styles`, `--recent-styles` | See [V38](#v38--style-suggestions-and-previews). |
 
 The command only reads, so repeating a `--request-id` is safe. It removes the candidates that cannot render the snapshot and lists them in `rejected` with a `reason`:
 
@@ -190,7 +192,7 @@ The rest are ordered by `score`. A template gets 100, 60, 40, or 20 points (`mat
 }
 ```
 
-`profileSource` is `computed` when the stored profile is missing, damaged, or of another version; the file is not changed. `settings` suggests keys for `--video-settings`. Today that is `mixedProfile` for `slide-mixed-a`: `cli` for `repo-howto`, and `news` for `news-data`, `cve-digest`, and `weekly-digest`.
+`profileSource` is `computed` when the stored profile is missing, damaged, or of another version; the file is not changed. `settings` suggests keys for `--video-settings`. Today that is `mixedProfile` for `slide-mixed-a`: `cli` for `repo-howto`, and `news` for `news-data`, `cve-digest`, and `weekly-digest`. Since V38 it also has `styleId`.
 
 When every candidate is rejected, the command succeeds with `recommended: null` and `candidates: []`. A bad flag returns `invalid_arguments` with exit code 2. `snapshot_not_found`, `snapshot_corrupt`, and `snapshot_needs_review` return exit code 3, as in `run`.
 
@@ -328,7 +330,7 @@ A visual style is one file of colors, fonts, shapes and motion. When `ai-profile
 
 `run`, `generate`, `render --plan` and `render --run-id` read `styleId`; `prepare-voice` ignores it. A missing value means `classic`. An unknown ID returns `visual_style_not_found` (exit code 2) before the source is fetched and before the request ID is reserved. `details` has `styleId` and `available`. `auto` belongs to Studio, so the kit refuses it too.
 
-`styleSurface` is `slide` for the dark Slide templates, `tour` for `html-tour-generated` and `repo-tour`, and `null` for every other template. A template with `null` accepts a valid `styleId` and ignores it, and its video equals one without the setting.
+`styleSurface` is `slide` for the dark Slide templates, `paper` for `slide-mixed-a`, `tour` for `html-tour-generated` and `repo-tour`, and `null` for every other template. A template with `null` accepts a valid `styleId` and ignores it, and its video equals one without the setting.
 
 `run`, `generate`, `render`, `resume` and `status` return these fields only when a `styleId` was sent:
 
@@ -345,3 +347,33 @@ A custom generated Tour pack (`tourTheme` with its own `pagePrompt`) has `styleS
 With a style other than `classic`, `generation.tourPage` holds the page after its fixed colors were replaced, and `generation.tourColorFixes` counts the changes as `{ classes, inline, css, attributes }`.
 
 A style without a background photo hides the background of a brand profile and adds `background_hidden_by_style` to `data.brand.warnings`.
+
+## V38 · Style suggestions and previews
+
+`ai-profiles` returns `supportsStyleRecommend: true`. It covers the two flags below, `settings.styleId` and `style` in `templates recommend`, and `hash` and `previews` in `styles list`. An older kit rejects the flags with `invalid_arguments`.
+
+| Flag of `templates recommend` | Rule |
+|---|---|
+| `--styles` | 1 to 40 unique style IDs that may be suggested. Without it, all built-in styles. |
+| `--recent-styles` | 0 to 10 style IDs of the last videos, newest first. Repeats are allowed; only the first 3 places count. |
+
+IDs the kit does not have are ignored in both flags, and an unknown recent ID keeps its place. When no ID of `--styles` exists, the suggestion is `classic`. A malformed ID, a repeated ID in `--styles` or a list that is too long returns `invalid_arguments` with exit code 2.
+
+Every candidate whose `styleSurface` is not `null` gets a style, also without the flags:
+
+```json
+{ "template": "slide-mixed-a@1.0.0", "rank": 1, "score": 100, "match": 100, "penalty": 0, "matchedKind": "news-data",
+  "settings": { "mixedProfile": "news", "styleId": "swiss" },
+  "style": { "matchedKind": "news-data", "score": 100 } }
+```
+
+The kinds are those of the profile, with the `matchedKind` of the template first. A style gets 100, 60, 40 or 20 points when its `bestFor` holds the first, second, third or fourth kind. `classic` has 10 points and `matchedKind: null`. The points lost for recent use are the same as for templates. The style of the last video is left out while another style with points remains, so two styles alternate. Equal scores follow a hash of the source key and the style ID, so the order of `--styles` has no effect. The style never changes the rank of a template. The kit still refuses `styleId: "auto"`; the caller sends the suggested ID.
+
+`styles list` returns two more keys for each style:
+
+```json
+{ "hash": "<sha256 of visual-style.json>",
+  "previews": { "slide": "/…/runtime/styles/swiss/preview-slide.jpg", "paper": "/…/preview-paper.jpg", "tour": "/…/preview-tour.jpg" } }
+```
+
+The paths are absolute and name JPEG files of 540×960. A picture that is missing, unreadable or changed is `null`, never an error.

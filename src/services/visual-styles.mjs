@@ -1,6 +1,6 @@
 // Visual styles of a run: list, load, pin in the run and read back (docs/02-architecture/05-video-layout.md).
-import { mkdir, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contrastProblems, DEFAULT_STYLE_ID, expandVisualStyle, opaque } from '../../runtime/visual-style.mjs';
 import { validate } from '../contracts/index.mjs';
@@ -10,11 +10,11 @@ import { stylePromptMarkers } from './media/tour-style-prompt.mjs';
 import { fontProblems } from './style-fonts.mjs';
 
 export const builtInStyles = fileURLToPath(new URL('../../runtime/styles/', import.meta.url));
-const STYLE_ID = /^(?!auto$)[a-z][a-z0-9-]{1,39}$/u;
+export const STYLE_ID = /^(?!auto$)[a-z][a-z0-9-]{1,39}$/u;
 const MAX_BYTES = 64_000;
 
 /**
- * How a template uses a style: 'slide', 'tour', or null when it draws its own look and ignores the setting.
+ * How a template uses a style: 'slide', 'paper', 'tour', or null when it draws its own look and ignores the setting.
  * A generated Tour uses one when its page prompt leaves the background and the palette to the style.
  */
 export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePrompt) {
@@ -22,7 +22,8 @@ export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePr
     const markers = stylePromptMarkers(pagePrompt);
     if (markers.has('pageBackground') && markers.has('palette')) return 'tour';
   }
-  return renderer?.composition === 'editorial-slides' && slideStyle !== 'mixed-a' ? 'slide' : null;
+  if (renderer?.composition !== 'editorial-slides') return null;
+  return slideStyle === 'mixed-a' ? 'paper' : 'slide';
 }
 
 /**
@@ -71,15 +72,34 @@ export async function loadVisualStyle(styleId, { stylesDir = builtInStyles } = {
   return { id: styleId, hash: sha256(bytes), bytes, tokens: expandVisualStyle(file) };
 }
 
+const loadAll = async (stylesDir) => Promise.all((await styleIds(stylesDir)).map((styleId) => loadVisualStyle(styleId, { stylesDir })));
+
+/** Every style with the kinds it suits, for a suggestion. */
+export const styleCatalog = async ({ stylesDir = builtInStyles } = {}) =>
+  (await loadAll(stylesDir)).map(({ id, tokens: { bestFor } }) => ({ id, bestFor }));
+
+export const PREVIEW_SURFACES = ['slide', 'paper', 'tour'];
+export const previewFile = (surface) => `preview-${surface}.jpg`;
+
+/** Absolute path of each preview picture, or null when it is missing, unreadable or not the one in previews.json. */
+async function stylePreviews(directory) {
+  const { files = {} } = await readFile(join(directory, 'previews.json'), 'utf8').then(JSON.parse).catch(() => null) ?? {};
+  return Object.fromEntries(await Promise.all(PREVIEW_SURFACES.map(async (surface) => {
+    const file = join(directory, previewFile(surface));
+    const data = await readFile(file).catch(() => null);
+    return [surface, data && sha256(data) === files[previewFile(surface)] ? file : null];
+  })));
+}
+
 /** The answer of `styles list`. `surface` is opaque, so a caller can draw it as a swatch. */
 export async function listVisualStyles({ stylesDir = builtInStyles } = {}) {
-  return Promise.all((await styleIds(stylesDir)).map(async (styleId) => {
-    const { tokens } = await loadVisualStyle(styleId, { stylesDir });
+  return Promise.all((await loadAll(stylesDir)).map(async ({ hash, tokens }) => {
     const { id, title, description, mode, bestFor, fonts, colors } = tokens;
     const { background, surface, text, muted, accent, accent2 } = colors;
     return {
       id, title, description, mode, bestFor, fonts: { heading: fonts.heading, body: fonts.body },
       colors: { background, surface: opaque(surface, background), text, muted, accent, accent2 },
+      hash, previews: await stylePreviews(join(resolve(stylesDir), id)),
     };
   }));
 }

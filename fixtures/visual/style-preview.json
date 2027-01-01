@@ -1,0 +1,24 @@
+{
+  "slide": {
+    "heading": "Những điểm đáng chú ý",
+    "items": [
+      {"text": "Cài đặt bằng một lệnh", "emoji": "A"},
+      {"text": "Dữ liệu lưu trên máy"},
+      {"text": "Hỗ trợ tiếng Việt đầy đủ"}
+    ]
+  },
+  "tour": {
+    "eyebrow": "Dùng thử",
+    "heading": "Những điểm đáng chú ý",
+    "path": "~/du-an",
+    "lines": [
+      ["cmd", "npm install"],
+      ["dim", "Đang tải các gói…"],
+      ["tool", "● Kiểm tra cấu hình"],
+      ["ai", "Đã thêm 24 gói trong 3 giây"],
+      ["cmd", "npm test"],
+      ["ok", "✓ 12/12 bài kiểm thử đạt"]
+    ],
+    "note": "Cài đặt bằng một lệnh, dữ liệu lưu trên máy."
+  }
+}

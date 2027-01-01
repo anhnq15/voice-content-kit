@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runProcess } from '../../adapters/process.mjs';
 import { json } from '../files.mjs';
+import { normalizeSpeechText } from './speech-normalize.mjs';
 
 export const sampleRate = 48000;
 export const batchHelper = fileURLToPath(new URL('../../../runtime/vieneu-infer-batch.py', import.meta.url));
@@ -157,9 +158,10 @@ export async function buildVoice({ plan, fps, profile, tools, reference, work, e
   const parts = scenes.flatMap((sceneParts, index) => sceneParts.map((part) => Object.assign(part, { sceneIndex: index })));
   if (partCache) await mkdir(partCache.dir, { recursive: true, mode: 0o700 });
   for (const part of parts) {
+    part.ttsText = normalizeSpeechText(part.text);
     part.pcm = join(batch, part.id + '.pcm');
     if (!partCache) continue;
-    part.cacheFile = join(partCache.dir, `${partCache.key(part.text)}.wav`);
+    part.cacheFile = join(partCache.dir, `${partCache.key(part.ttsText)}.wav`);
     const cached = await readFile(part.cacheFile).catch((error) => {
       if (error.code !== 'ENOENT') throw error;
       return null;
@@ -178,7 +180,7 @@ export async function buildVoice({ plan, fps, profile, tools, reference, work, e
       throw new Error('Pinned VieNeu runtime changed. Start an explicit render with the new runtime.');
     }
     const jobsPath = join(work, 'jobs.jsonl');
-    await writeFile(jobsPath, fresh.map(({ id, text }) => JSON.stringify({ id, text, ref_audio: reference })).join('\n') + '\n',
+    await writeFile(jobsPath, fresh.map(({ id, ttsText }) => JSON.stringify({ id, text: ttsText, ref_audio: reference })).join('\n') + '\n',
       { mode: 0o600 });
     await runProcess(profile.pythonBin, [batchHelper, '--test_list', jobsPath, '--res_dir', batch,
       '--model', profile.model, '--revision', profile.modelRevision,

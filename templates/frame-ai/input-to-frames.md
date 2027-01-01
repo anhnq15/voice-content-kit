@@ -151,9 +151,10 @@ Quy tắc:
   + narration: 1–3 câu tự nhiên, đủ giải thích ý nghĩa của dữ kiện thay vì chỉ đọc lại headline. Frame dữ liệu phải giải thích được "con số này có nghĩa gì đối với người dùng / hệ thống".
   + narration: tiếng Việt nói tự nhiên, thuật ngữ tech giữ tiếng Anh (code-switching OK).
 - QUY TẮC BROWSER INTRO & HOOK FRAME: Với nội dung GitHub repository, frame đầu tiên (role: hook) tập trung 100% vào câu HOOK cuốn hút (đánh vào nỗi đau thực tế, kết quả bất ngờ, hoặc góc nhìn ngược kỳ vọng theo hookVariants). Thông tin số sao (stars) và số fork hiển thị trên hình ảnh/badge (visual badge), KHÔNG bắt buộc đọc trong lời thoại để tránh mở đầu khô khan. KHÔNG tạo riêng frame sau chỉ để lặp lại thông tin số sao/forks hay giới thiệu lại tổng quan.
-- QUY TẮC SỐ cho narration (TTS đọc): KHÔNG đọc số thập phân/số nghìn phức tạp.
-  "90.6%" → nói "hơn 90 phần trăm"; "79.900" → nói "gần 80 ngàn".
-  Số CHÍNH XÁC để dành cho brief (hiển thị trên hình).
+- QUY TẮC SỐ & VERSION cho narration (TTS đọc):
+  + KHÔNG đọc số thập phân/số nghìn phức tạp: "90.6%" → nói "hơn 90 phần trăm"; "79.900" → nói "gần 80 ngàn". Số CHÍNH XÁC để dành cho `brief` (hiển thị trên hình).
+  + Hạn chế tối đa đọc dấu gạch nối (`-`) và chuỗi mã dài vô nghĩa (`GHSA-xxxx-xxxx-xxxx`, tên file nhiều dấu gạch). Đưa mã/tên file đầy đủ vào `brief` và `description`, còn `narration` gọi ngắn gọn tự nhiên ("bản tư vấn bảo mật trên GitHub", "file xử lý webhook", "CVE 2026 162744").
+  + Với version: khi chỉ nhắc 1–2 bản hoặc 1 dải ngắn, đọc dạng số tự nhiên (`8.4.4` → "tám chấm bốn chấm bốn", `từ 6.0.0 đến 8.4.3`, hoặc dạng `xx suyệt yy suyệt zz` khi có dấu `/`), KHÔNG nối bằng gạch ngang kiểu `6.0.0-8.4.3`. Khi có nhiều version (từ 3 phiên bản rời rạc trở lên hoặc nhiều nhánh), KHÔNG đọc liệt kê hết và KHÔNG lặp lại ở frame kết — đưa danh sách chi tiết lên `brief` (màn hình) và nói gọn dạng *"các phiên bản bị ảnh hưởng như trên màn hình, bạn nhớ kiểm tra đúng bản đang chạy"*.
 - brief: BẮT BUỘC có trên MỌI frame (kể cả hook, body, takeaway). Mô tả NGẮN
   nội dung hiển thị: headline, số liệu, bullet, trích dẫn… bám vào khả năng hiển thị
   của template (xem inputsSchema/inputsExamples) để bước sau dựng HTML. Brief mô tả

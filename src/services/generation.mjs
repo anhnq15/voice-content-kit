@@ -14,6 +14,7 @@ import { CONTENT_MIN_TILES, HEADLINE_MAX_WORDS } from './content-duration.mjs';
 import { countWords } from './content-units.mjs';
 import { contentModePromptGuidance } from './content-modes.mjs';
 import { SLIDE_TARGET_PATTERNS } from './slide-targets.mjs';
+import { SPOKEN_VERSION_PROMPT_GUIDANCE } from './media/speech-normalize.mjs';
 
 const codePoints = (text) => Array.from(text);
 
@@ -138,6 +139,7 @@ function assembleLegacySlidePrompt(source, template, config, repairing, editoria
   const intro = [
     ...(editorial ? [editorial] : []),
     ...(guidance ? [guidance] : []),
+    SPOKEN_VERSION_PROMPT_GUIDANCE,
     `Source provenance: ${JSON.stringify(promptProvenance(source.provenance))}`,
     LEGACY_SLIDE_LANG + fixed,
     ...(profile ? [profile] : []),
@@ -200,6 +202,7 @@ export function assemblePrompt(source, template, config, repairing, editorial = 
     ] : []),
     ...(editorial ? [editorial] : []),
     ...(guidance ? [guidance] : []),
+    SPOKEN_VERSION_PROMPT_GUIDANCE,
     ...(trendingFrame ? [
       'Mỗi cảnh có layout biên tập và data riêng để vẽ đúng mẫu Frame đã chọn. Data diễn đạt cùng dữ kiện với layout, dùng tiếng Việt. Dữ liệu mẫu chỉ minh họa cấu trúc. Không sao chép số liệu, giá hoặc lời quảng cáo từ mẫu.',
     ] : []),

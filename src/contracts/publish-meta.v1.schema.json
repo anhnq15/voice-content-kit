@@ -37,6 +37,17 @@
       "type": "number",
       "minimum": 0
     },
+    "durationSeconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "narration": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "byPlatform": {
       "type": "object",
       "additionalProperties": {

@@ -29,9 +29,10 @@ export function computeArtifactId(mp4Sha256Hex, publishMetaSha256Hex) {
 
 /**
  * Build and validate a publish-meta/v1 sidecar object from plan metadata plus
- * optional business metadata overrides.
+ * optional business metadata overrides. `durationSeconds` is measured on the exported MP4, so
+ * neither it nor `narration` can be overridden.
  */
-export function buildPublishMeta(plan, overrides = null) {
+export function buildPublishMeta(plan, overrides = null, { durationSeconds } = {}) {
   const base = plan?.metadata ?? {};
   const merged = {
     schemaVersion: 1,
@@ -40,6 +41,8 @@ export function buildPublishMeta(plan, overrides = null) {
     hashtags: overrides?.hashtags ?? base.hashtags ?? [],
     ...(overrides?.coverTimeSeconds !== undefined ? { coverTimeSeconds: overrides.coverTimeSeconds } : {}),
     ...(overrides?.byPlatform !== undefined ? { byPlatform: overrides.byPlatform } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
+    ...(plan?.scenes ? { narration: plan.scenes.map((scene) => scene.narration) } : {}),
   };
   return validate('publish-meta/v1', merged, 'publish-meta/v1');
 }
@@ -216,12 +219,12 @@ export async function publishArtifactV1({
     const stagedManifest = join(stageDir, 'manifest.json');
 
     await copyFile(sourceMp4, stagedVideo);
-    const publishMeta = buildPublishMeta(plan, publishMetaOverrides);
+
+    // 2. Verify ffprobe on staged MP4 BEFORE commit. The sidecar carries the measured length.
+    const probed = await probeVideo(stagedVideo, renderer, timing, tools, { env, signal });
+    const publishMeta = buildPublishMeta(plan, publishMetaOverrides, probed);
     const publishMetaBytesBuf = Buffer.from(json(publishMeta), 'utf8');
     await writeFile(stagedMeta, publishMetaBytesBuf, { mode: 0o600, flag: 'wx' });
-
-    // 2. Verify ffprobe on staged MP4 BEFORE commit.
-    const probed = await probeVideo(stagedVideo, renderer, timing, tools, { env, signal });
 
     // 3. Compute exact file hashes and byte sizes from staged bytes on disk.
     const videoDigest = await fileDigestAndSize(stagedVideo, signal);

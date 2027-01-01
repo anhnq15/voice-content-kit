@@ -509,6 +509,12 @@ test('V05-A01: Slide 720x1280 @ 24 fps with VieNeu reference profile verifies ff
   const [fpsNum, fpsDen] = vStream.avg_frame_rate.split('/').map(Number);
   assert.ok(Math.abs(fpsNum / fpsDen - 24) < 0.01);
 
+  // V42-A: the sidecar tells the video length and the narration of every scene.
+  const probedSeconds = Number(vStream.duration ?? probed.format.duration);
+  assert.ok(Math.abs(publishMeta.durationSeconds - probedSeconds) <= 0.5,
+    `V42-A duration ${publishMeta.durationSeconds} vs ffprobe ${probedSeconds}`);
+  assert.deepEqual(publishMeta.narration, v1Plan.scenes.map((scene) => scene.narration), 'V42-A narration');
+
   // Independent SHA-256 and artifactId formula verification.
   const mp4Bytes = await readFile(videoPath);
   const metaBytes = await readFile(publishMetaPath);
@@ -1004,6 +1010,15 @@ test('V05-A05: same MP4 with 1 updated business metadata field produces a new ar
     allCommitted.map((item) => item.manifest.artifactId).sort(),
     [oldArtifactId, newArtifactId].sort(),
   );
+});
+
+test('V42-B: a publish-meta written before durationSeconds and narration still passes the schema', () => {
+  const old = { schemaVersion: 1, title: 'Bản tin', description: 'Mô tả', hashtags: ['#AI'] };
+  validate('publish-meta/v1', old);
+  validate('publish-meta/v1', { ...old, durationSeconds: 61.5, narration: ['Cảnh một.'] });
+  for (const bad of [{ durationSeconds: 0 }, { durationSeconds: '61' }, { narration: [''] }, { narration: 'Cảnh một.' }]) {
+    assert.throws(() => validate('publish-meta/v1', { ...old, ...bad }), JSON.stringify(bad));
+  }
 });
 
 test('V05 extra: S03 stale boot / recycled PID recovery never signals unrelated PIDs and artifactId formula rejects malformed hashes', async (t) => {

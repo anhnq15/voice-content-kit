@@ -24,10 +24,12 @@ sources:
   - tests/v27-voice-part-cache.test.mjs
   - tests/ai-routing.test.mjs
   - tests/v19-studio.test.mjs
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Voice Content Kit implementation status
+
+As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; not merged and not deployed. Open: `social-publish-kit` still has the older `publish-meta/v1` schema and rejects the new sidecar, so its copy and the Studio contracts branch `sdd/voice-contracts` must be merged and deployed before this kit version.
 
 As of 2026-12-31 (`c83ae32`, deployed to `anhnq-sv` in `studio-cef8b2c-c83ae32-20261231T085414`):
 - `frameNarrativePolicy` (`src/services/media/frame-ai.mjs`) now respects explicit `contentMode` (`short` 120–180s, `long`, `short_series`, `editorial`) even when `adFilter: true` (retaining the 45s default only when no explicit duration mode is set) and `generate.mjs` runs early TTS duration validation right after the `plan` phase for `adFilter` templates so out-of-range drafts repair before `frame.html`/render.

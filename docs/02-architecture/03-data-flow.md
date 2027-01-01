@@ -90,6 +90,8 @@ sequenceDiagram
 
 The pipeline measures timing from the normalized WAV and reuses a checkpoint only while the data still matches. Each narration part is also cached on its own in `<cacheDir>/voice`, so a plan that changes one scene synthesizes only that scene. `run.json` records the time of each stage in `video.timings`. If a render is left unfinished, the manifest keeps the information needed to resume. When the media is valid, the MP4 is published to the output root. [Video pipeline](../../src/pipeline/video.mjs)
 
+The export writes `publish-meta.json` next to the MP4. Besides the title, description, and hashtags, it holds `durationSeconds`, which is the length `ffprobe` reads from the MP4, and `narration`, which is the text of every scene in order. Other programs read these from the sidecar, not from the run directory. [V42](../07-implementation/05-tasks/28-V42.md)
+
 ## Clean up after handoff
 
 1. Publisher issues a receipt that records the status of each publishing target.

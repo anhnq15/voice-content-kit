@@ -25,7 +25,9 @@ export const Quiz: React.FC<{
 }> = ({ data, captions, startFrame = 0 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { classic, COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, gloss, glow, fadeUp, popIn } = useTheme();
+  const { classic, paper, COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, gloss, glow, fadeUp, popIn } = useTheme();
+  // The dark Slide of `classic` draws the cards without the shadow of the other cards.
+  const cardShadow = classic && !paper ? undefined : (GLASS_STYLE.boxShadow as string);
 
   // Pre-compute a canonical match string per option.
   const optionMatch = useMemo(() => {
@@ -108,10 +110,9 @@ export const Quiz: React.FC<{
                 transform: isActive
                   ? "translateY(-6px) scale(1.02)"
                   : undefined,
-                // `classic` draws the cards at rest without their shadow.
                 boxShadow: isActive
-                  ? shadows(...(classic ? [] : [GLASS_STYLE.boxShadow as string]), `0 12px 36px 0 ${glow(0.45)}, inset 0 1px 0 0 ${gloss(0.1)}`)
-                  : classic ? undefined : GLASS_STYLE.boxShadow,
+                  ? shadows(...(cardShadow ? [cardShadow] : []), `0 12px 36px 0 ${glow(0.45)}, inset 0 1px 0 0 ${gloss(0.1)}`)
+                  : cardShadow,
                 outline: isActive
                   ? `${border(3)}px solid ${COLORS.accent}`
                   : undefined,

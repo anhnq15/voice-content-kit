@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { createApp, loadConfig } from '../src/app/index.mjs';
 import { cameraAnswer, facts, tourPage } from './support/content-plans.mjs';
+import { validateSeriesPlan } from '../src/services/series-store.mjs';
 
 const REPO_TEMPLATES = fileURLToPath(new URL('../templates', import.meta.url));
 
@@ -316,4 +318,27 @@ test('V25-C, V25-D & V25-E: episodes 1..3 share sourceKey without dedup collisio
   });
   assert.equal(dup.skipped, true);
   assert.ok(['dedup_completed', 'dedup_reserved'].includes(dup.reason), `unexpected dedup reason: ${dup.reason}`);
+});
+
+test('S36-E: pinned series-plan schema accepts a 45 second episode and rejects 44', async () => {
+  const schema = await readFile(new URL('../src/contracts/series-plan.v1.schema.json', import.meta.url));
+  assert.equal(createHash('sha256').update(schema).digest('hex'),
+    'efe4c0f85368e1fa15e2f698a86754e03f57980cab66fffdb5c75a93fd009110');
+  const plan = (targetSeconds) => {
+    const draft = JSON.parse(makeSeriesDraft(2));
+    draft.episodes[1].targetSeconds = targetSeconds;
+    return {
+      schemaVersion: 1,
+      seriesId: 'ser_s36_boundary_01',
+      sourceKey: 'url:https://example.com/cli-guide',
+      sourceHash: 'a'.repeat(64),
+      templateId: 'html-tour-generated@1.0.0',
+      maxEpisodes: 5,
+      createdAtUtc: '2026-12-31T00:00:00Z',
+      warnings: [],
+      ...draft,
+    };
+  };
+  assert.equal(validateSeriesPlan(plan(45)).episodes[1].targetSeconds, 45);
+  assert.throws(() => validateSeriesPlan(plan(44)), { code: 'series_plan_invalid', exitCode: 4 });
 });

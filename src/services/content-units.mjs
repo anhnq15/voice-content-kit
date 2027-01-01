@@ -242,17 +242,20 @@ function findWhole(needle, haystack) {
 /**
  * Where `evidence` stands in `window`, as { start, end } of the normalized window, or `too_short`
  * (under 6 words) or `not_found`. There is no fuzzy match. A CVE fact is one short line, so for
- * `cve` 2 to 5 words are enough when they equal a whole line.
+ * `cve` 2 to 5 words are enough when they equal a whole line. Evidence that is a whole CVE line stands at
+ * that line, even when an earlier line holds the same words.
  */
 export function matchEvidence(evidence, window, { sourceType } = {}) {
   const needle = trimPunctuation(normalizeEvidence(evidence));
   const size = countWords(needle);
-  if (size < 6) {
-    const wholeLine = sourceType === 'cve' && size >= 2
-      && String(window).split('\n').some((line) => trimPunctuation(normalizeEvidence(line)) === needle);
-    if (!wholeLine) return 'too_short';
+  const text = normalizeEvidence(window);
+  if (sourceType === 'cve' && size >= 2) {
+    const lines = String(window).split('\n');
+    const index = lines.findIndex((line) => trimPunctuation(normalizeEvidence(line)) === needle);
+    const start = index < 0 ? -1 : text.indexOf(needle, normalizeEvidence(lines.slice(0, index).join('\n')).length);
+    if (start >= 0) return { start, end: start + needle.length };
   }
-  return findWhole(needle, normalizeEvidence(window)) ?? 'not_found';
+  return size < 6 ? 'too_short' : findWhole(needle, text) ?? 'not_found';
 }
 
 /** Words two matched spans share, as a part of the shorter one. */

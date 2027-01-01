@@ -1,3 +1,4 @@
+import { requestWithoutHeaderTimeout } from '../adapters/http.mjs';
 import { CliError, collectSecretsFromConfig, generateRequestId, sanitizeMessage } from '../services/cli-v1.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
 import { createPublicFetch } from '../services/source.mjs';
@@ -6,9 +7,10 @@ import { SIGNAL_ADAPTERS } from '../services/trends/signals/index.mjs';
 import { readInput } from '../services/trends/input.mjs';
 import { resolveWorkspace } from '../services/trends/workspace.mjs';
 
-async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal, secrets }) {
+async function gather(trendConfig, context, { fetchImpl, apiFetch, now, onEvent, signal, secrets }) {
   const results = await Promise.all(trendConfig.adapters.map(async (name) => {
-    const result = await SIGNAL_ADAPTERS[name]({ config: context, fetchImpl, now });
+    // DataForSEO takes a POST with a body and its own time limit, which the public page reader does not offer.
+    const result = await SIGNAL_ADAPTERS[name]({ config: context, fetchImpl: name === 'dataforseo' ? apiFetch : fetchImpl, now });
     onEvent?.(`trends.${name}`);
     return result;
   }));
@@ -64,9 +66,17 @@ export async function collectTrends(config, options = {}, dependencies = {}) {
         performance,
         youtubeApiKey: config.env.CONTENTKIT_YOUTUBE_API_KEY || undefined,
         githubTrending: config.source?.githubTrending,
+        dataforseo: {
+          ...config.trends.dataforseo,
+          login: config.env.CONTENTKIT_DATAFORSEO_LOGIN || undefined,
+          password: config.env.CONTENTKIT_DATAFORSEO_PASSWORD || undefined,
+          dir: config.paths.trendsDir,
+        },
+        signal,
       };
       const gathered = await gather(trendConfig, context, {
-        fetchImpl, now, onEvent, signal, secrets: collectSecretsFromConfig(config),
+        fetchImpl, apiFetch: dependencies.fetchImpl ?? requestWithoutHeaderTimeout, now, onEvent, signal,
+        secrets: collectSecretsFromConfig(config),
       });
       if (!gathered.signals.length) {
         await updateState('failed');

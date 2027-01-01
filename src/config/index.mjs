@@ -66,7 +66,7 @@ export function secretEnvNames(config) {
     config.source?.firecrawl,
   ];
   return [...new Set([
-    'CONTENTKIT_YOUTUBE_API_KEY', ENV_LOCK_TOKEN, ...profiles.map((profile) => profile?.tokenEnv).filter(Boolean),
+    'CONTENTKIT_YOUTUBE_API_KEY', 'CONTENTKIT_DATAFORSEO_LOGIN', 'CONTENTKIT_DATAFORSEO_PASSWORD', ENV_LOCK_TOKEN, ...profiles.map((profile) => profile?.tokenEnv).filter(Boolean),
   ])];
 }
 
@@ -122,6 +122,13 @@ export async function loadConfig(path = 'contentkit.yaml', { cwd = process.cwd()
     research: 'preferred',
     recoveryPollSeconds: 15,
     ...raw.trends,
+    dataforseo: {
+      maxRequestsPerRun: 12,
+      dailyBudgetUsd: 1,
+      locationCode: 2704, // Vietnam
+      languageCode: 'vi',
+      ...raw.trends?.dataforseo,
+    },
   };
   const cleanup = {
     orphanDays: raw.cleanup?.orphanDays ?? 7,

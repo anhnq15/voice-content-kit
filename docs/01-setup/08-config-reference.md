@@ -183,8 +183,30 @@ These keys are the defaults when you use Voice Kit standalone. With `--trends-co
 
 | Key | Default | Meaning |
 |---|---|---|
-| `trends.adapters` | All 7 adapters | Adapters that run when `trends collect` has no `--trends-config`. |
+| `trends.adapters` | The 7 adapters without `dataforseo` | Adapters that run when `trends collect` has no `--trends-config`. |
 | `trends.geo` | `VN` | 2-letter country code, used when there is no `--trends-config`. |
 | `trends.validityHours` | `24` | Number of hours a `trends analyze` report stays valid. |
 | `trends.research` | `preferred` | `preferred` makes `trends analyze` rerun without web search when the provider does not support it. `required` makes the command return an error. |
 | `trends.recoveryPollSeconds` | `15` | Seconds between two times `trends analyze` asks again about a `research` attempt whose response was lost. The command keeps asking until the attempt ends or the profile's `timeoutSeconds` has passed, counted from submission. |
+| `trends.dataforseo.maxRequestsPerRun` | `12` | API calls one `trends collect` may send to DataForSEO (`1..100`). |
+| `trends.dataforseo.dailyBudgetUsd` | `1` | Spend in USD per Vietnam calendar day. `0` stops every call. |
+| `trends.dataforseo.locationCode` | `2704` | DataForSEO location code; `2704` is Vietnam. |
+| `trends.dataforseo.languageCode` | `vi` | DataForSEO language code. |
+
+### DataForSEO
+
+The `dataforseo` adapter costs money. It runs only when `adapters` lists it and the [two credential variables](02-environment.md) are set; `doctor` reports only whether they are set. The `trends.dataforseo` keys apply with and without `--trends-config`, and `--trends-config` does not change the location.
+
+Each call is one `POST` to `https://api.dataforseo.com/v3/` with one task. Prices are for the Live method, read on 2027-01-01.
+
+| Data | Endpoint | Keywords per call | Price in USD | Source of the price |
+|---|---|---|---|---|
+| Search volume | `keywords_data/google_ads/search_volume/live` | up to 1000 | 0.09 | [Google Ads pricing](https://dataforseo.com/pricing/keywords-data/google-ads) |
+| Google Trends | `keywords_data/google_trends/explore/live` | up to 5 | 0.011 | [Google Trends pricing](https://dataforseo.com/pricing/keywords-data/google-trends) |
+| YouTube results | `serp/youtube/organic/live/advanced` | 1 | 0.002 per 20 results | [YouTube SERP pricing](https://dataforseo.com/pricing/serp/youtube-serp-api) |
+
+Location `2704` with `vi` is in the [DataForSEO Labs location list](https://cdn.dataforseo.com/v3/locations/locations_and_languages_dataforseo_labs_2026_11_02.csv). The lists of the Google Trends and Google Ads endpoints need a signed-in call and are not checked yet.
+
+A collection with `k` keywords needs `1 + ceil(k / 5) + k` calls: 14 keywords need 18 calls and about 0.15 USD. With the default of 12 calls, the volume call and the trend calls come first and the YouTube searches that do not fit are left out with `dataforseo_budget_reached`.
+
+The adapter counts the `cost` of each answer in `<data>/trends/dataforseo/spend-<yyyy-mm-dd>.json`. Before a call it adds the estimated price, so a lost answer stays counted and two processes cannot pass the limit together. Delete that file only to reset the count of that day.

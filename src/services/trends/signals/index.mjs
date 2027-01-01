@@ -1,4 +1,5 @@
 import { collect as autocomplete } from './autocomplete.mjs';
+import { collect as dataforseo } from './dataforseo.mjs';
 import { collect as feedCooccurrence } from './feed-cooccurrence.mjs';
 import { collect as githubTrending } from './github-trending.mjs';
 import { collect as googleTrendsRss } from './google-trends-rss.mjs';
@@ -14,4 +15,5 @@ export const SIGNAL_ADAPTERS = Object.freeze({
   autocomplete,
   'youtube-search': youtubeSearch,
   'own-performance': ownPerformance,
+  dataforseo,
 });

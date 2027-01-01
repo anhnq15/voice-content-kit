@@ -95,6 +95,17 @@ export async function doctor(config, fetchFn = fetch) {
     });
   }
 
+  // Only says whether the credentials are there; they are never sent or shown by this check.
+  const { CONTENTKIT_DATAFORSEO_LOGIN: login, CONTENTKIT_DATAFORSEO_PASSWORD: password } = config.env;
+  if (login || password || config.trends.adapters.includes('dataforseo')) {
+    await check('trends.dataforseo', false, () => {
+      if (!login || !password) {
+        throw new Error('Not configured: set CONTENTKIT_DATAFORSEO_LOGIN and CONTENTKIT_DATAFORSEO_PASSWORD');
+      }
+      return 'configured';
+    });
+  }
+
   const toolResults = {};
   for (const [key, binary] of Object.entries(config.tools)) {
     toolResults[key] = await check(key, false, () => binary ? resolveExecutable(binary, config.env) : findBrowser(config.env));

@@ -28,12 +28,22 @@
         "adapters": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["google-trends-rss", "feed-cooccurrence", "github-trending", "hackernews", "autocomplete", "youtube-search", "own-performance"] }
+          "items": { "enum": ["google-trends-rss", "feed-cooccurrence", "github-trending", "hackernews", "autocomplete", "youtube-search", "own-performance", "dataforseo"] }
         },
         "geo": { "type": "string", "pattern": "^[A-Z]{2}$" },
         "validityHours": { "type": "integer", "minimum": 1, "maximum": 720 },
         "research": { "enum": ["preferred", "required"] },
-        "recoveryPollSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 }
+        "recoveryPollSeconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 },
+        "dataforseo": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxRequestsPerRun": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "dailyBudgetUsd": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "locationCode": { "type": "integer", "minimum": 1 },
+            "languageCode": { "type": "string", "pattern": "^[a-z]{2}(-[A-Za-z]{2,4})?$" }
+          }
+        }
       }
     },
     "cleanup": {

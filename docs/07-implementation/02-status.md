@@ -158,3 +158,9 @@ A `html-tour-generated` run on `anhnq-sv` failed at render with `layout_violatio
 ## Frame caption below the page content · 2026-12-31
 
 Frame AI pages may hold content down to y 1560, but the caption ended at y 1560 and covered the last card. Without Chibi the caption now starts at y 1576. `frame-ads-chibi` with Chibi now ends the caption at y 1815, like compare A/B; other layouts with Chibi are unchanged. Stills of real `frame-takram-organic` and `frame-ads-chibi` runs were checked; the caption has not been checked under the TikTok or Reels interface. Not deployed to `anhnq-sv`.
+
+## DataForSEO signal adapter (V44) · 2027-01-01
+
+`trends collect` has the paid adapter `dataforseo` (search volume, Google Trends change over 7, 30, and 90 days, top YouTube videos). It is off unless the adapter list names it. Verified only with a fake server on `127.0.0.1` (`tests/v44-dataforseo.test.mjs`); no request went to DataForSEO. Not deployed.
+
+Pending for the operator (`V44-L`): create and fund the account, set `CONTENTKIT_DATAFORSEO_LOGIN` and `CONTENTKIT_DATAFORSEO_PASSWORD`, run one `trends collect`, and record here the number of calls and the cost. That run also has to confirm that the Google Trends and Google Ads endpoints accept location `2704` with `vi`. Reinstall the `trend-research` skill with `trends install-skill`, because `scoring.md` changed. Content Studio still needs `dataforseo` in its own adapter list.

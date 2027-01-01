@@ -21,6 +21,7 @@ contentkit trends collect --config ./research.yaml --trends-config ./trends.json
 ```
 
    When `data.warnings` has a `youtube_*` code, check the key with `contentkit trends check-signal --config ./research.yaml --source youtube-search --json`. Fix the cause, then collect again with a new `--request-id`. [Warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+   When `data.warnings` has a `dataforseo_*` code, read the [warning table](../02-architecture/03-data-flow.md#collect-trend-signals). To add the paid source, set the two credential variables and put `dataforseo` in the adapter list of `--trends-config`.
 
 2. Analyze that bundle.
 

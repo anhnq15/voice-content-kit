@@ -12,7 +12,8 @@ sources:
   - src/services/history-store.mjs
   - src/services/host-lock.mjs
   - src/services/cleanup.mjs
-last_verified: 2026-12-30
+  - src/services/trends/signals/dataforseo.mjs
+last_verified: 2027-01-01
 ---
 
 # Source, plan, and MP4 flow
@@ -121,6 +122,9 @@ The `--trends-config` file follows `trend-config.v1`. It lists the country (`geo
 | `autocomplete` | Google search suggestions for at most 10 seed keywords per area | `rank` |
 | `youtube-search` | High-view videos posted in the last 7 days, at most 2 seed keywords per area to conserve quota | `view_count` |
 | `own-performance` | Each topic in the `--performance` file; `title` is the `topicKey` | `views` |
+| `dataforseo` | Paid. Monthly search volume, the Google Trends change over 7, 30, and 90 days in percent, and the top YouTube videos (with `url`) of every seed keyword, within the [call and spend limits](../01-setup/08-config-reference.md#dataforseo) | `search_volume`, `trend_change_7d`, `trend_change_30d`, `trend_change_90d`, `view_count` |
+
+A trend change compares the mean of the last N days with the mean of the N days before. Without enough data in both windows there is no signal, and a Google Trends score of 0 counts as no data. `dataforseo` is not in the default list.
 
 An adapter runs only when its name is in the `adapters` list. So `--performance` has an effect only when the list includes `own-performance`.
 
@@ -132,13 +136,18 @@ One failing source does not fail the command. The command writes a warning to `w
 |---|---|---|
 | `source_unavailable` | The source could not be read because of a network error, an HTTP error, or a blocked address. | Rerun later with a new `--request-id`. For a feed, open the URL to check it. |
 | `source_format_changed` | The source returned content in a format the adapter cannot read. | Open the source URL and compare. If the source changed its format, the adapter must be fixed. |
-| `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
+| `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, the DataForSEO credentials, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
 | `youtube_key_invalid` | The YouTube key is wrong, expired, or contains a space or a non-ASCII character. | Set a working key in `CONTENTKIT_YOUTUBE_API_KEY`. |
 | `youtube_key_restricted` | The API, IP, referrer, or app restriction of the key blocks this machine. The message names the restriction. | Change the restriction of the key in Google Cloud Console. |
 | `youtube_api_disabled` | YouTube Data API v3 is not enabled for the project of the key. | Enable the API in that project. |
 | `youtube_quota_exceeded` | The daily quota is used up. | Wait for the reset at midnight Pacific Time. |
 | `youtube_rate_limited` | YouTube received too many requests in a short time. | Rerun later. |
 | `youtube_access_denied` | Google refused the request for another recognized reason. | Check the project of the key in Google Cloud Console. |
+| `dataforseo_budget_reached` | The call limit of the run or the spend limit of the day stopped the adapter. The message names the key. | Nothing, or raise `trends.dataforseo.maxRequestsPerRun` or `dailyBudgetUsd`. |
+| `dataforseo_http_<status>` | DataForSEO answered with this HTTP status, for example `401` (wrong login or API password), `402` (payment), or `500`. The adapter stops. | Check the credentials and the balance, then rerun. |
+| `dataforseo_status_<code>` | HTTP 200 with this error `status_code` in the body. Account codes such as `40100`, `40200`, `40202`, `40203`, and `40210` stop the adapter; another code skips one call. | Look the code up in the [DataForSEO error list](https://docs.dataforseo.com/v3/appendix/errors/). |
+| `dataforseo_keyword_skipped` | A seed keyword holds characters or a length that an endpoint refuses. | Rewrite the keyword. |
+| `dataforseo_ledger_unreadable` | The spend file of the day cannot be read or written, so no further call is made. | Repair or delete the file in `<data>/trends/dataforseo/`. |
 
 After any `youtube_*` warning except `youtube_rate_limited`, the adapter skips the seed keywords it has not started, because each would fail the same way. Signals already found are kept. A new key needs a new `--request-id`.
 

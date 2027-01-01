@@ -70,7 +70,7 @@ preview-source reads up to 10 items from a URL or RSS. Collector sources are res
 
 ## V20 · Collect trend signals
 
-`contentkit trends collect` runs the signal adapters and writes an evidence bundle following `trend-evidence.v1`. A failing adapter only produces a warning. The command returns `trend_no_signals` and writes no bundle when no adapter has signals. The same `--request-id` and the same parameters return the old bundle. The YouTube API key is read only from `CONTENTKIT_YOUTUBE_API_KEY` and does not appear in the bundle, logs, or a signal's `url`. [Flow and limits](../02-architecture/03-data-flow.md#collect-trend-signals)
+`contentkit trends collect` runs the signal adapters and writes an evidence bundle following `trend-evidence.v1`. A failing adapter only produces a warning. The command returns `trend_no_signals` and writes no bundle when no adapter has signals. The same `--request-id` and the same parameters return the old bundle. The YouTube API key is read only from `CONTENTKIT_YOUTUBE_API_KEY` and does not appear in the bundle, logs, or a signal's `url`. The `dataforseo` adapter is paid, is not in the default list, reads its login and API password only from the environment, and stops at a call limit per run and a spend limit per Vietnam day. [Flow and limits](../02-architecture/03-data-flow.md#collect-trend-signals)
 
 ## V40 · Check the YouTube key
 

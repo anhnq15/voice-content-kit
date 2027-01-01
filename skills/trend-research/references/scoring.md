@@ -24,7 +24,7 @@ Search volume (`google-trends-rss`) counts as the `metric` of its source and is 
 
 An `own-performance` signal reports how earlier videos on a `topicKey` did; raise or lower Strength accordingly.
 
-Do not compare metrics of different sources directly: a search volume, a star count and a view count are different units.
+Do not compare metrics of different sources directly: a search volume, a star count and a view count are different units. `dataforseo` carries several units, so compare its signals only with those of the same `metric` name. Its `trend_change_*` values are percent changes of search interest, and a negative value means the interest is falling.
 
 `confidence`:
 

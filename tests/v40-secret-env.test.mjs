@@ -23,6 +23,8 @@ const posixOnly = process.platform === 'win32' && 'the recording scripts need a 
 
 const SECRETS = {
   CONTENTKIT_YOUTUBE_API_KEY: 'invented-youtube-key',
+  CONTENTKIT_DATAFORSEO_LOGIN: 'invented-dataforseo-login',
+  CONTENTKIT_DATAFORSEO_PASSWORD: 'invented-dataforseo-password',
   CONTENT_STUDIO_LOCK_TOKEN: 'invented-lock-token',
   V40_AI_TOKEN: 'invented-ai-token',
   V40_SPARE_AI_TOKEN: 'invented-spare-token',

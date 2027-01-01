@@ -65,6 +65,9 @@ export function collectSecretsFromConfig(config) {
     // The key travels in a query string, so an error text can hold its encoded form.
     secrets.push(encodeURIComponent(youtubeKey), youtubeKey);
   }
+  const { CONTENTKIT_DATAFORSEO_LOGIN: login, CONTENTKIT_DATAFORSEO_PASSWORD: password } = config.env;
+  if (login && password) secrets.push(Buffer.from(`${login}:${password}`).toString('base64'));
+  secrets.push(...[login, password].filter((value) => typeof value === 'string' && value.length >= 4));
   return [...new Set(secrets)];
 }
 

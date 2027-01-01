@@ -38,7 +38,7 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 | `contentkit status` | Reads status by `--run-id` or `--lookup-request-id`. |
 | `contentkit resume` | Continues a run from a still-valid checkpoint. |
 | `contentkit history` | Looks up run history and dedup. `history import` imports history from a manifest. |
-| `contentkit trends collect` | Gathers trend signals from 7 sources into an evidence bundle. The command does not call AI. [How signals are collected](03-data-flow.md#collect-trend-signals) |
+| `contentkit trends collect` | Gathers trend signals from up to 8 sources (`dataforseo` is paid and off by default) into an evidence bundle. The command does not call AI. [How signals are collected](03-data-flow.md#collect-trend-signals) |
 | `contentkit trends check-signal` | Tests the YouTube API key with one request and reports why Google refuses it. Writes nothing to disk. [Check the YouTube key](03-data-flow.md#check-the-youtube-key) |
 | `contentkit trends analyze` | Sends the evidence bundle to the research agent through the AI Gateway, checks the answer, and writes a trend report. `--guidance` adds the guidance for choosing topics. [How analysis works](03-data-flow.md#analyze-trends) |
 | `contentkit trends show` | Reads a trend report by `--id` or `--latest`. |

@@ -64,7 +64,7 @@ async function previewPictures(styleId, { stylesDir, browser, content }) {
     });
     const brandProfile = join(project.root, 'brand');
     await mkdir(brandProfile);
-    await writeFile(join(brandProfile, 'brand.json'), JSON.stringify({ schemaVersion: 1, label: null, hashtags: [], logo: null, outro: null, background: null }));
+    await writeFile(join(brandProfile, 'brand.json'), JSON.stringify({ schemaVersion: 1, label: '', hashtags: [], logo: null, outro: null, background: null }));
     const options = { videoSettings: { styleId, captions: 'disabled' }, brandProfile };
     const files = new Map();
     for (const surface of PREVIEW_SURFACES) {

@@ -46,4 +46,10 @@ These tasks belong to the [content lineup and visual plan](../../../../content-s
 - [V40. YouTube key check and failure reasons](26-V40.md)
 - [V41. Caption and logo position per Frame template](27-V41.md)
 
+## Channel insights
+
+These tasks belong to the [channel insights plan](../../../../content-studio-ui/docs/07-implementation/12-channel-insights-plan.md).
+
+- [V42. Video length and scene narration in publish-meta](28-V42.md)
+
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

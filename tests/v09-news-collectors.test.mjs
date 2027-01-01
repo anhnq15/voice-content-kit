@@ -1286,9 +1286,11 @@ test('V31-A: cve-weekly reads all pages and ranks exploited CVEs first', async (
   assert.match(snapshot.text, /- Affected: example gateway_10002 < 2\.0\n/);
 
   // Studio and the content profile read these two files.
-  const stable = ({ snapshotId: _id, ...rest }) => ({ snapshotId: 'snap-v31-cve-weekly', ...rest });
-  assert.deepEqual({ ...collected, items: [stable(item)] }, (await weekFixture('collect.cve-weekly.json')).data);
-  assert.deepEqual(stable(snapshot), await weekFixture('snapshot.cve-weekly.json'));
+  // The profile of V30 has its own tests.
+  const stable = ({ snapshotId: _id, profile: _profile, ...rest }) => ({ snapshotId: 'snap-v31-cve-weekly', ...rest });
+  const { data } = await weekFixture('collect.cve-weekly.json');
+  assert.deepEqual({ ...collected, items: [stable(item)] }, { ...data, items: data.items.map(stable) });
+  assert.deepEqual(stable(snapshot), stable(await weekFixture('snapshot.cve-weekly.json')));
 });
 
 test('V31-O: the week fixture counts one fact for each CVE', async () => {

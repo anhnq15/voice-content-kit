@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "requestId": "req-v32-pair",
+  "ok": true,
+  "data": {
+    "collector": "github-compare",
+    "items": [
+      {
+        "snapshotId": "snap-00000000-0000-4000-8000-000000000032",
+        "sourceKey": "github-compare:acme/foo+beta/bar",
+        "kind": "text",
+        "collector": "github-compare",
+        "sourceHash": "da9b745d378d8a2722e32bff23465428fbe63876d6e9f5813457c6a0fd597998",
+        "textBytes": 3715,
+        "state": "ready",
+        "profile": {
+          "version": 1,
+          "kinds": [
+            "repo-compare"
+          ],
+          "signals": {
+            "sourceType": "compare",
+            "contentUnits": 8,
+            "words": 403,
+            "items": 2,
+            "numbers": 5,
+            "hasInstallCommand": true,
+            "hasRunCommand": true,
+            "severity": null,
+            "cvssScore": null,
+            "knownExploited": false
+          }
+        },
+        "fetchedAt": "2026-12-31T03:00:00.000Z",
+        "reader": "github-readme",
+        "provenance": {
+          "fetchedAt": "2026-12-31T03:00:00.000Z",
+          "reader": "github-readme",
+          "readerMode": "github-readme",
+          "collector": "github-compare",
+          "title": "acme/foo and beta/bar",
+          "sharedTopics": [
+            "ocr",
+            "pdf-parser"
+          ],
+          "pairScore": 25,
+          "pairReason": "shared_topic",
+          "contrasts": [
+            "newcomer"
+          ],
+          "repos": [
+            {
+              "owner": "acme",
+              "repo": "foo",
+              "displayName": "acme/foo",
+              "url": "https://github.com/acme/foo",
+              "language": "Python",
+              "stars": 12345,
+              "forks": 812,
+              "starsGained": 1251,
+              "starsWindow": "weekly",
+              "description": "Reads scanned PDF files.",
+              "topics": [
+                "python",
+                "pdf-parser",
+                "ocr"
+              ],
+              "license": "MIT",
+              "createdAt": "2026-09-02T03:00:00Z",
+              "pushedAt": "2026-12-30T03:00:00Z",
+              "readmeUrl": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md"
+            },
+            {
+              "owner": "beta",
+              "repo": "bar",
+              "displayName": "beta/bar",
+              "url": "https://github.com/beta/bar",
+              "language": "Python",
+              "stars": 30000,
+              "forks": 2100,
+              "starsGained": 430,
+              "starsWindow": "weekly",
+              "description": "Turns documents into text.",
+              "topics": [
+                "ocr",
+                "pdf-parser"
+              ],
+              "license": "MIT",
+              "createdAt": "2023-03-02T03:00:00Z",
+              "pushedAt": "2026-12-30T03:00:00Z",
+              "readmeUrl": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md"
+            }
+          ],
+          "citations": [
+            {
+              "url": "https://github.com/acme/foo",
+              "role": "repo",
+              "title": "acme/foo",
+              "excerpt": "Reads scanned PDF files."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/acme/foo/HEAD/README.md",
+              "role": "readme",
+              "excerpt": "# foo\n\nfoo reads scanned files and writes clean text for the whole team. foointro1 foointro2 foointro3 foointro4 foointro5 foointro6 foointro7 foointro8 foointro9 foointro10 foointro11 foointro12 foointro13 foointro14 foointro15 foointro16 foointro17 foointro18 foointro19 fooi..."
+            },
+            {
+              "url": "https://github.com/beta/bar",
+              "role": "repo",
+              "title": "beta/bar",
+              "excerpt": "Turns documents into text."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/beta/bar/HEAD/README.md",
+              "role": "readme",
+              "excerpt": "# bar\n\nbar reads scanned files and writes clean text for the whole team. barintro1 barintro2 barintro3 barintro4 barintro5 barintro6 barintro7 barintro8 barintro9 barintro10 barintro11 barintro12 barintro13 barintro14 barintro15 barintro16 barintro17 barintro18 barintro19 bari..."
+            },
+            {
+              "url": "https://github.com/trending?since=weekly",
+              "role": "trending-feed",
+              "window": "weekly"
+            },
+            {
+              "url": "https://github.com/trending?since=daily",
+              "role": "trending-feed",
+              "window": "daily"
+            }
+          ],
+          "windows": [
+            {
+              "window": "weekly",
+              "since": "weekly",
+              "language": null,
+              "url": "https://github.com/trending?since=weekly",
+              "finalUrl": "https://github.com/trending?since=weekly",
+              "fetchedAt": "2026-12-31T03:00:00.000Z",
+              "status": "ok",
+              "candidatesFound": 2,
+              "newCandidatesAdded": 2,
+              "duplicatesSkipped": 0
+            },
+            {
+              "window": "daily",
+              "since": "daily",
+              "language": null,
+              "url": "https://github.com/trending?since=daily",
+              "finalUrl": "https://github.com/trending?since=daily",
+              "fetchedAt": "2026-12-31T03:00:00.000Z",
+              "status": "ok",
+              "candidatesFound": 0,
+              "newCandidatesAdded": 0,
+              "duplicatesSkipped": 0
+            }
+          ],
+          "warnings": [],
+          "fallbackReason": null,
+          "reasonCode": null
+        }
+      }
+    ],
+    "dropped": [],
+    "warnings": []
+  }
+}

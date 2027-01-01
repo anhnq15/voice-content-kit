@@ -17,6 +17,7 @@ import { chromiumError, readInChromium } from './chromium-reader.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
 import { matchRssItem, parseFeedXml } from './rss.mjs';
 import { runNewsCollector } from './collectors/news-collectors.mjs';
+import { collectGitHubCompare } from './collectors/github-compare.mjs';
 import { collectGitHubTrending } from './collectors/github-trending.mjs';
 
 const INPUT_LIMIT = 240_000;
@@ -541,7 +542,7 @@ function buildExcerpt(text) {
 
 export function createSourceService(config, dependencies = {}) {
   const {
-    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved,
+    lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved, recentRuns,
     clock = systemClock,
   } = dependencies;
   const snapshotsDir = join(dirname(config.paths.runsDir), 'snapshots');
@@ -1075,11 +1076,14 @@ export function createSourceService(config, dependencies = {}) {
         formatSnapshotItem,
         classifyHttpError,
       });
-    } else if (input.kind === 'github-trending') {
-      result = await collectGitHubTrending(input, {
+    } else if (input.kind === 'github-trending' || input.kind === 'github-compare') {
+      const collectFromGitHub = input.kind === 'github-compare' ? collectGitHubCompare : collectGitHubTrending;
+      result = await collectFromGitHub(input, {
         config,
         snapshotsDir,
         isReserved,
+        recentRuns,
+        now: clock.wall,
         readPageSafe: (targetUrl, reqSignal) => withUrlBudget(() => readPage(targetUrl, {
           lookupFn,
           request,

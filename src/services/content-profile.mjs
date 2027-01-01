@@ -1,7 +1,8 @@
 // What a source is good for: its kinds, best fit first, and the signals they come from.
 // Rules only. Nothing here calls the AI or the network.
+import { COMPARE_KEY_PREFIX } from './compare-editorial.mjs';
 import { contentSourceType, countContentUnits, countWords, splitSentences } from './content-units.mjs';
-import { shellCommand, stripShellPrompt } from './trending-editorial.mjs';
+import { shellCommand, stripShellPrompt, withoutShellComment } from './trending-editorial.mjs';
 
 /** Rises when a rule changes the kinds of an existing snapshot. */
 export const PROFILE_VERSION = 1;
@@ -92,15 +93,15 @@ const NOT_COMMANDS = /^(?:#|(?:cd|export|source|mkdir)(?=\s|$))/u;
 const isInstall = (line) => INSTALL.test(line) || PIPED_INSTALL.test(line.slice(0, 2000));
 
 function findCommands({ outside, blocks }) {
-  const found = { install: false, run: false };
+  const found = { install: new Set(), run: new Set() };
   /** Notes a documented command; tells whether it installs something. */
   const note = (raw) => {
     const line = stripShellPrompt(raw);
     if (!shellCommand.test(line)) return false;
     const both = INSTALL_AND_RUN.test(line);
     const install = both || isInstall(line);
-    found.install ||= install;
-    found.run ||= both || !install;
+    if (install) found.install.add(withoutShellComment(line));
+    if (both || !install) found.run.add(withoutShellComment(line));
     return install;
   };
   for (const line of outside) {
@@ -115,11 +116,14 @@ function findCommands({ outside, blocks }) {
       const line = stripShellPrompt(raw);
       if (note(raw)) installed = true;
       // `foo init` after `npm install -g foo`. A bare `npm install` names no package and runs nothing.
-      else if (shell && installed && line && !NOT_COMMANDS.test(line) && !isInstall(line)) found.run = true;
+      else if (shell && installed && line && !NOT_COMMANDS.test(line) && !isInstall(line)) found.run.add(withoutShellComment(line));
     }
   }
-  return found;
+  return { install: [...found.install], run: [...found.run] };
 }
+
+/** `{ install, run }`: the documented commands of a text. A command that does both, such as `npx foo`, is in both lists. */
+export const classifyCommands = (text) => findCommands(splitFences(String(text ?? '').normalize('NFC')));
 
 // --------------------------------------------------------------- kinds ----
 
@@ -155,7 +159,7 @@ function articleKinds(title, body, { words, numbers }) {
 function kindsOf(snapshot, title, body, signals) {
   const sourceKey = String(snapshot.sourceKey ?? '');
   // The source key is tested before the type, so a collector can have any name.
-  if (sourceKey.startsWith('github-compare:')) return ['repo-compare'];
+  if (sourceKey.startsWith(COMPARE_KEY_PREFIX)) return ['repo-compare'];
   if (sourceKey.startsWith('cve-weekly:')) return ['cve-digest'];
   if (signals.sourceType === 'repo') {
     return ['repo-intro', ...(signals.hasInstallCommand && signals.hasRunCommand ? ['repo-howto'] : [])];
@@ -173,15 +177,14 @@ export function contentProfile(snapshot) {
   const body = parts.outside.filter((line) => !METADATA_LINE.test(line)).join('\n');
   const commands = findCommands(parts);
   const sourceType = contentSourceType(snapshot);
-  const pair = String(snapshot.sourceKey ?? '').startsWith('github-compare:');
   const signals = {
     sourceType,
     contentUnits: snapshot.contentUnits !== undefined ? snapshot.contentUnits : countContentUnits({ sourceType, text: snapshot.text }),
     words: countWords(body),
-    items: Array.isArray(provenance.items) ? provenance.items.length : (pair ? 2 : 1),
+    items: Array.isArray(provenance.items) ? provenance.items.length : (sourceType === 'compare' ? 2 : 1),
     numbers: countFigures(body),
-    hasInstallCommand: commands.install,
-    hasRunCommand: commands.run,
+    hasInstallCommand: commands.install.length > 0,
+    hasRunCommand: commands.run.length > 0,
     severity: typeof provenance.severity === 'string' && provenance.severity.trim() ? provenance.severity.trim().toUpperCase() : null,
     cvssScore: Number.isFinite(provenance.cvssScore) ? provenance.cvssScore : null,
     knownExploited: Boolean(provenance.knownExploited),
@@ -194,7 +197,7 @@ export function contentProfile(snapshot) {
 const count = (value) => Number.isInteger(value) && value >= 0;
 const flag = (value) => typeof value === 'boolean';
 const SIGNAL_SHAPES = {
-  sourceType: (value) => ['digest', 'repo', 'cve', 'article'].includes(value),
+  sourceType: (value) => ['digest', 'compare', 'repo', 'cve', 'article'].includes(value),
   contentUnits: (value) => value === null || count(value),
   words: count,
   items: count,

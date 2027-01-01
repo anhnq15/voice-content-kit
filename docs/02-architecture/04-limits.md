@@ -7,6 +7,10 @@ sources:
   - src/services/digest.mjs
   - src/services/collectors/common.mjs
   - src/services/collectors/nvd.mjs
+  - src/services/collectors/github-compare.mjs
+  - src/services/collectors/github-repo.mjs
+  - src/services/collectors/github-trending.mjs
+  - src/services/compare-editorial.mjs
   - src/services/collectors/weekly.mjs
   - src/config/index.mjs
   - src/adapters/ai.mjs
@@ -32,6 +36,11 @@ last_verified: 2027-01-01
 | Request record of `collect` | 64,000 bytes | Lists are cut until the record fits. A record over 65,536 bytes cannot be read back. | [Collector helpers](../../src/services/collectors/common.mjs) |
 | Article reading of `weekly` | 240 seconds | Counted from the start of the command, waits included. | [Weekly collector](../../src/services/collectors/weekly.mjs) |
 | NVD API | 1 request per 6 seconds, 30 seconds per request, 480 seconds in all | `cve-weekly`. A failed page is tried again after 10, 30, and 60 seconds. | [NVD reader](../../src/services/collectors/nvd.mjs) |
+| GitHub API | 20 requests per collection, without a token | `github-compare`. GitHub allows 60 per hour per address. HTTP 403 or 429 ends the requests. | [GitHub facts](../../src/services/collectors/github-repo.mjs) |
+| Stored GitHub facts | Used for 24 hours, and up to 7 days when the API cannot be reached | `data/cache/github-repos`. Cleanup may remove them. | [GitHub facts](../../src/services/collectors/github-repo.mjs) |
+| Repository pairs | 20 repositories, 5 pairs tried | `github-compare`. Pairs that were used before do not count. | [Compare collector](../../src/services/collectors/github-compare.mjs) |
+| README text in a comparison | 40,000 characters per repository | A prompt holds less: both READMEs share the space equally. | [Comparison text](../../src/services/compare-editorial.mjs) |
+| READMEs read for `--angle repo-howto` | 15 per collection | `github-trending`. | [Trending collector](../../src/services/collectors/github-trending.mjs) |
 | Plan repair | 0 to 2 attempts, depending on the template | `generation.repairAttempts` and the minimum in the section below. | [Generate pipeline](../../src/pipeline/generate.mjs) |
 | Video render | 1 job per machine | A second job reports `lock_busy` immediately. | [Render lock](../../src/services/host-lock.mjs) |
 | AI timeout | 120 seconds by default; configurable up to 3,600 seconds | `timeoutSeconds` per profile. | [Config](../../src/config/index.mjs) · [Schema](../../src/contracts/config.v1.schema.json) |
@@ -47,7 +56,7 @@ When the AI returns a plan that does not match the schema, or a page with the wr
 | The page generation step of an AI-written HTML Tour | 2 |
 | Explicit `contentMode: short`, a series episode, or `durationPolicy: content`, counted per step and per provider | 2 |
 | AI Frame, counted separately for planning, story review, and HTML generation | 2 |
-| GitHub Trending source | 2 |
+| GitHub Trending source, or a comparison of two repositories | 2 |
 | Other types | 0 |
 
 ## Video length

@@ -530,7 +530,7 @@ function repositoryContext(source) {
     ...line('Repository', repo.displayName ?? source.sourceKey?.replace(/^github:/u, '')),
     ...line('URL', repo.url ?? source.provenance?.repoUrl), ...line('Owner', repo.owner),
     ...line('Description', repo.description), ...line('Language', repo.language),
-    ...line('Stars', repo.stars), ...line('Forks', repo.forks),
+    ...line('Stars', repo.stars), ...line(`Stars gained (${repo.starsWindow})`, repo.starsGained), ...line('Forks', repo.forks),
     '', 'The README is INPUT.TXT below.'].join('\n');
 }
 

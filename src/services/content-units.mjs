@@ -1,5 +1,6 @@
 // Facts of a source: what type a source is, how many facts it holds, and whether a piece of
 // evidence is really copied from it. Counting never uses a dictionary, so it can only undercount.
+import { isComparison, parseComparison } from './compare-editorial.mjs';
 import { readmeSections, shellCommand, stripShellPrompt } from './trending-editorial.mjs';
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -7,11 +8,12 @@ const wordsOf = (text) => String(text ?? '').split(/\s+/u).filter((token) => WOR
 /** A word is a whitespace-separated token with at least one letter or digit. */
 export const countWords = (text) => wordsOf(text).length;
 
-/** `topic`, `digest`, `repo`, `cve` or `article`; the first match wins. */
+/** `topic`, `digest`, `compare`, `repo`, `cve` or `article`; the first match wins. */
 export function contentSourceType(source) {
   const collector = source?.collector ?? source?.provenance?.collector;
   if (source?.kind === 'topic') return 'topic';
   if (collector === 'weekly' || Array.isArray(source?.provenance?.items)) return 'digest';
+  if (isComparison(source)) return 'compare';
   if (collector === 'github-trending') return 'repo';
   if (collector === 'cve') return 'cve';
   return 'article';
@@ -163,6 +165,14 @@ function repoFacts(text, sections) {
   });
 }
 
+const MAX_FACTS_PER_SIDE = 5;
+
+/** `sections` holds the README sections of each side. Both sides have the same cap, so a long README cannot fill the script. */
+function compareFacts(text, sections) {
+  const sides = sections ?? parseComparison(text)?.sides.map(({ readme }) => readmeSections(readme)) ?? [];
+  return sides.flatMap((side) => repoFacts('', side).slice(0, MAX_FACTS_PER_SIDE));
+}
+
 /** Product of an affected entry: the text before the first version. */
 function productName(entry) {
   const tokens = entry.split(/\s+/u);
@@ -214,6 +224,7 @@ function digestFacts(text) {
 /** The facts themselves, in source order; null for a topic. A digest item or README section is one fact with all its lines. */
 export function contentFacts({ sourceType, text, sections }) {
   if (sourceType === 'topic') return null;
+  if (sourceType === 'compare') return compareFacts(text, sections);
   if (sourceType === 'repo') return repoFacts(text, sections);
   if (sourceType === 'cve') return cveFacts(text);
   if (sourceType === 'digest') return digestFacts(text);

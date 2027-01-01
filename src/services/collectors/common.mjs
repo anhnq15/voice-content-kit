@@ -329,7 +329,7 @@ export async function usedSourceCheck(input, { config, isReserved }) {
   // History is kept per template, so without one nothing would be skipped.
   if (!input.template) {
     throw new CliError('invalid_arguments', `--only-new requires --template for the ${
-      input.collector === 'cve-weekly' ? 'cve-weekly collector' : 'tech24, weekly and cve collectors'}`, {
+      ['cve-weekly', 'github-compare'].includes(input.collector) ? `${input.collector} collector` : 'tech24, weekly and cve collectors'}`, {
       exitCode: 2,
       retryable: false,
     });

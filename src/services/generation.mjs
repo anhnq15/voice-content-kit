@@ -46,9 +46,15 @@ function describeSlideSchema(schema) {
 // The text of a digest already names the title, date and source of each item.
 const DIGEST_PROVENANCE = ['collector', 'periodId', 'topicGroup', 'windowStartUtc', 'windowEndUtc', 'fetchedAt'];
 
+// The text of a comparison holds the facts of both repositories.
+const COMPARE_PROVENANCE = ['collector', 'title', 'sharedTopics', 'contrasts', 'fetchedAt'];
+
 const promptProvenance = (stored) => {
   if (Array.isArray(stored?.items)) {
     return Object.fromEntries(DIGEST_PROVENANCE.flatMap((key) => (stored[key] === undefined ? [] : [[key, stored[key]]])));
+  }
+  if (stored?.collector === 'github-compare') {
+    return Object.fromEntries(COMPARE_PROVENANCE.flatMap((key) => (stored[key] === undefined ? [] : [[key, stored[key]]])));
   }
   // The ranking record of a trend_score collection is bookkeeping, not evidence for the script.
   const { trend, ...unranked } = stored ?? {};
@@ -312,21 +318,22 @@ function repositoryData(source) {
     ...line('Repository', repo.displayName ?? source.sourceKey?.replace(/^github:/u, '')),
     ...line('URL', repo.url ?? source.provenance?.repoUrl), ...line('Owner', repo.owner),
     ...line('Description', repo.description), ...line('Language', repo.language),
-    ...line('Stars', repo.stars), ...line('Forks', repo.forks),
+    ...line('Stars', repo.stars), ...line(`Stars gained (${repo.starsWindow})`, repo.starsGained), ...line('Forks', repo.forks),
     '', 'The README follows between [SCRIPT START] and [SCRIPT END].'].join('\n');
 }
 
 /**
  * Page phase of a generated Tour: the legacy page prompt (script-to-html.md)
  * followed by the TARGET LANG / TARGET THEME directives, the presenter band
- * when Chibi is on and, on a repair round, the validation error.
+ * when Chibi is on and, on a repair round, the validation error. `guidance` holds
+ * the writing rules that depend on the source.
  */
 export function assembleTourPagePrompt(
   source,
   template,
   config,
   repairing,
-  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '' } = {},
+  { theme, chibi = false, violations, error, contentMode = 'short', targetMinutes, tempo, seriesGuidance = '', guidance = '' } = {},
 ) {
   const base = (template.pagePrompt ?? template.prompt).trim();
   const modeDirective = seriesGuidance || (contentMode === 'long' || config.explicitContentMode === 'short'
@@ -340,6 +347,7 @@ export function assembleTourPagePrompt(
     base,
     `TARGET LANG: vi\nTARGET THEME: ${theme ?? template.tourTheme ?? template.manifest.tourTheme}`,
     ...(modeDirective ? [modeDirective] : []),
+    ...(guidance ? [guidance] : []),
     'Page phase. The page is baked offline: no images, no external URLs, no scripts, forms or frames. '
       + 'Each tile is a section with id tile-N and the classes aspect-[9/16] w-[1080px]. '
       + 'Wrap code lines in spans with data-line starting at 1 inside pre. '

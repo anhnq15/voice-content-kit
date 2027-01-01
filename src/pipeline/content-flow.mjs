@@ -7,6 +7,7 @@ import {
   CONTENT_MAX_SECONDS, CONTENT_MIN_SECONDS, estimateSpeech, inSpeechBand, insufficientContentError,
   MAX_DURATION_REPAIRS, MAX_ESTIMATED_REPAIRS, measurementRecord, MIN_POINTS, planSummary, speechTarget,
 } from '../services/content-duration.mjs';
+import { comparePlanViolations, isComparison, sourceGuidance } from '../services/compare-editorial.mjs';
 import { contentFacts, contentSourceType, countContentUnits, matchEvidence, normalizeEvidence } from '../services/content-units.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { sha256 } from '../services/files.mjs';
@@ -45,6 +46,7 @@ export function createContentFlow({
 
   const guidanceFor = (budget, points) => [
     episode && episodePromptGuidance({ seriesTitle: series.seriesTitle, episodeCount: series.episodeTotal }, episode, { tempo, content: true }),
+    sourceGuidance(snapshot, { editorial }),
     contentDurationGuidance({ phase, budget, tempo, sourceType, points,
       // The story review gets its correction through its own repair block.
       feedback: phase === 'frame-story' ? '' : record.feedback }),
@@ -53,7 +55,7 @@ export function createContentFlow({
 
   function build(budget, round) {
     const guidance = guidanceFor(budget);
-    const editorialText = editorial ? trendingPrompt(tempo, '', snapshot.text, template, { content: true }) : '';
+    const editorialText = editorial ? trendingPrompt(tempo, '', snapshot.text, template, { content: true, angle: snapshot.angle }) : '';
     if (phase === 'tour-page') {
       const { tourPageFeedback } = run.generation;
       return assembleTourPagePrompt(snapshot, template, run.generation, round > 0, {
@@ -143,7 +145,7 @@ export function createContentFlow({
       const needle = normalizeEvidence(fact);
       const start = text.indexOf(needle);
       return start < 0 || !spans.some((span) => span.start < start + needle.length && start < span.end);
-    }).map((fact) => (['repo', 'digest'].includes(sourceType) ? fact.split('\n', 1)[0] : fact));
+    }).map((fact) => (['repo', 'digest', 'compare'].includes(sourceType) ? fact.split('\n', 1)[0] : fact));
   }
 
   const feedbackFor = (kind, plan, speechSeconds, outroSeconds) => contentDurationFeedback({
@@ -259,6 +261,7 @@ export function createContentFlow({
         budget, window, sourceType,
         ...(template.tourTiles && { headline: tourHeadline(template.tourPages), firstTile: template.tourTiles[0].id }),
       }).map(({ message }) => message));
+      if (isComparison(snapshot)) problems.push(...comparePlanViolations(plan, snapshot));
       if (editorial) {
         try {
           validateTrendingPlan(plan, snapshot, tempo, undefined, template, { content: true });
@@ -303,9 +306,10 @@ export function createContentFlow({
 
   // ------------------------------------------------------------- AI Frame ----
 
-  const frameIssues = (config, { budget, window }) => contentPlanIssues(framePlanFromConfig(config), {
-    budget, window, sourceType, headline: frameHeadline(config),
-  });
+  const frameIssues = (config, { budget, window }) => [
+    ...contentPlanIssues(framePlanFromConfig(config), { budget, window, sourceType, headline: frameHeadline(config) }),
+    ...(isComparison(snapshot) ? comparePlanViolations({ scenes: config.frames }, snapshot).map((message) => ({ message, soft: false })) : []),
+  ];
 
   async function settleFramePlan(text, attempt, options) {
     const context = contextOf(attempt);

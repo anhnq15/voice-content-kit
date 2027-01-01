@@ -23,6 +23,7 @@ import {
   assertTrendingSource, durationInRange, reviseTrendingDuration, TrendingRevision,
   trendingPrompt, usesTrendingEditorial, validateTrendingPlan,
 } from '../services/trending-editorial.mjs';
+import { comparePlanViolations, isComparison, sourceGuidance } from '../services/compare-editorial.mjs';
 import {
   contentModePromptGuidance, planWordCount, shortDurationFeedback,
   shortDurationInRange, validateContentModeOptions,
@@ -257,8 +258,9 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
     const isSeriesEpisode = contentMode === 'short_series' && Boolean(seriesCtx);
     const enforceShortDuration = !contentPolicy && !isLongMode && !isSeriesEpisode && explicitContentMode === 'short';
     const legacySlides = template.manifest.promptFormat === 'legacy-slides';
+    const pair = isComparison(snapshot);
     const repairRounds = frameRepairs !== undefined ? Math.max(frameRepairs, run.generation.repairAttempts)
-      : tourPagePhase || legacySlides || contentPolicy || enforceShortDuration || isSeriesEpisode ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
+      : tourPagePhase || legacySlides || contentPolicy || enforceShortDuration || isSeriesEpisode || pair ? Math.max(2, run.generation.repairAttempts) : run.generation.repairAttempts;
     let currentRound = 0;
     const editorial = !isLongMode && !isSeriesEpisode && usesTrendingEditorial(snapshot, template);
     const tempo = narrationTempo(run);
@@ -348,6 +350,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       chibi: Boolean(run.video?.settings?.chibiProfile),
     });
 
+    const pairViolations = (plan) => (pair ? comparePlanViolations(plan, snapshot) : []);
+
     const commitOrFailPlan = async (text, attempt, canFailoverInvalidPlan, canRepairMore = false) => {
       if (contentFlow) return contentFlow.settle(text, attempt, { canFailover: canFailoverInvalidPlan, canRepairMore, round: currentRound });
       if (frameStep) return commitFrameStep(text, attempt, canFailoverInvalidPlan, canRepairMore);
@@ -365,10 +369,14 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         }
         else plan = decodePlan(text, template, { repo: snapshot.provenance?.repo });
         if (plan && run.generation.slideHero && !plan.hero) plan = { ...plan, hero: run.generation.slideHero };
+        const violations = plan ? pairViolations(plan) : [];
+        if (violations.length) throw new Error(violations.join('\n'));
+        delete run.generation.compareFeedback;
         if (editorial) count = validateTrendingPlan(plan, snapshot, tempo, run.generation.trendingMeasured, template);
       } catch (error) {
         if (editorial) return requestEditorialRevision(attempt, error);
         if (legacySlides) run.generation = { ...run.generation, planFeedback: error.message.slice(0, 4000) };
+        else if (pair && !tourPagePhase) run.generation = { ...run.generation, compareFeedback: error.message.slice(0, 2000) };
         if (tourPagePhase) {
           run.generation = { ...run.generation, tourPageFeedback: {
             message: error.message.slice(0, 2000), ...(error.details?.violations && { violations: error.details.violations.slice(0, 40) }),
@@ -444,11 +452,18 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
       const state = { pages: {}, feedback: {}, ...structuredClone(run.generation.frameAi ?? {}) };
       try {
         if (frameStep.kind === 'plan') {
-          state.config = decodeFramePlan(text, template, {
+          const config = decodeFramePlan(text, template, {
             source: snapshot,
             acceptInvalid: currentRound >= repairRounds,
             policy: framePolicy,
           });
+          const violations = pairViolations({ scenes: config.frames });
+          if (violations.length) {
+            throw Object.assign(new Error(violations.join('\n')), {
+              feedback: `\n\nPREVIOUS PLAN FAILED VALIDATION:\n${violations.map((line) => `- ${line}`).join('\n')}\nRewrite the entire JSON.\n`,
+            });
+          }
+          state.config = config;
           delete state.feedback.plan;
         } else {
           try {
@@ -456,11 +471,13 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
               policy: framePolicy,
               requirePresenterSegments: comparePresenter,
             });
+            const issues = pairViolations({ scenes: reviewed.config.frames });
+            if (issues.length) throw Object.assign(new Error(issues.join('\n')), { candidate: reviewed.config });
             state.config = reviewed.config;
             state.story = reviewed.status;
           } catch (error) {
             // Legacy keeps the plan when the review answer is unusable but the plan already holds the contract.
-            if (validateFrameNarrativeContract(state.config, framePolicy).length) {
+            if (validateFrameNarrativeContract(state.config, framePolicy).length || pairViolations({ scenes: state.config.frames }).length) {
               state.storyRepair = { config: error.candidate ?? state.storyRepair?.config ?? state.config, error: error.message.slice(0, 2000) };
               throw error;
             }
@@ -1149,7 +1166,8 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
         signal?.throwIfAborted();
         const canRepairMore = !editorialRounds && round < repairRounds;
         const canFailoverInvalid = !canRepairMore && failoverAfterRepairExhausted && canFailoverCode('invalid_plan');
-        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text, template, { content: contentPolicy }) : '';
+        const guidance = editorial ? trendingPrompt(tempo, run.generation.trendingFeedback, snapshot.text, template, { content: contentPolicy, angle: snapshot.angle }) : '';
+        const ruleGuidance = sourceGuidance(snapshot, { editorial, feedback: run.generation.compareFeedback });
         const modeGuidance = isSeriesEpisode
           ? episodePromptGuidance(
             { seriesTitle: seriesCtx.seriesTitle, episodeCount: seriesCtx.episodeTotal },
@@ -1172,7 +1190,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             { tempo, phase: 'tour-page' },
           )
           : '';
-        const combinedExtraGuidance = [modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
+        const combinedExtraGuidance = [ruleGuidance, modeGuidance, run.generation.trend?.guidance].filter(Boolean).join('\n\n');
         const frameState = run.generation.frameAi ?? {};
         if (frameStep && round === roundStart) {
           if (frameStep.kind === 'plan') emitFrameProgress('frame.plan', 'Đang lập kịch bản và bố cục từng cảnh Frame…');
@@ -1202,6 +1220,7 @@ export function createPipeline(config, { artifacts, source, gateway, history } =
             targetMinutes: run.generation.targetMinutes,
             tempo,
             seriesGuidance: tourSeriesGuidance,
+            guidance: ruleGuidance,
           })
           : assemblePrompt(snapshot, template, run.generation, round > 0, guidance, combinedExtraGuidance);
         const { prompt, window: _window, sections: _sections, ...plainSize } = assembled;

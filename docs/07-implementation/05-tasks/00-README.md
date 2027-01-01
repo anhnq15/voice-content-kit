@@ -4,7 +4,7 @@ type: reference
 audience: [dev]
 sources:
   - docs/07-implementation/02-status.md
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # Task specifications
@@ -26,5 +26,24 @@ These features are on main. Live acceptance is handled separately by the owner.
 - [V25. Episodic short series planning and per-episode generation](11-V25.md)
 - [V26. Frame AI 4-phase generation for the 27 Frame library templates](12-V26.md)
 - [V27. Frame wave reconciliation, per-part voice cache, and stage timings](13-V27.md) · Verified with fixtures. Long-mode chunked generation and live measurement are open.
+
+## Content lineup and visuals (draft specifications, no code yet)
+
+These tasks belong to the [content lineup and visual plan](../../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md), which holds the order and the dependencies.
+
+- [V28. CVE history check, CVE text filter, and prompt limits that match the validators](14-V28.md)
+- [V29. Short video length that follows the content of the source](15-V29.md)
+- [V30. Content profile and template recommendation](16-V30.md)
+- [V31. Weekly digests, a CVE week collector, and an even text budget](17-V31.md)
+- [V32. Repository comparison and the repo-howto angle](18-V32.md)
+- [V33. A series from a trend topic](19-V33.md)
+- [V34. Channel logo, label, hashtags and end video for every template](20-V34.md)
+- [V35. Visual style files and dark Slide tokens](21-V35.md)
+- [V36. Paper Slide tokens](22-V36.md)
+- [V37. Generated Tour tokens](23-V37.md)
+- [V38. The swiss style and style suggestions](24-V38.md)
+- [V39. Three pack styles and styles from the design library](25-V39.md)
+- [V40. YouTube key check and failure reasons](26-V40.md)
+- [V41. Caption and logo position per Frame template](27-V41.md)
 
 Finished tasks are in the [accepted records](../06-archive/00-README.md). [Status and merge SHAs](../02-status.md) record the results, environments, and test evidence.

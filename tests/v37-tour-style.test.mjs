@@ -21,10 +21,11 @@ import { assembleTourPagePrompt } from '../src/services/generation.mjs';
 import { generatedTourPage } from '../src/services/media/generated-tour.mjs';
 import { renderVersion } from '../src/services/media/render.mjs';
 import { findBrowser } from '../src/services/media/settings.mjs';
+import { styleTourCss } from '../src/services/media/tour-design.mjs';
 import { normalizeTourColors, tourColorLiterals } from '../src/services/media/tour-colors.mjs';
 import { stylePagePrompt } from '../src/services/media/tour-style-prompt.mjs';
-import { resolveTemplate } from '../src/services/template.mjs';
-import { builtInStyles, loadVisualStyle } from '../src/services/visual-styles.mjs';
+import { listTemplates, resolveTemplate } from '../src/services/template.mjs';
+import { builtInStyles, loadVisualStyle, styleProblems } from '../src/services/visual-styles.mjs';
 import { cameraAnswer, tourPage } from './support/content-plans.mjs';
 
 const exec = promisify(execFile);
@@ -244,6 +245,23 @@ test('V37-L: a font of the style is in the page', { timeout: 60_000 }, async (t)
   assert.ok(Math.abs(measured.width - measured.fallback) > 5, JSON.stringify(measured));
 });
 
+test('V37-E: the lines of the terminal tile say what they are in every style', async () => {
+  const lines = async (tokens) => Object.fromEntries([...(await styleTourCss(tokens)).matchAll(/--ds-(term-[a-z]+|fail|ok): ([^;]+);/gu)].map(([, name, value]) => [name, value]));
+  for (const id of ['test-light', 'test-dark']) {
+    const tokens = await tokensOf(id);
+    const css = await lines(tokens);
+    assert.equal(css['term-ok'], tokens.colors.ok, `${id} PASS`);
+    assert.equal(css.fail, tokens.colors.fail);
+    assert.notEqual(css['term-ai'], css.fail, `${id} summary`);
+    const same = await lines({ ...tokens, code: { ...tokens.code, string: tokens.colors.fail } });
+    assert.notEqual(same['term-ai'], css.fail, `${id} with a string color equal to fail`);
+  }
+  // A result line that cannot be read on the terminal tile is a problem of the style.
+  const style = await json(`${fixtureStyles}test-light/visual-style.json`);
+  Object.assign(style.code, { background: '#14201A', text: '#FFFFFF', comment: '#FFFFFF', string: '#FFFFFF', keyword: '#FFFFFF', number: '#FFFFFF', punctuation: '#FFFFFF' });
+  assert.deepEqual(styleProblems(style).map(({ path, reason }) => [path, reason]), [['colors.ok', 'contrast'], ['colors.fail', 'contrast']]);
+});
+
 // -------------------------------------------------------------- project ----
 
 // One WAV per scene: `[SEC=2.5]` in the narration sets its length, one second otherwise.
@@ -348,6 +366,21 @@ async function areas(file) {
 const rgb = (hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
 const distance = (a, b) => Math.max(...a.map((value, index) => Math.abs(value - b[index])));
 const seen = (frames, hex, slack = 12) => frames.flat().filter((color) => distance(color, rgb(hex)) <= slack).length;
+/** How many pixels of full-size frames are close to each color. `keep(x, y, frame)` limits the place. */
+async function pixels(file, colors, keep = () => true, slack = 30) {
+  const { stdout } = await exec('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+    { encoding: 'buffer', maxBuffer: 1024 * 1024 * 1024 });
+  const wanted = Object.entries(colors).map(([name, color]) => [name, rgb(color)]);
+  const counts = Object.fromEntries(wanted.map(([name]) => [name, 0]));
+  for (let at = 0; at < stdout.length; at += 3) {
+    for (const [name, [r, g, b]] of wanted) {
+      if (Math.abs(stdout[at] - r) > slack || Math.abs(stdout[at + 1] - g) > slack || Math.abs(stdout[at + 2] - b) > slack) continue;
+      const index = at / 3;
+      if (keep(index % 540, Math.floor(index / 540) % 960, Math.floor(index / 540 / 960))) counts[name]++;
+    }
+  }
+  return counts;
+}
 /** The bottom right corner of each frame. Nothing is drawn over the page there. */
 const corners = (frames) => frames.map((frame) => frame.at(-1));
 
@@ -363,6 +396,24 @@ test('V37-M: a page prompt with an unknown marker is rejected', { timeout: 60_00
   const { ok, error } = JSON.parse(stdout);
   assert.equal(ok, false);
   assert.match(error.message, /\{\{style:unknown\}\}/u);
+});
+
+test('V37: a pack without its page prompt does not break the template list', { timeout: 60_000 }, async (t) => {
+  const p = await project(t, {});
+  const before = await p.app.listTemplates({ details: true });
+  const packs = join(p.root, 'broken');
+  for (const [id, damage] of [['my-tour', (file) => rm(file)], ['my-long-tour', (file) => writeFile(file, 'x'.repeat(200_000))]]) {
+    const pack = join(packs, id);
+    await cp(join(kit, 'templates/html-tour-generated'), pack, { recursive: true });
+    await writeFile(join(pack, 'template.yaml'), (await readFile(join(pack, 'template.yaml'), 'utf8')).replace('id: html-tour-generated', `id: ${id}`));
+    await damage(join(pack, 'page-prompt.md'));
+  }
+  const config = await loadConfig(join(p.root, 'contentkit.yaml'), { cwd: p.root, env: process.env });
+  config.paths.templateDirs = [packs];
+  const listed = await listTemplates(config, { details: true });
+  assert.equal(listed.length, before.length + 2);
+  for (const id of ['my-tour', 'my-long-tour']) assert.equal(listed.find((entry) => entry.id === id).styleSurface, null, id);
+  assert.equal(listed.find(({ id }) => id === 'html-tour-generated').styleSurface, 'tour');
 });
 
 test('V37-D: an answer with fixed colors is cleaned in a style and kept in classic', { timeout: 900_000 }, async (t) => {

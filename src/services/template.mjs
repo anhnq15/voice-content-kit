@@ -611,8 +611,9 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
-      const pagePrompt = entry.manifest.pagePrompt
-        && (await readBounded(await localPackPath(path, entry.manifest.pagePrompt), 128_000)).toString('utf8');
+      // As in listedOverlayLayout: a pack whose prompt cannot be read has no style surface, and the list still works.
+      const pagePrompt = entry.manifest.pagePrompt && await localPackPath(path, entry.manifest.pagePrompt)
+        .then((file) => readBounded(file, 128_000)).then(String).catch(() => undefined);
       const overlayLayout = await listedOverlayLayout(path, entry.manifest, pack, presentation.modes, config);
       entries.set(key, { id, version, inputs, languages, bestFor, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),

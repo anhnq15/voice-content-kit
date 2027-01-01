@@ -126,6 +126,8 @@ export async function styleTourCss(tokens) {
   const { r } = styleHelpers(tokens);
   const gradient = (angle, ...stops) => `linear-gradient(${angle}, ${stops.join(', ')})`;
   const stack = (family) => `"${family}", ui-sans-serif, system-ui, sans-serif`;
+  // The summary line of the terminal tile must not look like its error line, which is `fail`.
+  const summary = [code.string, code.keyword, code.text].find((color) => color.toLowerCase() !== colors.fail.toLowerCase());
   const variables = {
     accent: colors.accent,
     'accent-rgb': rgbOf(colors.accent),
@@ -159,8 +161,8 @@ export async function styleTourCss(tokens) {
     'term-dim': code.comment,
     'term-prompt': code.keyword,
     'term-tool': code.keyword,
-    'term-ok': code.string,
-    'term-ai': code.number,
+    'term-ok': colors.ok,
+    'term-ai': summary,
     'term-info': code.punctuation,
   };
   const body = (theme = '') => ['html', 'body'].map((tag) => `${tag}[data-theme${theme}]`).join(', ');

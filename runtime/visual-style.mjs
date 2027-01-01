@@ -126,13 +126,14 @@ function contrastPairs({ colors, chart, code }) {
   ];
 }
 
-/** Text of a generated Tour on its page and on a tile of it. */
-function tourPairs({ colors, overrides: { tour } }) {
+/** Text of a generated Tour on its page, on a tile and, for the result lines, on the terminal tile. */
+function tourPairs({ colors, code, overrides: { tour } }) {
+  const terminal = tour.page.map((ground) => opaque(code.background, ground));
   const tiles = tour.page.map((ground) => opaque(tour.tile, ground));
   return [
     ...['ink', 'dim'].map((key) => ({ path: `overrides.tour.${key}`, color: tour[key], on: [...tour.page, ...tiles], minimum: 4.5 })),
     ...['accentText', 'accent2Text'].map((key) => ({ path: `overrides.tour.${key}`, color: tour[key], on: tiles, minimum: 3 })),
-    ...['ok', 'fail'].map((key) => ({ path: `colors.${key}`, color: colors[key], on: tiles, minimum: 3 })),
+    ...['ok', 'fail'].map((key) => ({ path: `colors.${key}`, color: colors[key], on: [...tiles, ...terminal], minimum: 3 })),
   ];
 }
 

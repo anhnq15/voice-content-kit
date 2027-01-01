@@ -1,11 +1,11 @@
 {
   "styleHash": "942498778474f72da7b3d7d5758195ae3eb8c96f471390066944a0c65af5e935",
-  "kitSha": "dfea7c63f9e8c241bb9343e8629367712d066f85",
+  "kitSha": "a45ba5b3e02355cb3cd095723587c1cf861bb5fe",
   "browser": "Google Chrome for Testing 158.0.8127.18",
-  "capturedAt": "2027-01-01T06:37:25.119Z",
+  "capturedAt": "2027-01-01T07:19:51.952Z",
   "files": {
     "preview-slide.jpg": "263a643b883591b9401017d5d037be72cd0254ba73b304bd0de8bd2fb9a00afc",
-    "preview-paper.jpg": "f0cdd17afd82edb2878c64d9800392e1b4fd5f144da17fc307a4441e5e863b8b",
-    "preview-tour.jpg": "cae895bc1c6fdd1ccc60384b09b755da2c33f58b3c7257aaef661c607c202f6a"
+    "preview-paper.jpg": "a7830b1e1e9c5b0694de056f0901de07c7e28d2bb04612ad2a95162beb0d1fcd",
+    "preview-tour.jpg": "18ee91348ef683a0f39f3ed07b062e06bdae56c1d282956c33514b88ca50fda7"
   }
 }

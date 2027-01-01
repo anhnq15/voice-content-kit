@@ -13,7 +13,7 @@ import { DEFAULT_AUDIENCE, parseAudience } from '../src/services/trends/channel.
 import { writeEvidence } from '../src/services/trends/evidence-store.mjs';
 import { buildPrompt } from '../src/services/trends/prompt.mjs';
 import { readReport } from '../src/services/trends/report-store.mjs';
-import { scoreItem } from '../src/services/trends/scoring.mjs';
+import { matches, scoreItem } from '../src/services/trends/scoring.mjs';
 import { collectorProject } from './support/collector-project.mjs';
 import { anyArticle, links, report, saveReport, topic } from './support/trend-topic.mjs';
 
@@ -50,6 +50,39 @@ test('S65-A the bread article matches nothing and the channel gets the Claude De
   const { items: [item], topic: chosen } = await collect({ 'topic-group': CHANNEL, ...NEW });
   assert.deepEqual([item.state, chosen.topicKey, chosen.topicGroup, item.provenance.trend.score],
     ['ready', 'security/claude-desktop-sift', 'security', 90]);
+});
+
+test('S65-A a one-word name keeps its case, so the verb "sift" is not the company', () => {
+  const data = report(DAY);
+  const keys = (title, summary = '') => scoreItem({ title, summary }, data).matchedTopicKeys;
+  assert.deepEqual(keys(BREAD.title, 'Archaeologists sift through museum pieces.'), []);
+  assert.deepEqual(keys('A cold snap is coming to Europe'), []);
+  assert.deepEqual(keys('Fraud firm Sift got the data'), ['security/claude-desktop-sift']);
+  // Lower-case and multi-word keywords still ignore case.
+  assert.deepEqual(keys('CLAUDE DESKTOP sends data'), ['security/claude-desktop-sift']);
+  assert.deepEqual(keys('Kintsugi for beginners'), ['life/kintsugi']);
+
+  const vietnamese = report([topic('tech/ma', [], { keywords: ['Mã', 'điện'] })]);
+  const score = (title) => scoreItem({ title }, vietnamese).matchedKeywords;
+  assert.deepEqual([score('công bố mã nguồn'), score('Mã nguồn mở'), score('Mã nguồn'.normalize('NFD')), score('Ma trận'), score('Điện toán')],
+    [[], ['Mã'], ['Mã'], [], ['điện']]);
+});
+
+test('S65-A a keyword the operator typed for a pin or a block matches in any case', () => {
+  const [entry] = DAY;
+  for (const keyword of ['sift', 'Sift', 'SIFT', 'claude desktop']) {
+    assert.equal(matches({ action: 'block', topicGroup: 'security', keyword }, 'security', entry), true, keyword);
+  }
+});
+
+test('S65-C several named groups may read ten topics, one group five', async (t) => {
+  const { config, collect, hits } = await project(t, { respond: () => ({ status: 404 }) });
+  await saveReport(config, Array.from({ length: 12 }, (_, index) => topic(`ai/t${index}`, links(`t${index}x`, 2))));
+  for (const [groups, topics] of [['ai', 5], [undefined, 5], ['ai,tech', 10]]) {
+    hits.length = 0;
+    assert.equal((await collect({ ...(groups && { 'topic-group': groups }) })).reason, 'no_topic');
+    assert.equal(new Set(hits.map(({ hostname }) => hostname)).size, topics * 2, String(groups));
+  }
 });
 
 test('S65-C groups share one ranking by score, and a group outside the list never wins', async (t) => {
@@ -167,7 +200,7 @@ test('S65-F the skill keeps to the channel, asks for events and two readable pag
   const read = (path) => readFile(new URL(`../skills/trend-research/${path}`, import.meta.url), 'utf8');
   const skill = await read('SKILL.md');
   for (const text of [/Groups of the channel/, /Viewers of the channel/, /Only the prompt sets them/, /last 7 days/, /general questions and definitions/,
-    /two are short proper names of 1 to 3 words/, /two article pages on two different domains/]) assert.match(skill, text);
+    /two are short proper names of 1 to 3 words/, /two article pages on two different domains/, /also an ordinary word/, /`Sift fraud detection`/]) assert.match(skill, text);
   const scoring = await read('references/scoring.md');
   const points = Object.fromEntries([...scoring.matchAll(/^\| (Breadth|Strength|Freshness|Content fit) \| 0 to (\d+) \|/gmu)].map(([, part, max]) => [part, Number(max)]));
   assert.deepEqual(points, { Breadth: 30, Strength: 20, Freshness: 20, 'Content fit': 30 });

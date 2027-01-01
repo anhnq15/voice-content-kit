@@ -39,4 +39,4 @@ Do not compare metrics of different sources directly: a search volume, a star co
 
 - `high`: two or more independent sources, at least one of them a signal.
 - `medium`: one signal source, confirmed by a page you read.
-- `low`: a single unconfirmed signal, or web pages only.
+- `low`: a single unconfirmed signal, web pages only, or fewer than two article pages.

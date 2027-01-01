@@ -158,9 +158,10 @@ test('V22-B an upper-case acronym of two or three letters is case-sensitive', ()
   assert.deepEqual(keys('AI', 'He said so'), []);
   assert.deepEqual(keys('GPU', 'gpu prices'), []);
   assert.deepEqual(keys('ai', 'AI tạo sinh'), ['ai/k']);
-  // Longer or mixed-case keywords ignore case as before.
-  assert.deepEqual(keys('NASA', 'nasa launch'), ['ai/k']);
-  assert.deepEqual(keys('Go', 'go language'), ['ai/k']);
+  // S65: any single word with a capital letter keeps its case in an article; several words ignore it.
+  assert.deepEqual(keys('NASA', 'nasa launch'), []);
+  assert.deepEqual(keys('Go', 'go language'), []);
+  assert.deepEqual(keys('Go language', 'GO LANGUAGE'), ['ai/k']);
 
   // The same rule decides which topics an override item points at.
   const data = report([topic('ai/k', ['robot'], 50, { label: 'ai cũng biết' })]);

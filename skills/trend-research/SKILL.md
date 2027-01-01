@@ -40,13 +40,13 @@ Each topic belongs to one of seven `topicGroup` values:
 | `science` | Science explainers and discoveries |
 | `life` | Everyday-life topics |
 
-Keep only topics of the groups of the channel, and drop every other trend (sport, celebrity, politics and so on). Choose the group by what the news is about; never move a topic to another group to keep it. Each group appears once, with at most 15 topics.
+Keep only topics of the groups of the channel, and drop every other trend (sport, celebrity, politics and so on). Choose the group by what the news is about; never move a topic to another group to keep it. Topics the prompt lists as pinned stay, whatever their group. Each group appears once, with at most 15 topics.
 
-`droppedOffNiche` is the number of topics you formed in job 2 and left out because they fit none of the groups of the channel, or are not news as described below. Count topics, not signals: five signals about one football match count as 1. Blocked topics and topics cut by the 15 limit are not counted. Use 0 when nothing was dropped.
+`droppedOffNiche` is the number of topics you formed in job 2 and left out because they fit none of the groups of the channel, or are left out by the rules below (no event, too few pages, no Content fit). Count topics, not signals: five signals about one football match count as 1. Blocked topics and topics cut by the 15 limit are not counted. Use 0 when nothing was dropped.
 
 ## What counts as a topic
 
-- **One concrete event of the last 7 days**, counted back from `collectedAtUtc`: a release, a vulnerability, an outage, a court case, a price change, a statement people argue about. The `summary` says what happened and when.
+- **One concrete event of the last 7 days**, counted back from `collectedAtUtc`: a release, a vulnerability, an outage, a court case, a price change, a statement people argue about. For `github`, a repository that started trending counts. The `summary` says what happened and when.
 - Leave out general questions and definitions such as "AI là gì" or "học lập trình ở đâu", however large their search volume is. A search term only helps to find the event behind it. When there is no event, there is no topic.
 - **At least two article pages on two different domains** in `evidence`. In a run with web tools, open each page and keep it only when its full text can be read without signing in or paying. In a run without web tools, use article links of the bundle and never make up an address.
 - These are not article pages: YouTube, X, Facebook, Instagram, TikTok, Reddit, Google Trends, a Hacker News discussion, `github.com/trending`. They may still be listed as signals.
@@ -61,7 +61,9 @@ Send `warnings: []` unless there is something the operator needs to know, such a
 - `topicKey`: `<topicGroup>/<slug>`, slug in lower-case ASCII letters, digits and hyphens. It is stable across reports: when a topic is the same as one in the previous report listed in the prompt, **reuse that `topicKey`**.
 - `label`: a short Vietnamese name. `summary`: one or two Vietnamese sentences.
 - `keywords`: 2 to 12 entries. Voice Kit looks for each one as the exact same words in the headline or the short description of an article, and one match is enough.
-  - **At least two are short proper names of 1 to 3 words**, spelled as headlines spell them: a product, a project, a company, a CVE ID. For example `Claude Desktop` and `Sift`, not `Claude Desktop gửi dữ liệu cho Sift`.
+  - **At least two are short proper names of 1 to 3 words**, spelled as headlines spell them: a product, a project, a company, a CVE ID. For example `Claude Desktop` and `Sift fraud detection`, not `Claude Desktop gửi dữ liệu cho Sift`.
+  - A single word with a capital letter matches only in that exact spelling. Add the other spelling when headlines use both: `NVIDIA` and `Nvidia`.
+  - **A name that is also an ordinary word**, such as `Sift`, `Snap`, `Arc` or `Cursor`, never stands alone. Write it only together with its product or company: `Sift fraud detection`, `Snap lawsuit`, `Cursor IDE`.
   - A name that is in the news every day, such as `Amazon`, `Google` or `AI`, matches articles about something else. Use it only together with the product: `Amazon Bedrock`.
   - Add a Vietnamese and an English wording when headlines in the two languages use different words.
 - `score` and `confidence`: see [references/scoring.md](references/scoring.md).

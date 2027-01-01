@@ -25,6 +25,7 @@ const MAX_RECENT_DAYS = 90;
 const MAX_ARTICLES = 6;
 const MAX_LINKS_PER_HOST = 2;
 const MAX_TOPICS_READ = 5;
+const MAX_TOPICS_READ_GROUPS = 10; // with several groups named, which share one ranking
 const MIN_ARTICLE_CHARS = 400;
 const READING_MS = 180_000; // for all topics, waits included
 const DAY_MS = 86_400_000;
@@ -332,6 +333,7 @@ export async function collectTrendTopic(rawInput, ctx) {
   }
 
   const excluded = new Set(input.excludeTopics);
+  const maxRead = input.topicGroup?.includes(',') ? MAX_TOPICS_READ_GROUPS : MAX_TOPICS_READ;
   const groups = new Set(input.topicGroup?.split(',') ?? TOPIC_GROUPS);
   /** Reasons of the topics that had enough links and were passed over. */
   const passedOver = new Set();
@@ -344,7 +346,7 @@ export async function collectTrendTopic(rawInput, ctx) {
       if (enoughLinks) passedOver.add(reason);
       continue;
     }
-    if (topicsRead === MAX_TOPICS_READ || reading.signal.aborted) break;
+    if (topicsRead === maxRead || reading.signal.aborted) break;
     topicsRead += 1;
     const snapshot = await collectTopic(entry);
     ctx.check?.(snapshot);

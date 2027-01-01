@@ -131,14 +131,18 @@ async function saveFrames(before, after, frame, dir, name) {
 
 // ------------------------------------------------------------------ run ----
 
-/** The kit takes the first `chromium` on PATH. A symlink to a browser does not start on macOS, so this is a script. */
+/**
+ * The kit takes the first `chromium` on PATH. A symlink to a browser does not start on macOS, so this is a script.
+ * With partial raster Chromium reuses parts of older tiles, and two renders of the same code differ by up to 8 in
+ * color. Without it they are equal to the bit.
+ */
 async function useBrowser(browser, dir) {
   const file = await realpath(resolve(browser)).catch(() => null);
   if (!file || !(await stat(file)).isFile() || !/headless[-_]shell/u.test(basename(file))) {
     throw new CompareError('--browser must be the path of a chrome-headless-shell', 2);
   }
   await mkdir(dir);
-  await writeFile(join(dir, 'chromium'), `#!/bin/sh\nexec '${file.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o755 });
+  await writeFile(join(dir, 'chromium'), `#!/bin/sh\nexec '${file.replaceAll("'", "'\\''")}' --disable-partial-raster "$@"\n`, { mode: 0o755 });
   process.env.PATH = `${dir}${delimiter}${process.env.PATH}`;
 }
 

@@ -41,7 +41,7 @@ As of 2027-01-01, `main` has [V42](05-tasks/28-V42.md): every export writes `dur
 
 ## Content lineup and visuals (`V28` to `V41`) · 2027-01-01
 
-All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented on the branch `feat/content-lineup`. They are not deployed to `anhnq-sv`. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
+All 14 kit tasks of the [content lineup and visual plan](../../../content-studio-ui/docs/07-implementation/11-content-lineup-and-visual-plan.md) are implemented and merged into `main` on the development machine. They are not deployed to `anhnq-sv`. Without the new options and settings, the kit keeps the fixed Short length, the template's own logo and end video, and the `classic` style. The fixes of `V28` and `V40`, and the heading fix of `V36`, apply to every run.
 
 Final test results: 807 passed, 0 failed, 1 skipped (Linux only) over the fast tier, all render files and the Frame library, with Chrome Headless Shell 158 on macOS; the package smoke test passed. The counts in the table were taken on the branch of each task.
 

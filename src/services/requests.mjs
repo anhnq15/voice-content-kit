@@ -60,7 +60,8 @@ export function createRequestIndex(runsDir) {
     if (existing.command !== command || existing.payloadDigest !== digest) {
       const message = 'Request ID is already bound to a different command or payload';
       // A call with --guidance reports the conflict under the name its contract uses; other calls keep theirs.
-      if (guided) throw new CliError('request_conflict', message, { exitCode: 3, retryable: false });
+      // The record says so too, so a repeat that leaves the flag out gets the same name.
+      if (guided || existing.guided) throw new CliError('request_conflict', message, { exitCode: 3, retryable: false });
       throw new CliError('conflict', message, { exitCode: 3, retryable: false });
     }
   }
@@ -95,6 +96,7 @@ export function createRequestIndex(runsDir) {
           requestId,
           command,
           payloadDigest: digest,
+          ...(guided && { guided: true }),
           runId: fixedRunId ?? randomUUID(),
           ...(correlationId ? { correlationId } : {}),
           state: 'reserved',

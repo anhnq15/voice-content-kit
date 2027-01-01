@@ -96,10 +96,11 @@ async function project(t, { answer = answers } = {}) {
 }
 
 const blockOf = (prompt) => prompt.slice(prompt.indexOf(TITLE)).split('\n\n')[0];
-// A Frame plan puts a rule under its extra blocks, which is there only with a block.
-const without = (prompt) => {
+// A Frame plan puts a rule under its extra blocks. Without another extra block, the rule comes with this one.
+const without = (prompt, plain) => {
   const block = `${blockOf(prompt)}\n\n`;
-  return stable(prompt.replace(prompt.includes(`${block}---\n\n`) ? `${block}---\n\n` : block, ''));
+  const removed = stable(prompt.replace(block, ''));
+  return removed === stable(plain) ? removed : stable(prompt.replace(`${block}---\n\n`, ''));
 };
 const stable = (prompt) => prompt.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, 'TIME');
 
@@ -137,7 +138,8 @@ test('V43-A: generate puts the script and meta items in the prompt, not the topi
 });
 
 for (const [template, extra] of [['slide-mixed-a', []], ['editorial-vertical', []], ['frame-ai', []],
-  ['slide-mixed-a', ['--video-settings', '{"durationPolicy":"content"}']]]) {
+  ['slide-mixed-a', ['--video-settings', '{"durationPolicy":"content"}']],
+  ['frame-ai', ['--video-settings', '{"durationPolicy":"content"}']]]) {
   test(`V43-B: ${template} ${extra.join(' ')} sends the same prompt but the block`, async (t) => {
     const p = await project(t);
     const path = await p.guidance('g.json', ITEMS);
@@ -145,11 +147,13 @@ for (const [template, extra] of [['slide-mixed-a', []], ['editorial-vertical', [
     const guided = await p.generate(template, ...extra, '--guidance', path);
     assert.ok(plain.prompts.length && !plain.prompts.some((prompt) => prompt.includes(TITLE)));
     assert.ok(guided.prompts[0].includes(TITLE), 'the first prompt holds the block');
-    assert.equal(without(guided.prompts[0]), stable(plain.prompts[0]));
+    assert.equal(without(guided.prompts[0], plain.prompts[0]), stable(plain.prompts[0]));
     // The narrative review of a Frame plan takes it too; the page design steps do not.
     if (template === 'frame-ai') {
       assert.ok(guided.prompts.some((prompt) => prompt.includes('narrative quality gate') && prompt.includes(ITEMS[0].text)));
-      assert.equal(guided.prompts.filter((prompt) => prompt.includes(TITLE)).length, 2);
+      for (const prompt of guided.prompts) {
+        assert.equal(prompt.includes(TITLE), /## PLANNING STATS|narrative quality gate/u.test(prompt), prompt.slice(0, 200));
+      }
     }
     for (const key of ['guidanceDigest', 'guidanceIds']) assert.equal(plain.data?.[key], undefined, key);
   });
@@ -210,7 +214,8 @@ test('V43-E: the same request ID with another file is a conflict', async (t) => 
   assert.equal(first.code, 0, JSON.stringify(first.output));
   const other = await send('--guidance', two);
   assert.deepEqual([other.code, other.output.error.code], [3, 'request_conflict']);
-  assert.equal((await send()).output.error.code, 'conflict', 'without the flag the code stays as before');
+  const bare = await send();
+  assert.deepEqual([bare.code, bare.output.error.code], [3, 'request_conflict'], 'the bound request had guidance');
   const again = await send('--guidance', one);
   assert.equal(again.output.data.runId, first.output.data.runId);
   assert.deepEqual(again.output.data.guidanceIds, first.output.data.guidanceIds);

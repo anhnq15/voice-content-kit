@@ -140,14 +140,14 @@ When the Gateway returns an HTTP error without its own code, the code has the fo
 |---|---|---|---|
 | `not_found` | 3 | The named run, request, or file does not exist. With `collect --collector trend-topic`, the trend report or the topic in it does not exist. | Check the ID and path. For a topic, list the keys with `contentkit trends show --latest`. |
 | `run_active` | 3 | Another process is handling this run. | Wait for that process to finish. |
-| `conflict` | 3 | `--request-id` was already used for a different command or content. A call with `--guidance` returns `request_conflict` instead. | Use a new request ID. |
+| `conflict` | 3 | `--request-id` was already used for a different command or content. A call with `--guidance`, or a request ID bound by such a call, returns `request_conflict` instead. | Use a new request ID. |
 | `unsupported_schema_version` | 3 | The history DB was created by a newer kit version. | Use the newer kit version. Do not edit the DB by hand. |
 | `content_unavailable` | 3 | The run has no plan yet or the content has been deleted. | Run `resume`, or create a new run if the content was deleted. |
 | `content_action_unsupported` | 3 | The operation is available only for Slide. | Use a Slide template. |
 | `voice_unavailable` | 3 | No WAV matches `--voice-key`. | Rerun `prepare-voice`. |
 | `profile_unavailable` | 4 | The Studio profile is missing a voice or AI route, or the version does not exist. | Run `validate-profile` to see the failing field. |
 | `revision_conflict` | 4 | The profile has been saved at a newer version. | Reload the profile, then save again. |
-| `request_conflict` | 3 or 4 | Exit 3: a call with `--guidance` reused a request ID with another file, command or content. Exit 4: the request ID was already used to save a different profile. | Use a new request ID. |
+| `request_conflict` | 3 or 4 | Exit 3: a call with `--guidance` reused a request ID with another file, command or content, or a call reused the request ID of a call with `--guidance` while leaving the flag out or changing the command or content. Exit 4: the request ID was already used to save a different profile. | Use a new request ID. |
 | `profile_capacity` | 4 | The profile file exceeds 4 MB. | Archive the old file and contact the kit owner. |
 
 ## Render lock

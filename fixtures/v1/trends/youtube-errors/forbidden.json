@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": 403,
+    "message": "Forbidden",
+    "errors": [
+      {
+        "message": "Forbidden",
+        "domain": "global",
+        "reason": "forbidden"
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "error": {
+    "code": 403,
+    "message": "YouTube Data API v3 has not been used in project 123456789012 before or it is disabled.",
+    "errors": [
+      {
+        "message": "YouTube Data API v3 has not been used in project 123456789012 before or it is disabled.",
+        "domain": "global",
+        "reason": "accessNotConfigured"
+      }
+    ],
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012"
+        }
+      }
+    ]
+  }
+}

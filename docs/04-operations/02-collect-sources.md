@@ -34,6 +34,17 @@ contentkit run --config ./contentkit.yaml --template my-editorial \
 
 When `state` is `needs_review`, the source lacks content and the kit does not send it to AI. The reason is in `provenance.reasonCode`; for example, `insufficient_rss_snippet` means the RSS summary is too short. Choose another source, or save the article as a Markdown file and use `--file`.
 
+### Hold back sources with too few facts
+
+For videos made with `durationPolicy: content`, add `--duration-policy content`:
+
+```sh
+contentkit collect --config ./contentkit.yaml --url https://example.com/ \
+  --duration-policy content --json
+```
+
+Each item then has `contentUnits`, the number of facts in the full text. An item with fewer than 3 facts gets the state `needs_review` with the reason `insufficient_content`. With `github-trending` such a repo does not count toward `--limit`, so the next one is tried. With `tech24` and `cve` it still uses a place. `--duration-policy fixed` is the same as no flag. When you repeat a `--request-id`, repeat the same flag, or the command returns `conflict`.
+
 ## GitHub Trending
 
 ```sh

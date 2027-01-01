@@ -44,6 +44,30 @@ sequenceDiagram
 | Frame AI pages and UI review | One AI call per frame, then per review batch, on up to `min(8, maxParallel)` workers. Each attempt records its `task`. | On resume every attempt with an unknown outcome is looked up and written into its own frame. If the Gateway cannot confirm one, the run waits for `resume --resend-unknown`. | [V27](../07-implementation/05-tasks/13-V27.md) · [Generate](../../src/pipeline/generate.mjs) |
 | Save the plan | `plan.json`, `script.md`, and `metadata.json`. | A wrong schema or asset reference blocks the plan commit. | [Artifact store](../../src/services/artifacts.mjs) |
 
+## Repair a script whose length follows its source
+
+With `durationPolicy: content`, each answer goes through the steps below before the plan is saved. The counters, the source text of the newest prompt, and the best plan so far are in `run.generation.durationPolicy`, so `resume` continues the same flow.
+
+```mermaid
+flowchart TD
+  A[AI answer] --> B{Content rules}
+  B -- broken --> C[Content repair]
+  C --> A
+  B -- hold --> D{Estimated length}
+  D -- outside the band, first time --> E[Duration repair without TTS]
+  E --> A
+  D -- otherwise --> F[TTS and measurement]
+  F --> G{Measured length}
+  G -- inside the band --> H[Commit: on_target]
+  G -- outside, a repair is left --> I[Keep the best plan, then repair]
+  I --> A
+  G -- outside, none left --> J{Kept plan?}
+  J -- yes --> K[Commit: accepted_off_target]
+  J -- no --> L[duration_out_of_range]
+```
+
+A duration repair repeats the plan call. A generated Tour also writes its page again, because the number of tiles limits the script. An AI Frame plan that is too short goes back to the plan step once; one that is too long goes to the story review. `generate` has no voice, so it stops after the estimate and records `not_measured`. [Content flow](../../src/pipeline/content-flow.mjs)
+
 ## Render the video
 
 Slide, HTML Tour, Frame, and Ads go through the same steps below; only the renderer differs.
@@ -100,15 +124,31 @@ An adapter runs only when its name is in the `adapters` list. So `--performance`
 
 The evidence bundle is at `data/trends/<evidenceId>/evidence.json`, where `data` is the parent directory of `paths.runsDir`. With `--research-workspace`, the command also copies it to `<workspace>/evidence/<evidenceId>.json`. With `--json`, `data` contains `evidenceId`, `evidencePath`, `workspaceEvidencePath`, `signalCounts`, and `warnings`.
 
-One failing source does not fail the command. The command writes a warning to `warnings` with one of 3 codes:
+One failing source does not fail the command. The command writes a warning to `warnings` with one of these codes:
 
 | Warning code | Meaning | What to do |
 |---|---|---|
 | `source_unavailable` | The source could not be read because of a network error, an HTTP error, or a blocked address. | Rerun later with a new `--request-id`. For a feed, open the URL to check it. |
 | `source_format_changed` | The source returned content in a format the adapter cannot read. | Open the source URL and compare. If the source changed its format, the adapter must be fixed. |
 | `source_not_configured` | A feed, seed keywords, `CONTENTKIT_YOUTUBE_API_KEY`, or the `--performance` file is missing. | Add the missing part, or remove the adapter from the list. |
+| `youtube_key_invalid` | The YouTube key is wrong, expired, or contains a space or a non-ASCII character. | Set a working key in `CONTENTKIT_YOUTUBE_API_KEY`. |
+| `youtube_key_restricted` | The API, IP, referrer, or app restriction of the key blocks this machine. The message names the restriction. | Change the restriction of the key in Google Cloud Console. |
+| `youtube_api_disabled` | YouTube Data API v3 is not enabled for the project of the key. | Enable the API in that project. |
+| `youtube_quota_exceeded` | The daily quota is used up. | Wait for the reset at midnight Pacific Time. |
+| `youtube_rate_limited` | YouTube received too many requests in a short time. | Rerun later. |
+| `youtube_access_denied` | Google refused the request for another recognized reason. | Check the project of the key in Google Cloud Console. |
+
+After any `youtube_*` warning except `youtube_rate_limited`, the adapter skips the seed keywords it has not started, because each would fail the same way. Signals already found are kept. A new key needs a new `--request-id`.
 
 When no adapter returns a signal, the command returns the `trend_no_signals` error and writes no bundle. Calling again with the same `--request-id` and the same arguments after a successful run returns the old bundle without any network calls. Feeds and GitHub are read only from public IP addresses, with a limit of 2 MB and 15 seconds per response.
+
+### Check the YouTube key
+
+`contentkit trends check-signal --source youtube-search --json` sends one `videos.list` request with the key in `CONTENTKIT_YOUTUBE_API_KEY`. It costs one quota unit and writes nothing to disk.
+
+`data` contains `source`, `status`, `usable`, `restriction`, `httpStatus`, `reason`, and `checkedAtUtc`. `status` is `valid`, `key_invalid`, `key_restricted`, `api_disabled`, `quota_exceeded`, `rate_limited`, or `access_denied`. A conclusion about the key is a successful command, even when the key is unusable. A missing key returns `credential_missing`, and an outage or an unknown answer returns `signal_check_failed`.
+
+`valid` does not mean that searches are left today, because `search.list` has its own quota. [YouTube requests and error mapping](../../src/services/trends/youtube-api.mjs)
 
 ## Analyze trends
 

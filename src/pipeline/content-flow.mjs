@@ -146,8 +146,8 @@ export function createContentFlow({
     }).map((fact) => (['repo', 'digest'].includes(sourceType) ? fact.split('\n', 1)[0] : fact));
   }
 
-  const feedbackFor = (kind, plan, speechSeconds) => contentDurationFeedback({
-    kind, speechSeconds, points: plan.contentPoints.length, maxPoints: record.maxPoints, words: planWordCount(plan), tempo,
+  const feedbackFor = (kind, plan, speechSeconds, outroSeconds) => contentDurationFeedback({
+    kind, speechSeconds, outroSeconds, points: plan.contentPoints.length, maxPoints: record.maxPoints, words: planWordCount(plan), tempo,
     facts: unusedFacts(plan),
   });
 
@@ -171,11 +171,12 @@ export function createContentFlow({
       : error);
   }
 
+  /** Keep the plan closest to its own target among those the hard gate accepts. */
   function keepBest(plan, summary, measured, extra) {
     if (!contentDurationInRange(measured.seconds)) return;
     const distance = Math.abs(measured.seconds - measured.outroSeconds - summary.targetSpeechSeconds);
     if (record.best && record.best.distance <= distance) return;
-    record.best = { plan, summary: { ...summary, units: record.units }, measured, distance, ...extra };
+    record.best = { ...(!frameStep && { plan }), summary: { ...summary, units: record.units }, measured, distance, ...extra };
   }
 
   /** No repair is left: take the kept plan, or fail on length. */
@@ -272,8 +273,8 @@ export function createContentFlow({
     }
 
     const generatedTour = Boolean(template.manifest.tourTheme);
-    const repair = (kind, seconds) => {
-      const feedback = feedbackFor(kind, plan, seconds);
+    const repair = (kind, seconds, outroSeconds) => {
+      const feedback = feedbackFor(kind, plan, seconds, outroSeconds);
       if (generatedTour) {
         // A longer or shorter Tour needs other tiles, so the page is written again.
         const { tourPage, tourPageFeedback, ...generation } = run.generation;
@@ -296,8 +297,8 @@ export function createContentFlow({
       return commit(attempt, plan);
     }
     keepBest(plan, summary, measured, run.generation.tourPage && { tourPage: run.generation.tourPage });
-    if (canRepairDuration()) return repair('measured', speech);
-    return finishWithBest(attempt, feedbackFor('measured', plan, speech));
+    if (canRepairDuration()) return repair('measured', speech, measured.outroSeconds);
+    return finishWithBest(attempt, feedbackFor('measured', plan, speech, measured.outroSeconds));
   }
 
   // ------------------------------------------------------------- AI Frame ----
@@ -374,16 +375,18 @@ export function createContentFlow({
 
     const plan = framePlanFromConfig(config);
     const summary = planSummary(plan, { budget: context.budget, tempo });
-    const backToPlan = (kind, seconds, replan) => {
+    const backToPlan = (kind, feedback, replan) => {
       run.generation = { ...run.generation, frameAi: { pages: {}, feedback: {} } };
-      return repairDuration(attempt, kind, feedbackFor(kind, plan, seconds), { sameStep: false, replan });
+      return repairDuration(attempt, kind, feedback, { sameStep: false, replan });
     };
     const repairStory = (error) => {
       const { story: _story, ...rest } = state;
       run.generation = { ...run.generation, frameAi: { ...rest, storyRepair: { config, error, duration: true } } };
     };
     const estimated = estimateSpeech(plan, tempo);
-    if (!inSpeechBand(estimated, points) && canEstimate() && !record.repairs.replans) return backToPlan('estimated', estimated);
+    if (!inSpeechBand(estimated, points) && canEstimate() && !record.repairs.replans) {
+      return backToPlan('estimated', feedbackFor('estimated', plan, estimated));
+    }
     if (!run.video) {
       settleRecord(summary, 'not_measured');
     } else {
@@ -392,12 +395,12 @@ export function createContentFlow({
       if (!inSpeechBand(speech, points, measured.outroSeconds)) {
         keepBest(plan, summary, measured, { config, story });
         const short = speech < summary.targetSpeechSeconds;
-        const feedback = feedbackFor('measured', plan, speech);
+        const feedback = feedbackFor('measured', plan, speech, measured.outroSeconds);
         if (canRepairDuration() && !short) {
           repairStory(feedback);
           return repairDuration(attempt, 'measured', feedback);
         }
-        if (canRepairDuration() && !record.repairs.replans && !record.repairs.estimated) return backToPlan('measured', speech, true);
+        if (canRepairDuration() && !record.repairs.replans && !record.repairs.estimated) return backToPlan('measured', feedback, true);
         if (!record.best) {
           // A resume gets one new plan and one measurement.
           if (short) run.generation = { ...run.generation, frameAi: { pages: {}, feedback: {} } };

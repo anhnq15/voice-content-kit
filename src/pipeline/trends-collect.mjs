@@ -1,4 +1,4 @@
-import { CliError, generateRequestId, sanitizeMessage } from '../services/cli-v1.mjs';
+import { CliError, collectSecretsFromConfig, generateRequestId, sanitizeMessage } from '../services/cli-v1.mjs';
 import { computePayloadDigest, createRequestIndex } from '../services/requests.mjs';
 import { createPublicFetch } from '../services/source.mjs';
 import { copyToWorkspace, evidencePath, readEvidence, writeEvidence } from '../services/trends/evidence-store.mjs';
@@ -6,14 +6,13 @@ import { SIGNAL_ADAPTERS } from '../services/trends/signals/index.mjs';
 import { readInput } from '../services/trends/input.mjs';
 import { resolveWorkspace } from '../services/trends/workspace.mjs';
 
-async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal }) {
+async function gather(trendConfig, context, { fetchImpl, now, onEvent, signal, secrets }) {
   const results = await Promise.all(trendConfig.adapters.map(async (name) => {
     const result = await SIGNAL_ADAPTERS[name]({ config: context, fetchImpl, now });
     onEvent?.(`trends.${name}`);
     return result;
   }));
   signal?.throwIfAborted();
-  const secrets = context.youtubeApiKey ? [context.youtubeApiKey] : [];
   const warnings = new Map(results.flatMap((result) => result.warnings).map((warning) => {
     const safe = { ...warning, ...(warning.message && { message: sanitizeMessage(warning.message, { secrets }) }) };
     return [JSON.stringify(safe), safe];
@@ -44,7 +43,7 @@ export async function collectTrends(config, options = {}, dependencies = {}) {
   const configDigest = computePayloadDigest('trend-config', trendConfig);
   const store = { dir: config.paths.trendsDir };
   const fetchFromPublic = dependencies.fetchImpl ?? createPublicFetch();
-  const fetchImpl = (url) => fetchFromPublic(url, { signal });
+  const fetchImpl = (url, init) => fetchFromPublic(url, { ...init, signal });
 
   return createRequestIndex(config.paths.runsDir).withRequest({
     requestId,
@@ -66,7 +65,9 @@ export async function collectTrends(config, options = {}, dependencies = {}) {
         youtubeApiKey: config.env.CONTENTKIT_YOUTUBE_API_KEY || undefined,
         githubTrending: config.source?.githubTrending,
       };
-      const gathered = await gather(trendConfig, context, { fetchImpl, now, onEvent, signal });
+      const gathered = await gather(trendConfig, context, {
+        fetchImpl, now, onEvent, signal, secrets: collectSecretsFromConfig(config),
+      });
       if (!gathered.signals.length) {
         await updateState('failed');
         throw new CliError('trend_no_signals', 'No adapter returned a signal', {

@@ -3,6 +3,9 @@ import https from 'node:https';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
+/** Most bytes kept of an error answer. A body that fills it may have been cut. */
+export const ERROR_BODY_LIMIT = 65_536;
+
 export async function* responseChunks(body, limit) {
   if (!body) return;
   let bytes = 0;
@@ -17,6 +20,18 @@ export async function readResponse(body, limit) {
   const chunks = [];
   for await (const chunk of responseChunks(body, limit)) chunks.push(chunk);
   return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The first `limit` bytes of a body; the rest is not read. */
+export async function readCapped(body, limit) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of body ?? []) {
+    chunks.push(Buffer.from(chunk));
+    bytes += chunk.byteLength;
+    if (bytes >= limit) break;
+  }
+  return Buffer.concat(chunks).subarray(0, limit).toString('utf8');
 }
 
 export function deadline(signal, milliseconds) {

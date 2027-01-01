@@ -71,6 +71,10 @@ preview-source reads up to 10 items from a URL or RSS. Collector sources are res
 
 `contentkit trends collect` runs the signal adapters and writes an evidence bundle following `trend-evidence.v1`. A failing adapter only produces a warning. The command returns `trend_no_signals` and writes no bundle when no adapter has signals. The same `--request-id` and the same parameters return the old bundle. The YouTube API key is read only from `CONTENTKIT_YOUTUBE_API_KEY` and does not appear in the bundle, logs, or a signal's `url`. [Flow and limits](../02-architecture/03-data-flow.md#collect-trend-signals)
 
+## V40 · Check the YouTube key
+
+`contentkit trends check-signal --source youtube-search` tests the key with one request and returns `status`, `usable`, `restriction`, `httpStatus`, `reason`, and `checkedAtUtc`. An unusable key is still `ok: true`; no conclusion is `signal_check_failed`. Clients look for `supportsSignalCheck: true` in `ai-profiles`. `trends collect` reports the same conclusions as `youtube_*` warnings. [Statuses and warning codes](../02-architecture/03-data-flow.md#collect-trend-signals)
+
 ## V21 · Analyze trends
 
 `contentkit trends analyze --evidence-id <id>` sends the evidence bundle to the research agent through the AI Gateway and writes a report following `trend-report.v1`. The command also accepts `--overrides <file>` following `trend-overrides.v1`, `--previous-report <id|latest>`, and `--ai-account-policy <json>` in the same format as `generate` and `run`. `data` contains `trendReportId`, `digest`, `validUntilUtc`, `researchMode`, `topicCount`, and `warnings`. `digest` is the SHA-256 of the written report file.
@@ -120,6 +124,23 @@ A `tech24` snapshot has `provenance.trend` with `trendReportId`, `reportDigest`,
 `tech24`, `weekly`, and `cve` accept `--only-new`, which requires `--template ID` (without it they return `invalid_arguments`), and add `--chibi`, `--workflow-scope`, `--dedup-policy` when needed, like the `github-trending` collector. Already reserved articles and CVEs are skipped during collection, recorded in `dropped` with the reason `already_used`, and the next one is taken instead. Without `--only-new`, the command does not read the history. For `cve`, the key checked is the normalized CVE ID. The check runs after duplicate CVEs are merged and before `--limit` is applied.
 
 A `weekly` digest is reserved by `weekly:<period>:<group>`, not by the URL of each article. So `--only-new` with `weekly` only skips articles already used by a `url` or `tech24` run. Articles that were in a previous weekly digest are not skipped.
+
+When `ai-profiles` returns `supportsContentDuration: true`, the kit accepts `durationPolicy` (`fixed` or `content`) in `--video-settings` of `run`, `generate`, `render`, and `prepare-voice`, and `--duration-policy fixed|content` in `collect` and `series plan`. A missing switch means `fixed`. `content` with `contentMode: long`, or another value, returns `invalid_video_settings`; another value of the flag returns `invalid_arguments`. Only `content` joins the idempotency payload of `collect` and `series plan`. The policy recorded in a run wins over the settings of a later `render` or `resume`.
+
+With `content`, a plan has `contentPoints` (1 to 10 items with `id`, `claim`, and `evidence`; a topic has no `evidence`), and its scenes have `pointIds`. Tour and Frame scenes also have `role`. An older kit rejects such plans. Results of commands that return a run have `data.durationPolicy`:
+
+| Field | Meaning |
+|---|---|
+| `policy` | `fixed` or `content`. Absent when the switch was not given. A `fixed` run has no other field. |
+| `sourceType`, `units` | `topic`, `digest`, `repo`, `cve`, or `article`, and the facts in the source text sent to AI. `units` is `null` for a topic. |
+| `maxPoints`, `points`, `coverage` | The most points allowed, the points of the plan, and their ratio. |
+| `evidence` | `verified`, or `unverified` for a topic, an edited draft, or an exempt template. |
+| `targetSpeechSeconds`, `estimatedSpeechSeconds` | Seconds of narration the points ask for, and the estimate from the word count. |
+| `speechSeconds`, `outroSeconds`, `totalSeconds` | Measured lengths, `null` until measured. |
+| `repairs` | `estimated`, `measured`, and `replans`. |
+| `outcome` | `on_target`, `accepted_off_target`, `not_measured`, or `not_applicable`. Absent while the run has no plan. |
+
+`collect --duration-policy content` adds `contentUnits` to every item and snapshot. An item that would be `ready` with fewer than 3 facts becomes `needs_review` with `provenance.reasonCode: insufficient_content`. `series plan --duration-policy content` asks for 3 to 8 key points per episode and sets each `targetSeconds` to `12 + 13 × max(3, keyPoints)`. [Length limits](../02-architecture/04-limits.md#video-length)
 
 When `ai-profiles` returns `supportsTrendFocus: true`, Studio can add `--trend-focus` to a trend run. Accepted values are `hook` (lead with impact), `example` (show a practical example), `discussion` (end with a question), and `follow_up` (develop a new angle). The CLI rejects arbitrary text and requires the report and topic flags. The focus contributes to request identity and the instruction is saved in the run's existing trend guidance. No channel identifiers or metrics enter the script prompt.
 

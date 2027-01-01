@@ -2,6 +2,7 @@ import { load } from 'cheerio';
 import { CliError } from '../cli-v1.mjs';
 import { parseFeedXml, stripHtmlToText } from '../rss.mjs';
 import { normalizeSourceText } from '../source.mjs';
+import { cutText } from '../digest.mjs';
 import {
   buildExcerpt,
   compareCandidates,
@@ -343,7 +344,7 @@ function collectSafeUrl(rawUrl, targetSet, { rejectExploit = true } = {}) {
   return { ok: true, url: checked.canonicalUrl, exploitRejected: false };
 }
 
-function parseNvdEntries(data, fetched) {
+export function parseNvdEntries(data, fetched) {
   const entries = [];
   for (const wrapper of data.vulnerabilities) {
     const cve = wrapper?.cve;
@@ -733,18 +734,130 @@ function resolveCveWindow(input, referenceClock) {
   };
 }
 
+/** One record per CVE ID, in the order of the first entries. An entry may also have `source`, `reader` and `outcome`. */
+export function mergeCveEntries(entries) {
+  const byCveId = new Map();
+  for (const entry of entries) {
+    if (!entry.cveId) continue;
+    const ts = parseItemTimestamp(entry.publishedAt);
+    const publishedIso = ts.ok ? ts.iso : null;
+    const publishedMs = ts.ok ? ts.ms : 0;
+    let record = byCveId.get(entry.cveId);
+    if (!record) {
+      record = {
+        _seq: byCveId.size,
+        _outcomes: [],
+        cveId: entry.cveId,
+        title: entry.title || entry.cveId,
+        publisher: entry.publisher,
+        publishedAt: publishedIso,
+        latestPublishedAt: publishedIso,
+        publishedMs,
+        summaries: [],
+        affected: new Set(),
+        remediationNotes: new Set(),
+        advisoryUrls: new Set(),
+        remediationUrls: new Set(),
+        severity: null,
+        cvssScore: null,
+        knownExploited: null,
+        readers: new Set(),
+        sources: [],
+        sanitizedExploitContent: false,
+      };
+      byCveId.set(entry.cveId, record);
+    }
+    if (entry.outcome) record._outcomes.push(entry.outcome);
+    if (publishedIso) {
+      if (!record.publishedAt || publishedMs < record.publishedMs) {
+        record.publishedAt = publishedIso;
+        record.publishedMs = publishedMs;
+      }
+      if (!record.latestPublishedAt || publishedIso > record.latestPublishedAt) record.latestPublishedAt = publishedIso;
+    }
+    if (entry.summary && !record.summaries.includes(entry.summary)) record.summaries.push(entry.summary);
+    for (const key of ['affected', 'remediationNotes', 'advisoryUrls', 'remediationUrls']) {
+      for (const value of entry[key]) record[key].add(value);
+    }
+    record.severity ||= entry.severity;
+    record.cvssScore ??= entry.cvssScore;
+    record.knownExploited ||= entry.knownExploited;
+    if (entry.reader) record.readers.add(entry.reader);
+    const { source } = entry;
+    if (source && !record.sources.some(({ feedId, url }) => feedId === source.feedId && url === source.url)) record.sources.push(source);
+    record.sanitizedExploitContent ||= entry.sanitizedExploitContent;
+  }
+  return [...byCveId.values()].map(({ summaries, ...record }) => ({
+    ...record,
+    summary: summaries.join('\n\n'),
+    affected: [...record.affected].sort(),
+    remediationNotes: [...record.remediationNotes],
+    advisoryUrls: [...record.advisoryUrls].sort(),
+    remediationUrls: [...record.remediationUrls].sort(),
+    readers: [...record.readers],
+  }));
+}
+
+/** Whether a CVE is complete enough for a video. */
+export function reviewCve(record) {
+  const missingFields = [];
+  if (record.advisoryUrls.length === 0) missingFields.push('advisoryUrl');
+  if (record.remediationUrls.length === 0) missingFields.push('remediationUrl');
+  if (!record.summary || record.summary.length < 20) missingFields.push('impactSummary');
+  if (!missingFields.length) return { state: 'ready', reasonCode: null, missingFields };
+  return {
+    state: 'needs_review',
+    reasonCode: missingFields.join() === 'remediationUrl' ? 'missing_remediation_url' : 'missing_verification_fields',
+    missingFields,
+  };
+}
+
+const riskLines = ({ severity, cvssScore, knownExploited }) => [
+  ...(severity || cvssScore !== null
+    ? [`Severity: ${[severity, cvssScore !== null && `CVSS ${cvssScore}`].filter(Boolean).join(' / ')}`] : []),
+  ...(knownExploited ? [`Known Exploited (CISA KEV): ${knownExploited === true ? 'confirmed' : knownExploited}`] : []),
+];
+
+const DIGEST_PRODUCTS = 3;
+const DIGEST_FIX_CHARS = 200;
+
+/** `vendor product range` entries of NVD, one text per product. */
+function affectedProducts(affected) {
+  const products = new Map();
+  for (const entry of affected) {
+    const name = entry.split(' ').slice(0, 2).join(' ');
+    products.set(name, [...(products.get(name) ?? []), entry]);
+  }
+  const texts = [...products].map(([name, entries]) => (entries.length > 1 ? `${name} (${entries.length} version ranges)` : entries[0]));
+  const more = texts.length - DIGEST_PRODUCTS;
+  return texts.slice(0, DIGEST_PRODUCTS).join('; ') + (more > 0 ? ` and ${more} more` : '');
+}
+
+/** The NVD page of a record, or its first advisory. */
+export const cveUrl = ({ advisoryUrls }) => advisoryUrls.find((url) => url.startsWith('https://nvd.nist.gov/')) ?? advisoryUrls[0] ?? null;
+
+/** A merged NVD record as one item of `formatDigest`. */
+export function cveDigestItem(record) {
+  const fix = cutText(normalizeSourceText(record.remediationNotes.join(' ')), DIGEST_FIX_CHARS);
+  return {
+    title: record.title,
+    publishedAt: record.publishedAt,
+    facts: [
+      ...riskLines(record),
+      ...(record.affected.length ? [`Affected: ${affectedProducts(record.affected)}`] : []),
+      ...(fix ? [`Fix: ${fix}`] : []),
+      `URL: ${cveUrl(record)}`,
+    ],
+    body: record.summary,
+  };
+}
+
 function formatCveSnapshotText(record) {
   const lines = [
     `# CVE Advisory: ${record.cveId}`,
     `Published (UTC): ${record.publishedAt ?? 'unknown'}`,
   ];
-  if (record.severity || record.cvssScore !== null) {
-    const sev = [record.severity, record.cvssScore !== null ? `CVSS ${record.cvssScore}` : null].filter(Boolean).join(' / ');
-    lines.push(`Severity: ${sev}`);
-  }
-  if (record.knownExploited) {
-    lines.push(`Known Exploited (CISA KEV): ${record.knownExploited === true ? 'confirmed' : record.knownExploited}`);
-  }
+  lines.push(...riskLines(record));
   lines.push('');
   lines.push('## Impact Summary');
   lines.push(record.summary || 'Pending verification from approved advisory sources.');
@@ -786,8 +899,8 @@ export async function collectCve(input, ctx) {
 
   const sourceOutcomes = [];
   const dropped = [];
-  const byCveId = new Map();
-  let seq = 0;
+  const accepted = [];
+  const seenIds = new Set();
 
   for (const feed of feeds) {
     const fetched = await fetchFeedSource(feed, ctx, { fetchedAt });
@@ -904,7 +1017,6 @@ export async function collectCve(input, ctx) {
       }
 
       const publishedIso = ts.ok ? ts.iso : null;
-      const publishedMs = ts.ok ? ts.ms : 0;
       const sourceRecord = {
         feedId: fetched.feedId,
         publisher: entry.publisher,
@@ -917,56 +1029,10 @@ export async function collectCve(input, ctx) {
         reader: fetched.reader,
       };
 
-      const existing = byCveId.get(entry.cveId);
-      if (!existing) {
-        byCveId.set(entry.cveId, {
-          _seq: seq++,
-          _outcomes: [outcome],
-          cveId: entry.cveId,
-          title: entry.title || entry.cveId,
-          publishedAt: publishedIso,
-          latestPublishedAt: publishedIso,
-          publishedMs,
-          summaries: entry.summary ? [entry.summary] : [],
-          affected: new Set(entry.affected),
-          remediationNotes: new Set(entry.remediationNotes),
-          advisoryUrls: new Set(entry.advisoryUrls),
-          remediationUrls: new Set(entry.remediationUrls),
-          severity: entry.severity,
-          cvssScore: entry.cvssScore,
-          knownExploited: entry.knownExploited,
-          readers: new Set([fetched.reader]),
-          sources: [sourceRecord],
-          sanitizedExploitContent: entry.sanitizedExploitContent,
-        });
-      } else {
-        existing._outcomes.push(outcome);
-        if (publishedIso) {
-          if (!existing.publishedAt || publishedMs < existing.publishedMs) {
-            existing.publishedAt = publishedIso;
-            existing.publishedMs = publishedMs;
-          }
-          if (!existing.latestPublishedAt || publishedIso > existing.latestPublishedAt) {
-            existing.latestPublishedAt = publishedIso;
-          }
-        }
-        if (entry.summary && !existing.summaries.includes(entry.summary)) {
-          existing.summaries.push(entry.summary);
-        }
-        for (const a of entry.affected) existing.affected.add(a);
-        for (const r of entry.remediationNotes) existing.remediationNotes.add(r);
-        for (const u of entry.advisoryUrls) existing.advisoryUrls.add(u);
-        for (const u of entry.remediationUrls) existing.remediationUrls.add(u);
-        if (!existing.severity && entry.severity) existing.severity = entry.severity;
-        if (existing.cvssScore === null && entry.cvssScore !== null) existing.cvssScore = entry.cvssScore;
-        if (!existing.knownExploited && entry.knownExploited) existing.knownExploited = entry.knownExploited;
-        existing.readers.add(fetched.reader);
-        const alreadyHasSource = existing.sources.some(
-          (s) => s.feedId === sourceRecord.feedId && s.url === sourceRecord.url,
-        );
-        if (!alreadyHasSource) existing.sources.push(sourceRecord);
-        if (entry.sanitizedExploitContent) existing.sanitizedExploitContent = true;
-
+      const duplicate = seenIds.has(entry.cveId);
+      seenIds.add(entry.cveId);
+      accepted.push({ ...entry, source: sourceRecord, reader: fetched.reader, outcome });
+      if (duplicate) {
         dropped.push({
           reason: 'duplicate_cve_merged',
           cveId: entry.cveId,
@@ -981,16 +1047,7 @@ export async function collectCve(input, ctx) {
     }
   }
 
-  const mergedRecords = [...byCveId.values()].map((rec) => ({
-    ...rec,
-    summary: rec.summaries.join('\n\n'),
-    affected: [...rec.affected].sort(),
-    remediationNotes: [...rec.remediationNotes],
-    advisoryUrls: [...rec.advisoryUrls].sort(),
-    remediationUrls: [...rec.remediationUrls].sort(),
-    readers: [...rec.readers],
-  }));
-
+  const mergedRecords = mergeCveEntries(accepted);
   mergedRecords.sort((a, b) => compareCandidates(a, b, sortOrder));
 
   const drop = (item, reason) => {
@@ -1013,18 +1070,7 @@ export async function collectCve(input, ctx) {
 
   const items = [];
   for (const record of selected) {
-    const missingFields = [];
-    if (record.advisoryUrls.length === 0) missingFields.push('advisoryUrl');
-    if (record.remediationUrls.length === 0) missingFields.push('remediationUrl');
-    if (!record.summary || record.summary.length < 20) missingFields.push('impactSummary');
-
-    const state = missingFields.length === 0 ? 'ready' : 'needs_review';
-    const reasonCode = state === 'ready'
-      ? null
-      : (missingFields.length === 1 && missingFields[0] === 'remediationUrl'
-        ? 'missing_remediation_url'
-        : 'missing_verification_fields');
-
+    const { state, reasonCode, missingFields } = reviewCve(record);
     const reader = record.readers.length === 1 ? record.readers[0] : (record.readers.length > 1 ? 'mixed' : 'none');
     const text = formatCveSnapshotText(record);
     const primaryUrl = record.advisoryUrls[0] ?? null;

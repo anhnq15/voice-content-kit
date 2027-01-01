@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export async function* responseChunks(body, limit) {
   if (!body) return;
@@ -22,6 +23,21 @@ export function deadline(signal, milliseconds) {
   const timeout = AbortSignal.timeout(milliseconds);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
+
+/** Time as the source readers see it, so a test can replace it. `deadline` also follows `signal`. */
+export const systemClock = Object.freeze({
+  now: () => performance.now(),
+  deadline,
+  async sleep(milliseconds, signal) {
+    signal?.throwIfAborted();
+    try {
+      await delay(milliseconds, undefined, { signal });
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
+    }
+  },
+});
 
 export async function untilAborted(promise, signal) {
   signal.throwIfAborted();

@@ -7,7 +7,7 @@ import { mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { load } from 'cheerio';
 import ipaddr from 'ipaddr.js';
-import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
+import { deadline, readResponse, systemClock, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { MIN_POINTS } from './content-duration.mjs';
@@ -522,32 +522,50 @@ function buildExcerpt(text) {
 export function createSourceService(config, dependencies = {}) {
   const {
     lookupFn = lookup, request = pinnedRequest, fetchFn = fetch, timeoutMs = 15_000, runBrowser, isReserved,
+    clock = systemClock,
   } = dependencies;
   const snapshotsDir = join(dirname(config.paths.runsDir), 'snapshots');
   let active = 0;
   const recent = [];
+  let released = Promise.withResolvers();
 
-  async function withUrlBudget(fn) {
-    if (active >= 4) throw new Error('Source reader has four active requests');
-    const now = performance.now();
+  const windowDelay = () => {
+    const now = clock.now();
     while (recent.length && recent[0] <= now - URL_WINDOW_MS) recent.shift();
-    if (recent.length >= URL_WINDOW_REQUESTS) throw new Error('Source reader exceeded 20 URL requests per 10 seconds');
-    recent.push(now);
+    return recent.length >= URL_WINDOW_REQUESTS ? recent[0] + URL_WINDOW_MS - now : 0;
+  };
+
+  /**
+   * A collector sets `wait` and sleeps until a place is free; only `signal` can end the wait. Any other
+   * caller gets an error when the budget is used up.
+   */
+  async function withUrlBudget(fn, { wait = false, signal } = {}) {
+    for (let delay = windowDelay(); wait && (active >= 4 || delay > 0); delay = windowDelay()) {
+      signal?.throwIfAborted();
+      if (active >= 4) await (signal ? untilAborted(released.promise, signal) : released.promise);
+      else await clock.sleep(Math.ceil(delay), signal);
+    }
+    signal?.throwIfAborted();
+    if (active >= 4) throw new Error('Source reader has four active requests');
+    if (windowDelay() > 0) throw new Error('Source reader exceeded 20 URL requests per 10 seconds');
+    recent.push(clock.now());
     active++;
     try {
       return await fn();
     } finally {
       active--;
+      released.resolve();
+      released = Promise.withResolvers();
     }
   }
 
-  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true, check } = {}) {
+  async function collectUrlItem({ url: rawUrl, rssItem = null, rssFeed = null, signal, persist = true, check, inBudget = withUrlBudget } = {}) {
     signal?.throwIfAborted();
     const fetchedAt = new Date().toISOString();
     const chromium = config.source?.chromium;
-    const sharedSignal = chromium?.enabled ? deadline(signal, timeoutMs) : null;
+    const sharedSignal = chromium?.enabled ? clock.deadline(signal, timeoutMs) : null;
     const budget = sharedSignal ? createReadBudget(chromium.maxBytes ?? PAGE_LIMIT) : undefined;
-    const readSignal = () => sharedSignal ?? deadline(signal, timeoutMs);
+    const readSignal = () => sharedSignal ?? clock.deadline(signal, timeoutMs);
     const { url } = await publicAddress(rawUrl, lookupFn, readSignal());
     const originalUrl = canonicalizeUrl(url);
     const attempts = [];
@@ -560,12 +578,12 @@ export function createSourceService(config, dependencies = {}) {
     let discoveredFeedUrl = null;
     let scriptPage = null;
 
-    await withUrlBudget(async () => {
+    await inBudget(async () => {
       // 1. Legacy Firecrawl priority if explicitly enabled in config.
       if (isFirecrawlEnabled(config)) {
         const token = tokenFor(config.source.firecrawl, config.env);
         try {
-          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, budget, signal: sharedSignal ?? deadline(signal, 33_000) });
+          const fc = await firecrawlArticle(url, { token, lookupFn, fetchFn, budget, signal: sharedSignal ?? clock.deadline(signal, 33_000) });
           attempts.push({ reader: 'firecrawl', ok: true });
           article = fc;
           reader = 'firecrawl';
@@ -1000,19 +1018,26 @@ export function createSourceService(config, dependencies = {}) {
         snapshotsDir,
         isReserved,
         signal,
-        fetchPage: (url, opts = {}) => withUrlBudget(() => readPage(url, {
-          lookupFn,
-          request,
-          signal: deadline(opts.signal ?? signal, opts.timeoutMs ?? timeoutMs),
-        })),
+        clock,
+        // `onStart` tells when the wait is over and the request starts.
+        fetchPage: (url, opts = {}) => withUrlBudget(() => {
+          opts.onStart?.();
+          return readPage(url, {
+            lookupFn,
+            request,
+            signal: clock.deadline(opts.signal ?? signal, opts.timeoutMs ?? timeoutMs),
+          });
+        }, { wait: true, signal: opts.signal ?? signal }),
         readArticle: async (url, opts = {}) => {
-          const snap = await collectUrlItem({
+          // The article takes its place first, so the wait does not use up its reading time.
+          const snap = await withUrlBudget(() => collectUrlItem({
             url,
             rssItem: opts.rssItem ?? null,
             rssFeed: opts.rssFeed ?? null,
             signal: opts.signal ?? signal,
             persist: false,
-          });
+            inBudget: (read) => read(),
+          }), { wait: true, signal: opts.signal ?? signal });
           return {
             text: snap.text,
             title: snap.provenance?.title ?? '',
@@ -1038,8 +1063,8 @@ export function createSourceService(config, dependencies = {}) {
         readPageSafe: (targetUrl, reqSignal) => withUrlBudget(() => readPage(targetUrl, {
           lookupFn,
           request,
-          signal: deadline(reqSignal, timeoutMs),
-        })),
+          signal: clock.deadline(reqSignal, timeoutMs),
+        }), { wait: true, signal: reqSignal }),
         extractHtml,
         classifyHttpError,
         canonicalizeUrl,

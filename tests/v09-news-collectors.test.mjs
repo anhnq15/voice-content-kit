@@ -1083,6 +1083,19 @@ test('V28-B: the CVE text filter handles wrapped sentences, list items and bold 
   ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
 });
 
+test('V28-B: Craft CMS and Navigate CMS are product names, not attack verbs', () => {
+  for (const input of [
+    'Craft CMS 4.4 allows attackers to gain access via a crafted file.',
+    'Navigate CMS 2.9 allows attackers to bypass login via a crafted cookie.',
+    'craft cms before 4.4 mishandles a malicious template.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: input, stripped: false });
+  for (const input of [
+    'Craft a request with a malicious header to bypass login.',
+    'Navigate to /admin with a crafted cookie.',
+    'Craft CMSX payloads to bypass login.',
+  ]) assert.deepEqual(sanitizeDefensiveText(input), { text: '', stripped: true });
+});
+
 const NEWER_CVE = 'CVE-2026-10001';
 const OLDER_CVE = 'CVE-2026-10002';
 const ONLY_NEW_FLAGS = ['--only-new', '--template', 'slide-mixed-a', '--workflow-scope', 'studio-source-only', '--dedup-policy', 'source_only'];

@@ -85,7 +85,8 @@ const SENTENCE_BREAK_RE = /[.!?]\s+(?=[\p{L}\p{N}"'“”‘’«([{`])/gu;
 const ABBREVIATION_RE = /(?:^|[^\p{L}\p{N}])(?:e\.g|i\.e|etc|vs|approx|no|v|inc|ltd|corp)\.$/iu;
 const INSTRUCTION_RE = new RegExp([
   String.raw`^\s*(?:(?:first|then|next|now|finally|afterwards|simply|just)\b,?\s+)*`,
-  String.raw`(?:(?:send|submit|inject|intercept|navigate|browse|craft|insert|append|invoke)(?![\p{L}\p{N}_])`,
+  // "Craft CMS" and "Navigate CMS" are product names.
+  String.raw`(?:(?:send|submit|inject|intercept|browse|insert|append|invoke|(?:craft|navigate)(?!\s+cms(?![\p{L}\p{N}_])))(?![\p{L}\p{N}_])`,
   // These verbs are often nouns ("Open redirect in…"), so the next word has to be an object.
   String.raw`|(?:upload|visit|open|replace|set|run|execute|issue|request|enter|paste|type|create|use|call|make|modify|change|log\s+in)\s+`,
   String.raw`(?:(?:an?|the|this|that|your|any|multiple|several|crafted|malicious|specially|to|as|with)(?![\p{L}\p{N}_])`,

@@ -236,7 +236,7 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 - **No topic.** `topic: null`, `items: []`, exit code 0, and `reason`: `no_topic`, `all_topics_used`, `all_topics_excluded`, or `trend_report_stale`. Each `dropped` entry has one of `excluded`, `already_used`, and `insufficient_links`.
 - **Too few articles.** A named topic with fewer than 2 articles from 2 hosts gives a `needs_review` snapshot with `insufficient_content`. `auto` takes the next topic instead.
 - **Errors.** A report that does not exist, or that lacks the named topic, returns `not_found`.
-- **CVE text.** Links to CVE records are read from the NVD API. Articles pass the filter for exploitation instructions when the group is `security` or when they name a CVE. `provenance.defensiveOnly` is then `true`, and the topic texts pass the filter too.
+- **CVE text.** Links to CVE records are read from the NVD API. Articles pass the filter for exploitation instructions when the group is `security` or when they name a CVE. The label, summary, keywords, and angles of the topic pass it in the same cases, and also when one of them, or the address or title of a link, names a CVE. `provenance.defensiveOnly` is then `true`.
 - **Snapshot.** The top-level field `topic` adds `keywords`, `summary`, `suggestedAngles`, and `reportDigest`. Only `series plan` puts it into a prompt. The snapshot counts as an article, with the kinds `news-explainer` and, with 3 figures or more, `news-data`.
 - **Idempotency.** The payload holds the flags as given, so `latest` does not conflict after a newer report. Excluded keys are sorted and repeats removed.
 

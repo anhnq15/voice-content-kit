@@ -153,6 +153,7 @@ test('V33-D: a topic comes back after 30 days', async (t) => {
   await used(config, KEY, 29);
   const again = await collect([...auto, ...NEW]);
   assert.deepEqual([again.topic, again.items, again.reason, droppedOf(again)], [null, [], 'all_topics_used', [[KEY, 'already_used']]]);
+  assert.equal((await collect([...auto, '--only-new', '--workflow-scope', 'other'])).topic.topicKey, KEY, 'another scope has its own history');
   const byName = await collect([...named, ...NEW]);
   assert.deepEqual([byName.items, byName.reason, droppedOf(byName)], [[], 'all_topics_used', [[KEY, 'already_used']]]);
   assert.equal((await collect([...auto, ...NEW, '--recent-days', '28'])).topic.topicKey, KEY);
@@ -183,6 +184,22 @@ test('V33-F: the CVE filter runs per article', async (t) => {
   assert.ok(snapshot.text.includes(curl));
   assert.equal(item.provenance.defensiveOnly, true);
   assert.deepEqual([snapshot.topic.summary, snapshot.topic.suggestedAngles], ['Tin mới.', ['Góc còn lại']]);
+});
+
+test('V33-F: a CVE named only in the title of a link turns the filter on for the topic texts', async (t) => {
+  const { config, app, collect } = await project(t);
+  await saveReport(config, [topic(KEY, [...links('a', 2), link('https://youtu.be/1', { title: 'Demo CVE-2026-10001' })], { summary: `Tin mới. ${ATTACK}` })]);
+  const { items: [{ snapshotId, provenance }] } = await collect(named);
+  assert.deepEqual([provenance.defensiveOnly, (await app.getSnapshot(snapshotId)).topic.summary], [true, 'Tin mới.']);
+});
+
+test('V33: --trend-report takes the ID of an older report', async (t) => {
+  const { config, collect } = await project(t);
+  await saveReport(config, [topic(KEY, links('a', 2))]);
+  await saveReport(config, [topic(KEY, links('b', 2))], { trendReportId: 'tr_newer', generatedAtUtc: '2026-12-31T02:00:00Z' });
+  assert.equal((await collect([...named, '--trend-report', 'tr_v33'])).topic.trendReportId, 'tr_v33');
+  await assert.rejects(collect([...named, '--trend-report', 'tr_gone']), { code: 'not_found', exitCode: 3 });
+  await assert.rejects(collect([...named, '--trend-report', '../x']), invalid);
 });
 
 test('V33-F: an article that the filter empties is too short, and an empty label becomes the key', async (t) => {

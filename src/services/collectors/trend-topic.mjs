@@ -186,7 +186,8 @@ async function readTopic({ topicGroup, topic, links, usable }, { ctx, reading })
   const security = topicGroup === 'security';
   const articles = [];
   const readsPerSite = new Map();
-  let defensive = security || links.some(({ url, title }) => mentionsCve(url, title));
+  let defensive = security || mentionsCve(topic.label, topic.summary, ...topic.keywords, ...topic.suggestedAngles)
+    || links.some(({ url, title }) => mentionsCve(url, title));
 
   const read = async (link) => {
     if (reading.signal.aborted) return { reason: 'timeout' };

@@ -382,6 +382,29 @@ test('V33-H: the planner prompt of a security topic holds no attack instruction'
   assert.match(prompts[0], /Lỗi đăng nhập\.[\s\S]*Cách cập nhật/u);
 });
 
+test('V33-H: a CVE named only in the texts of the topic turns the filter on', async (t) => {
+  const cve = 'CVE-2026-10001';
+  for (const named of [{ label: `Lỗi ${cve}` }, { summary: `${cve} ở Acme. ${ATTACK}` }, { keywords: [cve] }, { suggestedAngles: [ATTACK, `Cập nhật vì ${cve}`] }]) {
+    const { app, source, prompts, plan } = await topicProject(t, { topics: [topic(TOPIC, links('a', 2), {
+      summary: `Lỗi đăng nhập. ${ATTACK}`, suggestedAngles: [ATTACK], ...named })] });
+    const snapshot = await app.getSnapshot(source.value);
+    assert.equal(snapshot.provenance.defensiveOnly, true, JSON.stringify(named));
+    assert.doesNotMatch(JSON.stringify(snapshot), /crafted Host header/u);
+    await plan();
+    assert.doesNotMatch(prompts[0], /crafted Host header/u);
+    assert.match(prompts[0], /Không mô tả cách khai thác\./u);
+  }
+});
+
+test('V33: another topic text under the same request ID is a conflict', async (t) => {
+  const { app, config, source, plan } = await topicProject(t);
+  await plan({ requestId: 'req-v33-digest' });
+  const file = join(config.paths.runsDir, '..', 'snapshots', `${source.value}.json`);
+  const snapshot = await app.getSnapshot(source.value);
+  await writeFile(file, JSON.stringify({ ...snapshot, topic: { ...snapshot.topic, summary: 'Tóm tắt khác.' } }));
+  await assert.rejects(plan({ requestId: 'req-v33-digest' }), { code: 'conflict' });
+});
+
 test('V33-I: every article is in the planner prompt, and the topic block stands before the source', async (t) => {
   const { prompts, plan } = await topicProject(t, {
     topics: [topic(TOPIC, links('bài', 6).map((item, index) => link(`https://n${index + 1}.example/`, { title: item.title })), {

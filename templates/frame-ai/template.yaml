@@ -3,6 +3,7 @@ id: frame-ai
 version: 1.0.0
 title: Frame AI
 inputs: [text, topic, file, url]
+bestFor: [news-brief, news-explainer]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: input-to-frames.md

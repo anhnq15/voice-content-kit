@@ -58,9 +58,10 @@ const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u;
 const FENCE = /^\s*(`{3,}|~{3,})/u;
 const isCommand = (line) => shellCommand.test(stripShellPrompt(line));
 
+// Bounded, because every collected page is counted and unclosed marks would be searched to the end each time.
 const stripMarkup = (text) => text
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
-  .replace(/<!--[\s\S]*?-->|<\/?[a-z][^<>]*>/giu, ' ')
+  .replace(/!?\[([^\]]{0,1000})\]\([^)]{0,2000}\)/gu, '$1')
+  .replace(/<!--[\s\S]{0,2000}?-->|<\/?[a-z][^<>]*>/giu, ' ')
   .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/giu, ' ')
   .replace(/\s+/gu, ' ').trim();
 
@@ -116,19 +117,34 @@ function articleFacts(text) {
   }
   flush();
 
-  const facts = [];
-  const seen = [];
-  for (const fact of candidates) {
-    const set = new Set(stripMarkup(fact).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
-    const repeated = seen.some((other) => {
-      const shared = [...set].filter((word) => other.has(word)).length;
-      return shared >= (set.size + other.size - shared) * 0.8;
-    });
-    if (repeated) continue;
-    seen.push(set);
-    facts.push(fact);
-  }
-  return facts;
+  return withoutRepeats(candidates);
+}
+
+const SAME_FACT = 0.8;
+
+/** Drop a fact whose words have a Jaccard similarity of 0.8 or more to an earlier one. */
+function withoutRepeats(candidates) {
+  const sets = candidates.map((fact) => new Set(stripMarkup(fact).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []));
+  const uses = new Map();
+  for (const set of sets) for (const word of set) uses.set(word, (uses.get(word) ?? 0) + 1);
+  // Two sets this similar share one of their rarest words, so only the facts filed under those are compared.
+  const filed = new Map();
+  return candidates.filter((_, index) => {
+    const set = sets[index];
+    const rarest = [...set].sort((a, b) => uses.get(a) - uses.get(b) || (a < b ? -1 : 1))
+      .slice(0, set.size - Math.ceil(set.size * SAME_FACT) + 1);
+    const similar = (other) => {
+      let shared = 0;
+      for (const word of set) if (other.has(word)) shared += 1;
+      return shared >= (set.size + other.size - shared) * SAME_FACT;
+    };
+    if (rarest.some((word) => filed.get(word)?.some(similar))) return false;
+    for (const word of rarest) {
+      if (!filed.has(word)) filed.set(word, []);
+      filed.get(word).push(set);
+    }
+    return true;
+  });
 }
 
 // ------------------------------------------------------ repo, cve, digest ----

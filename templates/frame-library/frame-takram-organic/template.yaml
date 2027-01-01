@@ -2,6 +2,7 @@ schemaVersion: 1
 id: frame-takram-organic
 version: 1.0.0
 inputs: [text, topic, file, url]
+bestFor: [news-explainer]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: prompt.md

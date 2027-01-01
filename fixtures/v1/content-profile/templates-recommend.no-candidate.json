@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "requestId": "v30-no-candidate",
+  "ok": true,
+  "data": {
+    "snapshotId": "snap-v30-news-short",
+    "profile": {
+      "version": 1,
+      "kinds": [
+        "news-brief"
+      ],
+      "signals": {
+        "sourceType": "article",
+        "contentUnits": 3,
+        "words": 26,
+        "items": 1,
+        "numbers": 0,
+        "hasInstallCommand": false,
+        "hasRunCommand": false,
+        "severity": null,
+        "cvssScore": null,
+        "knownExploited": false
+      }
+    },
+    "profileSource": "snapshot",
+    "angle": null,
+    "recommended": null,
+    "candidates": [],
+    "rejected": [
+      {
+        "template": "repo-card@1.1.0",
+        "reason": "repository_required"
+      },
+      {
+        "template": "html-tour-chibi@1.0.0",
+        "reason": "source_kind_unsupported"
+      }
+    ]
+  }
+}

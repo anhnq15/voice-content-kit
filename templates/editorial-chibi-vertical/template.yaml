@@ -2,6 +2,7 @@ schemaVersion: 1
 id: editorial-chibi-vertical
 version: 1.0.0
 inputs: [topic, text, file, url]
+bestFor: [news-brief]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md

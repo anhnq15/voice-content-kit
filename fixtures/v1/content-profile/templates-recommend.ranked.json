@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "requestId": "v30-example",
+  "ok": true,
+  "data": {
+    "snapshotId": "snap-v30-cve",
+    "profile": {
+      "version": 1,
+      "kinds": [
+        "cve-alert"
+      ],
+      "signals": {
+        "sourceType": "cve",
+        "contentUnits": 6,
+        "words": 64,
+        "items": 1,
+        "numbers": 0,
+        "hasInstallCommand": false,
+        "hasRunCommand": false,
+        "severity": "CRITICAL",
+        "cvssScore": 9.8,
+        "knownExploited": true
+      }
+    },
+    "profileSource": "snapshot",
+    "angle": null,
+    "recommended": "frame-glitch-title@1.0.0",
+    "candidates": [
+      {
+        "template": "frame-glitch-title@1.0.0",
+        "rank": 1,
+        "score": 100,
+        "match": 100,
+        "penalty": 0,
+        "matchedKind": "cve-alert",
+        "settings": {}
+      },
+      {
+        "template": "slide-mixed-a@1.0.0",
+        "rank": 2,
+        "score": 70,
+        "match": 100,
+        "penalty": 30,
+        "matchedKind": "cve-alert",
+        "settings": {}
+      },
+      {
+        "template": "html-tour-generated@1.0.0",
+        "rank": 3,
+        "score": 0,
+        "match": 0,
+        "penalty": 0,
+        "matchedKind": null,
+        "settings": {}
+      },
+      {
+        "template": "frame-compare-a-b@1.0.0",
+        "rank": 4,
+        "score": 0,
+        "match": 0,
+        "penalty": 0,
+        "matchedKind": null,
+        "settings": {}
+      }
+    ],
+    "rejected": [
+      {
+        "template": "repo-card@1.1.0",
+        "reason": "repository_required"
+      }
+    ]
+  }
+}

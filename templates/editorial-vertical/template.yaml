@@ -5,6 +5,7 @@ version: 1.0.0
 slideStyle: standard
 githubTrendingEditorial: true
 inputs: [topic, text, file, url]
+bestFor: [news-brief, weekly-digest]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md

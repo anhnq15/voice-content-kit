@@ -11,6 +11,7 @@ import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { MIN_POINTS } from './content-duration.mjs';
+import { contentProfile } from './content-profile.mjs';
 import { contentSourceType, countContentUnits } from './content-units.mjs';
 import { chromiumError, readInChromium } from './chromium-reader.mjs';
 import { isWithin, json, readBounded, sha256 } from './files.mjs';
@@ -405,6 +406,8 @@ async function writeVerifiedSnapshot(snapshotsDir, snapshot) {
   if (snapshot.sha256 !== expectedHash || snapshot.sourceHash !== expectedHash) {
     throw new Error('Snapshot hash verification failed before write');
   }
+  // Outside provenance, so it never enters a prompt. The caller formats this same object as its result item.
+  snapshot.profile = contentProfile(snapshot);
   await mkdir(snapshotsDir, { recursive: true, mode: 0o700 });
   const finalPath = join(snapshotsDir, `${snapshot.snapshotId}.json`);
   const tempPath = join(snapshotsDir, `.${snapshot.snapshotId}.${randomUUID()}.tmp`);
@@ -486,6 +489,7 @@ export function formatSnapshotItem(snapshot) {
     textBytes: snapshot.textBytes ?? Buffer.byteLength(snapshot.text ?? '', 'utf8'),
     state: snapshot.state ?? 'ready',
     ...(snapshot.contentUnits !== undefined && { contentUnits: snapshot.contentUnits }),
+    ...(snapshot.profile !== undefined && { profile: snapshot.profile }),
     fetchedAt: snapshot.fetchedAt ?? snapshot.provenance?.fetchedAt,
     reader: snapshot.reader ?? snapshot.provenance?.reader ?? snapshot.kind,
     provenance: snapshot.provenance,

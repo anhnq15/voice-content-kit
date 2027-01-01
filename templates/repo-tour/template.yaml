@@ -5,6 +5,7 @@ githubTrendingEditorial: true
 tourTheme: repo
 repoMode: true
 inputs: [url]
+bestFor: [repo-intro, repo-howto]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md

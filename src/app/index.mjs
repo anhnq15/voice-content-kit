@@ -28,6 +28,7 @@ import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
 import { checkTemplateCapability, listTemplates, resolveTemplate } from '../services/template.mjs';
+import { recommendTemplates } from '../services/template-recommend.mjs';
 import { doctor } from './doctor.mjs';
 
 export { loadConfig, resolveTemplate };
@@ -183,6 +184,7 @@ export function createApp(config, dependencies = {}) {
     requests,
     history,
     listTemplates: (options) => listTemplates(config, options),
+    recommendTemplates: (input) => recommendTemplates(config, source, input),
     doctor: () => doctor(config, dependencies.fetch),
   };
 }

@@ -2,6 +2,7 @@ schemaVersion: 1
 id: vfx-text-cursor
 version: 1.0.0
 inputs: [text, topic, file, url]
+bestFor: [repo-howto]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: prompt.md

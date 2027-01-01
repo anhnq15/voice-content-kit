@@ -204,6 +204,6 @@ node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-sh
 | 2 | Nothing was compared: wrong arguments, or a clip could not be rendered. |
 | 3 | The two control renders differ, so the result says nothing. |
 
-`--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames.
+`--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames. The tool starts it with `--disable-partial-raster`; without this flag two renders of the same code can differ by up to 8 in color.
 
 How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

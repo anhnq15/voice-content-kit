@@ -213,12 +213,15 @@ async function project(t, { answer = () => '{}', sizes = { width: 540, height: 9
   await cp(fixtureStyles, stylesDir, { recursive: true });
   await writeFile(join(root, 'voice.cjs'), fakeSpeech, { mode: 0o700 });
   await writeFile(join(root, 'voice.log'), '');
+  // Without partial raster the same page gives the same pixels every time.
+  const browserBin = join(root, 'browser.sh');
+  await writeFile(browserBin, `#!/bin/sh\nexec '${await findBrowser(process.env)}' --disable-partial-raster "$@"\n`, { mode: 0o700 });
   await writeFile(join(root, 'contentkit.yaml'), stringify({
     schemaVersion: 1, paths: { cacheDir: join(shared, 'cache') },
     ai: { active: 'wrapper', profiles: { wrapper: {
       transport: 'ai-cli-wrapper', baseUrl: `http://127.0.0.1:${server.address().port}`, provider: 'codex', workspaceId: 'v35', stream: false,
     } } },
-    captions: { mode: 'segment', language: 'vi' }, tools: { browserBin: await findBrowser(process.env) },
+    captions: { mode: 'segment', language: 'vi' }, tools: { browserBin },
     tts: { defaultProfileByLanguage: { vi: 'fixture' }, profiles: { fixture: {
       engine: 'vieneu', language: 'vi', pythonBin: join(root, 'voice.cjs'), model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo',
       voice: { kind: 'model-default' }, tempo: 1,
@@ -242,7 +245,7 @@ async function project(t, { answer = () => '{}', sizes = { width: 540, height: 9
     return { templatePath: path };
   };
   const made = async (run) => ({
-    run, data: formatRunStatusData(run), file: run.video?.output, renderKey: run.video?.checkpoints.render.key,
+    run, data: formatRunStatusData(run), file: run.video?.output, renderKey: run.video?.checkpoints.render.key, sha256: run.video?.sha256,
     lines: (await readFile(probe, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter(({ slides }) => slides),
   });
   return {
@@ -412,9 +415,7 @@ test('V35-H: explicit classic equals no setting', { timeout: 600_000 }, async (t
   const plain = await p.render(plan, 'repo-card');
   const classic = await p.render(plan, 'repo-card', styled('classic'));
   assert.equal(classic.renderKey, plain.renderKey);
-  // Chromium can draw the same page with a few other pixels, so the files are compared as pictures and not by hash.
-  const { worst } = await compareVideos(plain.file, classic.file);
-  assert.ok(worst.ssim >= 0.999 && worst.color <= 8, JSON.stringify(worst));
+  assert.equal(classic.sha256, plain.sha256);
   assert.equal('styleId' in plain.data, false);
   assert.deepEqual([classic.data.styleId, classic.data.styleApplied, 'styleReason' in classic.data], ['classic', true, false]);
   assert.equal(classic.run.generation.styleId, 'classic');

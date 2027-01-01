@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "night-coral",
+  "title": "Đêm san hô",
+  "description": "Nền tím than, chữ trắng, nhấn cam san hô và hồng.",
+  "bestFor": ["cve-alert", "news-brief", "repo-intro", "news-data"],
+  "mode": "dark",
+  "colors": {
+    "background": "#181824",
+    "surface": "#26253B",
+    "text": "#FFFFFF",
+    "muted": "#B5B5B9",
+    "accent": "#FF4A36",
+    "accent2": "#F866DB",
+    "onAccent": "#181824",
+    "ok": "#34D399",
+    "fail": "#F87171",
+    "warn": "#FBBF24"
+  },
+  "chart": ["#FF4A36", "#F866DB", "#60A5FA", "#F87171", "#34D399", "#C4B5FD", "#FBBF24", "#94A3B8"],
+  "code": {
+    "background": "#262631",
+    "text": "#FFFFFF",
+    "comment": "#B5B5B9",
+    "string": "#34D399",
+    "keyword": "#FF4A36",
+    "number": "#FBBF24",
+    "punctuation": "#B5B5B9"
+  },
+  "fonts": {
+    "heading": "Montserrat",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0.85,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "glow",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

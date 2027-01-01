@@ -13,8 +13,8 @@
     "accent": "#D8000F",
     "accent2": "#1C1410",
     "onAccent": "#FFFFFF",
-    "ok": "#2B7A3D",
-    "fail": "#C4143A",
+    "ok": "#35914B",
+    "fail": "#D0284C",
     "warn": "#A65300"
   },
   "chart": ["#D8000F", "#1C1410", "#A65300", "#7D6E64", "#2B7A3D", "#2F5D8A", "#8C2F5B", "#6B6A1F"],

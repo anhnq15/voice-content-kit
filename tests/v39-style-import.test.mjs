@@ -260,7 +260,7 @@ test('V39-G: every style passes its checks and the pack styles have the contrast
     assert.ok(PREVIEW_SURFACES.every((surface) => previews[surface]), `${id}: previews`);
   }
   const expected = {
-    poster: { text: '13.02', muted: '5.51', accent: '3.39', accent2: '15.01', onAccent: '5.35', status: '3.03', chartAndCode: '4.39' },
+    poster: { text: '13.02', muted: '5.51', accent: '3.39', accent2: '15.01', onAccent: '5.35', status: '3.27', chartAndCode: '4.39' },
     electric: { text: '14.29', muted: '6.80', accent: '3.94', accent2: '18.16', onAccent: '5.02', status: '3.72', chartAndCode: '3.81' },
     organic: { text: '10.38', muted: '5.01', accent: '3.22', accent2: '3.89', onAccent: '4.25', status: '3.08', chartAndCode: '3.54' },
   };
@@ -364,11 +364,13 @@ test('V39-H: the one face of Bungee serves every weight without a false bold', {
   const { pages } = await generatedTourPage(normalizeTourColors(tourSource).html, { theme: 'repo', tokens });
   const faces = await inPage(pages.get('generated-page'), async () => {
     await document.fonts.ready;
-    return { title: getComputedStyle(document.querySelector('.ds-title')).fontFamily,
+    const { fontFamily: title, webkitBackgroundClip: clip } = getComputedStyle(document.querySelector('.ds-title'));
+    return { title, clip,
       bungee: [...document.fonts].filter(({ family, status }) => family.replaceAll('"', '') === 'Bungee' && status === 'loaded').map(({ weight }) => weight) };
   });
   assert.match(faces.title, /^"?Bungee"?,/u);
   assert.deepEqual([...new Set(faces.bungee)], ['100 900']);
+  assert.equal(faces.clip, 'border-box', 'the box of the text does not cut off its tone marks');
 });
 
 /** Letters that do not come from the font, for each weight, and the signs that come from Be Vietnam Pro. */

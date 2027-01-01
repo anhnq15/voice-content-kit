@@ -174,6 +174,9 @@ export async function styleTourCss(tokens) {
     `${body('="terminal"')} { --ds-font: var(--ds-mono); --ds-font-heading: var(--ds-mono); }`,
     `html, body { background: radial-gradient(ellipse at top, ${tour.page[0]} 0%, ${tour.page[1]} 60%); }`,
     ...(shape.radius === 1 ? [] : await scaledCorners(r)),
+    // A gradient is cut off at the box of the text, which is lower than the stacked tone marks of some fonts.
+    // The variant of the terminal theme has no gradient and is more specific, so it stays.
+    ...(new Set(title.slide).size === 1 ? [`.ds-title { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: ${title.slide[0]}; }`] : []),
     // A mark without its own fill is black. In the layer of Tailwind's reset, so a class of the page wins.
     '@layer base { svg:not([fill]) { fill: currentColor; } }',
     ...(emphasis === 'flat' ? ['.ds-eyebrow::before { box-shadow: none; }', 'body[data-theme] .ds-stat { filter: none; }'] : []),

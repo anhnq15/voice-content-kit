@@ -22,7 +22,9 @@ const FULL = { width: 1080, height: 1920, fps: 10 };
 const SECONDS = 6;
 /** All entrances have ended and the cut of the Tour has not started. */
 const AT_SECONDS = 5;
-const spoken = (text) => `[SEC=${SECONDS}] ${text}`;
+/** A style with a slow pace needs more time for its entrances. */
+const stretch = ({ motion: { pace } }) => Math.max(1, pace);
+const spoken = (text, factor) => `[SEC=${SECONDS * factor}] ${text}`;
 
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
@@ -41,29 +43,30 @@ function tourPage({ eyebrow, heading, path, lines, note }) {
   }${tile('tile-2', `<h2 id="t2-h" class="ds-title text-8xl">${escape(heading)}</h2>`)}</main></body></html>`;
 }
 
-const tourPlan = ({ heading }) => ({
+const tourPlan = ({ heading }, factor) => ({
   title: heading, tiktokTitle: heading, tiktokHashtags: ['XemTruoc'], tiktokDescription: heading,
-  segments: [1, 2].map((tile) => ({ id: `g${tile}`, anchorTag: `s${tile}`, role: tile === 1 ? 'hook' : 'takeaway', narration: spoken(heading) })),
+  segments: [1, 2].map((tile) => ({ id: `g${tile}`, anchorTag: `s${tile}`, role: tile === 1 ? 'hook' : 'takeaway', narration: spoken(heading, factor) })),
 });
 
-const slidePlan = ({ heading, items }) => ({
+const slidePlan = ({ heading, items }, factor) => ({
   schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata: { title: heading, description: heading, hashtags: ['#XemTruoc'] },
-  scenes: [{ id: 'preview', narration: spoken(heading), layout: { kind: 'bullets', heading, items } }],
+  scenes: [{ id: 'preview', narration: spoken(heading, factor), layout: { kind: 'bullets', heading, items } }],
 });
 
-async function picture(video, file) {
+async function picture(video, file, seconds) {
   // `-bitexact` leaves out the encoder name, so equal pixels give an equal file.
-  await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(AT_SECONDS), '-i', video, '-frames:v', '1',
+  await exec('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(seconds), '-i', video, '-frames:v', '1',
     '-vf', `scale=${PREVIEW_SIZE.width}:${PREVIEW_SIZE.height}:flags=lanczos`, '-q:v', '3', '-flags', '+bitexact', '-map_metadata', '-1', file]);
 }
 
 /** The three pictures of one style: Map of file name to bytes. */
 async function previewPictures(styleId, { stylesDir, browser, content }) {
+  const factor = stretch((await loadVisualStyle(styleId, { stylesDir })).tokens);
   const cleanups = [];
   try {
     const page = tourPage(content.tour);
     const project = await styleProject({ after: (work) => cleanups.push(work) }, {
-      stylesDir, browser, size: FULL, answer: (prompt) => JSON.stringify(/Page phase/u.test(prompt) ? { html: page } : tourPlan(content.tour)),
+      stylesDir, browser, size: FULL, answer: (prompt) => JSON.stringify(/Page phase/u.test(prompt) ? { html: page } : tourPlan(content.tour, factor)),
     });
     const brandProfile = join(project.root, 'brand');
     await mkdir(brandProfile);
@@ -73,10 +76,10 @@ async function previewPictures(styleId, { stylesDir, browser, content }) {
     for (const surface of PREVIEW_SURFACES) {
       const run = surface === 'tour'
         ? await project.app.run({ source: { kind: 'text', value: content.tour.heading }, language: 'vi', ...await project.pack('html-tour-generated') }, options)
-        : await project.app.renderPlan(slidePlan(content.slide), await project.pack(surface === 'paper' ? 'slide-mixed-a' : 'editorial-vertical'), options);
+        : await project.app.renderPlan(slidePlan(content.slide, factor), await project.pack(surface === 'paper' ? 'slide-mixed-a' : 'editorial-vertical'), options);
       if (!run.video?.output) throw new Error(`${styleId}: the ${surface} preview has no video (${JSON.stringify(run.error)})`);
       const file = join(project.root, previewFile(surface));
-      await picture(run.video.output, file);
+      await picture(run.video.output, file, AT_SECONDS * factor);
       const data = await readFile(file);
       if (data.length > PREVIEW_BYTES) throw new Error(`${styleId}: ${previewFile(surface)} has ${data.length} bytes, more than ${PREVIEW_BYTES}`);
       files.set(previewFile(surface), data);

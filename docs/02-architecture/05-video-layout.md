@@ -199,7 +199,7 @@ The AI writes the whole page of `html-tour-generated` and `repo-tour`, so a styl
 
 1. **Prompt.** `tour-style-prompt.mjs` fills the `{{style:NAME}}` markers of `page-prompt.md`. `classic` gets its fixed colors, as always. Other styles get `--ds-*` variables, `ds-*` classes and the mode of the page, and never a color value.
 2. **Cleanup.** `normalizeTourColors` in `tour-colors.mjs` replaces Tailwind color classes with `ds-*` classes and removes color literals from CSS, `style` and SVG attributes. It runs before the layout audit, needs no AI call and cannot reject a page. The cleaned page is the one that is checked, stored and drawn. A `classic` page is not touched.
-3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file.
+3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file. A title of one color is drawn without a gradient, whose box would cut off the stacked tone marks of Bungee.
 
 In `classic` the page paints its own background, as the prompt tells it to, and `ds.css` is the only source of its colors. In every other style the kit paints the background and the page must not set one.
 

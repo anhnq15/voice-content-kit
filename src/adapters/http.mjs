@@ -42,6 +42,8 @@ export function deadline(signal, milliseconds) {
 /** Time as the source readers see it, so a test can replace it. `deadline` also follows `signal`. */
 export const systemClock = Object.freeze({
   now: () => performance.now(),
+  /** The date, in milliseconds since 1970. `now` only measures durations. */
+  wall: () => Date.now(),
   deadline,
   async sleep(milliseconds, signal) {
     signal?.throwIfAborted();

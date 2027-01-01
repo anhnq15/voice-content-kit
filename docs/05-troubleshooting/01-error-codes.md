@@ -80,7 +80,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 
 `trends analyze` can also return `reconcile_pending` when the outcome of the run on the Gateway is unclear, including when querying the attempt again also fails. Call again with the same `--request-id`. With `timeout` and `dispatch_unknown`, calling again with the same `--request-id` does not open a new run, so check the Gateway and then use a different `--request-id`. `completed_payload_missing` means the Gateway did not keep the answer, and the next call runs it again. The `research_downgraded` warning in a report means the agent ran without a web search tool. The `report_text_truncated` warning means Voice Kit cut down text from the agent that was too long.
 
-`collect` and `run` return 4 warnings in `data.warnings`, and the command does not fail because of them.
+`collect` and `run` return 6 warnings in `data.warnings`, and the command does not fail because of them.
 
 | Warning | Meaning | Resolution |
 |---|---|---|
@@ -88,6 +88,8 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 | trend_report_unreadable | `collect` hit a corrupt report file, named in `source`, and skipped that file. The `run`, `trends show`, `trends list`, and `analyze` commands only print a warning to stderr. | Delete or restore the file in `data/trends/reports/`. |
 | trend_topic_not_found | `--trend-topic` is not in the report, so `run` ran without trend guidance. | Get the correct `topicKey` with `contentkit trends show --latest`. |
 | trend_topic_unsupported_template | The template is Frame AI or auto-generated Tour, so the trend guidance cannot reach every step. The run still continues. | Use a Slide template when the script needs to follow the keywords. |
+| github_rate_limited | GitHub refused an API request of `github-compare` with HTTP 403 or 429. The other repositories used stored facts of at most 7 days; those without facts could not be in a pair. | Wait an hour, then collect again. |
+| github_repo_unavailable | The GitHub API gave no facts for the repository in `sourceKey`. | Nothing when the result has a pair. Otherwise, collect again later. |
 
 ## Sources
 

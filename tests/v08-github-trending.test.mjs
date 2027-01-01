@@ -14,6 +14,7 @@ import {
   createHistoryStore,
   loadConfig,
   normalizeSourceText,
+  parseGitHubTrendingHtml,
   resolveTemplate,
   SourceSecurityError,
 } from '../src/app/index.mjs';
@@ -1096,4 +1097,14 @@ test('V29-G: github-trending with the content policy skips a thin README before 
     .items.map(({ sourceKey, state, contentUnits }) => [sourceKey, state, contentUnits]);
   assert.deepEqual(await shown(), [['github:org/thin', 'ready', undefined]]);
   assert.deepEqual(await shown({ durationPolicy: 'content' }), [['github:org/thin', 'needs_review', 1], ['github:org/full', 'ready', 3]]);
+});
+
+test('V32-J: stars gained come from the row text, and a row without it has neither field', () => {
+  const row = (name, gained) => `<article class="Box-row"><h2><a href="/org/${name}">${name}</a></h2><p>Got 99 stars today in a game</p>
+    <a href="/org/${name}/stargazers">\n 12,345</a> <a href="/org/${name}/forks">812</a> ${gained ? `<span>\n ${gained}\n</span>` : ''}</article>`;
+  const rows = parseGitHubTrendingHtml([row('a', '1,251 stars today'), row('b', '80 stars this week'), row('c', '1 star this month'), row('d')].join(''));
+  assert.deepEqual(rows.map(({ starsGained, starsWindow }) => [starsGained, starsWindow]),
+    [[1251, 'daily'], [80, 'weekly'], [1, 'monthly'], [undefined, undefined]]);
+  assert.ok(!('starsGained' in rows[3]) && !('starsWindow' in rows[3]));
+  assert.deepEqual([rows[0].stars, rows[0].forks], [12_345, 812]);
 });

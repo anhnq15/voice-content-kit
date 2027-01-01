@@ -1246,6 +1246,26 @@ export function createHistoryStore(configOrDbPath) {
     ));
   }
 
+  /**
+   * Runs of a source created at or after `sinceMs` that have a video or may still get one, newest first. A
+   * failed run or a script draft has no artifact and does not count. `updated_at` is not used: cleanup and a
+   * rerender change it.
+   */
+  function recentRuns({ sourceKey, sinceMs, workflowScope, excludeWorkflowScope }) {
+    return withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) => {
+      if (!db || !hasTable(db, 'run_history')) return [];
+      return db.prepare(`
+        SELECT * FROM run_history
+        WHERE source_key = ? AND created_at >= ?
+          AND (artifact_id IS NOT NULL OR status IN ('reserved', 'prepared', 'dispatching', 'dispatch_unknown'))
+          AND (? IS NULL OR workflow_scope = ?)
+          AND (? IS NULL OR workflow_scope <> ?)
+        ORDER BY created_at DESC, rowid DESC
+      `).all(sourceKey, new Date(sinceMs).toISOString(), workflowScope ?? null, workflowScope ?? null,
+        excludeWorkflowScope ?? null, excludeWorkflowScope ?? null).map(formatHistoryRow);
+    }) ?? [];
+  }
+
   /** Runs of a template recorded before `runId` (any state), for round-robin choices such as the Tour theme. */
   function countTemplateRuns(templateId, { excludeRunId } = {}) {
     return withDatabase(dbPath, { readonly: true, createIfMissing: false }, (db) => {
@@ -1272,6 +1292,7 @@ export function createHistoryStore(configOrDbPath) {
     reconcileReservation,
     getByRunId,
     countTemplateRuns,
+    recentRuns,
     query,
     importManifest,
     getSchemaVersion,

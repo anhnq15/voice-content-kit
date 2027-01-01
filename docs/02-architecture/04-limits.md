@@ -12,6 +12,8 @@ sources:
   - src/services/collectors/github-trending.mjs
   - src/services/compare-editorial.mjs
   - src/services/collectors/weekly.mjs
+  - src/services/collectors/trend-topic.mjs
+  - src/pipeline/series-plan.mjs
   - src/config/index.mjs
   - src/adapters/ai.mjs
   - src/pipeline/generate.mjs
@@ -35,7 +37,10 @@ last_verified: 2027-01-01
 | `dropped` list | 100 entries | `weekly` and `cve-weekly`. `droppedCounts` counts all entries. | [Collector helpers](../../src/services/collectors/common.mjs) |
 | Request record of `collect` | 64,000 bytes | Lists are cut until the record fits. A record over 65,536 bytes cannot be read back. | [Collector helpers](../../src/services/collectors/common.mjs) |
 | Article reading of `weekly` | 240 seconds | Counted from the start of the command, waits included. | [Weekly collector](../../src/services/collectors/weekly.mjs) |
-| NVD API | 1 request per 6 seconds, 30 seconds per request, 480 seconds in all | `cve-weekly`. A failed page, including a network or DNS error, is tried again after 10, 30, and 60 seconds. | [NVD reader](../../src/services/collectors/nvd.mjs) |
+| NVD API | 1 request per 6 seconds, 30 seconds per request, 480 seconds in all | `cve-weekly`, and CVE links of `trend-topic` within its own limit. A failed page, including a network or DNS error, is tried again after 10, 30, and 60 seconds. | [NVD reader](../../src/services/collectors/nvd.mjs) |
+| Articles of a trend topic | 2 to 6 articles of at least 400 characters, from 2 hosts, with at most 2 links read per host | `trend-topic`. `auto` reads the links of at most 5 topics. | [Topic collector](../../src/services/collectors/trend-topic.mjs) |
+| Link reading of `trend-topic` | 180 seconds | For all topics, waits and NVD retries included. | [Topic collector](../../src/services/collectors/trend-topic.mjs) |
+| Source in a series plan | 9,000 characters, plus at most 1,500 for a trend topic | A digest or a topic gives every article an equal share. A topic allows one episode per 4 facts. | [Series planner](../../src/pipeline/series-plan.mjs) |
 | GitHub API | 20 requests per collection, without a token | `github-compare`. GitHub allows 60 per hour per address. HTTP 403 or 429 ends the requests. | [GitHub facts](../../src/services/collectors/github-repo.mjs) |
 | Stored GitHub facts | Used for 24 hours, and up to 7 days when the API cannot be reached | `data/cache/github-repos`. Cleanup may remove them. | [GitHub facts](../../src/services/collectors/github-repo.mjs) |
 | Repository pairs | 20 repositories, 5 pairs tried | `github-compare`. Pairs that were used before do not count. | [Compare collector](../../src/services/collectors/github-compare.mjs) |

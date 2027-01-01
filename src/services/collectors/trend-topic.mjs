@@ -140,11 +140,12 @@ const mentionsCve = (...texts) => texts.some((text) => extractCveIds(text).lengt
 async function readCve(cveId, reading) {
   const vulnerabilities = await readNvd(reading, { query: cveId, params: { cveId } });
   const record = mergeCveEntries(parseNvdEntries({ vulnerabilities }, {})).find((entry) => entry.cveId === cveId);
-  if (!record || reviewCve(record).state !== 'ready') return { reason: 'cve_needs_review' };
+  if (!record || reviewCve(record).state !== 'ready') return { reason: 'cve_needs_review', defensive: true };
   return {
     title: record.title,
     finalUrl: cveUrl(record),
     reader: 'json',
+    defensive: true,
     digestItem: cveDigestItem(record),
     remediationUrls: record.remediationUrls,
   };

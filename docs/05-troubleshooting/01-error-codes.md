@@ -84,7 +84,7 @@ Without `--json`, a failed command returns 1. The exceptions are errors whose co
 
 | Warning | Meaning | Resolution |
 |---|---|---|
-| trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
+| trend_report_stale | The report was not found or is past `validUntilUtc`. `collect` sorted by `published_desc`. `--collector trend-topic` still uses a named topic; with `auto` it returns no topic and gives this code as `reason`. | Rerun `trends collect` and then `trends analyze`, then collect again. |
 | trend_report_unreadable | `collect` hit a corrupt report file, named in `source`, and skipped that file. The `run`, `trends show`, `trends list`, and `analyze` commands only print a warning to stderr. | Delete or restore the file in `data/trends/reports/`. |
 | trend_topic_not_found | `--trend-topic` is not in the report, so `run` ran without trend guidance. | Get the correct `topicKey` with `contentkit trends show --latest`. |
 | trend_topic_unsupported_template | The template is Frame AI or auto-generated Tour, so the trend guidance cannot reach every step. The run still continues. | Use a Slide template when the script needs to follow the keywords. |
@@ -130,7 +130,7 @@ When the Gateway returns an HTTP error without its own code, the code has the fo
 
 | Code | Exit code | Cause | Resolution |
 |---|---|---|---|
-| `not_found` | 3 | The named run, request, or file does not exist. | Check the ID and path. |
+| `not_found` | 3 | The named run, request, or file does not exist. With `collect --collector trend-topic`, the trend report or the topic in it does not exist. | Check the ID and path. For a topic, list the keys with `contentkit trends show --latest`. |
 | `run_active` | 3 | Another process is handling this run. | Wait for that process to finish. |
 | `conflict` | 3 | `--request-id` was already used for a different command or content. | Use a new request ID. |
 | `unsupported_schema_version` | 3 | The history DB was created by a newer kit version. | Use the newer kit version. Do not edit the DB by hand. |

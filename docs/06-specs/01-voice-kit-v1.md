@@ -15,13 +15,13 @@ The specification covers source collection, dedup, video rendering, and artifact
 
 ## VCK-01. Sources and Lazy Reader
 
-Each adapter returns items with `sourceKey`, the original URL, the final URL if any, the source type, `fetchedAt`, the read method, `sourceHash`, and the length. GitHub repos use `github:<owner>/<repo>` in lowercase. CVE items use the identifier ID, weekly digests use the issue ID + topic group, the weekly CVE digest uses `cve-weekly:<ISO week>`, URL articles use the checked canonical URL. Keep queries that change the content. The snapshot carries the cited URLs and the fallback reason. Collecting and extracting HTML to text do not call AI.
+Each adapter returns items with `sourceKey`, the original URL, the final URL if any, the source type, `fetchedAt`, the read method, `sourceHash`, and the length. GitHub repos use `github:<owner>/<repo>` in lowercase. CVE items use the identifier ID, weekly digests use the issue ID + topic group, the weekly CVE digest uses `cve-weekly:<ISO week>`, the articles of a trend topic use `trend-topic:<topicKey>`, URL articles use the checked canonical URL. Keep queries that change the content. The snapshot carries the cited URLs and the fallback reason. Collecting and extracting HTML to text do not call AI.
 
 V1 accepts file/text and URL/RSS. For URLs, use the existing HTTP reader, keep checking DNS/IP before connecting, pin the IP, check every redirect, and keep the timeout, byte, and redirect limits. An available RSS feed provides the snippet if HTTP lacks the article. When both lack usable content, return `needs_review` with the reason and skip the AI step. HTTP `401/403` or a page that requires login leads to RSS or review. Firecrawl is an opt-in choice, off by default, and keeps compatible configuration for old callers. Before changing the read order of a configuration that has Firecrawl enabled, add a compatibility fixture and publish a migration.
 
 Optional Chromium is used only when a public page depends on JavaScript. Run it under a resource lock and a separate temporary context. A network-layer policy blocks access to loopback, LAN, Tailscale, and internal ranges. The browser may navigate only over HTTP(S); the conditions apply to re-resolution, redirects, workers, and subrequests. The browser uses a separate profile with minimal permissions and receives no Gateway credentials. Keep a shared budget for the whole read and close the context on cancel. Web text is put into the prompt as a source, after which the plan must pass the schema. The URL, fetch time, and source passage must be traceable when reviewing news or CVEs. [OWASP on SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `github-compare` puts two repositories into one source. `weekly`, `tech24`, `cve`, and `cve-weekly` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
+Collect per adapter after the MVP. GitHub Trending uses one source and applies its own template policy for Slide, HTML Tour, or Frame. `github-compare` puts two repositories into one source. `weekly`, `tech24`, `cve`, `cve-weekly`, and `trend-topic` keep their own rules for time filtering, origin, and item count. Items lacking source information go to `needs_review`; fixtures use offline snapshots.
 
 ## VCK-02. Dedup and AI recovery
 
@@ -224,6 +224,22 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 - **7-day rule.** A repository is skipped when a run in another scope was created in the last `--recent-days` × 24 hours and has an artifact or the status `reserved`, `prepared`, `dispatching`, or `dispatch_unknown`.
 - **Result.** `provenance` has `recentlyUsedCount` and `angleMismatchCount` when they are not 0. With no item left, `shortfall.reason` is `no_angle_match`, unless every repository was already reserved in the scope.
 - **Plan check.** In a Slide plan, the first install command comes before the first run command.
+
+## V33 · A series from a trend topic
+
+`ai-profiles` returns `supportsTrendTopicSeries: true` when `collect` has the `trend-topic` collector with `--exclude-topics` and `series plan` reads the topic of its snapshot. An older kit answers the collector with `invalid_arguments`.
+
+- **Flags.** `--trend-topic <topicKey|auto>` is required. `--trend-report` defaults to `latest`. `--topic-group` and `--exclude-topics` (1 to 50 keys) work only with `auto`, and `--recent-days` (0 to 90, default 30) only with `--only-new`. Flags for feeds, periods, windows, and sorting return `invalid_arguments`.
+- **Source key.** `trend-topic:<topicKey>`, without a date. With `--only-new`, a topic is used when it has a video or an open run in the scope within `--recent-days`. Reservations are not checked.
+- **Result.** `topic` with `topicKey`, `topicGroup`, `label`, and `trendReportId`, one item of the kind `text`, `dropped`, and `warnings`. `provenance.links[]` has `url`, `status` (`used` or `rejected`), and `reason`. Links that were not needed are not listed.
+- **No topic.** `topic: null`, `items: []`, exit code 0, and `reason`: `no_topic`, `all_topics_used`, `all_topics_excluded`, or `trend_report_stale`. Each `dropped` entry has one of `excluded`, `already_used`, and `insufficient_links`.
+- **Too few articles.** A named topic with fewer than 2 articles from 2 hosts gives a `needs_review` snapshot with `insufficient_content`. `auto` takes the next topic instead.
+- **Errors.** A report that does not exist, or that lacks the named topic, returns `not_found`.
+- **CVE text.** Links to CVE records are read from the NVD API. Articles pass the filter for exploitation instructions when the group is `security` or when they name a CVE. `provenance.defensiveOnly` is then `true`, and the topic texts pass the filter too.
+- **Snapshot.** The top-level field `topic` adds `keywords`, `summary`, `suggestedAngles`, and `reportDigest`. Only `series plan` puts it into a prompt. The snapshot counts as an article, with the kinds `news-explainer` and, with 3 figures or more, `news-data`.
+- **Idempotency.** The payload holds the flags as given, so `latest` does not conflict after a newer report. Excluded keys are sorted and repeats removed.
+
+`series plan` needs no new flag. For a snapshot with `topic`, the prompt has a topic block of at most 1,500 characters, and the plan has at most `min(maxEpisodes, max(1, floor(facts / 4)))` episodes, counted on the source text of the prompt. A longer answer is repaired. The stored `maxEpisodes` stays the requested value. Digests and topics share the 9,000 source characters equally between their items. [How to make a series from a topic](../04-operations/04-trend-reports.md#make-a-series-from-a-topic)
 
 ## GitHub Trending with an uploaded Chibi profile
 

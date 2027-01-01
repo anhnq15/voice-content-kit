@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "requestId": "req-v33-topic",
+  "ok": true,
+  "data": {
+    "collector": "trend-topic",
+    "topic": {
+      "topicKey": "ai/open-model",
+      "topicGroup": "ai",
+      "label": "Mô hình mở",
+      "trendReportId": "tr_v33"
+    },
+    "items": [
+      {
+        "snapshotId": "snap-00000000-0000-4000-8000-000000000033",
+        "sourceKey": "trend-topic:ai/open-model",
+        "kind": "text",
+        "collector": "trend-topic",
+        "sourceHash": "7156b525b0d21f8b0154bad56a3a033227894993664b345ec1e107c741b53f08",
+        "textBytes": 2595,
+        "state": "ready",
+        "contentUnits": 34,
+        "profile": {
+          "version": 1,
+          "kinds": [
+            "news-explainer"
+          ],
+          "signals": {
+            "sourceType": "article",
+            "contentUnits": 34,
+            "words": 484,
+            "items": 2,
+            "numbers": 0,
+            "hasInstallCommand": false,
+            "hasRunCommand": false,
+            "severity": null,
+            "cvssScore": null,
+            "knownExploited": false
+          }
+        },
+        "fetchedAt": "2026-12-31T03:00:00.000Z",
+        "reader": "http",
+        "provenance": {
+          "fetchedAt": "2026-12-31T03:00:00.000Z",
+          "reader": "http",
+          "readerMode": "http",
+          "collector": "trend-topic",
+          "title": "Mô hình mở",
+          "originalUrl": null,
+          "finalUrl": null,
+          "items": [
+            {
+              "title": "Tin của a.example",
+              "canonicalUrl": "https://a.example/x",
+              "publisher": "a.example",
+              "reader": "http"
+            },
+            {
+              "title": "Tin của b.example",
+              "canonicalUrl": "https://b.example/y",
+              "publisher": "b.example",
+              "reader": "http"
+            }
+          ],
+          "citations": [
+            {
+              "url": "https://a.example/x",
+              "title": "Tin của a.example",
+              "publisher": "a.example",
+              "excerpt": "Tin của a.example\n\nHãng a đo mục a1 và ghi lại 7 kết quả trong đợt a-1. Hãng a đo mục a2 và ghi lại 14 kết quả trong đợt a-2. Hãng a đo mục a3 và ghi lại 21 kết quả trong đợt a-3. Hãng a đo mục a4 và ghi lại 28 kết quả trong đợt a-4. Hãng a đo mục a5 và ghi lại 35 kết quả tron..."
+            },
+            {
+              "url": "https://b.example/y",
+              "title": "Tin của b.example",
+              "publisher": "b.example",
+              "excerpt": "Tin của b.example\n\nHãng b đo mục b1 và ghi lại 7 kết quả trong đợt b-1. Hãng b đo mục b2 và ghi lại 14 kết quả trong đợt b-2. Hãng b đo mục b3 và ghi lại 21 kết quả trong đợt b-3. Hãng b đo mục b4 và ghi lại 28 kết quả trong đợt b-4. Hãng b đo mục b5 và ghi lại 35 kết quả tron..."
+            }
+          ],
+          "links": [
+            {
+              "url": "https://a.example/x",
+              "status": "used"
+            },
+            {
+              "url": "https://b.example/y",
+              "status": "used"
+            },
+            {
+              "url": "https://c.example/z",
+              "status": "rejected",
+              "reason": "http_404"
+            }
+          ],
+          "defensiveOnly": false,
+          "trend": {
+            "trendReportId": "tr_v33",
+            "reportDigest": "1ee3787cc336bcddc543de3622aa75a0d2b9b0479f9079fc1a12d7742b6fbc89",
+            "score": 50,
+            "matchedTopicKeys": [
+              "ai/open-model"
+            ],
+            "matchedKeywords": [
+              "open model"
+            ]
+          },
+          "fallbackReason": null,
+          "reasonCode": null
+        }
+      }
+    ],
+    "dropped": [
+      {
+        "reason": "already_used",
+        "sourceKey": "trend-topic:ai/agents",
+        "topicKey": "ai/agents"
+      }
+    ],
+    "warnings": []
+  }
+}

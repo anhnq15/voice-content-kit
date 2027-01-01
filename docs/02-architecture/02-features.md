@@ -30,7 +30,7 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 
 | Command | What it does |
 |---|---|
-| `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `github-compare`, `weekly`, `tech24`, `cve`, or `cve-weekly` collector, then saves a snapshot. `github-trending` can look for repositories for an install guide, and `github-compare` picks two repositories to compare. `tech24` and `weekly` can rank articles by a trend report. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
+| `contentkit collect` | Reads a file, URL, or RSS, or runs the `github-trending`, `github-compare`, `weekly`, `tech24`, `cve`, `cve-weekly`, or `trend-topic` collector, then saves a snapshot. `github-trending` can look for repositories for an install guide, and `github-compare` picks two repositories to compare. `tech24` and `weekly` can rank articles by a trend report, and `trend-topic` gathers the articles of one topic. The command does not call AI. [How to collect sources](../04-operations/02-collect-sources.md) |
 | `contentkit generate` | Generates a plan, script, and metadata from a source or a snapshot. |
 | `contentkit run` | Generates content, then renders an MP4 in the same run. `--trend-topic` adds the keywords of a trend topic to the prompt. |
 | `contentkit status` | Reads status by `--run-id` or `--lookup-request-id`. |
@@ -42,7 +42,7 @@ The kit has 29 commands. Run `contentkit --help` to see all parameters of each c
 | `contentkit trends show` | Reads a trend report by `--id` or `--latest`. |
 | `contentkit trends list` | Lists trend reports, newest first. |
 | `contentkit trends install-skill` | Copies the `trend-research` skill into the research workspace. |
-| `contentkit series plan` | Calls AI to split a source into a validated `series-plan/v1` outline of 1 to `maxEpisodes` short episodes (`<= 180s` each). |
+| `contentkit series plan` | Calls AI to split a source into a validated `series-plan/v1` outline of 1 to `maxEpisodes` short episodes (`<= 180s` each). For a `trend-topic` snapshot the prompt has the topic, and the facts of the articles limit the number of episodes. |
 | `contentkit series show` | Reads a stored `series-plan/v1` outline by `--series-id`. |
 
 ## Voice-over and video

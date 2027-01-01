@@ -1571,7 +1571,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     const template = pinned?.template ?? await selectTemplate(request, config);
     if (video) assertTemplateCapability(template, config, { requireVideo: true });
     // An unknown style is refused before the source is fetched. A draft made from a run brings that run's style.
-    const visualStyle = options.visualStyle ?? await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
+    const visualStyle = options.visualStyle ?? await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     if (request.source.kind !== 'snapshot' && !template.manifest.inputs.includes(request.source.kind)) {
       throw new Error('Template does not support the source kind');
     }
@@ -1808,7 +1808,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
         if (!options.voiceOnly) assertPinnedBrand(run.generation.brand, await requestedBrand(config, options));
         // Without the setting the run keeps its style; preparing a voice ignores it.
         const visualStyle = options.voiceOnly ? undefined
-          : await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
+          : await requestedStyle(template, options.videoSettings?.styleId, { stylesDir, pinned: run.generation });
         const media = await preflight(config, template, {
           ...options,
           brand: run.generation.brand,
@@ -1886,7 +1886,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
     if (styleId === undefined) return;
     const run = runId && await artifacts.load(runId);
     const template = run ? (await artifacts.snapshots(run)).template : await selectTemplate(request, config);
-    await requestedStyle(template.manifest, styleId, { stylesDir, pinned: run?.generation });
+    await requestedStyle(template, styleId, { stylesDir, pinned: run?.generation });
   }
 
   /** Read and check the brand of a command before its request ID is reserved. With `runId` it must be the run's own. */
@@ -1899,7 +1899,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
   async function renderPlan(input, templateRequest, options = {}) {
     let template = await selectTemplate(templateRequest, config);
     assertTemplateCapability(template, config, { requireVideo: true });
-    const visualStyle = await requestedStyle(template.manifest, options.videoSettings?.styleId, { stylesDir });
+    const visualStyle = await requestedStyle(template, options.videoSettings?.styleId, { stylesDir });
     // A legacy Voice UI frame config with its pages ({ ...frame.config.json, pages: { [frameId]: html } }).
     const imported = template.frameAi && Array.isArray(input?.frames) ? await importFramePages(input, template) : null;
     if (imported) template = { ...template, frameAi: { ...template.frameAi, pages: imported.pages } };

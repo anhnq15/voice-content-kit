@@ -611,6 +611,8 @@ export async function listTemplates(config, { details = false } = {}) {
         await localPackPath(path, `${frameLibrary}/template.json`), 128_000)) : null;
       const displayTitle = title ?? libraryMeta?.name;
       const presentation = presentationModes(entry.manifest, pack);
+      const pagePrompt = entry.manifest.pagePrompt
+        && (await readBounded(await localPackPath(path, entry.manifest.pagePrompt), 128_000)).toString('utf8');
       const overlayLayout = await listedOverlayLayout(path, entry.manifest, pack, presentation.modes, config);
       entries.set(key, { id, version, inputs, languages, bestFor, composition: renderer?.composition ?? null, chibi: presentation,
         ...(displayTitle && { title: displayTitle }), ...(slideStyle && { slideStyle }), ...(tourTheme && { tourTheme }),
@@ -618,7 +620,7 @@ export async function listTemplates(config, { details = false } = {}) {
         ...(libraryMeta && { framePreview: true }),
         ...(overlayLayout && { overlayLayout }),
         ...(renderer && { brand: brandSupport(entry.manifest) }),
-        styleSurface: templateStyleSurface(entry.manifest),
+        styleSurface: templateStyleSurface(entry.manifest, pagePrompt),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }

@@ -23,14 +23,17 @@ const spaced = (text) => ` ${(text.normalize('NFC').match(WORD) ?? []).join(' ')
 const words = (text) => spaced(text).toLowerCase();
 
 /**
- * A test for "this text holds the keyword as whole words". With `names`, a single word written with a capital letter
- * keeps its case too, so the company "Sift" is not the verb "sift". A word with a symbol, such as
- * .NET, cannot be an ordinary word and ignores case.
+ * A test for "this text holds the keyword as whole words". With `names`, a single word that starts with a capital
+ * letter matches only a word that does too, so the company "Sift" is not the verb "sift"; the other letters ignore
+ * case, so "NVIDIA" is "Nvidia". Acronyms of 2 or 3 letters keep their own stricter rule.
  */
 function mentions(keyword, { names = false } = {}) {
-  const isName = names && /^ [\p{L}\p{M}\p{N}]*\p{Lu}[\p{L}\p{M}\p{N}]* $/u.test(spaced(keyword));
-  const read = isName || ACRONYM.test(keyword.normalize('NFC').trim()) ? spaced : words;
+  const acronym = ACRONYM.test(keyword.normalize('NFC').trim());
+  const read = acronym ? spaced : words;
   const needle = read(keyword);
+  if (names && !acronym && /^ \p{Lu}\S* $/u.test(spaced(keyword))) {
+    return (text) => spaced(text).split(' ').some((word) => /^\p{Lu}/u.test(word) && word.toLowerCase() === needle.trim());
+  }
   return (text) => needle.trim() !== '' && read(text).includes(needle);
 }
 

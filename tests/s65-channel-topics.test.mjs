@@ -52,12 +52,14 @@ test('S65-A the bread article matches nothing and the channel gets the Claude De
     ['ready', 'security/claude-desktop-sift', 'security', 90]);
 });
 
-test('S65-A a one-word name keeps its case, so the verb "sift" is not the company', () => {
+test('S65-A a one-word name needs a capital letter in the article, so the verb "sift" is not the company', () => {
   const data = report(DAY);
   const keys = (title, summary = '') => scoreItem({ title, summary }, data).matchedTopicKeys;
   assert.deepEqual(keys(BREAD.title, 'Archaeologists sift through museum pieces.'), []);
   assert.deepEqual(keys('A cold snap is coming to Europe'), []);
   assert.deepEqual(keys('Fraud firm Sift got the data'), ['security/claude-desktop-sift']);
+  const chip = report([topic('chips/nvidia', [], { keywords: ['NVIDIA'] })]);
+  assert.deepEqual(['Nvidia ships a GPU', 'NVIDIA ships a GPU', 'nvidia ships a GPU'].map((title) => scoreItem({ title }, chip).score), [50, 50, 0]);
   // Lower-case and multi-word keywords still ignore case.
   assert.deepEqual(keys('CLAUDE DESKTOP sends data'), ['security/claude-desktop-sift']);
   assert.deepEqual(keys('Kintsugi for beginners'), ['life/kintsugi']);

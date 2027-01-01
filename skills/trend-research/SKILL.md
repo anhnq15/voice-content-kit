@@ -62,7 +62,6 @@ Send `warnings: []` unless there is something the operator needs to know, such a
 - `label`: a short Vietnamese name. `summary`: one or two Vietnamese sentences.
 - `keywords`: 2 to 12 entries. Voice Kit looks for each one as the exact same words in the headline or the short description of an article, and one match is enough.
   - **At least two are short proper names of 1 to 3 words**, spelled as headlines spell them: a product, a project, a company, a CVE ID. For example `Claude Desktop` and `Sift fraud detection`, not `Claude Desktop gửi dữ liệu cho Sift`.
-  - A single word with a capital letter matches only in that exact spelling. Add the other spelling when headlines use both: `NVIDIA` and `Nvidia`.
   - **A name that is also an ordinary word**, such as `Sift`, `Snap`, `Arc` or `Cursor`, never stands alone. Write it only together with its product or company: `Sift fraud detection`, `Snap lawsuit`, `Cursor IDE`.
   - A name that is in the news every day, such as `Amazon`, `Google` or `AI`, matches articles about something else. Use it only together with the product: `Amazon Bedrock`.
   - Add a Vietnamese and an English wording when headlines in the two languages use different words.

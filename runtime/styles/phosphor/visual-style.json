@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "phosphor",
+  "title": "Lân quang",
+  "description": "Nền đen, phông chữ máy đánh, nhấn xanh lân quang và vàng, góc vuông.",
+  "bestFor": ["repo-howto", "cve-alert", "cve-digest", "repo-intro"],
+  "mode": "dark",
+  "colors": {
+    "background": "#000000",
+    "surface": "#1A0014",
+    "text": "#FFFFFF",
+    "muted": "#949494",
+    "accent": "#00FF85",
+    "accent2": "#FCFF76",
+    "onAccent": "#000000",
+    "ok": "#34D399",
+    "fail": "#F87171",
+    "warn": "#FBBF24"
+  },
+  "chart": ["#00FF85", "#FCFF76", "#60A5FA", "#F87171", "#34D399", "#C4B5FD", "#FBBF24", "#94A3B8"],
+  "code": {
+    "background": "#0F0F0F",
+    "text": "#FFFFFF",
+    "comment": "#949494",
+    "string": "#34D399",
+    "keyword": "#00FF85",
+    "number": "#FBBF24",
+    "punctuation": "#949494"
+  },
+  "fonts": {
+    "heading": "Space Mono",
+    "body": "Space Mono",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0,
+    "stroke": 1,
+    "shadow": "none"
+  },
+  "emphasis": "glow",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

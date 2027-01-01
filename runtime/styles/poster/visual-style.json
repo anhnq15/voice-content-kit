@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "poster",
+  "title": "Áp phích",
+  "description": "Nền giấy ngà, chữ đậm kiểu áp phích, một màu đỏ.",
+  "bestFor": ["news-brief", "cve-alert"],
+  "mode": "light",
+  "colors": {
+    "background": "#F5F2EF",
+    "surface": "#FFFFFF",
+    "text": "#1C1410",
+    "muted": "#665A52",
+    "accent": "#D8000F",
+    "accent2": "#1C1410",
+    "onAccent": "#FFFFFF",
+    "ok": "#35914B",
+    "fail": "#D0284C",
+    "warn": "#A65300"
+  },
+  "chart": ["#D8000F", "#1C1410", "#A65300", "#7D6E64", "#2B7A3D", "#2F5D8A", "#8C2F5B", "#6B6A1F"],
+  "code": {
+    "background": "#1C1410",
+    "text": "#F5F2EF",
+    "comment": "#A39388",
+    "string": "#F2B880",
+    "keyword": "#FF7A7F",
+    "number": "#E8D48A",
+    "punctuation": "#C9BDB3"
+  },
+  "fonts": {
+    "heading": "Bungee",
+    "body": "Lora",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0,
+    "stroke": 1,
+    "shadow": "none"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

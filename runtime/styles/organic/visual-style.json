@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "organic",
+  "title": "Hữu cơ",
+  "description": "Nền be ấm, xanh lá dịu và nâu đất, góc bo tròn.",
+  "bestFor": ["news-explainer", "weekly-digest"],
+  "mode": "light",
+  "colors": {
+    "background": "#EFEAE0",
+    "surface": "rgba(255, 253, 248, 0.66)",
+    "text": "#2E2E28",
+    "muted": "#625E54",
+    "accent": "#5D8463",
+    "accent2": "#A05F33",
+    "onAccent": "#FFFFFF",
+    "ok": "#468850",
+    "fail": "#CB4F40",
+    "warn": "#946000"
+  },
+  "chart": ["#5D8463", "#A05F33", "#3A3A34", "#5B7F8C", "#946000", "#B23A2E", "#7A5C7E", "#77735F"],
+  "code": {
+    "background": "#2E2E28",
+    "text": "#EFEAE0",
+    "comment": "#9C9888",
+    "string": "#B8C9BA",
+    "keyword": "#E0A67E",
+    "number": "#E3C77C",
+    "punctuation": "#C4BFB0"
+  },
+  "fonts": {
+    "heading": "Manrope",
+    "body": "Manrope",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1.5,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "fade",
+    "pace": 1.3
+  }
+}

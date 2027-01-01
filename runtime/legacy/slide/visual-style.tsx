@@ -4,15 +4,17 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import classic from "../../styles/classic/visual-style.json";
-import { expandVisualStyle, styleHelpers } from "../../visual-style.mjs";
+import { expandVisualStyle, fontStack, onPaper, styleHelpers } from "../../visual-style.mjs";
 
-type StyleFace = { family: string; weight: string; unicodeRange: string; src: string };
+type StyleFace = { family: string; weight: string; unicodeRange: string; src: string; sizeAdjust?: string };
 
-const styleOf = (tokens: any) => ({
+const styleOf = (tokens: any, paper = false) => ({
   tokens,
+  /** True for a scene of the dark Slide on the paper sheet. */
+  paper,
   ...styleHelpers(tokens),
   /** The family for code and labels. `stack` is the component's own list of system fonts. */
-  mono: (stack: string): string => (tokens.fonts.mono === "system" ? stack : `"${tokens.fonts.mono}", ${stack}`),
+  mono: (stack: string): string => (tokens.fonts.mono === "system" ? stack : fontStack(tokens.fonts.mono, stack)),
 });
 
 export type VisualStyle = ReturnType<typeof styleOf>;
@@ -27,8 +29,8 @@ export const useVisualStyle = (): VisualStyle => useContext(VisualStyleContext);
 const loadFaces = (faces: StyleFace[]): void => {
   if (!faces.length) return;
   const handle = delayRender("Load the fonts of the visual style");
-  Promise.all(faces.map(({ family, weight, unicodeRange, src }) =>
-    new FontFace(family, `url(${staticFile(src)}) format("woff2")`, { weight, unicodeRange }).load().then(
+  Promise.all(faces.map(({ family, weight, unicodeRange, src, sizeAdjust }) =>
+    new FontFace(family, `url(${staticFile(src)}) format("woff2")`, { weight, unicodeRange, ...(sizeAdjust && { sizeAdjust }) } as FontFaceDescriptors).load().then(
       (face) => document.fonts.add(face),
       (error) => { throw new Error(`Font ${family} ${weight} could not be loaded from ${src}: ${error.message}`); },
     ))).then(() => continueRender(handle), cancelRender);
@@ -40,5 +42,12 @@ export const VisualStyleProvider: React.FC<{ tokens?: any; faces?: StyleFace[]; 
 }) => {
   const style = useMemo(() => (tokens ? styleOf(tokens) : CLASSIC), [tokens]);
   useState(() => loadFaces(faces));
+  return <VisualStyleContext.Provider value={style}>{children}</VisualStyleContext.Provider>;
+};
+
+/** Draws a scene that has no paper version, such as quiz, with the colors of the paper sheet it lies on. */
+export const PaperSurface: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { tokens } = useVisualStyle();
+  const style = useMemo(() => styleOf(onPaper(tokens), true), [tokens]);
   return <VisualStyleContext.Provider value={style}>{children}</VisualStyleContext.Provider>;
 };

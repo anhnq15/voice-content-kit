@@ -12,7 +12,7 @@ import type { SlideVideoConfig } from "../schema";
 import { AvatarOverlay } from "./AvatarOverlay";
 import { NarrationCaption } from "../NarrationCaption";
 import { SlideRenderer } from "./SlideRenderer";
-import { paperCanvas } from "./paperTheme";
+import { usePaper } from "./paperTheme";
 import { useTheme } from "./theme";
 import type { SlideWindow } from "./timing";
 import { Watermark } from "../shared/Watermark";
@@ -126,6 +126,7 @@ export const SlideVideo: React.FC<SlideVideoProps> = ({
   const bodyFrames = Math.max(introFrames, slidesTotalFrames) + endVideoFrames;
 
   const { tokens, COLORS } = useTheme();
+  const { paperCanvas } = usePaper();
   const tpl = getSlideTemplate(config.template);
   const paperMode = config.visualStyle === "mixed" || config.visualStyle === "stickman";
 

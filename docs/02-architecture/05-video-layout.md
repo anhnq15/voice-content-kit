@@ -11,6 +11,7 @@ sources:
   - src/services/style-fonts.mjs
   - runtime/visual-style.mjs
   - scripts/compare-renders.mjs
+  - scripts/style-preview.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -137,14 +138,60 @@ A visual style is `runtime/styles/<id>/visual-style.json`: colors, chart and cod
 | `src/services/visual-styles.mjs` | Lists, loads and checks styles (`styleProblems`), pins one in a run and reads it back. `templateStyleSurface` says how a template uses a style. |
 | `runtime/legacy/slide/visual-style.tsx` | The React context. Without the props `styleTokens` and `styleFonts` it holds `classic`, so `html-tour-chibi` and the Frame overlays keep their look. |
 | `useTheme()` in `runtime/legacy/slide/theme.ts` | Colors, card style, fonts and entrance functions for the components. |
+| `usePaper()` in `runtime/legacy/slide/paperTheme.ts` | The same for the paper scenes, from `overrides.paper`. |
 
 Text needs a contrast of at least 4.5 and accents, status, code and chart colors at least 3. `styleProblems` checks this for every style except `classic`. A test runs it for each built-in style.
 
+| Style | Look |
+|---|---|
+| `classic` | Dark page, orange accent, round glass cards, glow. The default. |
+| `swiss` | Light gray page, navy text, bronze accent, square cards with a hard shadow, no glow. From the Frame pack `frame-swiss-grid`. For news, comparisons and digests. |
+| `poster` | Ivory page, heavy poster headings, one red, square. From `frame-bold-poster`. For short news and CVE alerts. |
+| `electric` | White page, black text, one electric blue, square. From `frame-electric-studio`. For repositories, comparisons and short news. |
+| `organic` | Warm beige page, soft green and brown, very round corners, slow fade. From `frame-takram-organic`. For explainers and digests. |
+| `night-coral` | Dark violet page, coral and pink accents, glow. For alerts, short news, repositories and figures. |
+| `phosphor` | Black page, typewriter font, phosphor green and yellow, square. For install guides, CVEs and repositories. |
+| `copper-serif` | Black page, serif headings, copper accent. For explainers, digests and comparisons. |
+| `plum-serif` | Off-white page, serif headings, plum accent. For explainers and digests. |
+| `mint-pop` | Mint page, dark teal text, violet accent. For short news and repositories. |
+| `signal-orange` | White page, dark gray text, one orange, square. For figures, comparisons and CVE digests. |
+
+The last six come from a library of design descriptions that is not part of this repository. They take only color values, numbers and names of openly licensed fonts from it. `scripts/import-design-style.mjs` made them; the comment at its top explains `scan`, `sheet` and `adopt`. Their code box follows the page, unlike in the pack styles.
+
+**Conditions for a new style.** All must pass:
+
+1. `styleProblems` returns `[]`, and the previews match the file.
+2. In the clips `slide-a`, `slide-b` and `paper-a`, and in `slide-repo` with Chibi, no text leaves the frame or its box or reaches the presenter band. `V39-G` in `tests/v39-style-import.test.mjs` checks each style.
+3. The Tour fixture page passes the layout audit with and without Chibi (`V39-G`).
+4. `node scripts/tour-style-report.mjs --replay --style ID --run-id ID[,ID]` keeps at least 9 of 10 stored Tour pages. It draws the page of each run in the style and audits it, without AI.
+5. A person has looked at the three previews.
+
+Each kind of content needs at least three styles besides `classic` (`V39-J`), so three videos of one kind in a row can look different. Only `swiss` has golden pictures, because all styles use the same code.
+
+In `swiss` the accent is darker than the gold of the pack, which has a contrast of only 2.1 on the page. Use the accent for large text, icons and bars, not for body text. A style with a light page and a dark code box needs an accent, an `ok` and a `fail` that work on both, so these colors have little room.
+
 **Effects of the keys:** `shape.radius` scales every corner; circles stay round. `shape.shadow` changes the shadow of cards. `emphasis: flat` removes colored light, but keeps accent fills and borders. `motion.entrance: fade` removes shift and scale from the entrances of slide content. `motion.pace` scales their delays and lengths. Scene transitions, captions, overlays and camera do not change.
 
-**Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal.
+**Paper:** `slide-mixed-a` draws on a sheet with a grid. The scenes `terminal`, `kinetic`, `sketch` and `stickman` look like paper in every Slide template. Their colors are in `overrides.paper`. In `classic` the sheet is white. In another style these colors follow from the core keys, so paper and dark Slides have the same background and differ in layout, cards and drawings. `overrides.paper.shadow: hard` draws the offset shadow in the accent. `motion` changes only the entrance of cards, and `emphasis` changes nothing, because paper has no halos. `quiz`, `timeline` and `logos` have no paper version: on the sheet `PaperSurface` gives them the paper colors and cards. Their headings have a contrast of at least 3 and their other text at least 4.5, also in `classic`.
 
-**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900) and JetBrains Mono (400, 700). Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts).
+A style never changes the stick figure and its props, the timing of `stickman`, `kinetic` and `sketch`, the typing in `terminal`, counting numbers and growing bars, the focus effect, positions, paddings and the grid cell. They follow the narration or are part of the drawing.
+
+**Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal. `V36-D` in `tests/v36-paper-style.test.mjs` does the same for the paper files.
+
+**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Arimo, JetBrains Mono, Lora, Space Grotesk and Space Mono (400, 700), Manrope (400, 700, 800), Inter, Montserrat and Playfair Display (400, 700, 900), Be Vietnam Pro (400, 700, 800, 900) and Bungee (400). A request for a weight that is missing draws the nearest one. Bungee has one weight only and is marked `singleWeight`: its face is registered for weights 100 to 900, so the browser adds no false bold. Its glyphs are drawn at 82% (`sizeAdjust`), because it has only capitals and their stacked tone marks would touch the line above. Lora and Playfair Display have no `₫`, which then comes from Be Vietnam Pro. Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts). In a style other than `classic`, `fontStack` puts Be Vietnam Pro after every font of the style, so a sign the font lacks does not come from the machine.
+
+### Preview pictures
+
+Each style directory has `preview-slide.jpg`, `preview-paper.jpg` and `preview-tour.jpg`, 540×960 and at most 150,000 bytes, and `previews.json` with their hashes, the hash of the style file, the kit commit and the browser. They ship with the kit, and `styles list` returns their paths. A picture that is missing or does not match its hash is `null` there.
+
+```sh
+node scripts/style-preview.mjs --style swiss --browser <chrome-headless-shell>
+```
+
+The script draws the text of `fixtures/visual/style-preview.json` in the real renderers and needs no AI. `--styles-dir DIR` takes styles from another folder, and `--out DIR` writes to `DIR/<id>/` instead of the style directory. Look at each picture before you commit it.
+
+- After a change of a style file, take its pictures again. `V38-G` in `tests/v38-visual-style.test.mjs` fails until you do.
+- After a change of a renderer that alters the look, run it with `--style all`. No test notices this case.
 
 ### Styles of a generated HTML Tour
 
@@ -152,13 +199,13 @@ The AI writes the whole page of `html-tour-generated` and `repo-tour`, so a styl
 
 1. **Prompt.** `tour-style-prompt.mjs` fills the `{{style:NAME}}` markers of `page-prompt.md`. `classic` gets its fixed colors, as always. Other styles get `--ds-*` variables, `ds-*` classes and the mode of the page, and never a color value.
 2. **Cleanup.** `normalizeTourColors` in `tour-colors.mjs` replaces Tailwind color classes with `ds-*` classes and removes color literals from CSS, `style` and SVG attributes. It runs before the layout audit, needs no AI call and cannot reject a page. The cleaned page is the one that is checked, stored and drawn. A `classic` page is not touched.
-3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file.
+3. **Page CSS.** `styleTourCss` in `tour-design.mjs` adds one more `<style>` after `ds.css`: every `--ds-*` variable, the page background, corners, glow and the fonts of the style inside the file. A title of one color is drawn without a gradient, whose box would cut off the stacked tone marks of Bungee.
 
 In `classic` the page paints its own background, as the prompt tells it to, and `ds.css` is the only source of its colors. In every other style the kit paints the background and the page must not set one.
 
 The themes `repo`, `stat` and `terminal` still choose which components the AI prefers. In another style all three use its fonts and colors; `stat` keeps its glow only with `emphasis: glow`, and `terminal` keeps monospace text and the flat title in the color of the text.
 
-The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
+The terminal tile uses the `code` colors of the style, except for its result lines: success is `colors.ok` and an error is `colors.fail`. Both need a contrast of at least 3 on `code.background`. Where `colors.ok` has less than 4.5 there, as in `organic` and `mint-pop`, the success line is mixed toward `code.text` until it has 4.5. The summary line takes `code.string`, or the next `code` color when that one equals `colors.fail`.
 
 `overrides.tour` of a style file holds the page colors (`page`, `ink`, `dim`, `accentText`, `accent2Text`, `panel`, `panelEdge`, `tile`, `tileEdge`) and the colors of the camera (`focus`, `star`, `pulse`, `vignette`, `shutter`). `classic` sets only the camera. The cut between tiles passes through `shutter`, which is the background by default, so a light page does not flash black. The mask and card over photos, the `fx-glow` ring and the arrow of the cursor have fixed colors.
 
@@ -189,6 +236,8 @@ The repo holds golden frames captured from videos rendered by the original Voice
 | Slide `repo-card`, fixture `mattpocock-skills` | `node --test tests/v14-template-parity.test.mjs` | 8 |
 | HTML Tour `repo-tour`, fixture `mattpocock-skills` | `node --test tests/v10-html-tour.test.mjs` | 12 |
 | Frame `repo-frame`, fixture `mattpocock-skills` | `node --test tests/v11-frame-renderer.test.mjs` | 8 |
+| Paper Slide, six `paper-*` clips, drawn by an earlier version of the kit | `node --test tests/v36-paper-style.test.mjs` | 30, SSIM of at least 0.98 |
+| Style `swiss`: two dark Slide clips, one paper clip, one Tour clip | `node --test tests/v38-visual-style.test.mjs` | 17, SSIM of at least 0.98 |
 | 28 Frame library packs, each pack's `sample` data | `npm run test:frame-library` | 3 per pack, at 25%, 50%, and 90% of the duration |
 
 Set the environment variable `CONTENTKIT_VISUAL_OUT=<thư mục>` (a directory) when running the Slide, Tour, or Frame tests to keep the extracted frames and diff images after the test finishes.
@@ -205,7 +254,7 @@ Some frames carry a `knownDifference` field in `golden.json`. It marks places wh
 
 ### Comparing two versions of the renderer
 
-Golden frames allow an SSIM of 0.90 and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
+Golden frames allow an SSIM of 0.90 (0.98 for the paper and style sets) and cover few scene kinds. To show that a change of the source keeps the picture, compare short clips before and after it:
 
 ```sh
 node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-shell> --clip slide-a
@@ -221,5 +270,7 @@ node scripts/compare-renders.mjs --before <commit> --browser <chrome-headless-sh
 | 3 | The two control renders differ, so the result says nothing. |
 
 `--browser` must be a `chrome-headless-shell`, because desktop Chrome 159 skips parts of frames. The tool starts it with `--disable-partial-raster`; without this flag two renders of the same code can differ by up to 8 in color.
+
+`--capture DIR` stores pictures of the version at `--before` as golden frames and compares nothing. The paper set was made this way. With `--style ID` the clips use that style; this option works only with `--capture`. The `swiss` set was made this way.
 
 How to recapture the golden frames when the legacy UI changes, along with the `golden.json` format, is in [`fixtures/visual-golden/README.md`](../../fixtures/visual-golden/README.md).

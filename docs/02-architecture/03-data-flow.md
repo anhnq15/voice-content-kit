@@ -179,4 +179,18 @@ The Gateway keeps the answers of `research` attempts only. An attempt that was d
 
 ## Use the report when collecting and writing scripts
 
-The trend report is used in two places, and neither makes an additional AI call. `collect` with `sortOrder: trend_score` scores each post with the topics' keywords, then sorts before cutting to `--limit`. The scoring is in [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` adds one topic's keywords and angles to the script generation prompt. The full rules are in the [V22 specification](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend).
+The trend report is used in three places, and none of them makes an additional AI call. `collect` with `sortOrder: trend_score` scores each post with the topics' keywords, then sorts before cutting to `--limit`. The scoring is in [`src/services/trends/scoring.mjs`](../../src/services/trends/scoring.mjs). `run --trend-topic` adds one topic's keywords and angles to the script generation prompt. The full rules are in the [V22 specification](../06-specs/01-voice-kit-v1.md#v22--rank-articles-by-trend). `collect --collector trend-topic` reads the evidence links of one topic.
+
+### From a report to a series
+
+```mermaid
+flowchart LR
+  A[Trend report] --> B[Choose a topic]
+  B --> C[Read its links]
+  C --> D[Filter CVE text]
+  D --> E[One snapshot with the topic]
+  E --> F[series plan]
+  F --> G[One run per episode]
+```
+
+The collector copies the topic into the field `topic` of the snapshot, so later steps do not need the report. Only `series plan` puts this field into a prompt. Every episode reads the same stored text and reserves `trend-topic:<topicKey>` with its own episode scope. [Collector](../../src/services/collectors/trend-topic.mjs) · [Series planner](../../src/pipeline/series-plan.mjs)

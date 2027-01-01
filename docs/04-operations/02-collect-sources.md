@@ -154,7 +154,7 @@ contentkit collect --config ./contentkit.yaml --collector cve-weekly \
 
 NVD is slow: a real week took about 2 minutes, and the collector may take up to 8 minutes. Allow 600 seconds. When NVD keeps failing, the command returns `collector_fetch_failed` and writes no snapshot.
 
-The filter that removes exploitation instructions covers `cve` and `cve-weekly`. A CVE article that arrives through `--url`, `tech24`, or `weekly` does not pass it.
+The filter that removes exploitation instructions covers `cve` and `cve-weekly`. `trend-topic` uses it too, for articles about a CVE and for the topic group `security`. A CVE article that arrives through `--url`, `tech24`, or `weekly` does not pass it.
 
 ## Rank by trends
 
@@ -167,6 +167,34 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
 ```
 
 `--only-new` skips articles already reserved for that template and takes the next one. With `tech24`, `weekly`, `cve`, and `cve-weekly`, this flag requires `--template`. For `cve`, the key checked is the CVE ID. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. With `--period auto`, `weekly` and `cve-weekly` check only the key of the digest. When it is used, the command returns no items and one `dropped` entry with the reason `already_used`. Articles and CVEs that had their own video stay in such a digest. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
+
+## Articles about one trend topic
+
+`trend-topic` reads the links that a [trend report](04-trend-reports.md) gives for one topic and puts 2 to 6 articles into one snapshot. Use it to make a series.
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector trend-topic \
+  --trend-topic auto --topic-group ai --only-new --template slide-mixed-a@1.0.0 \
+  --workflow-scope studio-source-only --duration-policy content --json
+```
+
+Name a topic such as `ai/open-model`, or use `auto`. With `auto`, pinned topics come first, then the higher score. The first topic with enough readable links is returned.
+
+- **Links.** Video sites, social networks, and pages with exploits are skipped. A link that cannot be read only drops itself. `provenance.links` shows which links were used and why the others were not. A topic needs at least 2 articles from 2 hosts.
+- **`--only-new`.** A topic that got a video in this scope in the last 30 days is skipped. `--recent-days` takes 0 to 90, and 0 turns the rule off.
+- **`--exclude-topics ai/agents,ai/chips`.** With `auto`, skips up to 50 topics, also pinned ones. Use it for topics whose series is still open.
+- **CVE links.** The record comes from the NVD API. A CVE without a description or a patch link is left out.
+
+The collector may read for 180 seconds. Allow 300 seconds. When no topic fits, the command succeeds with empty `data.items`, and `data.reason` says why:
+
+| Reason | Meaning |
+|---|---|
+| `no_topic` | No topic has 2 readable articles. |
+| `all_topics_used` | Every topic with enough links had a video recently. |
+| `all_topics_excluded` | Every topic with enough links was excluded or had a video recently. |
+| `trend_report_stale` | The report has expired. Refresh it. A named topic still works and only gives a warning. |
+
+Then plan the series with the `snapshotId`. [Make a series from a topic](04-trend-reports.md#make-a-series-from-a-topic)
 
 ## Dedup
 

@@ -37,6 +37,21 @@ export function fakeClock({ date = Date.parse('2026-12-31T03:00:00Z') } = {}) {
   };
 }
 
+/** The network of a source service: see `collectorProject`. */
+export const fakeWeb = ({ respond, clock = fakeClock(), lookup, hits = [] }) => ({
+  clock,
+  lookupFn: async (host) => {
+    await lookup?.(host);
+    return [{ address: '93.184.215.14', family: 4 }];
+  },
+  request: async (url, _address, signal) => {
+    assert.ok(respond, `unexpected request to ${url.href}`);
+    hits.push(url);
+    const { status = 200, type = 'application/json', body = '' } = await respond(url, signal);
+    return Object.assign(Readable.from([Buffer.from(body)]), { statusCode: status, headers: { 'content-type': type } });
+  },
+});
+
 /**
  * A project in a temporary folder whose source service reads from `respond(url, signal)` instead of the
  * network. `respond` returns { status, type, body } or throws. `hits` lists the requested URLs. `fetch` stands in
@@ -58,19 +73,7 @@ export async function collectorProject(t, { respond, clock = fakeClock(), lookup
   const env = { TEST_TOKEN: 'secret-token', ...extraEnv };
   const config = await loadConfig(configPath, { cwd: root, env });
   const hits = [];
-  const app = createApp(config, { fetch, source: {
-    clock,
-    lookupFn: async (host) => {
-      await lookup?.(host);
-      return [{ address: '93.184.215.14', family: 4 }];
-    },
-    request: async (url, _address, signal) => {
-      assert.ok(respond, `unexpected request to ${url.href}`);
-      hits.push(url);
-      const { status = 200, type = 'application/json', body = '' } = await respond(url, signal);
-      return Object.assign(Readable.from([Buffer.from(body)]), { statusCode: status, headers: { 'content-type': type } });
-    },
-  } });
+  const app = createApp(config, { fetch, source: fakeWeb({ respond, clock, lookup, hits }) });
   return { root, configPath, config, env, app, hits, clock };
 }
 

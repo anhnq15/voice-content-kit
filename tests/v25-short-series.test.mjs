@@ -3,11 +3,15 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { createApp, loadConfig } from '../src/app/index.mjs';
+import { fakeWeb } from './support/collector-project.mjs';
+import { ATTACK, anyArticle, articleText, link, links, page, saveReport, seriesDraft, topic } from './support/trend-topic.mjs';
 import { cameraAnswer, facts, tourPage } from './support/content-plans.mjs';
+import { countContentUnits } from '../src/services/content-units.mjs';
 import { validateSeriesPlan } from '../src/services/series-store.mjs';
 
 const REPO_TEMPLATES = fileURLToPath(new URL('../templates', import.meta.url));
@@ -341,4 +345,140 @@ test('S36-E: pinned series-plan schema accepts a 45 second episode and rejects 4
   };
   assert.equal(validateSeriesPlan(plan(45)).episodes[1].targetSeconds, 45);
   assert.throws(() => validateSeriesPlan(plan(44)), { code: 'series_plan_invalid', exitCode: 4 });
+});
+
+// ------------------------------------------------ series from a topic ----
+
+const TOPIC = 'ai/open-model';
+/** A project with one topic snapshot; `answers` are the series plans of the fake Gateway, the last one repeats. */
+async function topicProject(t, { topics = [topic(TOPIC, links('a', 2))], respond = anyArticle, answers = [seriesDraft(1)], other } = {}) {
+  const { dir, config } = await setupSeriesProject(t);
+  const prompts = [];
+  const app = createApp(config, {
+    source: fakeWeb({ respond }),
+    fetch: async (_url, init) => {
+      const { prompt } = JSON.parse(init.body);
+      prompts.push(prompt);
+      const text = prompt.includes('[SOURCE START]') ? answers[Math.min(prompts.length, answers.length) - 1] : other(prompt);
+      return Response.json({ run_id: `gw-${prompts.length}`, provider: 'antigravity', text });
+    },
+  });
+  await saveReport(config, topics);
+  const collect = (input) => app.collect({ kind: 'collector', collector: 'trend-topic', trendTopic: topics[0].topicKey, ...input });
+  const { items: [{ snapshotId }] } = await collect();
+  const source = { kind: 'snapshot', value: snapshotId };
+  const plan = (options) => app.planSeries({ source, template: 'html-tour-generated', language: 'vi' }, { maxEpisodes: 5, durationPolicy: 'content', ...options });
+  return { dir, config, app, prompts, collect, source, plan };
+}
+const between = (prompt, from, to) => prompt.slice(prompt.indexOf(from) + from.length, prompt.indexOf(to));
+const length = (text) => Array.from(text).length;
+
+test('V33-H: the planner prompt of a security topic holds no attack instruction', async (t) => {
+  const { prompts, plan } = await topicProject(t, { topics: [topic('security/login', links('a', 2), {
+    summary: `Lỗi đăng nhập. ${ATTACK}`, suggestedAngles: [ATTACK, 'Cách cập nhật'] })] });
+  await plan();
+  assert.doesNotMatch(prompts[0], /crafted Host header/u);
+  assert.ok(prompts[0].includes('Chỉ nêu ảnh hưởng, phiên bản bị ảnh hưởng và cách khắc phục. Không mô tả cách khai thác.'));
+  assert.match(prompts[0], /Lỗi đăng nhập\.[\s\S]*Cách cập nhật/u);
+});
+
+test('V33-H: a CVE named only in the texts of the topic turns the filter on', async (t) => {
+  const cve = 'CVE-2026-10001';
+  for (const named of [{ label: `Lỗi ${cve}` }, { summary: `${cve} ở Acme. ${ATTACK}` }, { keywords: [cve] }, { suggestedAngles: [ATTACK, `Cập nhật vì ${cve}`] }]) {
+    const { app, source, prompts, plan } = await topicProject(t, { topics: [topic(TOPIC, links('a', 2), {
+      summary: `Lỗi đăng nhập. ${ATTACK}`, suggestedAngles: [ATTACK], ...named })] });
+    const snapshot = await app.getSnapshot(source.value);
+    assert.equal(snapshot.provenance.defensiveOnly, true, JSON.stringify(named));
+    assert.doesNotMatch(JSON.stringify(snapshot), /crafted Host header/u);
+    await plan();
+    assert.doesNotMatch(prompts[0], /crafted Host header/u);
+    assert.match(prompts[0], /Không mô tả cách khai thác\./u);
+  }
+});
+
+test('V33: another topic text under the same request ID is a conflict', async (t) => {
+  const { app, config, source, plan } = await topicProject(t);
+  await plan({ requestId: 'req-v33-digest' });
+  const file = join(config.paths.runsDir, '..', 'snapshots', `${source.value}.json`);
+  const snapshot = await app.getSnapshot(source.value);
+  await writeFile(file, JSON.stringify({ ...snapshot, topic: { ...snapshot.topic, summary: 'Tóm tắt khác.' } }));
+  await assert.rejects(plan({ requestId: 'req-v33-digest' }), { code: 'conflict' });
+});
+
+test('V33-I: every article is in the planner prompt, and the topic block stands before the source', async (t) => {
+  const { prompts, plan } = await topicProject(t, {
+    topics: [topic(TOPIC, links('bài', 6).map((item, index) => link(`https://n${index + 1}.example/`, { title: item.title })), {
+      label: 'L'.repeat(120), keywords: Array.from({ length: 12 }, (_, index) => `${index}`.padEnd(60, 'k')), summary: 'Tóm tắt dài. '.repeat(46).trim(),
+      suggestedAngles: Array.from({ length: 8 }, (_, index) => `Góc ${index} ${'x'.repeat(100)}`) })],
+    respond: (url) => page(`Tiêu đề của ${url.hostname}`, articleText(url.hostname.split('.')[0], 5000)),
+  });
+  await plan();
+  const [prompt] = prompts;
+  const text = between(prompt, '[SOURCE START]\n\n', '\n\n[SOURCE END]');
+  assert.ok(length(text) <= 9000 && length(text) > 8000, `${length(text)} characters`);
+  for (let n = 1; n <= 6; n++) assert.ok(text.includes(`${n}. Tiêu đề của n${n}.example`));
+  const start = prompt.indexOf('[TOPIC START]');
+  const block = prompt.slice(start, prompt.indexOf('[TOPIC END]') + '[TOPIC END]'.length);
+  assert.ok(start > 0 && start < prompt.indexOf('[SOURCE START]'));
+  assert.ok(length(block) <= 1500 && length(block) > 1400, `${length(block)} characters`);
+  assert.doesNotMatch(block, /Góc 0/u, 'angles go first');
+  assert.match(block, /Tóm tắt dài\./u);
+});
+
+test('V33-J: the facts of the source limit the number of episodes', async (t) => {
+  const nine = facts.slice(0, 9);
+  const padding = ' và rồi mọi thứ vẫn tiếp tục như cũ trong nhiều ngày sau đó'.repeat(3);
+  const { prompts, plan } = await topicProject(t, {
+    respond: (url) => page('tin', `${(url.hostname.startsWith('a1') ? nine.slice(0, 5) : nine.slice(5)).join(' ')}\n\nkhông có gì thêm${padding}.`),
+    answers: [seriesDraft(4), seriesDraft(2)],
+  });
+  const planned = await plan({ requestId: 'req-v33-j' });
+  const window = between(prompts[0], '[SOURCE START]\n\n', '\n\n[SOURCE END]');
+  assert.equal(countContentUnits({ sourceType: 'article', text: window }), 9);
+  assert.match(prompts[0], /số nguyên từ 1 đến 2,/u);
+  assert.match(prompts[1], /SỬA BẢN TRƯỚC[\s\S]*episodeCount \(4\) exceeds the 2 episodes/u);
+  assert.deepEqual([prompts.length, planned.episodeCount, planned.maxEpisodes, planned.plan.maxEpisodes], [2, 2, 5, 5]);
+  assert.equal((await plan({ requestId: 'req-v33-j' })).seriesId, planned.seriesId);
+  assert.equal(prompts.length, 2);
+});
+
+test('V33-K: two episodes of a topic share its key, and the topic is then used', async (t) => {
+  const { app, collect, source, plan } = await topicProject(t, {
+    answers: [seriesDraft(2)], other: (prompt) => (prompt.includes('Page phase.') ? makeTourHtml(2) : makeCameraPlan(70, 'Tập')),
+  });
+  const planned = await plan({ durationPolicy: 'fixed' });
+  for (const episodeIndex of [1, 2]) {
+    const run = await app.run({ source, template: 'html-tour-generated', language: 'vi' }, {
+      videoSettings: { contentMode: 'short_series' }, seriesId: planned.seriesId, episodeIndex, voiceOnly: true,
+    });
+    assert.equal(run.state, 'voice_prepared', `episode ${episodeIndex}`);
+  }
+  const db = new DatabaseSync(app.history.dbPath, { readOnly: true });
+  const rows = db.prepare('SELECT source_key, dedup_key, run_id FROM run_history ORDER BY created_at').all();
+  db.close();
+  assert.deepEqual(rows.map(({ source_key: key }) => key), [`trend-topic:${TOPIC}`, `trend-topic:${TOPIC}`]);
+  rows.forEach(({ dedup_key: key }, index) => assert.ok(key.includes(`series:${planned.seriesId}:ep${index + 1}`), key));
+  assert.equal((await collect({ trendTopic: 'auto', onlyNew: true })).items.length, 1, 'a voice without a video does not count');
+  // What the render step records.
+  rows.forEach(({ run_id: runId }) => app.history.recordArtifact(runId, `artifact-${runId}`));
+  const again = await collect({ trendTopic: 'auto', onlyNew: true });
+  assert.deepEqual([again.items, again.reason, again.dropped[0].reason], [[], 'all_topics_used', 'already_used']);
+});
+
+test('V33-M: the prompt of a plain article is the one from before the topic block', async (t) => {
+  let text = '';
+  for (let n = 1; text.length < 20_000; n++) text += `Câu ${n} của bài viết nói về một thay đổi trong bản ${n}.0 của sản phẩm Acme.${n % 5 ? ' ' : '\n\n'}`;
+  const { dir, config } = await setupSeriesProject(t);
+  await writeFile(join(dir, 'inputs', 'long.txt'), text.slice(0, 20_000));
+  for (const [durationPolicy, hash] of [
+    ['fixed', '6d1120f64a2ee81165c741c48513ce66f4e455b090840db1eafef6d1a0173aef'],
+    ['content', 'd16c1eae5968ea957724bdfd77534534fcb39a26e942eb55c456fffcc1aef66b']]) {
+    let prompt;
+    const app = createApp(config, { fetch: async (_url, init) => {
+      ({ prompt } = JSON.parse(init.body));
+      return Response.json({ run_id: 'gw-m', provider: 'antigravity', text: seriesDraft(2) });
+    } });
+    await app.planSeries({ source: { kind: 'file', value: 'inputs/long.txt' }, template: 'slide-mixed-a@1.0.0' }, { maxEpisodes: 5, durationPolicy });
+    assert.equal(createHash('sha256').update(prompt).digest('hex'), hash, durationPolicy);
+  }
 });

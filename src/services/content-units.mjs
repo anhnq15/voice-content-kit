@@ -1,6 +1,7 @@
 // Facts of a source: what type a source is, how many facts it holds, and whether a piece of
 // evidence is really copied from it. Counting never uses a dictionary, so it can only undercount.
 import { isComparison, parseComparison } from './compare-editorial.mjs';
+import { parseDigest } from './digest.mjs';
 import { readmeSections, shellCommand, stripShellPrompt } from './trending-editorial.mjs';
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -8,10 +9,14 @@ const wordsOf = (text) => String(text ?? '').split(/\s+/u).filter((token) => WOR
 /** A word is a whitespace-separated token with at least one letter or digit. */
 export const countWords = (text) => wordsOf(text).length;
 
+/** A few full articles about one topic in the layout of a digest. */
+export const isTrendTopic = (source) => String(source?.sourceKey ?? '').startsWith('trend-topic:');
+
 /** `topic`, `digest`, `compare`, `repo`, `cve` or `article`; the first match wins. */
 export function contentSourceType(source) {
   const collector = source?.collector ?? source?.provenance?.collector;
   if (source?.kind === 'topic') return 'topic';
+  if (isTrendTopic(source)) return 'article';
   if (collector === 'weekly' || Array.isArray(source?.provenance?.items)) return 'digest';
   if (isComparison(source)) return 'compare';
   if (collector === 'github-trending') return 'repo';
@@ -87,8 +92,17 @@ function isFact(raw) {
     || Array.from(sentence.matchAll(/`([^`]+)`/gu)).some(([, code]) => isCommand(code));
 }
 
-/** The raw sentences and commands of an article that count as facts, without near repeats. */
+/**
+ * The raw sentences and commands of an article that count as facts, without near repeats. A text that holds
+ * several articles as items is read item by item, without the item titles.
+ */
 function articleFacts(text) {
+  const digest = parseDigest(text);
+  const parts = digest ? [digest.header, ...digest.items.map(({ meta, body }) => [...meta.slice(1), '', body].join('\n'))] : [text];
+  return withoutRepeats(parts.flatMap(factCandidates));
+}
+
+function factCandidates(text) {
   const candidates = [];
   let paragraph = '';
   let fence = '';
@@ -120,8 +134,7 @@ function articleFacts(text) {
     paragraph = paragraph ? `${paragraph} ${content}` : content;
   }
   flush();
-
-  return withoutRepeats(candidates);
+  return candidates;
 }
 
 const SAME_FACT = 0.8;

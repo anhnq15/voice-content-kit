@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "requestId": "req-v33-none",
+  "ok": true,
+  "data": {
+    "collector": "trend-topic",
+    "topic": null,
+    "items": [],
+    "dropped": [
+      {
+        "reason": "insufficient_links",
+        "sourceKey": "trend-topic:ai/agents",
+        "topicKey": "ai/agents"
+      }
+    ],
+    "warnings": [],
+    "reason": "no_topic"
+  }
+}

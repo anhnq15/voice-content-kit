@@ -1038,8 +1038,10 @@ export function createSourceService(config, dependencies = {}) {
         config,
         snapshotsDir,
         isReserved,
+        recentRuns,
         signal,
         clock,
+        check,
         // `onStart` tells when the wait is over and the request starts.
         fetchPage: (url, opts = {}) => withUrlBudget(() => {
           opts.onStart?.();

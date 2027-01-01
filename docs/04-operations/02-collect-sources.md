@@ -75,8 +75,9 @@ The collector reads the Trending page and each repo's README. By default, the co
 | `weekly` | Group news by week and topic group. | 7 days | 12 |
 | `tech24` | Get new technology news. | 24 hours | 20 |
 | `cve` | Get CVE vulnerability information, without exploitation instructions. | 24 hours | 20 |
+| `cve-weekly` | Put the most serious CVEs of a week into one digest. | 7 days | 10 |
 
-These collectors read only the declared feeds. List the feeds in a YAML or JSON file. Each feed has exactly one of the two keys `url` or `file`, and a file must be inside `paths.inputDirs`.
+`weekly`, `tech24`, and `cve` read only the declared feeds. `cve-weekly` reads the NVD API and takes no feeds. List the feeds in a YAML or JSON file. Each feed has exactly one of the two keys `url` or `file`, and a file must be inside `paths.inputDirs`.
 
 ```yaml
 collector: tech24
@@ -93,6 +94,27 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
 
 With `weekly`, add `--period 2026-W50` and `--topic-group ai`. Use `--window-hours`, or `--window-start` with `--window-end`, to change the time window. `--now` sets the current time when you need to rerun for a past moment.
 
+A feed of `weekly` can have `maxItems`, from 1 to 50, so one busy feed does not fill the digest. The articles left out are in `dropped` with the reason `feed_limit_exceeded`. `weekly` stops reading article pages 240 seconds after it started. The remaining articles keep the text of their feed, with `fallbackReason: "time_budget"`.
+
+### Weekly digests on a schedule
+
+Use `--period auto` for a digest that runs once a week. It needs `--now`, the time the schedule should have run, and takes an optional `--timezone` such as `Asia/Ho_Chi_Minh` (`UTC` by default). The window is the 7 days before `--now`. The period is the ISO week that the middle of this window falls in, so a run that starts late keeps its name.
+
+```sh
+contentkit collect --config ./contentkit.yaml --collector weekly --topic-group ai \
+  --now 2027-01-03T13:00:00Z --period auto --timezone Asia/Ho_Chi_Minh \
+  --collector-config ./weekly.yaml --json
+
+contentkit collect --config ./contentkit.yaml --collector cve-weekly \
+  --now 2027-01-04T02:30:00Z --period auto --timezone Asia/Ho_Chi_Minh --json
+```
+
+`cve-weekly` keeps CVEs that were published in the window with CVSS 7.0 or more, and CVEs that CISA added to its list of exploited vulnerabilities in those days. Exploited CVEs come first, then the higher score. `--limit` takes 3 to 10. Instead of `auto`, `--period` also takes an ISO week such as `2026-W53`, from Monday to Sunday in UTC. A CVE without a patch link, an advisory, or a description is left out and listed in `dropped` with the reason `needs_review`. With fewer than 3 CVEs the snapshot is `needs_review`.
+
+NVD is slow: a real week took about 2 minutes, and the collector may take up to 8 minutes. Allow 600 seconds. When NVD keeps failing, the command returns `collector_fetch_failed` and writes no snapshot.
+
+The filter that removes exploitation instructions covers `cve` and `cve-weekly`. A CVE article that arrives through `--url`, `tech24`, or `weekly` does not pass it.
+
 ## Rank by trends
 
 `tech24` and `weekly` can move articles that match topics of current interest to the top. You need a [trend report](04-trend-reports.md) already.
@@ -103,7 +125,7 @@ contentkit collect --config ./contentkit.yaml --collector tech24 \
   --trend-report latest --only-new --template my-editorial --json
 ```
 
-`--only-new` skips articles already reserved for that template and takes the next one. With `tech24`, `weekly`, and `cve`, this flag requires `--template`. For `cve`, the key checked is the CVE ID. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
+`--only-new` skips articles already reserved for that template and takes the next one. With `tech24`, `weekly`, `cve`, and `cve-weekly`, this flag requires `--template`. For `cve`, the key checked is the CVE ID. A `weekly` digest is reserved under `weekly:<period>:<group>`, so `--only-new` there skips only articles already used by a `url` or `tech24` run. With `--period auto`, `weekly` and `cve-weekly` check only the key of the digest. When it is used, the command returns no items and one `dropped` entry with the reason `already_used`. Articles and CVEs that had their own video stay in such a digest. To render a video about one topic, add `--trend-report latest --trend-topic ai/open-model` to the `run` command. When `data.warnings` contains `trend_report_stale`, the collection was sorted by publication date, so refresh the report.
 
 ## Dedup
 

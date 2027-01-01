@@ -24,6 +24,7 @@ import {
   normalizeWindows,
   parseGitHubTrendingHtml,
 } from '../services/collectors/github-trending.mjs';
+import { fitCollectionMeta } from '../services/collectors/common.mjs';
 import { createHistoryStore } from '../services/history-store.mjs';
 import { createRequestIndex } from '../services/requests.mjs';
 import { createSourceService } from '../services/source.mjs';
@@ -159,12 +160,15 @@ export function createApp(config, dependencies = {}) {
         }
       }
       const result = await source.collect(input, { signal, onEvent, durationPolicy });
-      const { items, ...collectionMeta } = result;
+      const { items, ...fullMeta } = result;
+      const snapshotIds = items.map((item) => item.snapshotId);
+      // The answer holds the same cut lists as the record, so a repeated request returns equal data.
+      const collectionMeta = fitCollectionMeta({ ...record, snapshotIds, state: 'completed' }, fullMeta);
       await updateState('completed', {
-        snapshotIds: items.map((item) => item.snapshotId),
+        snapshotIds,
         ...(Object.keys(collectionMeta).length ? { collectionMeta } : {}),
       });
-      return result;
+      return { ...collectionMeta, items };
     });
   }
 

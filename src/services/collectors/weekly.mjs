@@ -1,11 +1,15 @@
 import { CliError } from '../cli-v1.mjs';
-import { normalizeSourceText } from '../source.mjs';
+import { formatDigest } from '../digest.mjs';
+import { systemClock } from '../../adapters/http.mjs';
 import {
   MIN_ENRICHED_SNIPPET_CHARS,
   MIN_READABLE_CHARS,
   buildExcerpt,
+  capDropped,
   compareCandidates,
+  digestPeriod,
   fetchFeedSource,
+  isAutoPeriod,
   isWithinUtcWindow,
   isoWeekBoundsUtc,
   makeSnapshot,
@@ -20,9 +24,12 @@ import {
   validateLimit,
   usedSourceCheck,
   validateSortOrder,
+  validateTimezone,
   validateWindowHours,
 } from './common.mjs';
 import { trendProvenance } from '../trends/scoring.mjs';
+
+const ARTICLE_READING_MS = 240_000; // counted from the start of the command, waits included
 
 function normalizeKeySegment(value, label) {
   if (typeof value !== 'string' || !value.trim()) {
@@ -95,32 +102,43 @@ function resolveWeeklyWindow(input, referenceClock) {
   };
 }
 
-function formatWeeklyDigestText({ periodId, topicGroup, window, keptItems }) {
-  if (!keptItems.length) return '';
-  const lines = [
-    `# Weekly Recap: ${periodId} (${topicGroup})`,
+const formatWeeklyDigestText = ({ periodId, topicGroup, window, keptItems }) => formatDigest({
+  heading: `# Weekly Recap: ${periodId} (${topicGroup})`,
+  meta: [
     `Window (UTC): ${window.windowStartUtc} to ${window.windowEndUtc}`,
     `Reference Time (UTC): ${window.referenceTimeUtc}`,
-    '',
-    `## Selected Items (${keptItems.length})`,
-  ];
-  keptItems.forEach((item, index) => {
-    lines.push(`${index + 1}. ${item.title}`);
-    lines.push(`   - Published (UTC): ${item.publishedAt}`);
-    lines.push(`   - Source: ${item.publisher ?? item.feedId}`);
-    lines.push(`   - URL: ${item.finalUrl ?? item.canonicalUrl}`);
-    if (item.feedFinalUrl ?? item.feedUrl) {
-      lines.push(`   - Feed: ${item.feedFinalUrl ?? item.feedUrl}`);
+  ],
+  items: keptItems.map((item) => ({
+    title: item.title,
+    publishedAt: item.publishedAt,
+    facts: [
+      `Source: ${item.publisher ?? item.feedId}`,
+      `URL: ${item.finalUrl ?? item.canonicalUrl}`,
+      ...(item.feedFinalUrl ?? item.feedUrl ? [`Feed: ${item.feedFinalUrl ?? item.feedUrl}`] : []),
+    ],
+    body: item.bodyText,
+  })),
+});
+
+const windowReport = ({ referenceTimeUtc, windowStartUtc, windowEndUtc, boundaryPolicy }) => (
+  { referenceTimeUtc, windowStartUtc, windowEndUtc, boundaryPolicy });
+
+function checkMaxItems(feeds) {
+  for (const { feedId, maxItems } of feeds) {
+    if (maxItems !== undefined && !(Number.isInteger(maxItems) && maxItems >= 1 && maxItems <= 50)) {
+      throw new CliError('invalid_arguments', `maxItems of feed ${feedId} must be an integer between 1 and 50`, {
+        exitCode: 2, retryable: false,
+      });
     }
-    if (item.bodyText) {
-      lines.push(`   - Summary: ${item.bodyText}`);
-    }
-    lines.push('');
-  });
-  return normalizeSourceText(lines.join('\n'));
+  }
 }
 
-export async function collectWeekly(input, ctx) {
+export async function collectWeekly(rawInput, ctx) {
+  const readingSignal = (ctx.clock ?? systemClock).deadline(ctx.signal, ARTICLE_READING_MS);
+  validateTimezone(rawInput.timezone);
+  const auto = isAutoPeriod(rawInput.periodId) ? digestPeriod(rawInput) : null;
+  const input = auto
+    ? { ...rawInput, periodId: auto.periodId, windowStartUtc: auto.startIso, windowEndUtc: auto.endIso } : rawInput;
   const periodId = typeof input.periodId === 'string' ? input.periodId.trim() : '';
   const topicGroup = typeof input.topicGroup === 'string' ? input.topicGroup.trim() : '';
   const sourceKey = normalizeWeeklySourceKey(periodId, topicGroup);
@@ -128,11 +146,26 @@ export async function collectWeekly(input, ctx) {
   const fetchedAt = referenceClock.iso;
   const window = resolveWeeklyWindow(input, referenceClock);
   const feeds = normalizeFeedSpecs(input.feeds ?? input.sources);
+  checkMaxItems(feeds);
   const limit = validateLimit(input.limit, 12);
   const order = await prepareTrendOrder(
     validateSortOrder(input.sortOrder, 'published_desc', { trend: true }), input, ctx.config, referenceClock.ms,
   );
-  const isUsed = await usedSourceCheck(input, ctx);
+  const isReserved = await usedSourceCheck(input, ctx);
+  // A digest named after its week reserves only its own key. Articles that had their own video stay in it.
+  const isUsed = auto ? () => false : isReserved;
+  if (auto && isReserved(sourceKey)) {
+    return {
+      collector: 'weekly',
+      periodId,
+      topicGroup,
+      window: windowReport(window),
+      items: [],
+      sourceOutcomes: [],
+      ...capDropped([{ reason: 'already_used', sourceKey }]),
+      ...(order.warnings.length && { warnings: order.warnings }),
+    };
+  }
 
   const sourceOutcomes = [];
   const dropped = [];
@@ -270,6 +303,7 @@ export async function collectWeekly(input, ctx) {
       rawCandidates.push({
         _seq: seq++,
         _outcome: outcome,
+        _maxItems: feed.maxItems ?? Infinity,
         _fetchArticles: feed.fetchArticles ?? input.fetchArticles ?? false,
         feedId: fetched.feedId,
         feedUrl: fetched.sourceUrl,
@@ -334,6 +368,10 @@ export async function collectWeekly(input, ctx) {
       drop(item, 'already_used');
       continue;
     }
+    if (item._outcome.keptCount >= item._maxItems) {
+      drop(item, 'feed_limit_exceeded');
+      continue;
+    }
     if (keptItems.length >= limit) {
       drop(item, 'limit_exceeded');
       continue;
@@ -346,17 +384,25 @@ export async function collectWeekly(input, ctx) {
     const shouldReadArticle = item._fetchArticles === true
       || (item._fetchArticles === 'if_needed' && bodyText.length < MIN_ENRICHED_SNIPPET_CHARS);
     if (shouldReadArticle && typeof ctx.readArticle === 'function') {
-      const articleResult = await ctx.readArticle(item.canonicalUrl, {
-        rssItem: {
-          title: item.title,
-          link: item.canonicalUrl,
-          snippet: item.snippet,
-          feedUrl: item.feedFinalUrl ?? item.feedUrl,
-        },
-        signal: ctx.signal,
-      });
+      let articleResult = { fallbackReason: 'time_budget' };
+      try {
+        readingSignal.throwIfAborted();
+        articleResult = await ctx.readArticle(item.canonicalUrl, {
+          rssItem: {
+            title: item.title,
+            link: item.canonicalUrl,
+            snippet: item.snippet,
+            feedUrl: item.feedFinalUrl ?? item.feedUrl,
+          },
+          signal: readingSignal,
+        });
+      } catch (error) {
+        // Out of reading time, the item keeps the text of its feed. Cancelling the command still stops it.
+        ctx.signal?.throwIfAborted();
+        if (!readingSignal.aborted || error.sourceSecurity) throw error;
+      }
       finalUrl = articleResult.finalUrl ?? finalUrl;
-      reader = articleResult.reader !== 'none' ? articleResult.reader : reader;
+      reader = articleResult.reader && articleResult.reader !== 'none' ? articleResult.reader : reader;
       fallbackReason = articleResult.fallbackReason ?? null;
       if (articleResult.text) {
         bodyText = articleResult.text;
@@ -416,6 +462,7 @@ export async function collectWeekly(input, ctx) {
     reasonCode = 'insufficient_content';
   }
 
+  const cut = capDropped(dropped);
   const citations = keptItems.map((item) => ({
     url: item.finalUrl,
     title: item.title,
@@ -446,7 +493,7 @@ export async function collectWeekly(input, ctx) {
       finalUrl: null,
       citations,
       items: keptItems.map(({ bodyText: _bodyText, ...rest }) => rest),
-      dropped,
+      ...cut,
       sourceOutcomes,
       fallbackReason: null,
       reasonCode,
@@ -458,15 +505,10 @@ export async function collectWeekly(input, ctx) {
     collector: 'weekly',
     periodId,
     topicGroup,
-    window: {
-      referenceTimeUtc: window.referenceTimeUtc,
-      windowStartUtc: window.windowStartUtc,
-      windowEndUtc: window.windowEndUtc,
-      boundaryPolicy: window.boundaryPolicy,
-    },
+    window: windowReport(window),
     items: [ctx.formatSnapshotItem(snapshot)],
     sourceOutcomes,
-    dropped,
+    ...cut,
     ...(order.warnings.length && { warnings: order.warnings }),
   };
 }

@@ -35,9 +35,9 @@ last_verified: 2027-01-01
 
 # Voice Content Kit implementation status
 
-As of 2027-01-01, branch `feat/channel-insights` adds [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; not merged and not deployed. The branch `feat/channel-insights` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.
+As of 2027-01-01, `main` has [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; merged on the development machine, not deployed. `main` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.
 
-As of 2027-01-01, branch `feat/channel-insights` adds [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; not merged and not deployed. The branch `feat/channel-insights` of `social-publish-kit` has the matching schema copy. Deploy Studio and Publisher before this kit.
+As of 2027-01-01, `main` has [V42](05-tasks/28-V42.md): every export writes `durationSeconds` and the scene `narration` into `publish-meta.json`. Verified with fixtures; merged on the development machine, not deployed. `main` of `social-publish-kit` has the matching schema copy. Deploy Studio and Publisher before this kit.
 
 ## Content lineup and visuals (`V28` to `V41`) · 2027-01-01
 

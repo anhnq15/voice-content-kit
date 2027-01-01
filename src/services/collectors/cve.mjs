@@ -309,7 +309,7 @@ function extractNvdAffected(configurations) {
           if (match.versionEndIncluding) bounds.push(`<= ${match.versionEndIncluding}`);
           if (match.versionEndExcluding) bounds.push(`< ${match.versionEndExcluding}`);
           const versionText = bounds.length ? bounds.join(', ') : ver;
-          const label = [vendor, product, versionText].filter(Boolean).join(' ').trim();
+          const label = sanitizeDefensiveText([vendor, product, versionText].filter(Boolean).join(' ')).text;
           if (label) results.add(label);
         }
       }

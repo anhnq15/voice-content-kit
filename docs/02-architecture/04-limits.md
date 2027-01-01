@@ -31,7 +31,7 @@ last_verified: 2027-01-01
 | `dropped` list | 100 entries | `weekly` and `cve-weekly`. `droppedCounts` counts all entries. | [Collector helpers](../../src/services/collectors/common.mjs) |
 | Request record of `collect` | 64,000 bytes | Lists are cut until the record fits. A record over 65,536 bytes cannot be read back. | [Collector helpers](../../src/services/collectors/common.mjs) |
 | Article reading of `weekly` | 240 seconds | Counted from the start of the command, waits included. | [Weekly collector](../../src/services/collectors/weekly.mjs) |
-| NVD API | 1 request per 6 seconds, 30 seconds per request, 480 seconds in all | `cve-weekly`. A failed page is tried again after 10, 30, and 60 seconds. | [NVD reader](../../src/services/collectors/nvd.mjs) |
+| NVD API | 1 request per 6 seconds, 30 seconds per request, 480 seconds in all | `cve-weekly`. A failed page, including a network or DNS error, is tried again after 10, 30, and 60 seconds. | [NVD reader](../../src/services/collectors/nvd.mjs) |
 | Plan repair | 0 to 2 attempts, depending on the template | `generation.repairAttempts` and the minimum in the section below. | [Generate pipeline](../../src/pipeline/generate.mjs) |
 | Video render | 1 job per machine | A second job reports `lock_busy` immediately. | [Render lock](../../src/services/host-lock.mjs) |
 | AI timeout | 120 seconds by default; configurable up to 3,600 seconds | `timeoutSeconds` per profile. | [Config](../../src/config/index.mjs) · [Schema](../../src/contracts/config.v1.schema.json) |

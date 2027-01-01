@@ -197,7 +197,7 @@ test('V30-B: a CVE and a data article get a fitting template, and the last one u
 
   const data = await recommend(entry(13), candidates);
   assert.deepEqual(data.candidates.slice(0, 3).map(({ matchedKind }) => matchedKind), Array(3).fill('news-data'));
-  assert.deepEqual(data.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'news' });
+  assert.deepEqual(data.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'news', styleId: 'swiss' });
   assert.deepEqual(data.candidates.map(({ rank }) => rank), [1, 2, 3, 4, 5]);
 
   const again = await recommend(entry(13), candidates, { recent: [data.recommended] });
@@ -259,7 +259,7 @@ test('V30-E: an angle moves its kind to the front only when the content holds it
   const howto = await recommend(entry(2), candidates, { angle: 'repo-howto' });
   assert.deepEqual(howto.angle, { kind: 'repo-howto', applied: true });
   assert.deepEqual(scores(howto), { 'slide-mixed-a': 100, 'repo-tour': 100, 'repo-card': 60 });
-  assert.deepEqual(howto.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'cli' });
+  assert.deepEqual(howto.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'cli', styleId: 'classic' });
   assert.deepEqual(howto.profile, plain.profile, 'the profile itself does not change');
 
   const ignored = await recommend(entry(1), candidates, { angle: 'repo-howto' });
@@ -476,5 +476,10 @@ test('V30-O: the example of the spec equals the Studio fixture', async (t) => {
     '--recent', 'slide-mixed-a@1.0.0', '--request-id', 'v30-example');
   assert.equal(code, 0);
   const expected = await fixture('templates-recommend.ranked');
+  // The fixture is the answer of a kit without V38, which adds a style.
+  for (const candidate of envelope.data.candidates) {
+    delete candidate.style;
+    delete candidate.settings.styleId;
+  }
   assert.deepEqual({ ...envelope, requestId: expected.requestId }, expected);
 });

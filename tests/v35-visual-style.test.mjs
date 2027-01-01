@@ -593,11 +593,14 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   const p = await project(t);
   const [profiles, styles, templates] = [await p.cli('ai-profiles'), await p.cli('styles', 'list'), await p.cli('templates', 'list', '--details')];
   assert.equal(profiles.output.data.supportsVisualStyles, true);
-  assert.deepEqual(styles.output.data, { styles: [{
+  // V38-H checks the hash and the previews of each style, and the second style.
+  assert.equal(styles.output.data.styles.length, 2);
+  const [{ hash: _hash, previews: _previews, ...classic }] = styles.output.data.styles;
+  assert.deepEqual(classic, {
     id: 'classic', title: 'Cổ điển', description: 'Nền tối, nhấn cam. Phong cách mặc định của kênh.', mode: 'dark', bestFor: [],
     fonts: { heading: 'Be Vietnam Pro', body: 'Be Vietnam Pro' },
     colors: { background: '#080B16', surface: '#191E34', text: '#FFFFFF', muted: '#A0AEC0', accent: '#FF7A2F', accent2: '#2DD4BF' },
-  }] });
+  });
   const surfaces = templates.output.data.templates.map(({ id, styleSurface }) => [id, styleSurface]);
   assert.deepEqual(surfaces.filter(([, surface]) => surface), [
     ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['html-tour-generated', 'tour'], ['repo-card', 'slide'],
@@ -609,7 +612,8 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
     const [list, run] = await Promise.all(['styles-list.json', 'run.styled.json']
       .map((name) => json(join(studioFixtures, name)).catch((error) => { if (error.code === 'ENOENT') return null; throw error; })));
     if (!list || !run) return sub.skip('the Studio checkout next to this repository has no V35 fixtures');
-    assert.deepEqual(list.data.styles.find(({ id }) => id === 'classic'), styles.output.data.styles[0]);
+    const { hash: _listHash, previews: _listPreviews, ...listed } = list.data.styles.find(({ id }) => id === 'classic');
+    assert.deepEqual(listed, classic);
     assert.deepEqual(Object.keys(run.data).filter((key) => key.startsWith('style')), ['styleId', 'styleApplied']);
   });
 });

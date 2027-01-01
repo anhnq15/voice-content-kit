@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -128,6 +128,8 @@ try {
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
     'runtime/tour-design/ds.css', 'src/services/media/tour-design.mjs',
+    ...['classic', 'swiss'].flatMap((id) => ['visual-style.json', 'previews.json', 'preview-slide.jpg', 'preview-paper.jpg', 'preview-tour.jpg']
+      .map((name) => `runtime/styles/${id}/${name}`)),
     'templates/frame-library/frame-compare-a-b/library/pack.json',
     'templates/frame-library/frame-decision-tree/library/compositions/decision_tree.html',
     'templates/frame-library/LICENSE-Apache-2.0', 'templates/frame-library/LICENSE-MIT-frontend-slides',
@@ -177,6 +179,16 @@ try {
   const check = await run(['templates', 'check', '--path', init.starter]);
   assert.equal(check.id, 'my-editorial');
   const templates = await run(['templates', 'list', ...config]);
+  const { styles } = await run(['styles', 'list', ...config]);
+  assert.deepEqual(styles.map(({ id }) => id), ['classic', 'swiss']);
+  const { previews } = styles[1];
+  for (const surface of ['slide', 'paper', 'tour']) {
+    assert.equal(await realpath(previews[surface]), await realpath(join(installed, 'runtime', 'styles', 'swiss', `preview-${surface}.jpg`)));
+  }
+  // The fonts of every style are among the installed packages.
+  const { loadVisualStyle } = await import(pathToFileURL(join(installed, 'src/services/visual-styles.mjs')).href);
+  const { styleFontHashes } = await import(pathToFileURL(join(installed, 'src/services/style-fonts.mjs')).href);
+  assert.equal((await styleFontHashes((await loadVisualStyle('swiss')).tokens)).length, 8);
   const libraryIds = [...files].flatMap((path) => {
     const match = /^templates\/frame-library\/([^/]+)\/template\.yaml$/.exec(path);
     return match ? [match[1]] : [];

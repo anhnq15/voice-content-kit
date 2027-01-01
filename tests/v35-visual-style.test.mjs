@@ -76,6 +76,7 @@ test('V35-C: classic holds the values of the components before there were styles
       },
       confetti: ['#F59E0B', '#EF4444', '#10B981', '#0EA5E9', '#A855F7', '#FBBF24', '#FFFFFF'],
       tour: { focus: ['#22d3ee', '#60a5fa', '#a78bfa'], star: '#ffd166', pulse: '#ffc850', vignette: 0.55, shutter: '#000000' },
+      paper: tokens.overrides.paper, // V36-C in tests/v36-paper-style.test.mjs
     },
   });
   assert.deepEqual(expandVisualStyle(tokens), tokens, 'expanding twice changes nothing');
@@ -335,9 +336,11 @@ function textContrast({ colors, layers }) {
 // ------------------------------------------------------------ comparison ----
 
 test('V35-A: the 11 clips use valid plans', async () => {
-  assert.deepEqual(Object.keys(clips.clips), ['slide-a', 'slide-b', 'slide-c', 'slide-repo', 'slide-stat', 'slide-terminal', 'slide-flow',
+  // V36-B checks the paper clips.
+  const own = Object.entries(clips.clips).filter(([name]) => !name.startsWith('paper-'));
+  assert.deepEqual(own.map(([name]) => name), ['slide-a', 'slide-b', 'slide-c', 'slide-repo', 'slide-stat', 'slide-terminal', 'slide-flow',
     'tour-repo', 'tour-stat', 'tour-terminal', 'frame-intro']);
-  for (const [name, { kind, template }] of Object.entries(clips.clips)) {
+  for (const [name, { kind, template }] of own) {
     if (kind === 'slide') assert.ok(validateTemplatePlan(await resolveTemplate(join(templatesDir, template)), clipPlan(name), name));
   }
 });
@@ -404,13 +407,13 @@ test('V35-G: an unknown style is refused before anything starts', { timeout: 120
       if (styleId === 'Classic') assert.equal(output.error.code, 'invalid_arguments', requestId);
       else {
         assert.equal(output.error.code, 'visual_style_not_found', requestId);
-        assert.deepEqual(output.error.details, { styleId, available: ['classic'] });
+        assert.deepEqual(output.error.details, { styleId, available: ['classic', 'swiss'] });
       }
       assert.equal(await p.app.requests.lookup(requestId), null, `${requestId} is not reserved`);
     }
   }
   await assert.rejects(p.app.run({ source: { kind: 'text', value: 'Một nguồn.' }, language: 'vi', template: 'editorial-vertical' }, styled('nope')),
-    ({ code, details }) => code === 'visual_style_not_found' && details.available.join() === 'classic,test-dark,test-light');
+    ({ code, details }) => code === 'visual_style_not_found' && details.available.join() === 'classic,swiss,test-dark,test-light');
   assert.equal(p.state.prompts.length, 0);
   assert.deepEqual((await readdir(p.runDir('')).catch(() => [])).filter((name) => /^[0-9a-f]{8}-/u.test(name)), []);
   assert.equal(p.app.history.countTemplateRuns('editorial-vertical'), 0, 'no reservation');
@@ -433,7 +436,6 @@ test('V35-H: explicit classic equals no setting', { timeout: 600_000 }, async (t
 test('V35-I: a template without a style surface accepts the setting and ignores it', { timeout: 1_800_000 }, async (t) => {
   const p = await project(t, { sizes: null });
   const plans = {
-    'slide-mixed-a': slidePlan(bullets),
     'ads-vertical': await json(join(templatesDir, 'ads-vertical/examples/plan.json')),
     'frame-swiss-grid': framePlan,
   };
@@ -591,23 +593,27 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   const p = await project(t);
   const [profiles, styles, templates] = [await p.cli('ai-profiles'), await p.cli('styles', 'list'), await p.cli('templates', 'list', '--details')];
   assert.equal(profiles.output.data.supportsVisualStyles, true);
-  assert.deepEqual(styles.output.data, { styles: [{
+  // V38-H checks the hash and the previews of each style, and V39-G the others.
+  assert.equal(styles.output.data.styles.length, 11);
+  const [{ hash: _hash, previews: _previews, ...classic }] = styles.output.data.styles;
+  assert.deepEqual(classic, {
     id: 'classic', title: 'Cổ điển', description: 'Nền tối, nhấn cam. Phong cách mặc định của kênh.', mode: 'dark', bestFor: [],
     fonts: { heading: 'Be Vietnam Pro', body: 'Be Vietnam Pro' },
     colors: { background: '#080B16', surface: '#191E34', text: '#FFFFFF', muted: '#A0AEC0', accent: '#FF7A2F', accent2: '#2DD4BF' },
-  }] });
+  });
   const surfaces = templates.output.data.templates.map(({ id, styleSurface }) => [id, styleSurface]);
   assert.deepEqual(surfaces.filter(([, surface]) => surface), [
     ['editorial-chibi-vertical', 'slide'], ['editorial-vertical', 'slide'], ['html-tour-generated', 'tour'], ['repo-card', 'slide'],
-    ['repo-tour', 'tour'], ['slide-algorithm', 'slide'],
+    ['repo-tour', 'tour'], ['slide-algorithm', 'slide'], ['slide-mixed-a', 'paper'],
   ]);
-  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 35);
+  assert.equal(surfaces.filter(([, surface]) => surface === null).length, 34);
 
   await t.test('V35-Q: the Studio fixtures match', async (sub) => {
     const [list, run] = await Promise.all(['styles-list.json', 'run.styled.json']
       .map((name) => json(join(studioFixtures, name)).catch((error) => { if (error.code === 'ENOENT') return null; throw error; })));
     if (!list || !run) return sub.skip('the Studio checkout next to this repository has no V35 fixtures');
-    assert.deepEqual(list.data.styles.find(({ id }) => id === 'classic'), styles.output.data.styles[0]);
+    const { hash: _listHash, previews: _listPreviews, ...listed } = list.data.styles.find(({ id }) => id === 'classic');
+    assert.deepEqual(listed, classic);
     assert.deepEqual(Object.keys(run.data).filter((key) => key.startsWith('style')), ['styleId', 'styleApplied']);
   });
 });

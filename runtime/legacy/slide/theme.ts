@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { interpolate, spring } from "remotion";
 import type { SlideStatus } from "../schema";
-import { DEFAULT_STYLE_ID } from "../../visual-style.mjs";
+import { DEFAULT_STYLE_ID, fontStack } from "../../visual-style.mjs";
+import { paperThemeOf } from "./paperTheme";
 import { useVisualStyle, type VisualStyle } from "./visual-style";
 
 // Every color, shape and entrance below comes from the visual style of the run
@@ -13,6 +14,9 @@ const build = (style: VisualStyle) => {
   const { pace } = motion;
   // `fade` keeps an entrance without its shift and scale.
   const still = motion.entrance === "fade";
+  const classic = tokens.id === DEFAULT_STYLE_ID;
+  // `classic` names no generic family: a sign without a glyph keeps the host font it has today.
+  const textFont = (family: string): string => (classic ? family : fontStack(family));
 
   const COLORS = {
     bg: colors.background,
@@ -32,7 +36,8 @@ const build = (style: VisualStyle) => {
     pending: colors.warn,
   };
 
-  const GLASS_STYLE: CSSProperties = {
+  // On the paper sheet a card looks like the cards of the paper scenes.
+  const GLASS_STYLE: CSSProperties = style.paper ? paperThemeOf(style).paperCard({ width: 5, radius: 24, shadow: [12, 12] }) : {
     backgroundColor: COLORS.panel,
     // Inner-light: a thin highlight at the top-edge sells the glass
     // surface as a 3D plane catching ambient light. Combined with the
@@ -122,12 +127,12 @@ const build = (style: VisualStyle) => {
   return {
     ...style,
     /** True for the look without a style, which keeps a few choices a style cannot make. */
-    classic: tokens.id === DEFAULT_STYLE_ID,
+    classic,
     COLORS,
     GLASS_STYLE,
     TITLE_GRADIENT,
-    headingFont: fonts.heading as string,
-    bodyFont: fonts.body as string,
+    headingFont: textFont(fonts.heading),
+    bodyFont: textFont(fonts.body),
     /** Factor for the delays and lengths a component computes itself. */
     pace: pace as number,
     still,

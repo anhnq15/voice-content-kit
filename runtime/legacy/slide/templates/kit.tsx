@@ -18,10 +18,13 @@ export const useHeroTheme = () => {
       fontWeight: 900,
       letterSpacing: "-1px",
       lineHeight: 0.98,
-      background: `linear-gradient(180deg, ${top} 0%, ${middle} 52%, ${bottom} 100%)`,
-      WebkitBackgroundClip: "text",
-      backgroundClip: "text",
-      color: "transparent",
+      // One color needs no gradient, whose box is a line high and cuts the tails of g and y in some fonts.
+      ...(top === middle && middle === bottom ? { color: top } : {
+        background: `linear-gradient(180deg, ${top} 0%, ${middle} 52%, ${bottom} 100%)`,
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+        color: "transparent",
+      }),
       filter: `drop-shadow(0 2px 10px ${shade(overrides.title.shadow)})`,
     }),
   };

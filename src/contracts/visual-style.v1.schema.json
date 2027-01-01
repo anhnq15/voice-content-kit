@@ -254,6 +254,48 @@
             "vignette": { "type": "number", "minimum": 0, "maximum": 1 },
             "shutter": { "$ref": "#/definitions/hex" }
           }
+        },
+        "paper": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "background": { "$ref": "#/definitions/hex" },
+            "ink": { "$ref": "#/definitions/hex" },
+            "accent": { "$ref": "#/definitions/hex" },
+            "onAccent": { "$ref": "#/definitions/hex" },
+            "muted": { "$ref": "#/definitions/hex" },
+            "grid": { "$ref": "#/definitions/color" },
+            "card": { "$ref": "#/definitions/hex" },
+            "track": { "$ref": "#/definitions/hex" },
+            "active": { "$ref": "#/definitions/hex" },
+            "step": { "$ref": "#/definitions/hex" },
+            "screen": { "$ref": "#/definitions/hex" },
+            "phone": { "$ref": "#/definitions/hex" },
+            "row": { "$ref": "#/definitions/hex" },
+            "idle": { "$ref": "#/definitions/hex" },
+            "floor": { "$ref": "#/definitions/hex" },
+            "cast": { "$ref": "#/definitions/hex" },
+            "code": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "background": { "$ref": "#/definitions/hex" },
+                "text": { "$ref": "#/definitions/hex" },
+                "gutter": { "$ref": "#/definitions/hex" }
+              }
+            },
+            "terminal": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "background": { "$ref": "#/definitions/hex" },
+                "bar": { "$ref": "#/definitions/hex" },
+                "edge": { "$ref": "#/definitions/hex" },
+                "text": { "$ref": "#/definitions/hex" }
+              }
+            },
+            "shadow": { "enum": ["soft", "hard", "none"] }
+          }
         }
       }
     }

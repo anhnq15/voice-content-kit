@@ -86,7 +86,7 @@ export const EndCardCTA: React.FC<{
             boxShadow: `0 16px 48px ${halo(0.6)}`,
           }}
         >
-          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56, fontFamily: `"${symbolFamily}", "${bodyFont}"` }}>
+          <span style={{ transform: `translateY(${bobY}px)`, fontSize: 56, fontFamily: `"${symbolFamily}", ${bodyFont}` }}>
             ↓
           </span>
           {handle}

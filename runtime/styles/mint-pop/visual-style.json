@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "mint-pop",
+  "title": "Bạc hà",
+  "description": "Nền xanh bạc hà, chữ xanh rêu đậm, nhấn xanh tím.",
+  "bestFor": ["news-brief", "repo-intro", "repo-howto"],
+  "mode": "light",
+  "colors": {
+    "background": "#D7FFC2",
+    "surface": "#FFFEF0",
+    "text": "#004449",
+    "muted": "#2F6D64",
+    "accent": "#483CFF",
+    "accent2": "#004449",
+    "onAccent": "#FFFFFF",
+    "ok": "#1B7A43",
+    "fail": "#C0271D",
+    "warn": "#A85A00"
+  },
+  "chart": ["#483CFF", "#004449", "#3F6FA8", "#C0271D", "#1B7A43", "#6B5B95", "#A85A00", "#5E6B7D"],
+  "code": {
+    "background": "#CAF4BB",
+    "text": "#004449",
+    "comment": "#2F6D64",
+    "string": "#1B7A43",
+    "keyword": "#483CFF",
+    "number": "#A85A00",
+    "punctuation": "#2F6D64"
+  },
+  "fonts": {
+    "heading": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 1,
+    "stroke": 1,
+    "shadow": "soft"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

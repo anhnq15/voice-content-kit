@@ -92,6 +92,27 @@
       "pulse": "#ffc850",
       "vignette": 0.55,
       "shutter": "#000000"
+    },
+    "paper": {
+      "background": "#FDFDFC",
+      "ink": "#20252B",
+      "accent": "#F28B3B",
+      "onAccent": "#20252B",
+      "muted": "#6B7178",
+      "grid": "rgba(76, 90, 105, 0.036)",
+      "card": "#FFFFFF",
+      "track": "#ECEEED",
+      "active": "#FEF3C7",
+      "step": "#FFF1DF",
+      "screen": "#E0F2FE",
+      "phone": "#F5F7F4",
+      "row": "#F5F5F4",
+      "idle": "#E8E5DD",
+      "floor": "#C8C5BC",
+      "cast": "#172033",
+      "code": { "background": "#20252B", "text": "#FFFFFF", "gutter": "#6B7178" },
+      "terminal": { "background": "#20252B", "bar": "#343B42", "edge": "#555E67", "text": "#FDFDFC" },
+      "shadow": "hard"
     }
   }
 }

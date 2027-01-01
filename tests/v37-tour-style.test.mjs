@@ -259,7 +259,8 @@ test('V37-E: the lines of the terminal tile say what they are in every style', a
   // A result line that cannot be read on the terminal tile is a problem of the style.
   const style = await json(`${fixtureStyles}test-light/visual-style.json`);
   Object.assign(style.code, { background: '#14201A', text: '#FFFFFF', comment: '#FFFFFF', string: '#FFFFFF', keyword: '#FFFFFF', number: '#FFFFFF', punctuation: '#FFFFFF' });
-  assert.deepEqual(styleProblems(style).map(({ path, reason }) => [path, reason]), [['colors.ok', 'contrast'], ['colors.fail', 'contrast']]);
+  // The accent of this style is too dark for the code box of the paper Slide too, which V36 reports on its own.
+  assert.deepEqual(styleProblems(style).filter(({ path }) => !path.startsWith('overrides.paper.')).map(({ path, reason }) => [path, reason]), [['colors.ok', 'contrast'], ['colors.fail', 'contrast']]);
 });
 
 // -------------------------------------------------------------- project ----

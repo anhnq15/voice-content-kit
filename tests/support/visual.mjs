@@ -81,22 +81,32 @@ export async function diffImage(a, b, out, { crop } = {}) {
   return out;
 }
 
+/** Losslessly squeeze a PNG with the strongest zlib setting ffmpeg offers. */
+export async function compressPng(file) {
+  const tmp = `${file}.tmp.png`;
+  await ffmpeg(['-v', 'error', '-y', '-i', file, '-pred', 'mixed', '-compression_level', '100', '-frames:v', '1', tmp]);
+  await rename(tmp, file);
+}
+
+/** golden.json of a set. Its pictures come from the legacy project (`legacySha`) or from an earlier kit (`kitSha`). */
 export async function readGolden(goldenDir) {
   const golden = JSON.parse(await readFile(join(goldenDir, 'golden.json'), 'utf8'));
-  if (typeof golden.legacySha !== 'string' || typeof golden.command !== 'string' || !Array.isArray(golden.frames)) {
-    throw new Error(`${goldenDir}/golden.json needs legacySha, command and frames`);
+  if (typeof (golden.legacySha ?? golden.kitSha) !== 'string' || typeof golden.command !== 'string' || !Array.isArray(golden.frames)) {
+    throw new Error(`${goldenDir}/golden.json needs legacySha or kitSha, command and frames`);
   }
   return golden;
 }
 
 /**
  * Compare a rendered video with the golden frames listed in
- * `<goldenDir>/golden.json` ({ legacySha, command, frames: [{ frame, file, note }] }).
+ * `<goldenDir>/golden.json` ({ legacySha or kitSha, command, frames: [{ frame, file, note }] }).
+ * `clip` takes only the frames of that clip, for a set made of several videos.
  * Resolves with one entry per golden frame; rejects with an AssertionError that
  * names every frame under `threshold` together with its diff image.
  */
-export async function assertMatchesGolden(videoPath, goldenDir, { threshold = 0.90, outDir, crop } = {}) {
-  const golden = await readGolden(goldenDir);
+export async function assertMatchesGolden(videoPath, goldenDir, { threshold = 0.90, outDir, crop, clip } = {}) {
+  const { frames } = await readGolden(goldenDir);
+  const golden = { frames: frames.filter((entry) => clip === undefined || entry.clip === clip) };
   const work = outDir ?? await mkdtemp(join(tmpdir(), 'contentkit-visual-'));
   const actual = await extractFrames(videoPath, golden.frames.map(({ frame }) => frame), work);
   const results = [];

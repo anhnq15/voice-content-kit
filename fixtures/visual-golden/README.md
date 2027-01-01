@@ -8,7 +8,7 @@ Each golden set is in `fixtures/visual-golden/<renderer>/<case>/`, where `render
 
 | Field | Meaning |
 |---|---|
-| `legacySha` | Full SHA of the legacy commit used for rendering. |
+| `legacySha` | Full SHA of the legacy commit used for rendering. A set drawn by an earlier version of the kit has `kitSha` instead, see [Paper Slide](#paper-slide). |
 | `command` | The render command run in the legacy export, for example `npx remotion render src/index.ts SlideVideo-mattpocock-skills out/mattpocock-skills-vi.mp4 --bundle-cache=false`. |
 | `capturedAt` | Capture time, in UTC. |
 | `assets` | Two runtime files that are not in the legacy git (`public/avatar.webp`, `public/end-video.mp4`) with their SHA-256, so you know the capture used the right versions. |
@@ -17,6 +17,31 @@ Each golden set is in `fixtures/visual-golden/<renderer>/<case>/`, where `render
 | `knownDifference` | Optional field, placed in individual elements of `frames`. It records the reason when the golden frame contains a legacy bug that the kit intentionally does not copy, or a place where the kit intentionally differs from legacy. The test still measures SSIM and creates a diff image for that frame, but does not fail because of it. Among the three renderers Slide, Tour, and Frame, only three Tour frames currently have this field. At frame 36, legacy loads the page into the browser intro without Tailwind and `ds.css`, so the page appears unstyled, while the kit shows the fully styled page. At frames 525 and 1575, the bullets and the caption line of the tile are plain text without a `ds-*` class. Legacy draws this text with the system font of the capture machine (SF Pro on macOS). The kit draws plain text on Tour pages with the bundled Be Vietnam Pro so that macOS and Ubuntu produce the same image. This font is wider, so one bullet at frame 525 and the caption line at frame 1575 wrap to two lines. The Frame library frames with this field are listed in the "Frame library" section below. |
 
 Each renderer has 8 frames: the middle of 6 scenes representing the layout types (repo, bullets, workflow, code, workflow, title) and 2 scene transitions. A transition frame is offset from the scene boundary by a different amount per renderer, because each renderer's transition effect has a different length: Slide is offset 4 frames (8-frame crossfade), Tour 12 frames (800 ms transition), and Frame 2 frames (180 ms fade overlay). Tour has 4 extra frames to check the legacy presentation layer: the browser intro at frame 36, the topic chip rail at frame 525, the caption highlighting the word being read at frame 825, and the end card at frame 1720. To get the browser intro, the fixture's `tour.legacy.json` declares a 1.5-second `browserIntro`. Legacy defaults to 5.2 seconds, but an intro that long would cover frame 75, the middle frame of scene 1.
+
+## Paper Slide
+
+`paper/mixed-a/` protects the paper scenes of Slide, which the legacy sets do not show. Its 30 pictures come from the kit itself, from the commit before the paper scenes read visual styles. Each one is the last frame of a scene before the next scene fades in. The scenes are the six `paper-*` clips of `fixtures/visual/style-clips.json`, at 1080×1920 and 10 fps.
+
+`golden.json` has `kitSha`, the full SHA of the kit commit that drew the pictures, with `command`, `browser`, `size` and `frames`. An entry of `frames` also names its `clip`. It has a `kitSha` of its own when it was taken later than the set.
+
+```sh
+node scripts/compare-renders.mjs --capture fixtures/visual-golden/paper/mixed-a --before <commit> --browser <chrome-headless-shell> --clip paper-e
+```
+
+The command draws the clips with the source of `--before`, not with the working tree, so a change must be committed before its pictures can be taken. Pictures of clips that are not named stay as they are. `tests/v36-paper-style.test.mjs` compares each picture with an SSIM of at least 0.98. CI skips it, because code and terminal use the monospace font of the Mac.
+
+## Visual styles
+
+`styles/<id>/` shows a visual style other than `classic`. No older version of such a look exists, so these pictures record what a person approved. Each is the last frame of a scene or tile before the next one starts. `styles/swiss/` has 17: four dark Slide layouts from the clip `slide-a`, five from `slide-b`, five paper Slides from `paper-a` and three tiles from `tour-repo`.
+
+`golden.json` has the fields of the paper set, with `styleId` and `styleHash`, the SHA-256 of the style file. When the file changes, the test fails until you capture all clips again:
+
+```sh
+node scripts/compare-renders.mjs --capture fixtures/visual-golden/styles/swiss --style swiss --before <commit with the style file> \
+  --browser <chrome-headless-shell> --clip slide-a,slide-b,paper-a,tour-repo
+```
+
+`--style ID` sends `styleId` with every clip and works only with `--capture`. In a golden picture each tile of a Tour has three seconds of narration, because the browser intro covers the start of the first one. Look at each picture before you commit it. `tests/v38-visual-style.test.mjs` compares them with an SSIM of at least 0.98, and CI skips it.
 
 ## Use in tests
 

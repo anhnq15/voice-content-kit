@@ -363,13 +363,15 @@ for (const style of ['test-light', 'test-dark']) {
       const { template } = clips.clips[name];
       const { run, lines, file, data } = await p.render(clipPlan(name), template, styled(style));
       assert.deepEqual([data.styleId, data.styleApplied], [style, true]);
-      // The end card is the clip of the channel.
-      const frames = (await areas(file)).slice(0, run.video.media.bodyFrames);
+      // The end card is the clip of the channel, and an image scene shows a dark blue picture under a scrim.
+      const pictured = new Set(lines.filter(({ slides }) => slides.some(({ kind }) => kind === 'image')).map(({ frame }) => frame));
+      const frames = (await areas(file)).slice(0, run.video.media.bodyFrames).filter((_areas, frame) => !pictured.has(frame));
       assert.equal(count(frames, '#FF7A2F'), 0, `${name} shows the old accent`);
       assert.equal(count(frames, '#080B16'), 0, `${name} shows the old background`);
       if (name === 'slide-a') assert.ok(distance(mostCommon(frames[12]), rgb(colors.background)) <= 16, `${name}: ${mostCommon(frames[12])}`);
       const texts = lines.flatMap(({ style: drawn, slides }) => drawn.texts
-        .filter(({ slideId }) => slides.find(({ id }) => id === slideId).kind !== 'image'));
+        // A photo lies behind the heading of an image, and an emoji brings its own colors.
+        .filter(({ slideId, text }) => slides.find(({ id }) => id === slideId).kind !== 'image' && !/^\p{Extended_Pictographic}$/u.test(text)));
       assert.ok(texts.length > 20, `${name} measured ${texts.length} texts`);
       for (const text of texts) {
         const value = textContrast(text);

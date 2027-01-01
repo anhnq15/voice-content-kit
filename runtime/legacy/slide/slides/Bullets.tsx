@@ -6,7 +6,7 @@ import { CONTENT_BOTTOM_SAFE, statusMark, useTheme } from "../theme";
 export const Bullets: React.FC<{ data: BulletsData }> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, glow, fadeUp, slideInLeft, statusColor } = useTheme();
+  const { classic, COLORS, GLASS_STYLE, headingFont, bodyFont, r, border, shade, glow, fadeUp, slideInLeft, statusColor } = useTheme();
 
   return (
     <AbsoluteFill
@@ -80,7 +80,8 @@ export const Bullets: React.FC<{ data: BulletsData }> = ({ data }) => {
                 </span>
               ) : item.emoji ? (
                 <span
-                  style={{ fontSize: 60, filter: `drop-shadow(0 0 10px ${shade(0.2)})` }}
+                  // A sign without colors of its own is black in `classic`.
+                  style={{ fontSize: 60, color: classic ? undefined : COLORS.text, filter: `drop-shadow(0 0 10px ${shade(0.2)})` }}
                 >
                   {item.emoji}
                 </span>

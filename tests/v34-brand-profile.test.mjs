@@ -611,16 +611,18 @@ test('V34-A: every kind of template shows the logo, the label and the end video'
     assert.deepEqual(data.brand, { hash: run.generation.brand.hash, label: '@kenhthu', logo: { x: 840, y, source: 'auto' },
       outro: { source: 'file', seconds: 3, hasAudio: true }, warnings: [] });
   }
-  /** Rows a caption darkens: the same run with and without captions. */
-  async function captionBox(branded, frame, flags = []) {
-    const silent = await p.video('render', '--run-id', branded.run.id, ...settings({ captions: 'disabled' }), ...flags);
+  /**
+   * The box of a caption: the same run with and without captions. `level` is the summed RGB change that counts. It
+   * lies between the soft shadow around the box and the border of the box, which depend on how light the page is.
+   */
+  async function captionBox(branded, frame, level) {
+    const silent = await p.video('render', '--run-id', branded.run.id, ...settings({ captions: 'disabled' }));
     const [a, b] = [await frameAt(branded.file, frame), await frameAt(silent.file, frame)];
     let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
     for (let y = 1200; y < 1920; y += 1) {
       for (let x = 0; x < 1080; x += 1) {
         const [one, two] = [a.at(x, y), b.at(x, y)];
-        // The soft shadow around the box changes the page by less than this.
-        if (Math.abs(one[0] - two[0]) + Math.abs(one[1] - two[1]) + Math.abs(one[2] - two[2]) < 240) continue;
+        if (Math.abs(one[0] - two[0]) + Math.abs(one[1] - two[1]) + Math.abs(one[2] - two[2]) < level) continue;
         left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
       }
     }
@@ -645,16 +647,16 @@ test('V34-A: every kind of template shows the logo, the label and the end video'
   await t.test('V34-A: html-tour-generated', async () => {
     p.state.answer = tourAnswer({ points: 6, words: 150, seconds: 9 });
     const made = await p.video('run', '--template', 'html-tour-generated', '--text', 'Nội dung tour.', ...profile);
-    const caption = await captionBox(made, 45);
+    // On this black page the shadow changes up to 60 levels, the dark box 90 and its border 140 or more.
+    const caption = await captionBox(made, 45, 110);
     within(caption, captionObstacles({ composition: 'html-tour', generatedTour: true }), 'tour caption');
-    // Only the words stand out on the dark page; they end 16 px and half a line gap above the box.
-    near(caption.y + caption.height, 1680, 8, 'last words of the tour caption');
+    near(caption.y + caption.height, 1700, 3, 'tour caption bottom');
     await assertBranded(made, 1708, [caption], 'html-tour-generated');
   });
   await t.test('V34-A: html-tour-chibi', async () => {
     const plan = await p.plan('tour.json', timed(await json(join(templatesDir, 'html-tour-chibi/examples/plan.json')), 2));
     const made = await p.video('render', '--plan', plan, '--template', 'html-tour-chibi', ...profile);
-    const caption = await captionBox(made, 45);
+    const caption = await captionBox(made, 45, 240);
     within(caption, captionObstacles({ composition: 'html-tour', chibi: true }), 'static tour caption');
     near(caption.y + caption.height, 1565, 3, 'static tour caption bottom');
     await assertBranded(made, 1680, [caption, PRESENTER_ZONE.chibi], 'html-tour-chibi');

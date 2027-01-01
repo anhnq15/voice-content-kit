@@ -7,7 +7,7 @@ import { mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { load } from 'cheerio';
 import ipaddr from 'ipaddr.js';
-import { deadline, readResponse, untilAborted } from '../adapters/http.mjs';
+import { ERROR_BODY_LIMIT, deadline, readCapped, readResponse, untilAborted } from '../adapters/http.mjs';
 import { tokenFor } from '../config/index.mjs';
 import { CliError } from './cli-v1.mjs';
 import { chromiumError, readInChromium } from './chromium-reader.mjs';
@@ -193,18 +193,27 @@ function createChromiumResourceLoader(page, { settings, lookupFn, request, budge
   };
 }
 
-async function readPage(input, { lookupFn, request, signal, budget, maxRedirects = 4 }) {
+async function readPage(input, { lookupFn, request, signal, budget, maxRedirects = 4, errorBody = false }) {
   let current = input;
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     const { url, address } = await publicAddress(current, lookupFn, signal);
     const response = await request(url, address, signal);
     try {
       const status = response.statusCode;
-      if (REDIRECTS.has(status) && response.headers.location) {
+      // With `errorBody`, a redirect over the limit is an answer like any other non-2xx one.
+      if (REDIRECTS.has(status) && response.headers.location && !(errorBody && redirects === maxRedirects)) {
         current = new URL(response.headers.location, url).href;
         continue;
       }
       if (status < 200 || status >= 300) {
+        if (errorBody) {
+          return {
+            finalUrl: url.href,
+            type: (response.headers['content-type'] ?? '').split(';')[0].toLowerCase(),
+            status,
+            body: await readCapped(response, ERROR_BODY_LIMIT),
+          };
+        }
         const error = new Error(`Source HTTP ${status}`);
         error.statusCode = status;
         throw error;
@@ -226,11 +235,18 @@ async function readPage(input, { lookupFn, request, signal, budget, maxRedirects
   throw new Error('Source exceeds four redirects');
 }
 
-/** `fetch`-shaped view of the public page reader, for callers that only need the body. */
+/**
+ * `fetch`-shaped view of the public page reader, for callers that only need the body.
+ * Per call, `errorBody: true` resolves a non-2xx answer with its status and capped body instead of rejecting.
+ */
 export function createPublicFetch({ lookupFn = lookup, request = pinnedRequest, timeoutMs = 15_000 } = {}) {
-  return async (input, { signal } = {}) => {
-    const page = await readPage(input, { lookupFn, request, signal: deadline(signal, timeoutMs) });
-    const response = new Response(page.body, { headers: { 'content-type': page.type || 'text/plain' } });
+  return async (input, { signal, maxRedirects = 4, errorBody = false } = {}) => {
+    const page = await readPage(input, {
+      lookupFn, request, signal: deadline(signal, timeoutMs), maxRedirects, errorBody,
+    });
+    const status = page.status ?? 200;
+    // 304 is the only non-2xx status that must not have a body.
+    const response = new Response(status === 304 ? null : page.body, { status, headers: { 'content-type': page.type || 'text/plain' } });
     Object.defineProperty(response, 'url', { value: page.finalUrl });
     return response;
   };

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "requestId": "check-valid",
+  "ok": true,
+  "data": {
+    "source": "youtube-search",
+    "status": "valid",
+    "usable": true,
+    "restriction": null,
+    "httpStatus": 200,
+    "reason": null,
+    "checkedAtUtc": "2027-01-01T03:00:00.000Z"
+  }
+}

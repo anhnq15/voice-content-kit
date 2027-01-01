@@ -1,0 +1,25 @@
+{
+  "error": {
+    "code": 429,
+    "message": "The resource quota is exceeded.",
+    "errors": [
+      {
+        "message": "The resource quota is exceeded.",
+        "domain": "global",
+        "reason": "rateLimitExceeded"
+      }
+    ],
+    "status": "RESOURCE_EXHAUSTED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "RESOURCE_QUOTA_EXCEEDED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "youtube.googleapis.com",
+          "consumer": "projects/123456789012"
+        }
+      }
+    ]
+  }
+}

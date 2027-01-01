@@ -60,8 +60,34 @@ export function collectSecretsFromConfig(config) {
     secrets.push(config.env[firecrawlEnv]);
   }
   const youtubeKey = config.env.CONTENTKIT_YOUTUBE_API_KEY;
-  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) secrets.push(youtubeKey);
+  if (typeof youtubeKey === 'string' && youtubeKey.length >= 4) {
+    // The key travels in a query string, so an error text can hold its encoded form.
+    secrets.push(encodeURIComponent(youtubeKey), youtubeKey);
+  }
   return [...new Set(secrets)];
+}
+
+function redactCredentials(text) {
+  return text
+    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
+    .replace(/\bAuthorization\s*[:=]\s*[^\r\n,;]+/gi, 'Authorization: [REDACTED]')
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+    // `key` as a query parameter, plain or percent-encoded; `sourceKey=` and `topic_key=` are kept.
+    .replace(/(?<=^|[\s"'`(?&]|%3[Ff]|%26)key(?:=|%3[Dd])[^&\s"'`<>)]+/g, 'key=[REDACTED]');
+}
+
+/** Redact every string inside error details; structure, numbers and ordinary paths stay as they are. */
+function redactDetails(value, secrets) {
+  if (typeof value === 'string') {
+    const text = secrets.reduce((result, secret) => (
+      typeof secret === 'string' && secret.length >= 4 ? result.split(secret).join('[REDACTED]') : result), value);
+    return redactCredentials(text);
+  }
+  if (Array.isArray(value)) return value.map((item) => redactDetails(item, secrets));
+  if (value && typeof value === 'object' && typeof value.toJSON !== 'function') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactDetails(item, secrets)]));
+  }
+  return value;
 }
 
 export function sanitizeMessage(raw, { secrets = [], sensitiveValues = [], sensitivePaths = [] } = {}) {
@@ -80,10 +106,7 @@ export function sanitizeMessage(raw, { secrets = [], sensitiveValues = [], sensi
   }
 
   // Redact bearer tokens, authorization headers, URL credentials, and sensitive profile paths.
-  text = text
-    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
-    .replace(/\bAuthorization\s*[:=]\s*[^\r\n,;]+/gi, 'Authorization: [REDACTED]')
-    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+  text = redactCredentials(text)
     .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+|[A-Za-z]:\\Users\\[^\\\s]+)(?:[/\\](?:\.ssh|\.aws|\.gnupg|\.config|Library\/Application Support|AppData|cookies|profiles?)[^\s"']*)/gi, '[REDACTED_PATH]')
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
     .trim();
@@ -110,7 +133,7 @@ export function classifyError(error, redactionContext = {}) {
       code: normalizeErrorCode(error.code, 'execution_error'),
       message,
       retryable: Boolean(error.retryable),
-      ...(error.details ? { details: error.details } : {}),
+      ...(error.details ? { details: redactDetails(error.details, redactionContext.secrets ?? []) } : {}),
     };
   }
 

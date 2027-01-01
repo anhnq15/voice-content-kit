@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "electric",
+  "title": "Xanh điện",
+  "description": "Nền trắng, chữ đen, một màu xanh điện.",
+  "bestFor": ["repo-intro", "repo-howto", "news-brief", "compare", "repo-compare"],
+  "mode": "light",
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#F1F4FE",
+    "text": "#0A0A0A",
+    "muted": "#4F5563",
+    "accent": "#4361EE",
+    "accent2": "#0A0A0A",
+    "onAccent": "#FFFFFF",
+    "ok": "#0E7F4F",
+    "fail": "#D01F3C",
+    "warn": "#A85A00"
+  },
+  "chart": ["#4361EE", "#0A0A0A", "#0E8FA8", "#8A3FFC", "#D01F3C", "#0E7F4F", "#A85A00", "#6B7280"],
+  "code": {
+    "background": "#0A0A0A",
+    "text": "#FFFFFF",
+    "comment": "#8B93A5",
+    "string": "#7FE0B0",
+    "keyword": "#8FA2FF",
+    "number": "#FFB27A",
+    "punctuation": "#B9C0CF"
+  },
+  "fonts": {
+    "heading": "Manrope",
+    "body": "Manrope",
+    "mono": "JetBrains Mono"
+  },
+  "shape": {
+    "radius": 0,
+    "stroke": 1,
+    "shadow": "none"
+  },
+  "emphasis": "flat",
+  "motion": {
+    "entrance": "spring",
+    "pace": 1
+  }
+}

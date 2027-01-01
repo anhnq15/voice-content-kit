@@ -48,6 +48,19 @@ function useImageDims(slides) {
 const isClear = (color) => /^rgba\(.*, 0\)$/u.test(color) || color === 'transparent';
 const gradientColors = (image) => (image.match(/rgba?\([^)]*\)/gu) ?? []).filter((color) => !isClear(color));
 
+/** Left and right edge of the glyph lines of a text, and of the box it is drawn in: the nearest filled or bordered parent. */
+function measureLine(node, slide) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const edges = ({ left, right }) => [left, right];
+  for (let at = node; at !== slide; at = at.parentElement) {
+    const { backgroundColor, backgroundImage, borderTopWidth, borderTopStyle, webkitBackgroundClip } = getComputedStyle(at);
+    const filled = webkitBackgroundClip !== 'text' && (!isClear(backgroundColor) || backgroundImage !== 'none');
+    if (filled || (borderTopStyle !== 'none' && borderTopWidth !== '0px')) return { line: edges(range.getBoundingClientRect()), box: edges(at.getBoundingClientRect()) };
+  }
+  return { line: edges(range.getBoundingClientRect()), box: null };
+}
+
 /** Texts of the slides with their colors and every color that can lie behind them, and the shape of each card. */
 function measureStyle() {
   const texts = [];
@@ -67,7 +80,7 @@ function measureStyle() {
       if (gradient.length) layers.push(gradient);
       if (!isClear(backgroundColor)) layers.push([backgroundColor]);
     }
-    texts.push({ slideId, text, bounds, font: css.fontFamily,
+    texts.push({ slideId, text, bounds, ...measureLine(node, node.closest('[data-slide-id]')), font: css.fontFamily,
       colors: clipped ? gradientColors(css.backgroundImage) : [node instanceof SVGElement ? css.fill : css.color], layers });
   }
   return { texts, cards };

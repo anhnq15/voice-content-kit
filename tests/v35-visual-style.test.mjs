@@ -593,8 +593,8 @@ test('V35-Q: the kit reports its styles', { timeout: 120_000 }, async (t) => {
   const p = await project(t);
   const [profiles, styles, templates] = [await p.cli('ai-profiles'), await p.cli('styles', 'list'), await p.cli('templates', 'list', '--details')];
   assert.equal(profiles.output.data.supportsVisualStyles, true);
-  // V38-H checks the hash and the previews of each style, and the second style.
-  assert.equal(styles.output.data.styles.length, 2);
+  // V38-H checks the hash and the previews of each style, and V39-G the others.
+  assert.equal(styles.output.data.styles.length, 11);
   const [{ hash: _hash, previews: _previews, ...classic }] = styles.output.data.styles;
   assert.deepEqual(classic, {
     id: 'classic', title: 'Cổ điển', description: 'Nền tối, nhấn cam. Phong cách mặc định của kênh.', mode: 'dark', bestFor: [],

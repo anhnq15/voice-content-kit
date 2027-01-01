@@ -154,3 +154,16 @@ A `html-tour-generated` run on `anhnq-sv` failed at render with `layout_violatio
 ## Frame caption below the page content · 2026-12-31
 
 Frame AI pages may hold content down to y 1560, but the caption ended at y 1560 and covered the last card. Without Chibi the caption now starts at y 1576. `frame-ads-chibi` with Chibi now ends the caption at y 1815, like compare A/B; other layouts with Chibi are unchanged. Stills of real `frame-takram-organic` and `frame-ads-chibi` runs were checked; the caption has not been checked under the TikTok or Reels interface. Not deployed to `anhnq-sv`.
+
+## V39 · Three pack styles and styles from the design library · 2027-01-01
+
+[V39](05-tasks/25-V39.md) is built on branch `task/V39`. The kit now has `classic` and ten more styles: `swiss`, `poster`, `electric` and `organic` from Frame packs, and `night-coral`, `phosphor`, `copper-serif`, `plum-serif`, `mint-pop` and `signal-orange` from the design library. The owner chose proposals 1, 2, 4, 8, 9 and 10. Eight font packages were added. The import tool accepts 387 of 1,296 files, and all twelve proposals have the values of the specification.
+
+Not measured yet:
+
+| Measure | Pass | Result |
+|---|---|---|
+| Ten stored Tour pages drawn in each new style | at least 9 of 10 | not run; the pages come from `V38-R` |
+| Ten real Tour pages in `night-coral`, the first dark style | as in `V38` | not run; needs approval and credit |
+
+Until then the new styles can be chosen by hand for Tour, and Studio keeps them out of automatic selection there. The fixture page of the kit passes the audit in all nine new styles, with and without Chibi. Not deployed to `anhnq-sv`.

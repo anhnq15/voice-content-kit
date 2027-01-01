@@ -7,22 +7,34 @@ import { DEFAULT_STYLE_ID } from '../../runtime/visual-style.mjs';
 
 const { resolve: resolvePackage } = createRequire(import.meta.url);
 
-/** Family -> @fontsource package and the weights the components use. Each needs `latin` and `vietnamese` files. */
+const both = ['latin', 'vietnamese'];
+/**
+ * Family -> @fontsource package and the weights the components use. Each needs `latin` and `vietnamese` files.
+ * `singleWeight`: the family has one weight only. Its face serves every weight, so the browser adds no false bold.
+ */
 export const FONT_CATALOG = {
-  Arimo: { package: '@fontsource/arimo', weights: [400, 700], subsets: ['latin', 'vietnamese'] },
-  'Be Vietnam Pro': { package: '@fontsource/be-vietnam-pro', weights: [400, 700, 800, 900], subsets: ['latin', 'vietnamese'] },
-  'JetBrains Mono': { package: '@fontsource/jetbrains-mono', weights: [400, 700], subsets: ['latin', 'vietnamese'] },
+  Arimo: { package: '@fontsource/arimo', weights: [400, 700], subsets: both },
+  'Be Vietnam Pro': { package: '@fontsource/be-vietnam-pro', weights: [400, 700, 800, 900], subsets: both },
+  Bungee: { package: '@fontsource/bungee', weights: [400], subsets: both, singleWeight: true },
+  Inter: { package: '@fontsource/inter', weights: [400, 700, 900], subsets: both },
+  'JetBrains Mono': { package: '@fontsource/jetbrains-mono', weights: [400, 700], subsets: both },
+  Lora: { package: '@fontsource/lora', weights: [400, 700], subsets: both },
+  Manrope: { package: '@fontsource/manrope', weights: [400, 700, 800], subsets: both },
+  Montserrat: { package: '@fontsource/montserrat', weights: [400, 700, 900], subsets: both },
+  'Playfair Display': { package: '@fontsource/playfair-display', weights: [400, 700, 900], subsets: both },
+  'Space Grotesk': { package: '@fontsource/space-grotesk', weights: [400, 700], subsets: both },
+  'Space Mono': { package: '@fontsource/space-mono', weights: [400, 700], subsets: both },
 };
 
 /** `font_unknown` and `font_vietnamese` of the three fonts of a style file. */
-export function fontProblems({ fonts }) {
+export function fontProblems({ fonts }, catalog = FONT_CATALOG) {
   return Object.entries(fonts).flatMap(([key, family]) => {
     if (key === 'mono' && family === 'system') return [];
     const path = `fonts.${key}`;
-    if (!Object.hasOwn(FONT_CATALOG, family)) {
-      return [{ path, reason: 'font_unknown', actual: family, expected: Object.keys(FONT_CATALOG).join(', ') }];
+    if (!Object.hasOwn(catalog, family)) {
+      return [{ path, reason: 'font_unknown', actual: family, expected: Object.keys(catalog).join(', ') }];
     }
-    return FONT_CATALOG[family].subsets.includes('vietnamese') ? [] : [{ path, reason: 'font_vietnamese', actual: family }];
+    return catalog[family].subsets.includes('vietnamese') ? [] : [{ path, reason: 'font_vietnamese', actual: family }];
   });
 }
 
@@ -42,7 +54,7 @@ async function familyFaces(family) {
   return Promise.all(entry.weights.flatMap((weight) => entry.subsets.map(async (subset) => {
     const name = `${slug}-${subset}-${weight}-normal.woff2`;
     const { path, data } = await find(`files/${name}`);
-    return { file: path, face: { family, weight: String(weight), unicodeRange: ranges[subset], src: `kit-fonts/${name}`, sha256: sha256(data) } };
+    return { file: path, face: { family, weight: entry.singleWeight ? '100 900' : String(weight), unicodeRange: ranges[subset], src: `kit-fonts/${name}`, sha256: sha256(data) } };
   })));
 }
 

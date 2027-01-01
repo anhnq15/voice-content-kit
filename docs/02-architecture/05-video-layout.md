@@ -146,6 +146,27 @@ Text needs a contrast of at least 4.5 and accents, status, code and chart colors
 |---|---|
 | `classic` | Dark page, orange accent, round glass cards, glow. The default. |
 | `swiss` | Light gray page, navy text, bronze accent, square cards with a hard shadow, no glow. From the Frame pack `frame-swiss-grid`. For news, comparisons and digests. |
+| `poster` | Ivory page, heavy poster headings, one red, square. From `frame-bold-poster`. For short news and CVE alerts. |
+| `electric` | White page, black text, one electric blue, square. From `frame-electric-studio`. For repositories, comparisons and short news. |
+| `organic` | Warm beige page, soft green and brown, very round corners, slow fade. From `frame-takram-organic`. For explainers and digests. |
+| `night-coral` | Dark violet page, coral and pink accents, glow. For alerts, short news, repositories and figures. |
+| `phosphor` | Black page, typewriter font, phosphor green and yellow, square. For install guides, CVEs and repositories. |
+| `copper-serif` | Black page, serif headings, copper accent. For explainers, digests and comparisons. |
+| `plum-serif` | Off-white page, serif headings, plum accent. For explainers and digests. |
+| `mint-pop` | Mint page, dark teal text, violet accent. For short news and repositories. |
+| `signal-orange` | White page, dark gray text, one orange, square. For figures, comparisons and CVE digests. |
+
+The last six come from a library of design descriptions that is not part of this repository. They take only color values, numbers and names of openly licensed fonts from it. `scripts/import-design-style.mjs` made them; the comment at its top explains `scan`, `sheet` and `adopt`. Their code box follows the page, unlike in the pack styles.
+
+**Conditions for a new style.** All must pass:
+
+1. `styleProblems` returns `[]`, and the previews match the file.
+2. In the clips `slide-a`, `slide-b` and `paper-a`, and in `slide-repo` with Chibi, no text leaves the frame or its box or reaches the presenter band. `V39-G` in `tests/v39-style-import.test.mjs` checks each style.
+3. The Tour fixture page passes the layout audit with and without Chibi (`V39-G`).
+4. `node scripts/tour-style-report.mjs --replay --style ID --run-id ID[,ID]` keeps at least 9 of 10 stored Tour pages. It draws the page of each run in the style and audits it, without AI.
+5. A person has looked at the three previews.
+
+Each kind of content needs at least three styles besides `classic` (`V39-J`), so three videos of one kind in a row can look different. Only `swiss` has golden pictures, because all styles use the same code.
 
 In `swiss` the accent is darker than the gold of the pack, which has a contrast of only 2.1 on the page. Use the accent for large text, icons and bars, not for body text. A style with a light page and a dark code box needs an accent, an `ok` and a `fail` that work on both, so these colors have little room.
 
@@ -157,7 +178,7 @@ A style never changes the stick figure and its props, the timing of `stickman`, 
 
 **Fixed colors**, the same in every style: window dots, the GitHub mark, scrims and text over photos, the white flash before the end card, the white page behind an intro picture, black behind the browser intro, clear gradient ends, and the watermark. `V35-D` in `tests/v35-visual-style.test.mjs` holds the list and fails on any other color literal. `V36-D` in `tests/v36-paper-style.test.mjs` does the same for the paper files.
 
-**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Be Vietnam Pro (400, 700, 800, 900), JetBrains Mono (400, 700) and Arimo (400, 700). A request for weight 800 or 900 of Arimo draws 700. Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts). In a style other than `classic`, `fontStack` puts Be Vietnam Pro after every font of the style, so a sign the font lacks does not come from the machine.
+**Fonts:** `FONT_CATALOG` in `src/services/style-fonts.mjs` maps a family to its `@fontsource` package and weights. It has Arimo, JetBrains Mono, Lora, Space Grotesk and Space Mono (400, 700), Manrope (400, 700, 800), Inter, Montserrat and Playfair Display (400, 700, 900), Be Vietnam Pro (400, 700, 800, 900) and Bungee (400). A request for a weight that is missing draws the nearest one. Bungee has one weight only and is marked `singleWeight`: its face is registered for weights 100 to 900, so the browser adds no false bold. Lora and Playfair Display have no `₫`, which then comes from Be Vietnam Pro. Each family needs `latin` and `vietnamese` files. The files of a style are copied into the render bundle and loaded before the first frame. A missing font stops the render and is named in the error. `mono: "system"` keeps the font order described in [Bundled fonts](#bundled-fonts). In a style other than `classic`, `fontStack` puts Be Vietnam Pro after every font of the style, so a sign the font lacks does not come from the machine.
 
 ### Preview pictures
 

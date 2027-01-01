@@ -28,9 +28,10 @@ export function templateStyleSurface({ renderer, slideStyle, tourTheme }, pagePr
 
 /**
  * Everything that keeps a style file from being used: { path, reason, actual?, expected? }[], [] when usable.
- * `directory` is the name of the folder the file is in. `classic` is exempt from contrast.
+ * `directory` is the name of the folder the file is in, `catalog` the fonts to allow (default: FONT_CATALOG).
+ * `classic` is exempt from contrast.
  */
-export function styleProblems(file, { directory } = {}) {
+export function styleProblems(file, { directory, catalog } = {}) {
   try {
     validate('visual-style/v1', file);
   } catch (error) {
@@ -42,7 +43,7 @@ export function styleProblems(file, { directory } = {}) {
   }
   return [
     ...(directory !== undefined && directory !== file.id ? [{ path: 'id', reason: 'schema', actual: file.id, expected: directory }] : []),
-    ...fontProblems(file),
+    ...fontProblems(file, catalog),
     ...(file.id === DEFAULT_STYLE_ID ? [] : contrastProblems(file)),
   ];
 }

@@ -195,7 +195,7 @@ test('V30-B: a CVE and a data article get a fitting template, and the last one u
   assert.notEqual(cve.recommended, 'frame-compare-a-b@1.0.0');
   assert.equal(scores(cve)['frame-compare-a-b'], 0);
 
-  const data = await recommend(entry(13), candidates);
+  const data = await recommend(entry(13), candidates, { styles: ['classic', 'swiss'] });
   assert.deepEqual(data.candidates.slice(0, 3).map(({ matchedKind }) => matchedKind), Array(3).fill('news-data'));
   assert.deepEqual(data.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'news', styleId: 'swiss' });
   assert.deepEqual(data.candidates.map(({ rank }) => rank), [1, 2, 3, 4, 5]);
@@ -256,7 +256,7 @@ test('V30-E: an angle moves its kind to the front only when the content holds it
   assert.equal(plain.angle, null);
   assert.equal(scores(plain)['slide-mixed-a'], 60);
 
-  const howto = await recommend(entry(2), candidates, { angle: 'repo-howto' });
+  const howto = await recommend(entry(2), candidates, { angle: 'repo-howto', styles: ['classic', 'swiss'] });
   assert.deepEqual(howto.angle, { kind: 'repo-howto', applied: true });
   assert.deepEqual(scores(howto), { 'slide-mixed-a': 100, 'repo-tour': 100, 'repo-card': 60 });
   assert.deepEqual(howto.candidates.find(({ template }) => template.startsWith('slide-mixed-a')).settings, { mixedProfile: 'cli', styleId: 'classic' });

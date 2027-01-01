@@ -84,31 +84,42 @@ async function previewPictures(styleId, { stylesDir, browser, content }) {
   }
 }
 
+/** The file of `--browser`. */
+export async function browserFile(path) {
+  const browser = await realpath(resolve(path));
+  if (!(await stat(browser)).isFile()) throw new Error(`--browser is not a file: ${browser}`);
+  return browser;
+}
+
+/** Take the pictures of a style in `stylesDir` and write them with previews.json into `dir`. Resolves to the files. */
+export async function writePreviews(id, { stylesDir, browser, dir }) {
+  const { hash } = await loadVisualStyle(id, { stylesDir });
+  const content = JSON.parse(await readFile(join(kitRoot, 'fixtures/visual/style-preview.json'), 'utf8'));
+  const kitSha = (await exec('git', ['-C', kitRoot, 'rev-parse', 'HEAD'])).stdout.trim();
+  const version = (await exec(browser, ['--version'])).stdout.trim();
+  const files = await previewPictures(id, { stylesDir, browser, content });
+  await mkdir(dir, { recursive: true });
+  for (const [name, data] of files) await writeFile(join(dir, name), data);
+  await writeFile(join(dir, 'previews.json'), `${JSON.stringify({
+    styleHash: hash, kitSha, browser: version, capturedAt: new Date().toISOString(),
+    files: Object.fromEntries([...files].map(([name, data]) => [name, sha256(data)])),
+  }, null, 2)}\n`);
+  return files;
+}
+
 async function main(argv) {
   const { values } = parseArgs({ args: argv, options: {
     style: { type: 'string' }, browser: { type: 'string' }, 'styles-dir': { type: 'string' }, out: { type: 'string' },
   } });
   if (!values.style || !values.browser) throw new Error('usage: style-preview.mjs --style ID[,ID]|all --browser PATH [--styles-dir DIR] [--out DIR]');
   const stylesDir = resolve(values['styles-dir'] ?? builtInStyles);
-  const browser = await realpath(resolve(values.browser));
-  if (!(await stat(browser)).isFile()) throw new Error(`--browser is not a file: ${browser}`);
+  const browser = await browserFile(values.browser);
   const ids = values.style === 'all'
     ? (await readdir(stylesDir, { withFileTypes: true })).filter((entry) => entry.isDirectory() && STYLE_ID.test(entry.name)).map(({ name }) => name)
     : values.style.split(',');
-  const styles = [];
-  for (const id of ids) styles.push(await loadVisualStyle(id, { stylesDir }));
-  const content = JSON.parse(await readFile(join(kitRoot, 'fixtures/visual/style-preview.json'), 'utf8'));
-  const kitSha = (await exec('git', ['-C', kitRoot, 'rev-parse', 'HEAD'])).stdout.trim();
-  const version = (await exec(browser, ['--version'])).stdout.trim();
-  for (const { id, hash } of styles) {
-    const files = await previewPictures(id, { stylesDir, browser, content });
-    const dir = join(values.out ? resolve(values.out) : stylesDir, id);
-    await mkdir(dir, { recursive: true });
-    for (const [name, data] of files) await writeFile(join(dir, name), data);
-    await writeFile(join(dir, 'previews.json'), `${JSON.stringify({
-      styleHash: hash, kitSha, browser: version, capturedAt: new Date().toISOString(),
-      files: Object.fromEntries([...files].map(([name, data]) => [name, sha256(data)])),
-    }, null, 2)}\n`);
+  for (const id of ids) await loadVisualStyle(id, { stylesDir });
+  for (const id of ids) {
+    const files = await writePreviews(id, { stylesDir, browser, dir: join(values.out ? resolve(values.out) : stylesDir, id) });
     console.log(`${id}: ${[...files].map(([name, data]) => `${name} ${data.length} bytes`).join(', ')}`);
   }
 }

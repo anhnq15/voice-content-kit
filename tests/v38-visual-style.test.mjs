@@ -45,7 +45,7 @@ const styleFile = (id, dir = builtInStyles) => json(join(dir, id, 'visual-style.
 /** A folder of styles made from `swiss`: { id: bestFor }. */
 async function stylesWith(entries, { builtIn = false } = {}) {
   const dir = await mkdtemp(join(shared, 'styles-'));
-  if (builtIn) await cp(builtInStyles, dir, { recursive: true });
+  if (builtIn) for (const id of ['classic', 'swiss']) await cp(join(builtInStyles, id), join(dir, id), { recursive: true });
   const base = await styleFile('swiss');
   for (const [id, bestFor] of Object.entries(entries)) {
     await mkdir(join(dir, id));
@@ -280,7 +280,7 @@ test('V38-H: styles list has a hash and three pictures for each style', { timeou
   const p = await styleProject(t);
   const { code, output } = await p.cli('styles', 'list', '--request-id', 'styles-list-previews-1');
   assert.equal(code, 0);
-  assert.deepEqual(output.data.styles.map(({ id }) => id), ['classic', 'swiss']);
+  assert.deepEqual(output.data.styles.map(({ id }) => id), ['classic', 'copper-serif', 'electric', 'mint-pop', 'night-coral', 'organic', 'phosphor', 'plum-serif', 'poster', 'signal-orange', 'swiss']);
   for (const { id, hash, previews } of output.data.styles) {
     assert.equal(hash, sha256(await readFile(join(builtInStyles, id, 'visual-style.json'))));
     assert.deepEqual(previews, Object.fromEntries(PREVIEW_SURFACES.map((surface) => [surface, join(builtInStyles, id, previewFile(surface))])));
@@ -297,7 +297,9 @@ test('V38-H: styles list has a hash and three pictures for each style', { timeou
   const shape = ({ data: { styles }, ...rest }) => ({ ...rest, styles: styles.map(({ hash, previews, ...style }) => ({
     ...style, hash: /^[0-9a-f]{64}$/u.test(hash), previews: Object.fromEntries(Object.entries(previews).map(([key, file]) => [key, file.split('/').slice(-4).join('/')])),
   })) });
-  assert.deepEqual(shape(output), shape(fixture));
+  // V39 compares the full list; this fixture may be the one from before it.
+  const known = new Set(fixture.data.styles.map(({ id }) => id));
+  assert.deepEqual(shape({ ...output, data: { styles: output.data.styles.filter(({ id }) => known.has(id)) } }), shape(fixture));
 });
 
 // ---------------------------------------------------------- suggestions ----
@@ -374,8 +376,8 @@ test('V38-M: style IDs the kit does not have are ignored', { timeout: 120_000 },
   };
   assert.deepEqual(await recommend('--styles', 'nope'), ['classic', 10]);
   assert.deepEqual(await recommend('--styles', 'swiss,nope'), ['swiss', 100]);
-  assert.deepEqual(await recommend('--recent-styles', 'gone,swiss'), ['swiss', 80]);
-  assert.deepEqual(await recommend('--recent-styles', ''), ['swiss', 100]);
+  assert.deepEqual(await recommend('--styles', 'swiss', '--recent-styles', 'gone,swiss'), ['swiss', 80]);
+  assert.deepEqual(await recommend('--styles', 'swiss', '--recent-styles', ''), ['swiss', 100]);
   assert.equal((await p.cli('ai-profiles')).output.data.supportsStyleRecommend, true);
 });
 
@@ -401,7 +403,7 @@ test('V38: the answer with a style equals the Studio fixture', { timeout: 120_00
   const { profile } = fixture.data;
   const complete = { ...profile, signals: { severity: null, cvssScore: null, knownExploited: false, ...profile.signals } };
   const snapshotId = await store(p, 13, { snapshotId: fixture.data.snapshotId, profile: complete });
-  const { code, output } = await p.cli('templates', 'recommend', '--snapshot-id', snapshotId, '--candidates', 'slide-mixed-a@1.0.0', '--request-id', fixture.requestId);
+  const { code, output } = await p.cli('templates', 'recommend', '--snapshot-id', snapshotId, '--candidates', 'slide-mixed-a@1.0.0', '--styles', 'classic,swiss', '--request-id', fixture.requestId);
   assert.equal(code, 0);
   assert.deepEqual(output, { ...fixture, data: { ...fixture.data, profile: complete } });
 });

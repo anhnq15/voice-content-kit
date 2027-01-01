@@ -399,7 +399,7 @@ contentkit run --config ./contentkit.yaml --template editorial-vertical \
   --topic 'Cách đọc một biểu đồ' --video-settings '{"styleId":"swiss"}' --json
 ```
 
-`classic` is the default look. `swiss` has a light gray page, navy text and square cards, for news, comparisons and digests. `styles list` returns preview pictures of each style. `templates recommend` suggests one that fits a collected source. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. On a Slide, send another ID to replace it, or `classic` to go back to the default. A generated HTML Tour needs a new run for another style.
+`classic` is the default look. The others with a light page are `swiss`, `poster`, `electric`, `organic`, `plum-serif`, `mint-pop` and `signal-orange`, and those with a dark page are `night-coral`, `phosphor` and `copper-serif`. `styles list` returns preview pictures of each style. `templates recommend` suggests one that fits a collected source. Templates with `styleSurface: null` in `templates list --details` keep their own look and ignore the setting. `render --run-id` keeps the style of the run. On a Slide, send another ID to replace it, or `classic` to go back to the default. A generated HTML Tour needs a new run for another style.
 
 ## Channel logo, label, hashtags and end video
 

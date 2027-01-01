@@ -212,6 +212,15 @@ function paperProblems(tokens, own = {}) {
   return [...problems.values()];
 }
 
+/** Every pair a style is checked for: { path, color, on: [backgrounds], minimum }[]. `file` is a style file. */
+export function stylePairs(file) {
+  const tokens = expandVisualStyle(file);
+  return [
+    ...contrastPairs(tokens), ...tourPairs(tokens),
+    ...paperPairs(tokens).map(({ key, color, on, minimum }) => ({ path: `overrides.paper.${key}`, color, on: on.map(([, value]) => value), minimum })),
+  ];
+}
+
 /** One `contrast` problem per color that is too close to a background, with its lowest ratio. */
 export function contrastProblems(file) {
   const tokens = expandVisualStyle(file);

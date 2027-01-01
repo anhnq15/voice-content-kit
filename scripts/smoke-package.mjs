@@ -11,6 +11,8 @@ const exec = promisify(execFile);
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'contentkit đóng gói '));
 const fixtures = JSON.parse(await readFile(join(repo, 'fixtures/m0/slide/plan.json'), 'utf8'));
+// As `styles list` orders them: `classic` first.
+const styleIds = ['classic', 'copper-serif', 'electric', 'mint-pop', 'night-coral', 'organic', 'phosphor', 'plum-serif', 'poster', 'signal-orange', 'swiss'];
 let providerCalls = 0;
 let framePlan;
 const comparePlan = {
@@ -128,7 +130,7 @@ try {
     'runtime/media_pins.py', 'runtime/media-requirements.txt',
     'runtime/html-tour.jsx', 'runtime/tour-camera.mjs', 'src/contracts/tour-plan.v1.schema.json',
     'runtime/tour-design/ds.css', 'src/services/media/tour-design.mjs',
-    ...['classic', 'swiss'].flatMap((id) => ['visual-style.json', 'previews.json', 'preview-slide.jpg', 'preview-paper.jpg', 'preview-tour.jpg']
+    ...styleIds.flatMap((id) => ['visual-style.json', 'previews.json', 'preview-slide.jpg', 'preview-paper.jpg', 'preview-tour.jpg']
       .map((name) => `runtime/styles/${id}/${name}`)),
     'templates/frame-library/frame-compare-a-b/library/pack.json',
     'templates/frame-library/frame-decision-tree/library/compositions/decision_tree.html',
@@ -143,7 +145,7 @@ try {
   ]) {
     assert.ok(files.has(path), `Tarball missing ${path}`);
   }
-  assert.ok(![...files].some((path) => /^(fixtures|tests|\.scratch)\//.test(path)));
+  assert.ok(![...files].some((path) => /^(fixtures|tests|scripts|\.scratch)\//.test(path)));
   const installed = join(work, 'Bộ cài');
   await mkdir(installed);
   await exec('tar', ['-xzf', join(work, tarball.filename), '--strip-components=1', '-C', installed], { cwd: work });
@@ -180,15 +182,16 @@ try {
   assert.equal(check.id, 'my-editorial');
   const templates = await run(['templates', 'list', ...config]);
   const { styles } = await run(['styles', 'list', ...config]);
-  assert.deepEqual(styles.map(({ id }) => id), ['classic', 'swiss']);
-  const { previews } = styles[1];
-  for (const surface of ['slide', 'paper', 'tour']) {
-    assert.equal(await realpath(previews[surface]), await realpath(join(installed, 'runtime', 'styles', 'swiss', `preview-${surface}.jpg`)));
+  assert.deepEqual(styles.map(({ id }) => id), styleIds);
+  for (const { id, previews } of styles) {
+    for (const surface of ['slide', 'paper', 'tour']) {
+      assert.equal(await realpath(previews[surface]), await realpath(join(installed, 'runtime', 'styles', id, `preview-${surface}.jpg`)));
+    }
   }
   // The fonts of every style are among the installed packages.
   const { loadVisualStyle } = await import(pathToFileURL(join(installed, 'src/services/visual-styles.mjs')).href);
   const { styleFontHashes } = await import(pathToFileURL(join(installed, 'src/services/style-fonts.mjs')).href);
-  assert.equal((await styleFontHashes((await loadVisualStyle('swiss')).tokens)).length, 8);
+  for (const id of styleIds.slice(1)) assert.ok((await styleFontHashes((await loadVisualStyle(id)).tokens)).length >= 4, id);
   const libraryIds = [...files].flatMap((path) => {
     const match = /^templates\/frame-library\/([^/]+)\/template\.yaml$/.exec(path);
     return match ? [match[1]] : [];

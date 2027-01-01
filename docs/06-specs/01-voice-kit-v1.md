@@ -221,6 +221,7 @@ When every candidate is rejected, the command succeeds with `recommended: null` 
 `--angle repo-howto` works only with `github-trending` and needs `--workflow-scope` other than `default`. `--recent-days` takes 0 to 90 and defaults to 7.
 
 - **Snapshot.** It has the top-level field `angle: "repo-howto"`. `run`, `resume`, and draft edits read the angle from there, so they have no flag for it. The source key stays `github:<owner>/<repo>`.
+- **Commands.** The README must have an install and a run command, in one shell block or in separate ones, and at least one install command that fits a code line of 120 characters.
 - **7-day rule.** A repository is skipped when a run in another scope was created in the last `--recent-days` × 24 hours and has an artifact or the status `reserved`, `prepared`, `dispatching`, or `dispatch_unknown`.
 - **Result.** `provenance` has `recentlyUsedCount` and `angleMismatchCount` when they are not 0. With no item left, `shortfall.reason` is `no_angle_match`, unless every repository was already reserved in the scope.
 - **Plan check.** In a Slide plan, the first install command comes before the first run command.

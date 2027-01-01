@@ -35,7 +35,8 @@ function splitFences(text) {
       if (fence?.[1].startsWith(block.marker)) block = null;
       else block.lines.push(line);
     } else if (fence) {
-      block = { marker: fence[1], label: fence[2].toLowerCase(), lines: [] };
+      // `after` is the number of outside lines before the block.
+      block = { marker: fence[1], label: fence[2].toLowerCase(), lines: [], after: outside.length };
       blocks.push(block);
     } else {
       outside.push(line);
@@ -91,6 +92,7 @@ const PIPED_INSTALL = /^curl\s.*\|\s*(?:sudo\s+)?(?:\S*\/)?(?:ba|z|da)?sh\b/u;
 const INSTALL_AND_RUN = /^(?:npx|uvx|docker (?:run|compose))\s/u;
 const SHELL_LABELS = new Set(['', 'sh', 'bash', 'shell', 'zsh', 'console', 'shell-session']);
 const NOT_COMMANDS = /^(?:#|(?:cd|export|source|mkdir)(?=\s|$))/u;
+const PROMPT = /^\s*\$\s/u;
 const isInstall = (line) => INSTALL.test(line) || PIPED_INSTALL.test(line.slice(0, 2000));
 
 function findCommands({ outside, blocks }) {
@@ -105,17 +107,25 @@ function findCommands({ outside, blocks }) {
     if (both || !install) found.run.add(withoutShellComment(line));
     return install;
   };
-  for (const line of outside) {
-    note(line);
-    for (const [, code] of line.matchAll(/`([^`]+)`/gu)) note(code);
-  }
-  for (const { label, lines } of blocks) {
-    const shell = SHELL_LABELS.has(label);
-    let installed = false;
+  let installLine = Infinity;
+  outside.forEach((line, index) => {
+    const codes = Array.from(line.matchAll(/`([^`]+)`/gu), ([, code]) => code);
+    if ([line, ...codes].map(note).includes(true)) installLine = Math.min(installLine, index);
+  });
+  let installedEarlier = false;
+  for (const { label, lines, after } of blocks) {
     // A command continued with a backslash is one command.
-    for (const raw of lines.join('\n').replace(/\\\n\s*/gu, ' ').split('\n')) {
+    const commands = lines.join('\n').replace(/\\\n\s*/gu, ' ').split('\n');
+    const earlier = installedEarlier || installLine < after;
+    // Usage often has a block of its own after the install block. There, output and plain text must not pass for
+    // commands: a block with prompts counts only the prompted lines, and one without a label needs prompts.
+    const prompted = earlier && commands.some((raw) => PROMPT.test(raw));
+    const shell = SHELL_LABELS.has(label);
+    let installed = earlier && (prompted || label !== '');
+    for (const raw of commands) {
       const line = stripShellPrompt(raw);
-      if (note(raw)) installed = true;
+      if (note(raw)) installed = installedEarlier = true;
+      else if (prompted && !PROMPT.test(raw)) continue;
       // `foo init` after `npm install -g foo`. A bare `npm install` names no package and runs nothing.
       else if (shell && installed && line && !NOT_COMMANDS.test(line) && !isInstall(line)) found.run.add(withoutShellComment(line));
     }

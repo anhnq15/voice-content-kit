@@ -5,7 +5,7 @@ import { sha256 } from '../files.mjs';
 import { checkTemplateCapability } from '../template.mjs';
 import { contentProfile } from '../content-profile.mjs';
 import { normalizeWorkflowScope } from '../history-store.mjs';
-import { trendingReadmeReady } from '../trending-editorial.mjs';
+import { hasShowableInstall, trendingReadmeReady } from '../trending-editorial.mjs';
 import { reservedSource, validateSortOrder } from './common.mjs';
 
 export const DEFAULT_TRENDING_BASE_URL = 'https://github.com/trending';
@@ -602,7 +602,8 @@ export async function collectGitHubTrending(input, ctx) {
       };
 
       // Before the snapshot is written, so a repository that does not fit the angle leaves nothing behind.
-      if (normalized.angle && !contentProfile(snapshot).kinds.includes(normalized.angle)) {
+      // So does one whose install commands are all too long for a code scene: no script of it could pass the checks.
+      if (normalized.angle && !(contentProfile(snapshot).kinds.includes(normalized.angle) && hasShowableInstall(text))) {
         angleMismatchCount += 1;
         continue;
       }

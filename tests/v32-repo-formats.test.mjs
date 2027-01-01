@@ -16,7 +16,7 @@ import { sha256 } from '../src/services/files.mjs';
 import { assemblePrompt } from '../src/services/generation.mjs';
 import { sourceWindow } from '../src/services/source-window.mjs';
 import { builtInTemplates, resolveTemplate } from '../src/services/template.mjs';
-import { trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
+import { hasShowableInstall, trendingPrompt, validateTrendingPlan } from '../src/services/trending-editorial.mjs';
 import { collectorProject, fakeClock } from './support/collector-project.mjs';
 import { cameraAnswer, frameHtml, framePlanAnswer, slideAnswer, storyAnswer, tourPage } from './support/content-plans.mjs';
 import { githubServer, hitsOf, readmeOf } from './support/github-server.mjs';
@@ -568,6 +568,36 @@ test('V32-N: an install video shows the install command first', async (t) => {
   assert.match(prompts[0], /Lệnh chạy để đưa vào cảnh code: \["foo init"\]/u);
   assert.doesNotMatch(prompts[0], /bài giới thiệu repo/u);
   assert.match(prompts[1], /Đưa lệnh cài đặt lên trước lệnh chạy đầu tiên/u);
+});
+
+const blocks = (...list) => `# foo\n\n${list.map(([label, ...lines]) => ['```' + label, ...lines, '```'].join('\n')).join('\n\nThen:\n\n')}`;
+
+test('V32-N: usage in a later block is a run command, and output is not', () => {
+  const run = (text) => classifyCommands(text).run;
+  assert.deepEqual(run(blocks(['sh', 'npm install -g foo'], ['bash', 'foo init'], ['sh', 'npm run dev'])), ['foo init', 'npm run dev']);
+  assert.deepEqual(run(blocks(['sh', 'foo init'], ['sh', 'npm install -g foo'])), [], 'before the install it is unknown');
+  assert.deepEqual(run(blocks(['sh', 'npm install -g foo'], ['console', '$ foo scan', 'found 3 files'])), ['foo scan']);
+  assert.deepEqual(run(blocks(['sh', 'npm install -g foo'], ['', 'src/', '  index.js'], ['', '$ foo init'], ['json', '{}'])), ['foo init']);
+  assert.deepEqual(run('Install with `pip install foo`.\n\n```sh\nfoo scan\n```'), ['foo scan']);
+  assert.deepEqual(run('```sh\nfoo scan\n```\nInstall with `pip install foo`.'), []);
+
+  const source = { angle: 'repo-howto', sourceKey: 'github:acme/foo', provenance: { repo: { displayName: 'acme/foo' } },
+    text: blocks(['sh', 'npm install -g foo'], ['sh', 'foo init']) };
+  const plan = (...lines) => ({ scenes: [{ kind: 'repo', repository: 'acme/foo' }, { kind: 'workflow' }, ...lines.map((line) => ({ kind: 'code', lines: [line] })),
+    ...Array.from({ length: 4 }, () => ({ kind: 'title' }))].map((layout, index) => ({ layout, narration: `Cảnh ${index}.` })) });
+  assert.ok(validateTrendingPlan(plan('npm install -g foo', 'foo init'), source, 1, true) > 0);
+  assert.throws(() => validateTrendingPlan(plan('foo init', 'npm install -g foo'), source, 1, true), /Đưa lệnh cài đặt lên trước/u);
+});
+
+test('V32-I: a repository whose install commands are too long for a code scene is skipped', async (t) => {
+  const long = `npm install ${'@acme/long-package-name '.repeat(6)}`.trim();
+  const { app } = await project(t, { pages: { weekly: [
+    { ...foo, name: 'a/long', readme: readmeOf('long', { commands: [long, 'npm run dev'] }) },
+    { ...foo, name: 'a/both', readme: readmeOf('both', { commands: [long, 'pip install both', 'both init'] }) },
+  ] } });
+  const result = await app.collect({ ...howto, limit: 2 });
+  assert.deepEqual([result.items.map(({ sourceKey }) => sourceKey), result.provenance.angleMismatchCount], [['github:a/both'], 1]);
+  assert.equal(hasShowableInstall(`\`\`\`sh\nnpm install \\\n  ${'@acme/long-package-name \\\n  '.repeat(6)}foo\n\`\`\``), true, 'several short lines fit');
 });
 
 test('V32-N: the install guide reaches both steps of repo-tour, and other snapshots keep their prompt', async (t) => {

@@ -182,6 +182,21 @@ async function loadCliConfig(path, ctx) {
   return config;
 }
 
+/** Turn the first SIGINT or SIGTERM into an abort, until `release` is called. Only for commands that pass the signal on. */
+function listenForInterrupt() {
+  const abort = new AbortController();
+  const stop = () => abort.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return {
+    abort,
+    release() {
+      process.removeListener('SIGINT', stop);
+      process.removeListener('SIGTERM', stop);
+    },
+  };
+}
+
 function parseAiAccountPolicy(config, raw) {
   if (raw === undefined) return undefined;
   try {
@@ -353,15 +368,21 @@ async function main([command, ...args], ctx) {
     if (Boolean(template.template) === Boolean(template.templatePath)) {
       throw new CliError('invalid_arguments', 'Provide exactly one of --template or --template-path', { exitCode: 2 });
     }
-    return app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
-      maxEpisodes,
-      aiAccountPolicy,
-      sourceKey: values['source-key'],
-      requestId,
-      correlationId,
-      signal: abort.signal,
-      onEvent: (stage) => emitProgress?.(stage),
-    });
+    const emit = ctx.jsonMode ? createProgressEmitter(ctx.requestId, process.stderr) : null;
+    const { abort, release } = listenForInterrupt();
+    try {
+      return await app.planSeries({ ...template, source: sourceInput, language: values.language ?? 'vi' }, {
+        maxEpisodes,
+        aiAccountPolicy,
+        sourceKey: values['source-key'],
+        requestId,
+        correlationId,
+        signal: abort.signal,
+        onEvent: (stage) => emit?.(stage),
+      });
+    } finally {
+      release();
+    }
   }
 
   if (command === 'trends') {
@@ -681,10 +702,7 @@ async function main([command, ...args], ctx) {
     return formatRunStatusData(run, record);
   }
 
-  const abort = new AbortController();
-  const stop = () => abort.abort();
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  const { abort, release } = listenForInterrupt();
   const onEvent = emitProgress
     ? (event) => emitProgress(event.stage ?? `run.${event.state}`, {
       runId: event.runId,
@@ -1390,8 +1408,7 @@ async function main([command, ...args], ctx) {
 
     return ctx.jsonMode ? formatRunStatusData(run, record) : (run ?? record);
   } finally {
-    process.removeListener('SIGINT', stop);
-    process.removeListener('SIGTERM', stop);
+    release();
   }
 }
 

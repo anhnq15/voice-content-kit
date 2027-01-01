@@ -21,7 +21,7 @@ sources:
   - templates/html-tour-chibi/template.yaml
   - src/services/media/render.mjs
   - src/services/media/frame-library.mjs
-last_verified: 2026-12-26
+last_verified: 2027-01-01
 ---
 
 # Prepare media and render video
@@ -327,6 +327,14 @@ In the Frame library, only the 5 Compare A/B packs and `frame-ads-chibi` allow C
 ## Slide, Frame, and HTML Tour templates in Studio
 
 Run `contentkit templates list --details --json` to see IDs, versions, source types, and Chibi options. Slide has three writing styles with the IDs `editorial-vertical`, `slide-mixed-a`, and `slide-algorithm`. For GitHub Trending sources, Voice Kit checks the repo name, the commands in the README, and an MP4 duration of at least 150 and under 180 seconds.
+
+To let `templates recommend` pick a custom pack for fitting content, add `bestFor` to its `template.yaml`:
+
+```yaml
+bestFor: [news-data, weekly-digest]
+```
+
+The field is optional and takes 1 to 10 unique values: `repo-intro`, `repo-howto`, `repo-compare`, `compare`, `news-brief`, `news-data`, `news-explainer`, `cve-alert`, `cve-digest`, and `weekly-digest`. Their order has no meaning. A pack without `bestFor` is still ranked, but below every pack that fits. An older kit rejects a pack that has this field, so remove it before you roll back. `templates list --details` shows the values of every template, or `[]`. [What each kind means](../04-operations/02-collect-sources.md#read-a-source)
 
 Each new Slide run rotates the opening layout in the order `repo-card`, `big-stat`, `terminal`, like `gen-config.mjs` of the original Voice UI. This layout is the shell of the whole video: frame, typography, accent color, and opening slide. Voice Kit counts the existing runs with the same template ID in history, picks the layout from that count, then records it in the run's `generation.slideHero` and the plan's `hero` field, so resume and re-render keep the same layout. Videos from GitHub Trending sources always use `repo-card`. A plan that already has `hero`, such as a config imported from the original, keeps its value.
 

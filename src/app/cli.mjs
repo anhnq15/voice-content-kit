@@ -43,6 +43,8 @@ const help = `contentkit <command>
   doctor [--config PATH] [--json] [--request-id ID]
   templates list [--config PATH] [--details] [--json] [--request-id ID]
   templates check --path PATH [--json] [--request-id ID]
+  templates recommend --snapshot-id ID --candidates ID@VERSION,... [--angle KIND] [--recent ID@VERSION,...]
+          [--config PATH] [--json] [--request-id ID]
   templates preview --template ID[@VERSION] [--chibi true|false] [--json] [--request-id ID]
   chibi list [--config PATH] [--json] [--request-id ID]
   chibi check --profile ID|NAME|PATH [--config PATH] [--json] [--request-id ID]
@@ -331,7 +333,19 @@ async function main([command, ...args], ctx) {
       }
       return ctx.jsonMode ? { templates: list } : list;
     }
-    throw new Error('Expected templates list, check or preview');
+    if (action === 'recommend') {
+      const values = options(flags, {
+        ...configOption, 'snapshot-id': string, candidates: string, recent: string, angle: string, ...v1CommonOptions,
+      });
+      if (values['request-id'] !== undefined) ctx.requestId = assertValidId('request-id', values['request-id']);
+      const snapshotId = required(values, 'snapshot-id');
+      const candidates = required(values, 'candidates').split(',');
+      const config = await loadCliConfig(values.config, ctx);
+      return createApp(config).recommendTemplates({
+        snapshotId, candidates, recent: values.recent ? values.recent.split(',') : [], angle: values.angle ?? null,
+      });
+    }
+    throw new Error('Expected templates list, check, recommend or preview');
   }
 
   if (command === 'series') {
@@ -661,6 +675,7 @@ async function main([command, ...args], ctx) {
     supportsTrendOptions: true,
     supportsTrendFocus: true,
     supportsContentDuration: true,
+    supportsTemplateRecommend: true,
     supportsSignalCheck: true,
     ...(config.ai.transport === 'ai-cli-wrapper' && { defaultWorkspaceId: config.ai.workspaceId }),
   };

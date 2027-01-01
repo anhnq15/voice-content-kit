@@ -24,7 +24,8 @@ const ABBREVIATIONS = new Set(['e.g', 'i.e', 'etc', 'vs', 'approx', 'no', 'v', '
   'Dr', 'Prof', 'St', 'Jr', 'Sr', 'Fig', 'al', 'U.S', 'TP', 'TS', 'ThS', 'PGS', 'GS', 'BS', 'KS', 'Q', 'P']);
 
 function isAbbreviation(before) {
-  const token = before.match(/\S+$/u)?.[0].replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
+  // Abbreviations are short; searching a very long word from each of its letters would take seconds.
+  const token = before.slice(-40).match(/\S+$/u)?.[0].replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
   return [token, token.split('.').at(-1)].some((word) => /^\p{Lu}$/u.test(word) || ABBREVIATIONS.has(word)
     || ABBREVIATIONS.has(word.charAt(0).toLowerCase() + word.slice(1)));
 }
@@ -34,7 +35,7 @@ export function splitSentences(paragraph) {
   const text = String(paragraph ?? '').trim();
   const sentences = [];
   let start = 0;
-  for (const match of text.matchAll(/([.!?…]+)[\p{Pe}\p{Pf}"'”’`*_]*\s+(?=[\p{Ps}\p{Pi}"'“‘`*_]*[\p{L}\p{N}])/gu)) {
+  for (const match of text.matchAll(/(?<![.!?…])([.!?…]+)[\p{Pe}\p{Pf}"'”’`*_]*\s+(?=[\p{Ps}\p{Pi}"'“‘`*_]*[\p{L}\p{N}])/gu)) {
     if (match[1] === '.' && isAbbreviation(text.slice(start, match.index))) continue;
     const end = match.index + match[0].length;
     sentences.push(text.slice(start, end).trim());
@@ -55,12 +56,14 @@ const METADATA_LINE = /^\s*(?:Published \(UTC\)|Source|URL|Feed|Window \(UTC\)|R
 const HEADING_LINE = /^\s{0,3}#{1,6}(?:\s|$)/u;
 const RULER_LINE = /^[\s|:=_*+-]+$/u;
 const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u;
-const FENCE = /^\s*(`{3,}|~{3,})/u;
+// A backtick fence has no other backtick in its line: ```npm i foo``` is inline code.
+const FENCE = /^\s*(`{3,}(?![^\n]*`)|~{3,})/u;
 const isCommand = (line) => shellCommand.test(stripShellPrompt(line));
 
+// Bounded, because every collected page is counted and unclosed marks would be searched to the end each time.
 const stripMarkup = (text) => text
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
-  .replace(/<!--[\s\S]*?-->|<\/?[a-z][^<>]*>/giu, ' ')
+  .replace(/!?\[([^\]]{0,1000})\]\([^)]{0,2000}\)/gu, '$1')
+  .replace(/<!--[\s\S]{0,2000}?-->|<\/?[a-z][^<>]*>/giu, ' ')
   .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/giu, ' ')
   .replace(/\s+/gu, ' ').trim();
 
@@ -92,8 +95,8 @@ function articleFacts(text) {
     paragraph = '';
   };
   for (const line of String(text ?? '').normalize('NFC').split(/\r?\n/u)) {
-    const marker = line.match(FENCE)?.[1][0];
-    if (marker && (!fence || fence === marker)) {
+    const marker = line.match(FENCE)?.[1];
+    if (marker && (!fence || marker.startsWith(fence))) {
       flush();
       fence = fence ? '' : marker;
       continue;
@@ -116,19 +119,34 @@ function articleFacts(text) {
   }
   flush();
 
-  const facts = [];
-  const seen = [];
-  for (const fact of candidates) {
-    const set = new Set(stripMarkup(fact).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
-    const repeated = seen.some((other) => {
-      const shared = [...set].filter((word) => other.has(word)).length;
-      return shared >= (set.size + other.size - shared) * 0.8;
-    });
-    if (repeated) continue;
-    seen.push(set);
-    facts.push(fact);
-  }
-  return facts;
+  return withoutRepeats(candidates);
+}
+
+const SAME_FACT = 0.8;
+
+/** Drop a fact whose words have a Jaccard similarity of 0.8 or more to an earlier one. */
+function withoutRepeats(candidates) {
+  const sets = candidates.map((fact) => new Set(stripMarkup(fact).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []));
+  const uses = new Map();
+  for (const set of sets) for (const word of set) uses.set(word, (uses.get(word) ?? 0) + 1);
+  // Two sets this similar share one of their rarest words, so only the facts filed under those are compared.
+  const filed = new Map();
+  return candidates.filter((_, index) => {
+    const set = sets[index];
+    const rarest = [...set].sort((a, b) => uses.get(a) - uses.get(b) || (a < b ? -1 : 1))
+      .slice(0, set.size - Math.ceil(set.size * SAME_FACT) + 1);
+    const similar = (other) => {
+      let shared = 0;
+      for (const word of set) if (other.has(word)) shared += 1;
+      return shared >= (set.size + other.size - shared) * SAME_FACT;
+    };
+    if (rarest.some((word) => filed.get(word)?.some(similar))) return false;
+    for (const word of rarest) {
+      if (!filed.has(word)) filed.set(word, []);
+      filed.get(word).push(set);
+    }
+    return true;
+  });
 }
 
 // ------------------------------------------------------ repo, cve, digest ----

@@ -5,6 +5,7 @@ version: 1.0.0
 tourTheme: repo
 tourThemes: [repo, stat, terminal]
 inputs: [topic, text, file, url]
+bestFor: [news-explainer, cve-digest, weekly-digest]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: script-prompt.md

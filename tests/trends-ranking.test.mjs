@@ -417,7 +417,9 @@ test('V22-D --only-new needs a template for news collectors and CVE', async (t) 
 test('V22-H collect without trend parameters gives the same result as before', async (t) => {
   const { root, config } = await project(t);
   const result = await collect(root, ['--limit', '3']);
-  const stable = JSON.stringify(result.data).replaceAll(root, '<root>').replace(/snap-[0-9a-f-]{36}/g, 'snap');
+  // V30 adds `profile` to every item; everything else is byte for byte as before trends existed.
+  const before = { ...result.data, items: result.data.items.map(({ profile, ...item }) => item) };
+  const stable = JSON.stringify(before).replaceAll(root, '<root>').replace(/snap-[0-9a-f-]{36}/g, 'snap');
   assert.equal(sha256(stable), '1e563e80f3cca332b70a2776f84c1c281528796156c09f791348f63248804bc3', stable);
   const { normalizedPayload } = await parseCollectorCliInput({ collector: 'tech24', feeds: FEEDS, now: NOW, limit: '3' }, root, config);
   assert.deepEqual(normalizedPayload, {

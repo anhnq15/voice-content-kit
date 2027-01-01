@@ -2,6 +2,7 @@ schemaVersion: 1
 id: frame-nyt-graph
 version: 1.0.0
 inputs: [text, topic, file, url]
+bestFor: [news-data]
 languages: [vi]
 outputs: [script, metadata, video]
 prompt: prompt.md

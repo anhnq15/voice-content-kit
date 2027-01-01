@@ -6,7 +6,7 @@ sources:
   - src/app/cli.mjs
   - src/contracts/tour-plan.v1.schema.json
   - src/services/cleanup.mjs
-last_verified: 2026-12-29
+last_verified: 2027-01-01
 ---
 
 # Voice Content Kit V1 specification
@@ -145,6 +145,55 @@ With `content`, a plan has `contentPoints` (1 to 10 items with `id`, `claim`, an
 When `ai-profiles` returns `supportsTrendFocus: true`, Studio can add `--trend-focus` to a trend run. Accepted values are `hook` (lead with impact), `example` (show a practical example), `discussion` (end with a question), and `follow_up` (develop a new angle). The CLI rejects arbitrary text and requires the report and topic flags. The focus contributes to request identity and the instruction is saved in the run's existing trend guidance. No channel identifiers or metrics enter the script prompt.
 
 `contentkit run` accepts `--trend-report <id|latest>` together with `--trend-topic <topicKey>`, for example `--trend-report latest --trend-topic ai/open-model`. The topic's keywords and angle are put into the editorial guidance part of the prompt and saved with the run so `resume` can reuse them. The two flags must be used together. When the topic is not in the report, `run` runs without guidance and returns the `trend_topic_not_found` warning. When the report has expired, `run` still uses the specified topic and also returns `trend_report_stale`. `run` warnings are in `data.warnings` of every successful result, including `rendered`, and are returned again when calling again with the same `--request-id` or when reading with `status` or `resume`. `collect` warnings are returned again when calling again with the same `--request-id`. Frame AI supports script guidance. Auto-generated Tour takes it only in the narration writing step, not in the page generation step. With those templates, `run` still runs and returns the `trend_topic_unsupported_template` warning.
+
+## V30 · Content profile and template recommendation
+
+When `ai-profiles` returns `supportsTemplateRecommend: true`, items of `collect` have a `profile`, `templates list --details` returns `bestFor` for every template, and the command `templates recommend` exists. An older kit answers the command with `invalid_arguments`.
+
+`profile` is `{ version, kinds, signals }`. `kinds` holds 1 to 4 values, the best fit first. The rules use neither AI nor the network. The snapshot stores the profile next to `text`, outside `provenance`, so it never enters a prompt. Treat the field as optional: a snapshot collected before this version has none.
+
+```sh
+contentkit templates recommend --snapshot-id ID --candidates a@1.0.0,b@1.0.0 \
+  [--angle KIND] [--recent a@1.0.0,b@1.0.0] [--config PATH] [--json] [--request-id ID]
+```
+
+| Flag | Rule |
+|---|---|
+| `--candidates` | 1 to 20 unique `ID@VERSION` values, separated by commas |
+| `--recent` | 0 to 10 `ID@VERSION` values, newest first. Repeats are allowed; only the first 3 places count, and the version is ignored. |
+| `--angle` | One of the ten kinds. It moves to the front when the profile holds it; otherwise it is ignored and `angle.applied` is `false`. |
+
+The command only reads, so repeating a `--request-id` is safe. It removes the candidates that cannot render the snapshot and lists them in `rejected` with a `reason`:
+
+| `reason` | Meaning |
+|---|---|
+| `template_not_installed`, `template_disabled`, `renderer_unavailable`, `renderer_disabled`, `capability_unavailable` | The template cannot make a video with this configuration. |
+| `source_kind_unsupported` | The template does not accept the kind of the snapshot. |
+| `repository_required` | The template presents a repository, and the source is not one. `run` still accepts such a pair. |
+| `trending_unsupported` | The template does not support GitHub Trending. |
+| `readme_too_short` | The README has too little text for this template. |
+
+The rest are ordered by `score`. A template gets 100, 60, 40, or 20 points (`match`) when its `bestFor` holds the first, second, third, or fourth kind, and 0 without a match. It loses 30, 20, and 10 points (`penalty`) for the places 1, 2, and 3 of `--recent` that hold it. A match never scores below 1. Equal scores follow a hash of the source key and the template ID, so the order of `--candidates` has no effect.
+
+```json
+{
+  "snapshotId": "snap-v30-cve",
+  "profile": { "version": 1, "kinds": ["cve-alert"], "signals": { "sourceType": "cve", "contentUnits": 6, "words": 64, "items": 1, "numbers": 0, "hasInstallCommand": false, "hasRunCommand": false, "severity": "CRITICAL", "cvssScore": 9.8, "knownExploited": true } },
+  "profileSource": "snapshot",
+  "angle": null,
+  "recommended": "frame-glitch-title@1.0.0",
+  "candidates": [
+    { "template": "frame-glitch-title@1.0.0", "rank": 1, "score": 100, "match": 100, "penalty": 0, "matchedKind": "cve-alert", "settings": {} }
+  ],
+  "rejected": [{ "template": "repo-card@1.1.0", "reason": "repository_required" }]
+}
+```
+
+`profileSource` is `computed` when the stored profile is missing, damaged, or of another version; the file is not changed. `settings` suggests keys for `--video-settings`. Today that is `mixedProfile` for `slide-mixed-a`: `cli` for `repo-howto`, and `news` for `news-data`, `cve-digest`, and `weekly-digest`.
+
+When every candidate is rejected, the command succeeds with `recommended: null` and `candidates: []`. A bad flag returns `invalid_arguments` with exit code 2. `snapshot_not_found`, `snapshot_corrupt`, and `snapshot_needs_review` return exit code 3, as in `run`.
+
+**Extension rule.** Ignore unknown keys in `data`, in each candidate, and in `settings`, and apply only the settings you know. New signals can appear without a new `version`; `version` rises when a rule changes the kinds of an existing snapshot.
 
 ## GitHub Trending with an uploaded Chibi profile
 

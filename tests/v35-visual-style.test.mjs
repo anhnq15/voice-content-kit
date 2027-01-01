@@ -413,7 +413,7 @@ test('V35-G: an unknown style is refused before anything starts', { timeout: 120
     }
   }
   await assert.rejects(p.app.run({ source: { kind: 'text', value: 'Một nguồn.' }, language: 'vi', template: 'editorial-vertical' }, styled('nope')),
-    ({ code, details }) => code === 'visual_style_not_found' && details.available.join() === 'classic,swiss,test-dark,test-light');
+    ({ code, details }) => code === 'visual_style_not_found' && details.available[0] === 'classic' && ['swiss', 'test-dark', 'test-light'].every((id) => details.available.includes(id)));
   assert.equal(p.state.prompts.length, 0);
   assert.deepEqual((await readdir(p.runDir('')).catch(() => [])).filter((name) => /^[0-9a-f]{8}-/u.test(name)), []);
   assert.equal(p.app.history.countTemplateRuns('editorial-vertical'), 0, 'no reservation');

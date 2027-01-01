@@ -184,6 +184,36 @@ Warnings never stop a run: `caption_over_content`, `logo_over_content`, `outside
 
 A run with a custom position returns `data.overlayLayout` from `run`, `render`, `resume` and `status`: the resolved `caption` and `logo`, each with `source` (`custom` or `default`), and `warnings` as a list of codes. `logo` is `null` when none is drawn. Other runs have no such field. When only a logo was sent and the template draws none, `data.warnings` has `{"code": "logo_not_drawn"}`.
 
-`templates check-layout --template ID [--chibi true|false] --overlay-layout JSON` checks a value without a run. It succeeds also when the position is refused: `data` holds `templateId`, `chibi`, `valid`, the resolved `overlayLayout` (`null` for an unsupported template), `violations` and `warnings`. Without `--chibi` it uses the default mode.
+`templates check-layout --template ID [--chibi true|false] --overlay-layout JSON` checks a value without a run. It succeeds also when the position is refused: `data` holds `templateId`, `chibi`, `valid`, the resolved `overlayLayout` (`null` for an unsupported template), `violations` and `warnings`. Without `--chibi` it uses the default mode. A logo place on a template without a logo of its own is checked as if one were drawn. `--brand-logo auto` checks a run whose brand profile has a logo: without a custom place the kit chooses one (`source: "auto"`). `--brand-logo none` checks a run whose profile hides the logo.
 
-Each 9:16 Frame entry of `templates list --details` has `overlayLayout` with the frame, caption, logo and safe area sizes, and one entry in `modes` per supported Chibi mode: the default caption and logo, the presenter boxes (`fixed: false` when a page picks one of them), `contentBottom` (`null` when unknown) and the warnings of the default.
+Each 9:16 Frame entry of `templates list --details` has `overlayLayout` with the frame, caption, logo and safe area sizes, and one entry in `modes` per supported Chibi mode: the default caption and logo, the presenter boxes (`fixed: false` when a page picks one of them), `contentBottom` (`null` when unknown) and the warnings of the default. `logo.present` says whether the template has a logo of its own, `logo.editable` whether a logo place can be used, and `logo.auto` is the automatic place of a profile's logo (`null` when the template takes none).
+
+## V34 · Brand profile and end video
+
+When `ai-profiles` returns `supportsBrandProfile: true`, `run`, `generate` and `render` accept two independent flags, and `brand check` exists:
+
+| Flag | Value |
+|---|---|
+| `--brand-profile DIR` | A directory with `brand.json` and its files. [Prepare media](../01-setup/04-prepare-media.md#channel-logo-label-hashtags-and-end-video) lists the fields and limits. |
+| `--outro PATH\|none` | One MP4 file, or no end video for this run. It wins over the profile. Use `./none` for a file with that name. |
+
+- **Label:** `videoSettings.brandLabel`, then the profile, then the template. An empty `brandLabel` counts as missing when the profile has a label.
+- **Hashtags:** a generated plan gets the profile's hashtags first. `#devnguoilao` and `#anhnq41` from the prompts are removed, repeats are dropped without case sensitivity, and at most 30 stay. Ad templates, `render --plan` and edited drafts are not rewritten.
+- **Support:** each video template of `templates list --details` has `brand: { logo, label, outro }`. A template that takes nothing renders as usual with the warning `brand_not_applied`. A plan with `outro.enabled: false` gets no outro.
+
+`brand check (--profile DIR | [--logo PATH] [--outro PATH] [--background PATH])` returns the facts of the given files and `warnings` (`logo_not_square`), with `hash`, `label` and `hashtags` for a profile. Bad files return `brand_profile_invalid` (exit code 2) here and in the three commands, before any AI call and before the request ID is reserved. `details.problems` lists all of them. `reason` is `missing`, `unsafe_path`, `manifest`, `unreadable`, `too_large`, `format`, `animated`, `dimensions`, `ratio`, `rotated`, `codec`, `duration`, `frame_rate`, `streams` or `audio_codec`.
+
+The files are copied to `references/` of the run and recorded in `generation.brand`. `resume`, `render --run-id`, `revise-draft` and `regenerate-draft` use these copies, and a changed copy stops the run. `render --run-id` with a brand whose hash differs returns `brand_profile_conflict` (exit code 3). Both flags are part of the request payload, as absolute paths. They are not part of the dedup key.
+
+A run with a brand returns `data.brand` from `run`, `generate`, `render`, `resume` and `status`:
+
+```json
+{ "brand": { "hash": "5f0c…", "label": "@anhnq41",
+  "logo": { "x": 840, "y": 1736, "source": "auto" },
+  "outro": { "source": "file", "seconds": 2.633, "hasAudio": true },
+  "warnings": [] } }
+```
+
+`logo` is `null` when none is drawn, and its `source` is `auto`, `custom` or `default`. `outro.source` is `file`, `template` or `none`; `none` has no other fields. `logo` and `outro` are absent until a video exists.
+
+The outro counts toward the total length. With `durationPolicy: content` the estimate before the voice step already counts it, so a 10-second outro leaves 106.5 to 170 seconds of narration for ten points.

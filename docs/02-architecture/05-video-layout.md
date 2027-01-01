@@ -5,6 +5,8 @@ audience: [dev]
 sources:
   - src/services/media/presenter-zone.mjs
   - src/services/media/overlay-layout.mjs
+  - src/services/media/brand-layout.mjs
+  - src/services/media/brand-profile.mjs
   - src/services/media/frame-library.mjs
   - src/services/media/render.mjs
   - src/services/media/tour-design.mjs
@@ -40,7 +42,7 @@ All renderers (Slide, HTML Tour, Frame, and the Frame library) share one convent
 | Compare A/B packs and `frame-ads-chibi` with Chibi | Bottom edge at y 1815, x 130–950. A centered ads Chibi may still have its shoes behind the caption. |
 | `frame-chibi`, `frame-logo-outro`, `frame-story-mascot` | Bottom edge at y 1560, 1590 (`reels`) or 1620 (`shorts`), following `captions.safeZoneProfile` of the plan or scene |
 
-The logo is a 180 px circle with its top left corner at (840, 1680). Only `frame-ai` and `repo-frame` have one.
+The logo is a 180 px circle with its top left corner at (840, 1680). Only `frame-ai` and `repo-frame` have one of their own. A [brand profile](#logo-and-end-video-of-a-brand-profile) can bring one to the other templates.
 
 One run can use another place through `overlayLayout` in `--video-settings`, described in the [Voice Kit specification](../06-specs/01-voice-kit-v1.md#v41--caption-and-logo-position-of-frame-templates). The kit reserves 152 px for two caption lines and checks that box before any AI call:
 
@@ -51,6 +53,30 @@ One run can use another place through `overlayLayout` in `--video-settings`, des
 A default caption box that is centered is drawn at most 540 px wide, so longer text wraps to two lines. A custom caption uses the whole `width` it was given.
 
 Pages and slides are not shrunk to make room for Chibi. The content generation step knows that Chibi is on, so the prompt asks the AI to leave the bottom band empty and to give an `id` to elements that can be pointed at. Chibi's arrow runs from the hand to a point inside the measured box of that element. When the element is not visible, meaning it is hidden, fully transparent, smaller than a few pixels, or outside the frame, Chibi takes the `neutral` pose and no arrow is drawn.
+
+### Logo and end video of a brand profile
+
+`--brand-profile` and `--outro` replace the logo, label and end video ("outro") of the template. `resolveBranding` in `brand-profile.mjs` chooses between the run and the template for every renderer. Ad templates and `frame-chibi` take nothing; `templates list --details` says so in `brand`.
+
+The logo of a profile goes to the first of these places that meets neither the caption nor Chibi: (840, 1680), 8 px below the caption, 16 px above it, then (840, 84). A custom place from `overlayLayout` wins. The logo of a template stays where it is.
+
+| Template | Place for the default caption |
+|---|---|
+| Slide, `html-tour-chibi`, `frame-logo-outro`, `frame-story-mascot` | (840, 1680) |
+| `html-tour-generated`, `repo-tour` | (840, 1708) |
+| AI Frame without Chibi | (840, 1736) |
+| `frame-ai`, `repo-frame` with Chibi | (840, 1720) |
+| Compare A/B packs with Chibi | (840, 1467) |
+
+A place above the end of the page content gives the warning `logo_over_content`. Only an unusual custom caption leads to one.
+
+The outro follows these rules:
+
+- It lasts `round(seconds × fps)` frames of the output, and at least one.
+- Slide and generated Tour play it inside the composition. Frame and `html-tour-chibi` append it with FFmpeg.
+- A run with either flag shows the clip as it is: no follow prompt over it, and on Slide no fade and no white flash before it. Runs without the flags keep them.
+- Sound that starts late stays late, and a clip without sound gets silence of the same length.
+- A frame that is not 9:16 shows the whole clip between bars.
 
 ### Layout check in Chromium
 

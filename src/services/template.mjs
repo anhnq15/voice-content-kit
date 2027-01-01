@@ -9,6 +9,7 @@ import { containedPath, readBounded, sha256 } from './files.mjs';
 import { prepareAdsPack, resolveAdsPlan } from './media/ads-pack.mjs';
 import { mergeFrameConfig, prepareFramePack, resolveFrameScenes } from './media/frame-pack.mjs';
 import { frameAiDesign, framePresenter, validateFrameAiPlan } from './media/frame-ai.mjs';
+import { brandSupport } from './media/brand-profile.mjs';
 import { assertDeclaredOverlayLayout, overlayDetails } from './media/overlay-layout.mjs';
 import { framePresentation, prepareFrameLibrary, validateFrameLibraryPlan } from './media/frame-library.mjs';
 import { prepareTourPack, resolveTourScenes } from './media/tour-pack.mjs';
@@ -610,6 +611,7 @@ export async function listTemplates(config, { details = false } = {}) {
         ...(pack && { frameLibraryGroup: pack.presenter ?? 'standard' }),
         ...(libraryMeta && { framePreview: true }),
         ...(overlayLayout && { overlayLayout }),
+        ...(renderer && { brand: brandSupport(entry.manifest) }),
         ...(presentation.modes.includes(true) && (renderer?.chibi || renderer?.composition === 'frame') && { customChibi: true }),
         ...(supportsTrendingEditorial({ manifest: entry.manifest, frameLibrary: pack }) && { githubTrendingEditorial: true }) });
     }

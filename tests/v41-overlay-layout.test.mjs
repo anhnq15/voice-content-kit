@@ -74,7 +74,8 @@ test('V41-A: every built-in Frame template mode keeps its place, in the list and
       assert.deepEqual(row(mode), expected, `${id} chibi=${chibi}`);
       assert.deepEqual(row(await modeOf(id, chibi)), expected, `${id} chibi=${chibi} resolved`);
       assert.deepEqual(mode.logo.default, { x: 840, y: 1680 });
-      assert.equal(mode.logo.editable, expected.logo);
+      // V34: a brand profile can bring a logo to every template except the ads pack and frame-chibi.
+      assert.equal(mode.logo.editable, !['frame-ads-chibi', 'frame-chibi'].includes(id));
       rows += 1;
     }
   }
@@ -496,7 +497,7 @@ test('V41-N: the flag, the list and check-layout give Studio everything it needs
   assert.deepEqual(modes[0], {
     chibi: false,
     caption: { editable: true, default: { anchor: 'top', y: 1576, x: 130, width: 820 }, fit: 'shrink' },
-    logo: { editable: true, present: true, default: { x: 840, y: 1680 } },
+    logo: { editable: true, present: true, default: { x: 840, y: 1680 }, auto: { x: 840, y: 1736 } },
     presenter: [], contentBottom: 1560, warnings: ['caption_overlaps_logo', 'outside_safe_area'],
   });
   const check = (template, layout, ...rest) => p.cli('templates', 'check-layout', '--template', template, '--overlay-layout', JSON.stringify(layout), ...rest);

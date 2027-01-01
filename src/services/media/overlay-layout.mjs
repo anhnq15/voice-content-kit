@@ -4,12 +4,13 @@
 // access: render.mjs resolves the positions once and runtime/frame.jsx only draws them.
 import { chibiLayoutGeometry, SAFE_ZONE_BOTTOM } from '../../../runtime/frame-timeline.mjs';
 import { CliError } from '../cli-v1.mjs';
+import { brandSupport } from './brand-profile.mjs';
+import { LOGO_SIZE, logoCorner, overlaps, placeLogo } from './brand-layout.mjs';
 import { mergeFrameConfig } from './frame-pack.mjs';
 import { PRESENTER_ZONE } from './presenter-zone.mjs';
 
 const FRAME = Object.freeze({ width: 1080, height: 1920 });
-const LOGO = Object.freeze({ x: 840, y: 1680 });
-const LOGO_SIZE = 180;
+const LOGO = Object.freeze(logoCorner(FRAME.height));
 /** The largest two-line caption box (style `impact`), reserved whatever style the plan picks. */
 const CAPTION_HEIGHT = 152;
 const CAPTION = Object.freeze({ minWidth: 600, maxX: 480, reservedHeight: CAPTION_HEIGHT, maxLines: 2 });
@@ -86,14 +87,25 @@ export function overlayMode({ manifest, presenter = null, config = {}, chibi = f
       fit: zoned ? 'fill' : 'shrink',
     },
     logo: {
-      // A logo on a template without one is not available yet.
-      editable: hasLogo(manifest, config),
+      // A brand profile can bring a logo to a template without one.
+      editable: brandSupport(manifest, config).logo,
       present: hasLogo(manifest, config),
       default: declared.logo ? { ...declared.logo } : moved(LOGO),
     },
     presenter: boxes.map(moved),
     contentBottom: ai ? (zoned ? PRESENTER_ZONE.band.y : AI_CONTENT_BOTTOM) + shift : null,
+    // The compare audit keeps page text above Chibi, so an automatic logo next to Chibi covers none.
+    autoContentBottom: ai ? (zoned ? PRESENTER_ZONE.band.y : chibi && presenter === 'compare' ? COMPARE_BOX.y : AI_CONTENT_BOTTOM) + shift : null,
   };
+}
+
+/**
+ * The mode of a run whose brand profile decides about the logo: `auto` draws the profile's logo, at an
+ * automatic place unless there is a custom one, and `none` hides the template's. undefined changes nothing.
+ */
+export function withBrandLogo(mode, brandLogo) {
+  if (!mode || !brandLogo || !mode.logo.editable) return mode;
+  return { ...mode, logo: { ...mode.logo, present: brandLogo === 'auto', auto: brandLogo === 'auto' } };
 }
 
 function hasLogo(manifest, { branding } = {}) {
@@ -137,6 +149,8 @@ export function normalizeOverlayLayout(mode, layout) {
  */
 export function resolveOverlayLayout(mode, layout, { logoFallback } = {}) {
   const custom = normalizeOverlayLayout(mode, layout);
+  const captionAt = custom?.caption ?? mode.caption.default;
+  logoFallback ??= mode.logo.auto ? autoLogo(mode, captionAt) : undefined;
   const logo = custom?.logo ? { ...custom.logo, source: 'custom' }
     : logoFallback ? { ...pick(logoFallback, LOGO_KEYS), source: 'auto' }
       : { ...pick(mode.logo.default, LOGO_KEYS), source: 'default' };
@@ -145,6 +159,11 @@ export function resolveOverlayLayout(mode, layout, { logoFallback } = {}) {
       : { ...pick(mode.caption.default, CAPTION_KEYS), source: 'default' },
     logo: mode.logo.present ? logo : null,
   };
+}
+
+/** The automatic place of a logo next to a caption. */
+function autoLogo(mode, caption) {
+  return placeLogo(overlayObstacles(mode, caption), { contentBottom: mode.autoContentBottom, height: mode.designHeight });
 }
 
 /** What runtime/frame.jsx draws (`frameConfig.overlay`). The logo place is given even without a template logo: a plan may bring its own. */
@@ -166,8 +185,6 @@ function captionBox({ anchor, y, x, width }) {
 
 const logoBox = ({ x, y }) => ({ x, y, width: LOGO_SIZE, height: LOGO_SIZE });
 const plainBox = (box) => pick(box, ['x', 'y', 'width', 'height']);
-// Boxes that only touch do not overlap.
-const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** The boxes a logo must stay clear of: the reserved caption box and the presenter boxes. */
 export function overlayObstacles(mode, caption) {
@@ -202,8 +219,9 @@ export function checkOverlayLayout(mode, layout, options) {
     const other = box && mode.presenter.find((item) => overlaps(box, item));
     if (other) add(custom && other.fixed, { code: `${element}_overlaps_presenter`, element, box, other: plainBox(other) });
   }
-  for (const [element, box] of [['caption', captionAt], ['logo', logoAt]]) {
-    if (box && mode.contentBottom !== null && box.y < mode.contentBottom) {
+  for (const [element, box, bottom] of [['caption', captionAt, mode.contentBottom],
+    ['logo', logoAt, logo?.source === 'auto' ? mode.autoContentBottom : mode.contentBottom]]) {
+    if (box && bottom !== null && box.y < bottom) {
       add(false, { code: `${element}_over_content`, element, box });
     }
   }
@@ -220,9 +238,9 @@ export function checkOverlayLayout(mode, layout, options) {
  * (`report`: the resolved positions with the warning codes). Throws overlay_layout_invalid
  * on a violation. `{}` asks for the defaults and is valid everywhere.
  */
-export function prepareOverlayLayout(template, layout) {
+export function prepareOverlayLayout(template, layout, { brandLogo } = {}) {
   if (!layout || !Object.keys(layout).length) return {};
-  const mode = templateOverlayMode(template);
+  const mode = withBrandLogo(templateOverlayMode(template), brandLogo);
   const { violations } = checkOverlayLayout(mode, layout);
   if (violations.length) {
     const { id, version } = template.manifest;
@@ -236,8 +254,8 @@ export function prepareOverlayLayout(template, layout) {
 }
 
 /** prepareOverlayLayout without the refusal, for a value that a run already pinned. */
-export function pinnedOverlayLayout(template, layout) {
-  const mode = layout && templateOverlayMode(template);
+export function pinnedOverlayLayout(template, layout, { brandLogo } = {}) {
+  const mode = layout && withBrandLogo(templateOverlayMode(template), brandLogo);
   return mode ? { ...describeOverlayLayout(mode, layout), layout } : {};
 }
 
@@ -273,7 +291,7 @@ export function overlayDetails({ manifest, presenter, config, modes }) {
     modes: list.map((mode) => ({
       chibi: mode.chibi,
       caption: { ...mode.caption, default: pick(mode.caption.default, CAPTION_KEYS) },
-      logo: { ...mode.logo },
+      logo: { ...mode.logo, auto: mode.logo.editable ? pick(autoLogo(mode, mode.caption.default), LOGO_KEYS) : null },
       presenter: mode.presenter,
       contentBottom: mode.contentBottom,
       warnings: checkOverlayLayout(mode).warnings.map(({ code }) => code),

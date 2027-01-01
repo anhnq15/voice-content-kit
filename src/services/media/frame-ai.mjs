@@ -1549,9 +1549,10 @@ export function framePlanFromConfig(config, { chibi = false, pages, comparePrese
 
 /**
  * Render inputs of a frame-ai plan: one prepared, seekable page per scene page
- * and the Frame config (branding, captions, transitions, bgm, outro).
+ * and the Frame config (branding, captions, transitions, bgm, outro). `branded` is frameBranding()
+ * of a run with a brand and replaces the branding and outro of the template.
  */
-export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null } = {}) {
+export async function frameAiRender(plan, template, renderer, style, { timing = null, cues = [], chibiImages = null, branded = null } = {}) {
   const { pages, design } = template.frameAi;
   const presentationChibi = template.presentation?.chibi !== false;
   const pack = mergeFrameConfig([renderer.frame]);
@@ -1577,10 +1578,10 @@ export async function frameAiRender(plan, template, renderer, style, { timing = 
     }
   }
   const card = renderer.repoCard;
-  const branding = card
+  const branding = branded?.branding ?? (card
     ? { enabled: true, label: style?.brandLabel ?? card.label, avatarAssetId: card.avatarAssetId }
-    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) };
-  const outro = card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
+    : { ...pack.branding, ...(style?.brandLabel !== undefined && { label: style.brandLabel }) });
+  const outro = branded ? branded.outro : card ? { enabled: false, assetId: null, reason: 'repo_card' } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
   const bgmEnabled = Boolean(pack.audio?.bgm?.enabled && pack.audio?.bgm?.assetId && template.assets?.[pack.audio.bgm.assetId]);
   const bgm = bgmEnabled ? { ...pack.audio.bgm } : null;
   return {

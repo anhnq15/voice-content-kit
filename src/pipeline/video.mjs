@@ -1,14 +1,15 @@
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { resolveExecutable } from '../adapters/process.mjs';
 import { atomicWrite, readBounded, sha256 } from '../services/files.mjs';
 import { withMediaHostLock } from '../services/host-lock.mjs';
 import { withRunLock } from '../services/lock.mjs';
 import { validateTemplatePlan } from '../services/template.mjs';
 import { cleanupRunStaging, publishArtifactV1 } from '../services/media/artifact-v1.mjs';
 import { buildCaptions, planDisablesCaptions } from '../services/media/captions.mjs';
-import { assertRendererContract, buildRender, renderVersion, stageVerifiedAsset } from '../services/media/render.mjs';
+import { assertRendererContract, buildRender, renderVersion, stageOutro } from '../services/media/render.mjs';
+import { readBrandSnapshot, resolveBranding } from '../services/media/brand-profile.mjs';
 import { probeOutroVideo } from '../services/media/frame-audio.mjs';
-import { mergeFrameConfig, resolveFrameScenes, resolveOutroRule } from '../services/media/frame-pack.mjs';
 import { MAX_BACKGROUND_MUSIC_BYTES, mediaEnv } from '../services/media/settings.mjs';
 import { checkpoint, hashFile, keyFor, publishVideo } from '../services/media/store.mjs';
 import { audioSamples, batchHelper, buildVoice, verifyTimeline } from '../services/media/voice.mjs';
@@ -89,6 +90,22 @@ function verifyFFmpeg(tools, expected, signal) {
   };
 }
 
+/** Frames of the outro a run will get. The pinned record knows the length of a file, a template's outro is probed. */
+export async function outroFramesFor(run, artifacts, { template, plan, renderer, tools, env, signal }) {
+  const { brand } = run.generation;
+  const { outro } = resolveBranding({ template, plan, renderer, brand, style: run.video?.settings.style });
+  if (outro.source === 'none') return 0;
+  if (outro.source === 'file') return Math.max(1, Math.round(outro.entry.durationSeconds * renderer.fps));
+  const stage = await mkdtemp(join(artifacts.runPath(run.id), '.outro-'));
+  try {
+    const ffprobeBin = await resolveExecutable(tools.ffprobeBin, env); // A draft has the names of the configuration.
+    const { outroFrames } = await probeOutroVideo(await stageOutro(template, outro, stage), renderer, { ffprobeBin }, { env, signal });
+    return outroFrames;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
 export async function measureTrendingVideo(run, artifacts, config, template, plan, signal) {
   return withMediaHostLock({ jobId: run.id, ownerKind: 'render', env: config.env, signal }, async (_lease, activeSignal) => {
     const dir = artifacts.runPath(run.id);
@@ -99,24 +116,10 @@ export async function measureTrendingVideo(run, artifacts, config, template, pla
     const ffmpegHash = settings.ffmpegHash ?? await hashFile(settings.tools.ffmpegBin, activeSignal);
     const checkFFmpeg = verifyFFmpeg(settings.tools, ffmpegHash, activeSignal);
     const { timing } = await loadVideoVoice({ dir, plan, fps, settings, env, ffmpegHash, checkFFmpeg, signal: activeSignal });
-    const outro = template.framePack
-      ? resolveFrameScenes(plan, template, 'trending plan').outro
-      : template.frameAi
-        ? (() => {
-          const pack = mergeFrameConfig([renderer.frame]);
-          return renderer.repoCard ? { enabled: false, assetId: null } : resolveOutroRule(pack.outro, plan.outro, pack.variant);
-        })()
-        : null;
-    const outroAsset = renderer.repoCard?.outroAssetId ?? (outro?.enabled ? outro.assetId : null);
-    if (!outroAsset) return { seconds: timing.totalFrames / fps, outroSeconds: 0 };
-    const stage = await mkdtemp(join(dir, '.outro-'));
-    try {
-      const outroPath = await stageVerifiedAsset(template, outroAsset, stage);
-      const { outroFrames } = await probeOutroVideo(outroPath, renderer, settings.tools, { env, signal: activeSignal });
-      return { seconds: (timing.totalFrames + outroFrames) / fps, outroSeconds: outroFrames / fps };
-    } finally {
-      await rm(stage, { recursive: true, force: true });
-    }
+    const outroFrames = await outroFramesFor(run, artifacts, {
+      template, plan, renderer, tools: settings.tools, env, signal: activeSignal,
+    });
+    return { seconds: (timing.totalFrames + outroFrames) / fps, outroSeconds: outroFrames / fps };
   });
 }
 
@@ -210,6 +213,9 @@ export async function resumeVideo(
       const captions = await readJson(join(caption.dir, 'captions.json'));
       const chibiImages = settings.chibiProfile && await readChibiSnapshot(dir, settings.chibiProfile);
 
+      const pinnedBrand = run.generation.brand;
+      const brand = pinnedBrand && await readBrandSnapshot(dir, pinnedBrand);
+
       const music = settings.backgroundMusic;
       const musicPath = music && join(dir, 'references', music.name);
       if (music && (!Number.isFinite(music.volume) || music.volume < 0 || music.volume > 1
@@ -240,6 +246,7 @@ export async function resumeVideo(
         ...(settings.geometry ? [settings.geometry] : []),
         ...(settings.chibiProfile ? [settings.chibiProfile.hash] : []),
         ...(music ? [music.hash, music.volume] : []),
+        ...(brand ? [{ brand: brand.hash }] : []),
         ...(settings.overlayLayout ? [{ overlayLayout: settings.overlayLayout }] : []),
         ...frameRenderKey,
       ]);
@@ -247,21 +254,21 @@ export async function resumeVideo(
         (work) => withCapacity(cacheDir, 'remotion-render', async () => {
           await checkFFmpeg();
           await buildRender({ plan, template, wav, timing, captions, chibiImages, musicPath, settings: { ...settings, captions: captionProfile },
-            work, env, signal: activeSignal, version });
+            brand, work, env, signal: activeSignal, version });
         }, activeSignal), activeSignal);
 
       await stage('export');
       await cleanupRunStaging(settings.outputDir, run.id);
-      const renderedMedia = (template.framePack || template.frameAi || renderer.repoCard) ? await readJson(join(rendered.dir, 'media.json')) : null;
+      const renderedMedia = await readJson(join(rendered.dir, 'media.json'));
       let publishTiming = timing;
-      if (renderedMedia?.outroApplied) {
+      if (renderedMedia.outroApplied) {
         if (renderedMedia.bodyFrames !== timing.totalFrames
           || !Number.isInteger(renderedMedia.outroFrames) || renderedMedia.outroFrames <= 0) {
           throw new Error('Rendered outro metadata does not match narration timeline');
         }
         publishTiming = { ...timing, totalFrames: timing.totalFrames + renderedMedia.outroFrames };
       }
-      const finalDuration = renderedMedia?.durationSeconds ?? publishTiming.totalFrames / publishTiming.fps;
+      const finalDuration = renderedMedia.durationSeconds;
       const effectiveMode = settings.contentMode ?? run.generation?.contentMode ?? 'short';
       const explicitMode = settings.explicitContentMode ?? run.generation?.explicitContentMode;
       const seriesRef = settings.series ?? (run.generation?.series ? {
@@ -329,23 +336,23 @@ export async function resumeVideo(
       Object.assign(video, {
         output,
         sha256: published.mp4Sha256,
-        media: renderedMedia
-          ? {
-            ...published.media,
-            bodyFrames: renderedMedia.bodyFrames,
-            bodyDurationSeconds: renderedMedia.bodyDurationSeconds,
-            outroFrames: renderedMedia.outroFrames ?? 0,
-            outroApplied: Boolean(renderedMedia.outroApplied),
-            outroAssetId: renderedMedia.outroAssetId ?? null,
-            audioMix: renderedMedia.audioMix,
-          }
-          : published.media,
+        media: {
+          ...published.media,
+          bodyFrames: renderedMedia.bodyFrames,
+          bodyDurationSeconds: renderedMedia.bodyDurationSeconds,
+          outroFrames: renderedMedia.outroFrames ?? 0,
+          outroApplied: Boolean(renderedMedia.outroApplied),
+          outroAssetId: renderedMedia.outroAssetId ?? null,
+          audioMix: renderedMedia.audioMix,
+        },
         artifactId: published.artifactId,
         manifestPath: published.manifestPath,
         publishMetaPath: published.publishMetaPath,
         publishMetaSha256: published.publishMetaSha256,
         checkpoints: { voice, captions: caption, render: rendered },
       });
+      // Written with the video, so `data.brand` names a logo and an outro only when they can be seen.
+      if (renderedMedia.brand) video.settings.brandReport = renderedMedia.brand;
       delete video.error;
       await stage('completed');
       return run;

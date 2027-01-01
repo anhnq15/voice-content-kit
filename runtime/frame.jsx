@@ -558,7 +558,8 @@ function FrameComposition({ scenes, timing, cues, assets, frameConfig, renderer,
   const branding = {
     ...frameConfig?.branding,
     enabled: brandingEnabled,
-    ...(window.layout && style?.brandLabel !== undefined && { label: style.brandLabel }),
+    // A branded run has its label resolved already, for scenes without a layout as well.
+    ...(!frameConfig?.branding?.resolved && window.layout && style?.brandLabel !== undefined && { label: style.brandLabel }),
     ...(window.overlay?.label !== undefined ? { label: window.overlay.label } : {}),
   };
   const isFinalWindow = window.index === windows.length - 1;

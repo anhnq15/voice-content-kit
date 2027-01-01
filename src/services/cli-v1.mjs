@@ -317,6 +317,16 @@ export function formatRunStatusData(run, record = null) {
   // The source window, the kept plan and the repair feedback stay inside the run.
   const { window: _window, best: _best, feedback: _feedback, ...durationPolicy } = run?.generation?.durationPolicy ?? {};
 
+  const pinnedBrand = run?.generation?.brand;
+  const drawn = run?.video?.settings?.brandReport;
+  // A logo and an outro are named only when a video shows them.
+  const brand = pinnedBrand && {
+    hash: pinnedBrand.hash,
+    ...(pinnedBrand.label !== undefined && { label: pinnedBrand.label }),
+    ...drawn,
+    warnings: [...new Set([...pinnedBrand.warnings, ...(drawn?.warnings ?? [])])],
+  };
+
   return {
     runId,
     state,
@@ -326,6 +336,7 @@ export function formatRunStatusData(run, record = null) {
     ...(warnings.length && { warnings }),
     // Only a run with a custom position: everything else is drawn at the defaults.
     ...(overlay?.caption && { overlayLayout: overlay }),
+    ...(brand && { brand }),
     needsReconciliation: !run || state === 'dispatch_unknown' || state === 'dispatching',
     ...(record?.command ? { command: record.command } : {}),
     ...(commandRequestId ? { commandRequestId } : {}),

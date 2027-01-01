@@ -9,6 +9,7 @@ import {
   MAX_DURATION_REPAIRS, MAX_ESTIMATED_REPAIRS, measurementRecord, MIN_POINTS, planSummary, speechTarget,
 } from '../services/content-duration.mjs';
 import { contentFacts, contentSourceType, countContentUnits, matchEvidence, normalizeEvidence } from '../services/content-units.mjs';
+import { brandedPlan } from '../services/media/brand-profile.mjs';
 import { CliError } from '../services/cli-v1.mjs';
 import { sha256 } from '../services/files.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan, decodeTourPage } from '../services/generation.mjs';
@@ -27,7 +28,7 @@ import { trendingPrompt, validateTrendingPlan } from '../services/trending-edito
  */
 export function createContentFlow({
   run, artifacts, template, snapshot, signal, editorial, series, tempo, repairRounds, frameStep, tourPagePhase,
-  comparePresenter, saveRun, update, measure, pageAudit, onStory,
+  comparePresenter, saveRun, update, estimateOutro = 0, measure, pageAudit, onStory,
 }) {
   const record = run.generation.durationPolicy;
   const sourceType = contentSourceType(snapshot);
@@ -207,7 +208,7 @@ export function createContentFlow({
   async function commit(attempt, plan, info = {}) {
     // The record and the page of the plan are on disk before the plan is, so a crash in between is consistent.
     await saveRun();
-    run.artifacts = await artifacts.commit(run, attempt, plan);
+    run.artifacts = await artifacts.commit(run, attempt, brandedPlan(run, template, plan));
     delete record.best;
     delete record.feedback;
     await update('completed', attempt, info);
@@ -288,7 +289,7 @@ export function createContentFlow({
     const points = plan.contentPoints.length;
     const summary = planSummary(plan, { budget, tempo });
     const estimated = estimateSpeech(plan, tempo);
-    if (!inSpeechBand(estimated, points) && canEstimate()) return repair('estimated', estimated);
+    if (!inSpeechBand(estimated, points, estimateOutro) && canEstimate()) return repair('estimated', estimated, estimateOutro);
     if (!run.video) {
       settleRecord(summary, 'not_measured');
       return commit(attempt, plan);
@@ -344,10 +345,10 @@ export function createContentFlow({
     }
     const plan = framePlanFromConfig(config);
     const estimated = estimateSpeech(plan, tempo);
-    if (!inSpeechBand(estimated, plan.contentPoints.length) && canEstimate()) {
+    if (!inSpeechBand(estimated, plan.contentPoints.length, estimateOutro) && canEstimate()) {
       delete state.feedback.plan;
       run.generation = { ...run.generation, frameAi: state };
-      return repairDuration(attempt, 'estimated', feedbackFor('estimated', plan, estimated));
+      return repairDuration(attempt, 'estimated', feedbackFor('estimated', plan, estimated, estimateOutro));
     }
     delete state.feedback.plan;
     delete record.feedback;
@@ -401,8 +402,8 @@ export function createContentFlow({
       run.generation = { ...run.generation, frameAi: { ...rest, storyRepair: { config, error, duration: true } } };
     };
     const estimated = estimateSpeech(plan, tempo);
-    if (!inSpeechBand(estimated, points) && canEstimate() && !record.repairs.replans) {
-      return backToPlan('estimated', feedbackFor('estimated', plan, estimated));
+    if (!inSpeechBand(estimated, points, estimateOutro) && canEstimate() && !record.repairs.replans) {
+      return backToPlan('estimated', feedbackFor('estimated', plan, estimated, estimateOutro));
     }
     if (!run.video) {
       settleRecord(summary, 'not_measured');

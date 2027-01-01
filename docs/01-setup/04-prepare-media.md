@@ -369,6 +369,35 @@ contentkit run --config ./contentkit.yaml --template html-tour-generated \
   --topic 'Cách kiểm tra kết quả của một phép tính' --json
 ```
 
+## Channel logo, label, hashtags and end video
+
+A brand profile is a directory with `brand.json` and its files. One profile works with every template:
+
+```json
+{ "schemaVersion": 1, "label": "@anhnq41", "hashtags": ["devnguoilao", "anhnq41"],
+  "logo": "logo.webp", "outro": "outro.mp4", "background": "background.jpg" }
+```
+
+Each field except `schemaVersion` is optional, and at least one is needed. A missing field keeps what the template has. `null`, `""` or `[]` means "none". The file names are fixed:
+
+| File | Accepted |
+|---|---|
+| `logo.png`, `logo.webp` | Static image up to 2,000,000 bytes, sides 256–4096 px. Use a square: the logo is cut to a circle. |
+| `background.jpg`, `.png`, `.webp` | Up to 2,000,000 bytes, sides 540–4096 px. Only dark Slide templates show it. |
+| `outro.mp4` | Up to 8,000,000 bytes, 9:16, H.264 `yuv420p`, 540–2160 px wide, 1–10 seconds, 10–120 fps, no rotation metadata, at most one AAC or MP3 audio stream. |
+
+Check the profile, then use it:
+
+```sh
+contentkit brand check --config ./contentkit.yaml --profile ./brand --json
+contentkit run --config ./contentkit.yaml --template slide-mixed-a \
+  --topic 'Cách đọc một biểu đồ' --brand-profile ./brand --json
+```
+
+`--outro ./other.mp4` replaces the end video for one run, with or without a profile, and `--outro none` leaves it out. The end video counts toward the length of the video, so a long one leaves less time for the narration.
+
+The kit copies the files into the run. `resume` and `render --run-id` keep that brand, and `render --run-id` with another one returns `brand_profile_conflict`. When you change a file, give it a new path if you also reuse request IDs: a request remembers paths, not contents.
+
 ## Optional background music
 
 Studio can store MP3 or WAV tracks of up to 8 MB for **Tạo video** (Create video). Pick a track, choose **Ngẫu nhiên** (Random) to let Studio pick from the library, or choose **Không thêm** (Do not add). Studio saves the track ID as soon as it creates the job. Voice Kit snapshots the track into the run so retries use the same track. For news sources, Chibi-capable templates use Chibi Compare A/B by default. You can change the character or turn Chibi off.

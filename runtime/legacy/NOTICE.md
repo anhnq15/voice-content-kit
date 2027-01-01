@@ -56,6 +56,12 @@ Changes from the legacy files:
     layer (Chibi of the presenter zone, `runtime/presenter.jsx`) and
     `captionBox` moves the caption right of the presenter
     (`PRESENTER_ZONE.caption`).
+- A run with `--brand-profile` or `--outro` passes its resolved brand. `EndCardCTA`
+  is drawn only in runs without these flags, in `slide/index.tsx` and in
+  `runtime/legacy-tour.jsx`. In a branded Slide run the clip also starts without the
+  cross-fade and the flash, and the logo is drawn above all slides (legacy: `zIndex`
+  15, below the sixth slide and later ones) and ends with the narration.
+  `slide/AvatarOverlay.tsx` takes an optional `position` for it.
 - Elements the presenter may point at carry a `data-slide-el` attribute (no
   style change): `heading` in `slides/Bullets.tsx`, `slides/Workflow.tsx`,
   `slides/Code.tsx`, `slides/ImageSlide.tsx` and the three hero templates;

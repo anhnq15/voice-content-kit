@@ -438,7 +438,7 @@ test('V37-E: a rendered Tour has the background of the style in every theme', { 
     const run = await p.run(styled('test-light'), 'html-tour-generated', { theme });
     const frames = await areas(run.video.output);
     for (const [frame, color] of corners(frames).entries()) assert.ok(distance(color, rgb(background)) <= 24, `${theme} frame ${frame}: ${color}`);
-    assert.equal(seen(frames, '#1C1917') + seen(frames, '#0B0F1A'), 0, `${theme} shows the old background`);
+    assert.equal(seen(frames, '#1C1917', 5) + seen(frames, '#0B0F1A', 5), 0, `${theme} shows the old background`);
     assert.equal(seen(frames, '#FF7A2F') + seen(frames, '#2DD4BF'), 0, `${theme} shows the old accents`);
   }
 });
@@ -450,7 +450,7 @@ test('V37-F: overlays and cuts take their colors from the style', { timeout: 900
       .replace('<p class="text-5xl">Nội dung 2.</p>', '<span class="ds-stat stars-count text-[10rem]">109K</span>').replace('<p class="text-5xl">Nội dung 3.</p>', code),
     camera: () => JSON.stringify({
       schemaVersion: 1, language: 'vi', narration: { language: 'vi' }, metadata: { title: 'V37', description: 'V37', hashtags: ['#v37'] },
-      camera: { transitionMs: 800 },
+      camera: { transitionMs: 800, kenBurns: true },
       scenes: [{ emphasis: 'focus' }, { emphasis: 'stars' }, { lineFocus: [2] },
         { annotation: 'circle', cursor: { from: { x: 200, y: 6000 }, to: { x: 700, y: 6900 }, kind: 'click' } }].map((extra, index) => ({
         id: `s${index + 1}`, narration: `[SEC=2] Cảnh số ${index + 1}.`, group: `g${index + 1}`, focus: { selector: `#tile-${index + 1}` }, ...extra,

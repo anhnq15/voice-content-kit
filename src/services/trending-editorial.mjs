@@ -10,8 +10,11 @@ export const maxScenes = (template) => (template?.manifest.promptFormat === 'leg
 const words = (text) => text.trim().split(/\s+/u).filter(Boolean).length;
 export const shellCommand = /^(?:(?:claude|copilot) plugin install|gemini skills install|npm (?:i|install|run)|npx|pnpm (?:add|install|run)|yarn (?:add|install)|uvx?|pipx? install|cargo (?:install|run)|git clone|docker (?:run|compose)|curl)\s+\S/u;
 export const stripShellPrompt = (line) => line.trim().replace(/^\$\s+/u, '');
-/** A command without the comment after it. A line with quotes is left alone, because they can hold a `#`. */
-export const withoutShellComment = (line) => line.match(/^([^"'#\x60]+?)\s+#(?:\s|$)/u)?.[1] ?? line;
+/**
+ * A command without the comment after it. A line with quotes is left alone, because they can hold a `#`. The
+ * search stops after 2,000 characters, because a long run of spaces would take too long.
+ */
+export const withoutShellComment = (line) => line.slice(0, 2000).match(/^([^"'#\x60]+?)\s+#(?:\s|$)/u)?.[1] ?? line;
 
 export const trendingReadmeReady = (reader, text) => reader === 'github-readme' && words(text) >= 120;
 

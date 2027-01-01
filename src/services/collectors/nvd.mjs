@@ -9,7 +9,8 @@ const PACE_MS = 6000; // NVD allows 5 requests per 30 seconds without a key
 const REQUEST_MS = 30_000;
 const RETRY_DELAYS_MS = [10_000, 30_000, 60_000];
 const STEP_MS = 480_000;
-const RETRYABLE = /^(?:timeout|parse_error|http_403|http_429|http_5\d\d)$/u;
+// `http_error` is a failed connection or DNS lookup.
+const RETRYABLE = /^(?:timeout|parse_error|http_error|http_403|http_429|http_5\d\d)$/u;
 
 /** Pace and time limit are shared by all queries of one collection, which is one `ctx` object. */
 const steps = new WeakMap();

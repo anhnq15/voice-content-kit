@@ -1261,7 +1261,7 @@ const week = () => [
   nvdRecord('CVE-2026-10003', { score: 9.8, kev: '2026-12-31', action: 'Apply the update of the vendor.',
     text: `Example Gateway 1.2 does not check the host name of a request. ${REMOVED_TEXT[0][0]}` }),
   ...filler(210).slice(199, 210),
-  // The first record of page 2, known from both queries.
+  // On page 2 of the published query.
   nvdRecord('CVE-2026-10002', { score: 9.9 }),
   nvdRecord('CVE-2020-10001', { score: 8.8, published: '2020-03-02T09:00:00.000', kev: '2027-01-02' }),
   nvdRecord('CVE-2026-10009', { score: 9.7, published: '2026-11-02T09:00:00.000', kev: '2026-12-29', patch: false }),
@@ -1286,9 +1286,11 @@ test('V31-A: cve-weekly reads all pages and ranks exploited CVEs first', async (
   assert.match(snapshot.text, /- Affected: example gateway_10002 < 2\.0\n/);
 
   // Studio and the content profile read these two files.
-  const stable = ({ snapshotId: _id, ...rest }) => ({ snapshotId: 'snap-v31-cve-weekly', ...rest });
-  assert.deepEqual({ ...collected, items: [stable(item)] }, (await weekFixture('collect.cve-weekly.json')).data);
-  assert.deepEqual(stable(snapshot), await weekFixture('snapshot.cve-weekly.json'));
+  // The profile of V30 has its own tests.
+  const stable = ({ snapshotId: _id, profile: _profile, ...rest }) => ({ snapshotId: 'snap-v31-cve-weekly', ...rest });
+  const { data } = await weekFixture('collect.cve-weekly.json');
+  assert.deepEqual({ ...collected, items: [stable(item)] }, { ...data, items: data.items.map(stable) });
+  assert.deepEqual(stable(snapshot), stable(await weekFixture('snapshot.cve-weekly.json')));
 });
 
 test('V31-O: the week fixture counts one fact for each CVE', async () => {
@@ -1339,6 +1341,36 @@ test('V31-E: a page that keeps failing ends the command, and one that recovers d
     });
     assert.deepEqual(project.clock.sleeps, [6000, 6000, 10_000, 30_000, 60_000]);
     assert.equal(await snapshotCount(join(project.root, 'data', 'snapshots')), 0);
+  }
+});
+
+test('V31-E: a connection reset, a DNS error and a timeout are tried again like HTTP 503', async (t) => {
+  for (const kind of ['reset', 'dns', 'timeout']) {
+    for (const failures of [1, 4]) {
+      const clock = fakeClock();
+      let failed = 0;
+      const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+      const project = await collectorProject(t, {
+        clock,
+        lookup: () => { if (kind === 'dns' && failed++ < failures) fail('ENOTFOUND'); },
+        respond: nvdServer({ records: readyWeek(), before: async (_url, signal) => {
+          if (kind === 'dns' || failed++ >= failures) return;
+          if (kind === 'reset') fail('ECONNRESET');
+          await clock.sleep(40_000, signal);
+        } }),
+      });
+      const collecting = project.app.collect(weekInput);
+      if (failures === 1) {
+        assert.equal((await collecting).items[0].state, 'ready', kind);
+      } else {
+        await assert.rejects(collecting, { code: 'collector_fetch_failed', retryable: true, details: {
+          collector: 'cve-weekly', query: 'exploited', startIndex: 0, received: 0, total: null,
+          reason: kind === 'timeout' ? 'timeout' : 'http_error' } });
+      }
+      const waits = clock.sleeps.filter((ms) => [10_000, 30_000, 60_000].includes(ms));
+      assert.deepEqual(waits, failures === 1 ? [10_000] : [10_000, 30_000, 60_000], kind);
+      assert.equal(failed >= failures, true);
+    }
   }
 });
 

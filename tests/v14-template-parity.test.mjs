@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +16,7 @@ import { validate } from '../src/contracts/index.mjs';
 import { slideLayouts } from '../src/contracts/slide-styles.mjs';
 import { validateTemplatePlan } from '../src/services/template.mjs';
 import { assemblePrompt, assembleTourPagePrompt, decodePlan } from '../src/services/generation.mjs';
+import { hasCommands } from '../src/services/content-units.mjs';
 import { attachGeneratedTour, tourThemeFor } from '../src/services/media/generated-tour.mjs';
 import { facts, slideAnswer } from './support/content-plans.mjs';
 
@@ -417,6 +419,14 @@ test('Tour themes rotate through repo, stat and terminal by template run history
   const manifest = { tourTheme: 'repo', tourThemes: ['repo', 'stat', 'terminal'] };
   assert.deepEqual([0, 1, 2, 3].map((count) => tourThemeFor(manifest, count)), ['repo', 'stat', 'terminal', 'repo']);
   assert.equal(tourThemeFor({ tourTheme: 'terminal' }, 5), 'terminal');
+  // A source without a command never gets the theme that puts one on every tile.
+  assert.deepEqual([0, 1, 2, 3].map((count) => tourThemeFor(manifest, count, { hasCommands: false })), ['repo', 'stat', 'repo', 'stat']);
+  assert.equal(tourThemeFor({ tourTheme: 'terminal' }, 5, { hasCommands: false }), 'terminal');
+  assert.deepEqual(['# Kho\n\n```sh\nnpx skills add a/b\n```', '$ npm install x', 'Chạy `docker compose up` để bắt đầu.',
+    'AMD lộ RDNA 5 với 192 CU. Giá 329 $ trên Amazon.', '', undefined].map(hasCommands), [true, true, true, false, false, false]);
+  for (const id of ['html-tour-generated', 'repo-tour']) {
+    assert.match(readFileSync(new URL(`../templates/${id}/page-prompt.md`, import.meta.url), 'utf8'), /Never make up a shell command/u, id);
+  }
 });
 
 const unsafeStatPage = tourPage.replace('Kết quả hiển thị ngay',

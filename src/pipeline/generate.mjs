@@ -54,7 +54,7 @@ import {
   resolveSourceKey,
 } from '../services/history-store.mjs';
 import { contentBudget, editedDurationRecord, insufficientContentError, MIN_POINTS, newDurationRecord } from '../services/content-duration.mjs';
-import { contentSourceType, countContentUnits } from '../services/content-units.mjs';
+import { contentSourceType, countContentUnits, hasCommands } from '../services/content-units.mjs';
 import { createContentFlow } from './content-flow.mjs';
 import { measureTrendingVideo, outroFramesFor, resumeVideo, videoState } from './video.mjs';
 
@@ -1730,7 +1730,7 @@ export function createPipeline(config, { artifacts, source, gateway, history, st
         if (editorial && modeOpts.contentMode !== 'long' && !seriesContext) run.generation = { ...run.generation, repairAttempts: Math.max(2, run.generation.repairAttempts) };
         if (template.manifest.tourTheme) {
           const previous = history?.countTemplateRuns(template.manifest.id, { excludeRunId: runId }) ?? 0;
-          run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous) };
+          run.generation = { ...run.generation, tourTheme: tourThemeFor(template.manifest, previous, { hasCommands: hasCommands(snapshot.text) }) };
         }
         // Legacy gen-config rotates the slide hero skin per video; a GitHub repo video keeps repo-card.
         if (template.manifest.slideStyle && !editorial) {

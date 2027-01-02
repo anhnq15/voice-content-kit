@@ -35,6 +35,8 @@ last_verified: 2027-01-01
 
 # Voice Content Kit implementation status
 
+As of 2027-01-02, a generated Tour no longer shows made-up shell commands. `tourThemeFor` skips the `terminal` theme, which asks for a `$ command` line on every tile, when the source has no command (`hasCommands` in `src/services/content-units.mjs`), and `page-prompt.md` of both Tour templates allows only commands that stand in the script. Found in a real `weekly-chips` video, where all five commands were invented. The prompt hashes in `fixtures/visual/tour-prompt-classic.json` were renewed for this change.
+
 As of 2027-01-02, `slide-mixed-a` no longer draws the closing line of a stick figure scene or the source line under the narration caption, and never shows `input.txt` as a source ([V36 open point](05-tasks/22-V36.md#open-points)). Verified with `tests/v36-paper-style.test.mjs` and `npm run test:fast` (498 passed, 1 skipped) on macOS.
 
 As of 2027-01-01, `main` has [V43](05-tasks/29-V43.md): `run`, `generate` and `trends analyze` take `--guidance`, `ai-profiles` reports `supportsGuidance`, and `publish-meta.json` of a guided run holds `guidanceDigest` and `guidanceIds`. Verified with fixtures; deployed to `anhnq-sv` on 2027-01-01. `main` of `social-publish-kit` has the matching `publish-meta/v1` copy. Deploy Studio and Publisher before this kit.

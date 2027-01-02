@@ -158,9 +158,14 @@ export function tourHeadline(pages) {
   return $('[data-tour-tile]').first().find('h1, h2, h3').first().text().trim().replace(/\s+/gu, ' ') || undefined;
 }
 
-/** The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. */
-export function tourThemeFor(manifest, previousRuns = 0) {
-  const themes = manifest.tourThemes?.length ? manifest.tourThemes : [manifest.tourTheme];
+/**
+ * The theme of the next run: round-robin over `tourThemes` by the template's earlier runs. `terminal` asks for a
+ * `$ command` line on every tile, so a source without a command skips it: the writer would make the commands up.
+ */
+export function tourThemeFor(manifest, previousRuns = 0, { hasCommands = true } = {}) {
+  const all = manifest.tourThemes?.length ? manifest.tourThemes : [manifest.tourTheme];
+  const usable = hasCommands ? all : all.filter((theme) => theme !== 'terminal');
+  const themes = usable.length ? usable : all;
   return themes[Math.abs(Math.trunc(previousRuns)) % themes.length];
 }
 

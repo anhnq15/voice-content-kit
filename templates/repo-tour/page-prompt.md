@@ -45,7 +45,9 @@ FAVOUR:
   illustrates the main point, and prefer `ds-stat` for quantified claims.
 - **`terminal`**: on the hero + feature tiles, frame the key line as a shell
   interaction — a mono `$ <command>` line and a `✓ <result>` line above the
-  `ds-title` (still using normal tiles/classes; no new classes).
+  `ds-title` (still using normal tiles/classes; no new classes). Do this only on
+  a tile whose command stands in the script, copied exactly. A tile without one
+  gets no `$` line and no `✓` line.
 
 Never change the tile/scene/`data-scene` structure or invent classes for a
 theme — only the emphasis above.
@@ -683,6 +685,9 @@ do NOT need to add any CSS for `.reveal` yourself. Just use the class.
 
 - Numbers, names, dates, technical terms: copy verbatim from script.
 - Don't invent facts or add domain knowledge.
+- Never make up a shell command, a flag, a tool name or its output, not even as
+  decoration. A `$ ...` line may only hold a command that stands in the script.
+  Viewers copy these lines.
 - Number of scenes should match the high-level structure of the
   script (intro → topics → outro).
 - Number of tiles per scene should match the number of distinct

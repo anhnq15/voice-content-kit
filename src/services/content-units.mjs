@@ -67,6 +67,10 @@ const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/u;
 const FENCE = /^\s*(`{3,}(?![^\n]*`)|~{3,})/u;
 const isCommand = (line) => shellCommand.test(stripShellPrompt(line));
 
+/** Whether the source shows a shell command: a line of its own or inline code. */
+export const hasCommands = (text) => String(text ?? '').split('\n')
+  .some((line) => isCommand(line) || Array.from(line.matchAll(/`([^`]+)`/gu)).some(([, code]) => isCommand(code)));
+
 // Bounded, because every collected page is counted and unclosed marks would be searched to the end each time.
 const stripMarkup = (text) => text
   .replace(/!?\[([^\]]{0,1000})\]\([^)]{0,2000}\)/gu, '$1')

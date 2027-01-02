@@ -81,12 +81,12 @@ Two more changes came with these tasks:
 
 **Known on desktop Chrome for Mac.** Use Chrome Headless Shell for the render tests. 
 
-The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#việc-còn-lại-sau-khi-deploy).
+The rollout steps, the owner's decisions and the minor findings that were left open, for both repos, are in the Studio status page under [work left after the merge](../../../content-studio-ui/docs/07-implementation/02-status.md#remaining-work-after-the-deploy).
 
 ## Summary up to 2026-12-31
 
 As of 2027-01-01 (on `main` as `503b940`, deployed to `anhnq-sv`):
-- Added `src/services/media/speech-normalize.mjs` (`normalizeSpeechText`, `SPEECH_NORMALIZER_VERSION`, `SPOKEN_VERSION_PROMPT_GUIDANCE`) and wired it into `buildVoice` (`src/services/media/voice.mjs`) and voice cache keys (`src/pipeline/video.mjs`) so VieNeu reads dotted versions (`2.13.0` → `2 chấm 13 chấm 0`), version ranges (`6.0.0-8.4.3` → `6 chấm 0 chấm 0 đến 8 chấm 4 chấm 3`), slash-separated numeric versions (`xx/yy/zz` → `xx suyệt yy suyệt zz`), CVE IDs (`CVE-2026-162744` → `CVE 2026, 1 6 2 7 4 4`), and hyphenated technical IDs/filenames cleanly without spoken "gạch nối"/"gạch ngang"/"dash", while preserving original `plan.scenes[].narration` for on-screen captions.
+- Added `src/services/media/speech-normalize.mjs` (`normalizeSpeechText`, `SPEECH_NORMALIZER_VERSION`, `SPOKEN_VERSION_PROMPT_GUIDANCE`) and wired it into `buildVoice` (`src/services/media/voice.mjs`) and voice cache keys (`src/pipeline/video.mjs`) so VieNeu reads dotted versions (`2.13.0` → `2 chấm 13 chấm 0`), version ranges (`6.0.0-8.4.3` → `6 chấm 0 chấm 0 đến 8 chấm 4 chấm 3`), slash-separated numeric versions (`xx/yy/zz` → `xx suyệt yy suyệt zz`), CVE IDs (`CVE-2026-162744` → `CVE 2026, 1 6 2 7 4 4`), and hyphenated technical IDs/filenames cleanly without spoken "gạch nối" (hyphen)/"gạch ngang" (dash)/"dash", while preserving original `plan.scenes[].narration` for on-screen captions.
 - Updated narration prompts across `src/services/generation.mjs`, `src/services/media/frame-ai.mjs` (`buildFrameNarrativeReviewPrompt`), and all 6 template prompts (`slide-mixed-a`, `editorial-vertical`, `html-tour-generated`, `repo-tour`, `frame-ai`, `repo-frame`) to forbid reciting long version lists or raw GHSA/hyphenated filenames aloud and summarize multi-version lists on screen instead.
 - Verified locally (`tests/speech-normalize.test.mjs`, `tests/v27-voice-part-cache.test.mjs`, `tests/docs-reference.test.mjs` **10/10**; `npm run test:fast` **247 pass / 0 fail / 1 Linux-only skip**) and verified spoken output directly against VieNeu's `vieneu_utils.phonemize_text.normalize_to_chunks_v3` on `anhnq-sv` using the live 2027-01-01 CVE run (`70a54a1e-1ef5-4f53-89ab-7e7024b200f1`).
 

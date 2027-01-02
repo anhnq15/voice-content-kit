@@ -78,6 +78,6 @@ contentkit render --config ./my-content/contentkit.yaml \
 ffprobe -v error -show_streams -of json ./my-content/exports/fixture.mp4
 ```
 
-The render case uses an existing plan and works with the gateway off. After both `generate` and `render` pass, use `contentkit run --config ./my-content/contentkit.yaml --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'` to check both steps in one run.
+The render case uses an existing plan and works with the gateway off. After both `generate` and `render` pass, use `contentkit run --config ./my-content/contentkit.yaml --template my-editorial --topic 'Tên miền ví dụ dùng để làm gì?'` (the topic means "What are example domains for?") to check both steps in one run.
 
 Results on a fresh OrbStack machine using Ubuntu 24.04.5 ARM64, Node 24.22.1, Python 3.12.11, Playwright 1.58.2 headless Chromium, and FFmpeg 6.1.1. The gateway was installed from the wrapper tarball and called a fixture provider. Both `generate` and `run` passed, and `resume` kept the MP4 hash and provider call count unchanged. The sample render step ran in a network namespace with only loopback, with the model and codec cache downloaded at pinned revisions and then copied to the machine. FFprobe measured H.264 1080×1920, 30 fps, 383 frames, and 48 kHz AAC.

@@ -28,3 +28,7 @@ For VieNeu runtime checks, upgrades, or rollback on the Ubuntu render host, use 
 - **Verify directly before proposing or concluding:** always check actual file paths, environment variables, installed packages, and service state (including on `anhnq-sv`) instead of guessing; run the corresponding tests/smoke checks before you commit and push `main`.
 - **Reference pages are tested:** when you add a CLI command, error code, environment variable, or config key, update the corresponding reference page. `tests/docs-reference.test.mjs` compares these lists with the code.
 - **Do not leak secrets:** never print, log, save to a DB, or commit tokens, API keys, OAuth secrets, or proxy secrets.
+
+## Documentation language
+
+Write documentation (`docs/`, README files, `llms.txt`, this file) in English. Quote Vietnamese UI text verbatim with a short English gloss.

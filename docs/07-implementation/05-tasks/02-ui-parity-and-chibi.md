@@ -113,7 +113,7 @@ The 28 packs in the kit are copied from legacy's `templates/frame`. Eight of the
 - Produces: `ssim(a: string, b: string): Promise<number>`.
 - Produces: `assertMatchesGolden(videoPath: string, goldenDir: string, { threshold = 0.90 }): Promise<{ frame: number, ssim: number, diff?: string }[]>`. The function reads `golden.json`, which contains `{ legacySha, command, frames: [{ frame, file, note }] }`.
 
-- [x] **Step 1:** write the tests `ssim của cùng một ảnh bằng 1` and `ssim của ảnh đen so với ảnh mẫu nhỏ hơn 0,5`. Use a sample PNG generated with `ffmpeg -f lavfi -i color`.
+- [x] **Step 1:** write the tests `ssim của cùng một ảnh bằng 1` (SSIM of the same image equals 1) and `ssim của ảnh đen so với ảnh mẫu nhỏ hơn 0,5` (SSIM of a black image against the sample image is below 0.5). Use a sample PNG generated with `ffmpeg -f lavfi -i color`.
 - [x] **Step 2:** run `node --test tests/v15-visual-baseline.test.mjs`. Expected result: FAIL because `tests/support/visual.mjs` does not exist yet.
 - [x] **Step 3:** implement `extractFrames`, `ssim`, and `assertMatchesGolden`. Read the `All:` value from the stderr of `ffmpeg -lavfi ssim -f null -`. Create the diff image with `ffmpeg -lavfi blend=all_mode=difference`.
 - [x] **Step 4:** implement `scripts/capture-legacy-golden.mjs <renderer> <case> --legacy ../create-video-from-md/my-ai-news-video`:
@@ -133,7 +133,7 @@ The 28 packs in the kit are copied from legacy's `templates/frame`. Eight of the
 **Interfaces:**
 - Produces: `legacyToPlan(kind: 'slide'|'tour'|'frame', legacyConfig: object): object` returns a plan valid under the kit schema. The purpose is for legacy and the kit to render the same content.
 
-- [x] **Step 1:** write the test `legacyToPlan giữ nguyên narration, thứ tự cảnh và dữ kiện layout của 3 fixture`. The test compares each corresponding `narration` and `layout.kind`.
+- [x] **Step 1:** write the test `legacyToPlan giữ nguyên narration, thứ tự cảnh và dữ kiện layout của 3 fixture` (legacyToPlan keeps the narration, scene order and layout data of the 3 fixtures). The test compares each corresponding `narration` and `layout.kind`.
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement `legacyToPlan`. Leave fields that the kit schema does not have yet for Task 2.1 to add to the schema. In the meantime, the script records those fields in `unmapped` and the test only warns.
 - [x] **Step 4:** capture golden images with Task 0.1 for all 3 fixtures, 8 frames per fixture (the middle of each scene and 2 transition points). Commit the golden images.
@@ -153,7 +153,7 @@ The 28 packs in the kit are copied from legacy's `templates/frame`. Eight of the
 - Produces: `auditPage(page, { chibi: boolean }): Promise<{ boxes: Record<id, Box>, violations: { id, reason }[] }>`. `reason` is one of `overlaps-presenter-band`, `outside-viewport`, `hidden`, `too-small`.
 - Produces: `CliError('layout_violation', …)`, with the list of violations so that content generation can send them back to AI for fixing.
 
-- [x] **Step 1:** write the test `trang có bullet tràn xuống y=1600 trả về overlaps-presenter-band khi chibi bật và không lỗi khi chibi tắt`. Also write the test `phần tử display:none trả về hidden`.
+- [x] **Step 1:** write the test `trang có bullet tràn xuống y=1600 trả về overlaps-presenter-band khi chibi bật và không lỗi khi chibi tắt` (a page with a bullet overflowing to y=1600 returns overlaps-presenter-band when chibi is on and no error when chibi is off). Also write the test `phần tử display:none trả về hidden` (a display:none element returns hidden).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement `auditPage`. The function measures `getBoundingClientRect` of every `[id]` and every text-bearing element in the tile under consideration. It waits for `document.fonts.ready` before measuring.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -179,7 +179,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Produces: `compileTourCss(html: string): Promise<string>`. The function returns CSS containing `ds.css`, `@font-face` as data URLs, and the Tailwind utilities the page actually uses.
 - Produces: `injectTourDesign(html: string, theme: 'repo'|'stat'|'terminal'): Promise<string>`.
 
-- [x] **Step 1:** write the test `trang dùng class ds-eyebrow và aspect-[9/16] render ra font Be Vietnam Pro và tile cao 1920`. The test measures in Chromium: `getComputedStyle(h1).fontFamily` contains `Be Vietnam Pro`, `document.fonts.check('900 40px "Be Vietnam Pro"')` returns true, and the tile has `height === 1920`.
+- [x] **Step 1:** write the test `trang dùng class ds-eyebrow và aspect-[9/16] render ra font Be Vietnam Pro và tile cao 1920` (a page using the classes ds-eyebrow and aspect-[9/16] renders the Be Vietnam Pro font and a tile 1920 high). The test measures in Chromium: `getComputedStyle(h1).fontFamily` contains `Be Vietnam Pro`, `document.fonts.check('900 40px "Be Vietnam Pro"')` returns true, and the tile has `height === 1920`.
 - [x] **Step 2:** run `node --test tests/v10-html-tour.test.mjs`. Expected result: FAIL.
 - [x] **Step 3:** implement `compileTourCss` with the `tailwindcss` API, using the HTML itself as the class source. Implement `injectTourDesign`: insert `<style>` into the page and set `data-theme` on `<html>`.
 - [x] **Step 4:** run the tests. Expected result: PASS. Also run `npm run test:pack` to make sure the fonts and Tailwind are in the tarball.
@@ -198,7 +198,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Consumes: `injectTourDesign` (Task 1.1).
 - Produces: tour scenes gain `tileId: string`.
 
-- [x] **Step 1:** write the test `tour 3 tile: mỗi cảnh chỉ thấy đúng tile của nó`. At the middle frame of each scene, measure the part of the frame outside the current tile: color difference from the background below 2%. Add an `assertMatchesGolden` case with `fixtures/visual-golden/tour/mattpocock-skills`.
+- [x] **Step 1:** write the test `tour 3 tile: mỗi cảnh chỉ thấy đúng tile của nó` (3-tile tour: each scene shows only its own tile). At the middle frame of each scene, measure the part of the frame outside the current tile: color difference from the background below 2%. Add an `assertMatchesGolden` case with `fixtures/visual-golden/tour/mattpocock-skills`.
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the changes listed under Files.
 - [x] **Step 4:** run the tests. Expected result: PASS, SSIM ≥ 0.90 against the legacy golden images without Chibi.
@@ -218,7 +218,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Consumes: `auditPage` (Task 0.3), `injectTourDesign` (Task 1.1).
 - Produces: `assembleTourPagePrompt(source, template, config, repairing, { theme, chibi, violations })`.
 
-- [x] **Step 1:** write the test `prompt trang chứa recipe tile và luật pb-96; khi chibi bật thì prompt nói rõ dải y≥1536 phải trống`. Also write the test `trang có stat và unit chung một hàng baseline bị từ chối rồi sửa lại một lần`.
+- [x] **Step 1:** write the test `prompt trang chứa recipe tile và luật pb-96; khi chibi bật thì prompt nói rõ dải y≥1536 phải trống` (the page prompt contains the tile recipe and the pb-96 rule; when chibi is on the prompt states that the y≥1536 band must be empty). Also write the test `trang có stat và unit chung một hàng baseline bị từ chối rồi sửa lại một lần` (a page with stat and unit on one baseline row is rejected, then fixed once).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -233,7 +233,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Modify: `src/services/media/render.mjs`. An old run with an old `renderer.version` renders with the pinned runtime, or reports `renderer_version_mismatch`.
 - Test: `tests/v08-github-trending.test.mjs`, `tests/v10-html-tour.test.mjs`.
 
-- [x] **Step 1:** write the test `repo-tour sinh trang có tile intro GitHub với owner/repo, stars, forks khớp nguồn`. Also write the test `resume run repo-tour tạo trước thay đổi không trộn plan cũ với trang mới`.
+- [x] **Step 1:** write the test `repo-tour sinh trang có tile intro GitHub với owner/repo, stars, forks khớp nguồn` (repo-tour generates a page with a GitHub intro tile whose owner/repo, stars and forks match the source). Also write the test `resume run repo-tour tạo trước thay đổi không trộn plan cũ với trang mới` (resuming a repo-tour run created before the change does not mix the old plan with the new page).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes.
 - [x] **Step 4:** run the tests. Expected result: PASS. Render the `mattpocock-skills` fixture at 1080×1920, 30 fps, and compare with the legacy golden images.
@@ -265,7 +265,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Modify: `src/services/generation.mjs`. When Chibi is on, the camera prompt receives the list of child element IDs in each tile to choose the `highlight` from.
 - Test: `tests/v10-html-tour.test.mjs`.
 
-- [x] **Step 1:** write the test `tour có chibi: vùng y<1536 giống ảnh mẫu không chibi (SSIM ≥ 0,95 trên vùng crop 1080×1536)`. Also write the tests `mũi tên kết thúc trong hộp của phần tử được trỏ` and `target bị ẩn thì pose về neutral, không có mũi tên`.
+- [x] **Step 1:** write the test `tour có chibi: vùng y<1536 giống ảnh mẫu không chibi (SSIM ≥ 0,95 trên vùng crop 1080×1536)` (tour with chibi: the y<1536 region matches the sample without chibi (SSIM ≥ 0.95 on the 1080×1536 crop)). Also write the tests `mũi tên kết thúc trong hộp của phần tử được trỏ` (the arrow ends inside the box of the pointed element) and `target bị ẩn thì pose về neutral, không có mũi tên` (when the target is hidden the pose returns to neutral, with no arrow).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -282,7 +282,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Modify: `scripts/legacy-config-to-plan.mjs`. Remove the `unmapped` list.
 - Test: `tests/m1.test.mjs`, `tests/v14-template-parity.test.mjs`.
 
-- [x] **Step 1:** write the tests `legacyToPlan('slide') không còn trường unmapped` and `plan cũ không có trường mới vẫn hợp lệ`.
+- [x] **Step 1:** write the tests `legacyToPlan('slide') không còn trường unmapped` (legacyToPlan('slide') has no unmapped field anymore) and `plan cũ không có trường mới vẫn hợp lệ` (an old plan without the new fields is still valid).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** modify the schema.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -300,7 +300,7 @@ Finish this part first, because this is the defect you saw in the real video.
 **Interfaces:**
 - Produces: `planToSlideProps(plan, renderer, style): SlideVideoProps`, located in `runtime/legacy/slide/adapter.mjs`.
 
-- [x] **Step 1:** write the test `slide mattpocock-skills khớp ảnh mẫu legacy` for 8 frames. Also write the test `15 loại cảnh render bằng component legacy`: check `data-slide-kind` on the DOM.
+- [x] **Step 1:** write the test `slide mattpocock-skills khớp ảnh mẫu legacy` (the mattpocock-skills slide matches the legacy sample images) for 8 frames. Also write the test `15 loại cảnh render bằng component legacy` (15 scene types render with legacy components): check `data-slide-kind` on the DOM.
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** port. Change only import paths and the adapter.
 - [x] **Step 4:** run the tests. Expected result: PASS, SSIM ≥ 0.90.
@@ -315,7 +315,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Modify: `src/services/template.mjs`. Add a validator for the prompt's rules: 6 to 12 slides, titles of at most 9 words, bullets of at most 12 words, at most 5 bullets, no 3 consecutive slides of the same type, `punch` in no more than 1/3 of the slides. On a violation, AI gets one chance to repair.
 - Test: `tests/v14-template-parity.test.mjs`.
 
-- [x] **Step 1:** write the test `plan có 3 slide bullets liên tiếp bị từ chối với thông báo nêu đúng luật`. Also write the test `số và đơn vị bị tách dòng bị từ chối`.
+- [x] **Step 1:** write the test `plan có 3 slide bullets liên tiếp bị từ chối với thông báo nêu đúng luật` (a plan with 3 consecutive bullet slides is rejected with a message naming the rule). Also write the test `số và đơn vị bị tách dòng bị từ chối` (a number and unit split across lines is rejected).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the validator and copy the prompts.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -329,7 +329,7 @@ Finish this part first, because this is the defect you saw in the real video.
 - Modify: `src/services/generation.mjs`. The prompt lists the valid `targetId` values for each scene type.
 - Test: `tests/v14-template-parity.test.mjs`.
 
-- [x] **Step 1:** write the test `slide có chibi: vùng y<1536 khớp ảnh mẫu không chibi (SSIM ≥ 0,95)`. Also write the test `highlight step-3 làm mũi tên kết thúc trong hộp đo được của step 3`.
+- [x] **Step 1:** write the test `slide có chibi: vùng y<1536 khớp ảnh mẫu không chibi (SSIM ≥ 0,95)` (slide with chibi: the y<1536 region matches the sample without chibi (SSIM ≥ 0.95)). Also write the test `highlight step-3 làm mũi tên kết thúc trong hộp đo được của step 3` (highlighting step-3 makes the arrow end inside the measured box of step 3).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes. Replace the fixed `top 61%` arrow with coordinates measured in Remotion through a `ref`.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -345,10 +345,10 @@ Finish this part first, because this is the defect you saw in the real video.
 - Test: `tests/v11-frame-renderer.test.mjs`, add new cases.
 - Modify: file not yet known; depends on the cause found.
 
-- [x] **Step 1:** write the test `repo-frame 1080×1920: pixel tại (540, 1000) thuộc panel, không phải màu nền #163453`. Run it with the plan of the `mattpocock-skills` fixture.
+- [x] **Step 1:** write the test `repo-frame 1080×1920: pixel tại (540, 1000) thuộc panel, không phải màu nền #163453` (1080×1920 repo-frame: the pixel at (540, 1000) belongs to the panel, not the #163453 background color). Run it with the plan of the `mattpocock-skills` fixture.
 - [x] **Step 2:** run the test. If FAIL, the defect is still there: find the cause with superpowers:systematic-debugging, record the cause in the commit message, then fix it. If PASS, the defect exists only in the old canary configuration: check the geometry in `config/trending-modes-e9baad9-8208db4` on `anhnq-sv` and write the conclusion in the Current state section.
 - [x] **Step 3:** run `npm test` and `npm run test:frame-library`. Expected result: PASS.
-- [x] **Step 4:** commit with message `fix(frame): <nguyên nhân đã xác định>`.
+- [x] **Step 4:** commit with message `fix(frame): <nguyên nhân đã xác định>` (`<nguyên nhân đã xác định>` is the identified cause).
 
 ### Task 3.2: Restore legacy's per-frame HTML generation flow
 
@@ -360,7 +360,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 - Modify: `templates/repo-frame/`. Switch to `frame-ai` in repo mode, with the GitHub hook and `browserIntro`. Remove `repo-page.mjs` after this step.
 - Test: `tests/v11-frame-renderer.test.mjs`.
 
-- [x] **Step 1:** write the test `frame-ai sinh 3 frame có bố cục khác nhau và qua audit`. Also write the tests `repo-frame khớp ảnh mẫu legacy` and `nội dung có giá hoặc lời kêu gọi mua bị bộ lọc chặn`.
+- [x] **Step 1:** write the test `frame-ai sinh 3 frame có bố cục khác nhau và qua audit` (frame-ai generates 3 frames with different layouts that pass the audit). Also write the tests `repo-frame khớp ảnh mẫu legacy` (repo-frame matches the legacy sample images) and `nội dung có giá hoặc lời kêu gọi mua bị bộ lọc chặn` (content with a price or a call to buy is blocked by the filter).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the 3 phases, keeping checkpoints and resume like the existing AI phases (`attemptId`, `dispatch_unknown`).
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -374,7 +374,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 - Modify: `runtime/frame.jsx`. The arrow uses the measured box (`measureElementBoxes` already exists).
 - Test: `tests/v13-frame-chibi.test.mjs`.
 
-- [x] **Step 1:** write the tests `frame có chibi: auditPage không có overlaps-presenter-band` and `vùng y<1536 khớp bản không chibi (SSIM ≥ 0,95)`.
+- [x] **Step 1:** write the tests `frame có chibi: auditPage không có overlaps-presenter-band` (frame with chibi: auditPage has no overlaps-presenter-band) and `vùng y<1536 khớp bản không chibi (SSIM ≥ 0,95)` (the y<1536 region matches the version without chibi (SSIM ≥ 0.95)).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -390,7 +390,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 - Modify: `scripts/capture-legacy-golden.mjs`. Add a `frame-library` mode. The script renders each pack's `library/index.html` with the sample data in `pack.json`, exactly the way legacy uses it (`render-frame.mjs`), then captures 3 frames at 25%, 50%, and 90% of the timeline.
 - Test: `tests/frame-library-media.mjs`.
 
-- [x] **Step 1:** write the test `28 pack khớp ảnh mẫu ở dữ liệu mẫu (SSIM ≥ 0,90)`.
+- [x] **Step 1:** write the test `28 pack khớp ảnh mẫu ở dữ liệu mẫu (SSIM ≥ 0,90)` (28 packs match the sample images on sample data (SSIM ≥ 0.90)).
 - [x] **Step 2:** run the test. Expected result: FAIL for the packs with the defects listed in the Current state section. Record the list of failing packs in the commit message.
 - [x] **Step 3:** commit the golden images and test with message `test(frame-library): golden frames for all 28 packs`.
 
@@ -405,7 +405,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 - Test: `tests/frame-library-media.mjs`.
 
 - [x] **Step 1:** use the failing cases from Task 4.1 as the red tests.
-- [x] **Step 2:** fix item by item. One commit per item, with messages of the form `fix(frame-library): <mục>`.
+- [x] **Step 2:** fix item by item. One commit per item, with messages of the form `fix(frame-library): <mục>` (`<mục>` is the item).
 - [x] **Step 3:** run `npm run test:frame-library`. Expected result: 28/28 packs reach SSIM ≥ 0.90.
 
 ### Task 4.3: Bound the timeline stretch ratio
@@ -430,7 +430,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 - Modify: `src/services/media/settings.mjs`. Allow Chibi only for packs that declare a `presenterZone` and pass the audit. Other packs return the `chibi_unsupported_for_pack` error and are not drawn over.
 - Test: `tests/frame-library-media.mjs`.
 
-- [x] **Step 1:** write the tests `bật chibi cho frame-swiss-grid trả lỗi chibi_unsupported_for_pack` and `compare-a-b có chibi qua audit`.
+- [x] **Step 1:** write the tests `bật chibi cho frame-swiss-grid trả lỗi chibi_unsupported_for_pack` (enabling chibi for frame-swiss-grid returns the error chibi_unsupported_for_pack) and `compare-a-b có chibi qua audit` (compare-a-b with chibi passes the audit).
 - [x] **Step 2:** run the test. Expected result: FAIL.
 - [x] **Step 3:** implement the listed changes.
 - [x] **Step 4:** run the tests. Expected result: PASS.
@@ -448,7 +448,7 @@ The decision was to restore the flow that generates separate HTML for each frame
 
 ### Task 5.2: Chibi edge cases on all four renderers
 
-- [x] **Step 1:** write the test `target bị ẩn hoặc ngoài khung thì pose về neutral và không có mũi tên`, applied to Tour, Slide, Frame, and the library.
+- [x] **Step 1:** write the test `target bị ẩn hoặc ngoài khung thì pose về neutral và không có mũi tên` (when the target is hidden or out of frame the pose returns to neutral and there is no arrow), applied to Tour, Slide, Frame, and the library.
 - [x] **Step 2:** run the test. Expected result: PASS.
 - [x] **Step 3:** commit.
 

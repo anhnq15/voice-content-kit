@@ -1,7 +1,7 @@
 {
   "kitSha": "f698cfab610bd9a353801f47376feb763b793d09",
   "command": "node scripts/compare-renders.mjs --capture fixtures/visual-golden/paper/mixed-a --before <kitSha> --browser <chrome-headless-shell> --clip <clip>",
-  "browser": "Google Chrome for Testing 158.0.8127.18",
+  "browser": "Google Chrome for Testing 131.0.6778.204",
   "size": {
     "width": 1080,
     "height": 1920,
@@ -42,109 +42,127 @@
       "clip": "paper-b",
       "frame": 46,
       "file": "paper-b-code.png",
-      "note": "last frame of scene code before its transition"
+      "note": "last frame of scene code before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 68,
       "file": "paper-b-image.png",
-      "note": "last frame of scene image before its transition"
+      "note": "last frame of scene image before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 120,
       "file": "paper-b-stat.png",
-      "note": "last frame of scene stat before its transition"
+      "note": "last frame of scene stat before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 172,
       "file": "paper-b-chart.png",
-      "note": "last frame of scene chart before its transition"
+      "note": "last frame of scene chart before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 214,
       "file": "paper-b-terminal.png",
-      "note": "last frame of scene terminal before its transition"
+      "note": "last frame of scene terminal before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 286,
       "file": "paper-b-kinetic.png",
-      "note": "last frame of scene kinetic before its transition"
+      "note": "last frame of scene kinetic before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-b",
       "frame": 351,
       "file": "paper-b-sketch.png",
-      "note": "last frame of scene sketch before its transition"
+      "note": "last frame of scene sketch before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-c",
       "frame": 26,
       "file": "paper-c-screen.png",
-      "note": "last frame of scene screen before its transition"
+      "note": "last frame of scene screen before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-c",
       "frame": 48,
       "file": "paper-c-panel.png",
-      "note": "last frame of scene panel before its transition"
+      "note": "last frame of scene panel before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-c",
       "frame": 70,
       "file": "paper-c-phone-graph.png",
-      "note": "last frame of scene phone-graph before its transition"
+      "note": "last frame of scene phone-graph before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-c",
       "frame": 92,
       "file": "paper-c-array.png",
-      "note": "last frame of scene array before its transition"
+      "note": "last frame of scene array before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-c",
       "frame": 117,
       "file": "paper-c-pairs.png",
-      "note": "last frame of scene pairs before its transition"
+      "note": "last frame of scene pairs before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 26,
       "file": "paper-d-lock.png",
-      "note": "last frame of scene lock before its transition"
+      "note": "last frame of scene lock before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 48,
       "file": "paper-d-chart.png",
-      "note": "last frame of scene chart before its transition"
+      "note": "last frame of scene chart before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 70,
       "file": "paper-d-document.png",
-      "note": "last frame of scene document before its transition"
+      "note": "last frame of scene document before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 92,
       "file": "paper-d-gear.png",
-      "note": "last frame of scene gear before its transition"
+      "note": "last frame of scene gear before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 114,
       "file": "paper-d-pointers.png",
-      "note": "last frame of scene pointers before its transition"
+      "note": "last frame of scene pointers before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-d",
       "frame": 139,
       "file": "paper-d-hashmap.png",
-      "note": "last frame of scene hashmap before its transition"
+      "note": "last frame of scene hashmap before its transition",
+      "kitSha": "f002535351297d54a95f5fac3c43a01b5acd4ee5"
     },
     {
       "clip": "paper-e",

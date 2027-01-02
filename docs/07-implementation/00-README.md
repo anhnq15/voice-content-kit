@@ -16,4 +16,4 @@ last_verified: 2027-01-01
 4. [Accepted records](06-archive/00-README.md). The specifications used during implementation and the evidence recorded by merge SHA.
 5. [Evidence by milestone](07-milestones/00-README.md). Verification results for the portable kit milestones.
 
-The [shared plan](../../../content-studio-ui/docs/07-implementation/03-task-plan.md) records the dependencies among the 4 repos and the handoff process.
+The [shared plan](../../../content-studio-ui/docs/07-implementation/03-task-plan.md) records the dependencies among the five repos and the handoff process.

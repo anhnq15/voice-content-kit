@@ -655,6 +655,20 @@ test('planToSlideProps turns kit layouts into legacy SlideVideo data', async () 
   assert.equal(props.endVideoFrames, 150);
 });
 
+test('the prompt file name never reaches the screen as a source', async () => {
+  const { planToSlideProps } = await import('../runtime/legacy/slide/adapter.mjs');
+  const terminal = (sourceLabel) => ({ kind: 'terminal', heading: 'Cài', command: 'npm i', sourceLabel });
+  const scenes = [['input.txt', terminal('Input.txt')], [' ./input.txt ', terminal(undefined)],
+    ['https://example.com/input.txt.html', terminal('README.md')], [undefined, terminal(undefined)]]
+    .map(([sourceRef, layout], index) => ({ id: `s${index}`, narration: 'Một.', sourceRef, layout }));
+  const timing = { fps: 30, sampleRate: 48000, totalFrames: 400,
+    scenes: scenes.map((_, index) => ({ startSample: index * 120000, endSample: index * 120000 + 100000 })) };
+  const plan = { ...slidePlan(['title']), scenes };
+  const { slides } = planToSlideProps(plan, { fps: 30, width: 1080, height: 1920 }, {}, { timing }).config;
+  assert.deepEqual(slides.map((slide) => [slide.scenePlan?.sourceRef, slide.data.sourceLabel]),
+    [[undefined, undefined], [undefined, undefined], ['https://example.com/input.txt.html', 'README.md'], [undefined, undefined]]);
+});
+
 test('a slide run pinned to the earlier editorial-slides renderer is refused instead of mixed', async () => {
   const { assertRendererContract, rendererContractFor } = await import('../src/services/media/render.mjs');
   for (const id of ['editorial-vertical', 'repo-card', 'editorial-chibi-vertical']) {

@@ -265,7 +265,8 @@ export const Stickman: React.FC<{
         {data.action === "push" && <path d="M465 480 l55 0 m-18 -17 18 17 -18 17" fill="none" stroke={accent} strokeWidth="10" opacity={active} />}
         {data.action === "celebrate" && [0, 1, 2, 3].map((i) => <circle key={i} cx={360 + i * 90} cy={270 + (i % 2) * 60} r="12" fill={accent} opacity={active} />)}
       </svg>
-      {data.payoff && <div style={{ position: "absolute", left: 90, right: 90, top: 1500, fontSize: 42, fontWeight: 700, lineHeight: 1.25, opacity: reveal, transform: `translateY(${(1 - reveal) * 24}px)` }}>{data.payoff}</div>}
+      {/* Between the keyword and the drawing: under the floor the narration caption would cover it. */}
+      {data.payoff && <div data-stickman-payoff style={{ position: "absolute", left: 90, right: 90, top: 590, fontSize: 42, fontWeight: 700, lineHeight: 1.25, opacity: reveal, transform: `translateY(${(1 - reveal) * 24}px)` }}>{data.payoff}</div>}
     </div>
   );
 };

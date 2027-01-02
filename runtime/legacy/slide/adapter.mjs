@@ -73,8 +73,11 @@ export function legacySlideData(layout, assets, plan) {
         items: layout.items.map(({ label, assetId }) => defined({ label, src: assetId ? assets[assetId] : undefined })) }) };
     case 'kinetic':
       return { type: 'kinetic', data: defined({ heading: layout.heading, phrases: layout.phrases }) };
+    case 'terminal': {
+      const { kind, sourceLabel, ...data } = layout;
+      return { type: kind, data: defined({ ...data, sourceLabel: shownSource(sourceLabel) }) };
+    }
     case 'stickman':
-    case 'terminal':
     case 'sketch': {
       const { kind, ...data } = layout;
       return { type: kind, data };
@@ -86,6 +89,9 @@ export function legacySlideData(layout, assets, plan) {
       throw new Error(`Unknown slide layout ${layout.kind}`);
   }
 }
+
+// The writer names its own prompt file when the source has no URL. Viewers must not see that name.
+const shownSource = (value) => (/^(?:.*[\\/])?input\.txt$/iu.test(value?.trim() ?? '') ? undefined : value);
 
 /**
  * planToSlideProps(plan, renderer, style, { timing, cues, assets, outro, slideStyle, branding })
@@ -113,11 +119,14 @@ export function planToSlideProps(plan, renderer, style = {}, { timing, cues = []
       endVideo: outro?.src,
     }),
     ...(plan.browserIntro && { browserIntro: plan.browserIntro }),
-    slides: plan.scenes.map((scene) => defined({
-      id: scene.id, narration: scene.narration, role: scene.role, motion: scene.motion, theme: scene.theme,
-      scenePlan: scene.focusText || scene.sourceRef ? defined({ focusText: scene.focusText, sourceRef: scene.sourceRef }) : undefined,
-      ...legacySlideData(scene.layout, assets, plan),
-    })),
+    slides: plan.scenes.map((scene) => {
+      const sourceRef = shownSource(scene.sourceRef);
+      return defined({
+        id: scene.id, narration: scene.narration, role: scene.role, motion: scene.motion, theme: scene.theme,
+        scenePlan: scene.focusText || sourceRef ? defined({ focusText: scene.focusText, sourceRef }) : undefined,
+        ...legacySlideData(scene.layout, assets, plan),
+      });
+    }),
     tiktokMetadata: { title: plan.metadata.title, hashtags: plan.metadata.hashtags.map((tag) => tag.replace(/^#/u, '')),
       description: plan.metadata.description },
   };

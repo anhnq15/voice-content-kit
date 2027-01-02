@@ -28,9 +28,11 @@ export const useFocus = (focusText?: string, captions?: Caption[], startFrame = 
 };
 
 export type EvidenceProps = { sourceRef?: string; focusText?: string; captions?: Caption[]; startFrame?: number };
+// Just under the narration caption, which ends 360 px above the bottom.
+export const SOURCE_TOP = 1580;
 const Source: React.FC<{ value?: string }> = ({ value }) => {
   const { PAPER } = usePaper();
-  return value ? <div style={{ position: "absolute", left: 76, bottom: 345, color: PAPER.muted, fontSize: 25, maxWidth: 900 }}>Nguồn: {value}</div> : null;
+  return value ? <div data-slide-source style={{ position: "absolute", left: 76, top: SOURCE_TOP, color: PAPER.muted, fontSize: 25, maxWidth: 900 }}>Nguồn: {value}</div> : null;
 };
 
 export const PaperCode: React.FC<{ data: CodeData } & EvidenceProps> = ({ data, sourceRef, focusText, captions, startFrame }) => {

@@ -3,7 +3,7 @@ import type { Caption } from "@remotion/captions";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TerminalData } from "../../schema";
 import { usePaper } from "../paperTheme";
-import { useFocus } from "./PaperEvidence";
+import { SOURCE_TOP, useFocus } from "./PaperEvidence";
 
 const TerminalBar = () => {
   const { PAPER: { terminal } } = usePaper();
@@ -60,6 +60,6 @@ export const Terminal: React.FC<{ data: TerminalData; focusText?: string; captio
       <TerminalBar />
       <TerminalBody data={data} focusText={focusText} captions={captions} startFrame={startFrame} />
     </div>
-    {(data.sourceLabel || sourceRef) && <div style={{ position: "absolute", left: 76, right: 76, bottom: 350, color: PAPER.muted, fontSize: 25 }}>Nguồn: {data.sourceLabel || sourceRef}</div>}
+    {(data.sourceLabel || sourceRef) && <div data-slide-source style={{ position: "absolute", left: 76, right: 76, top: SOURCE_TOP, color: PAPER.muted, fontSize: 25 }}>Nguồn: {data.sourceLabel || sourceRef}</div>}
   </AbsoluteFill>;
 };
